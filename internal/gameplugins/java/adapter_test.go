@@ -41,8 +41,131 @@ func TestExecutionRequiresActualEULA(t *testing.T) {
 	}
 }
 func TestDownloadRequiresReceipt(t *testing.T) {
-	if _, e := invoke(t, "provision.install", sdk.ServerContext{Directory: t.TempDir(), Version: "1.21.1"}); e == nil {
-		t.Fatal("missing consent accepted")
+	fixture := &stagedLoader{}
+	restore := loader.RegisterLoaderForTest("vanilla", func() loader.ServerLoader { return fixture })
+	defer restore()
+	dir := t.TempDir()
+	if _, err := invoke(t, "provision.install", sdk.ServerContext{Directory: dir, Version: "1.21.1"}); err == nil || !strings.Contains(err.Error(), "consent receipt required") {
+		t.Fatalf("missing consent was not rejected before provisioning: %v", err)
+	}
+	if fixture.loads != 0 {
+		t.Fatalf("missing consent reached loader: calls=%d", fixture.loads)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("missing consent changed install directory: entries=%v err=%v", entries, err)
+	}
+}
+
+type stagedLoader struct {
+	loads           int
+	writeEULAFalse  bool
+	makeEULAPathDir bool
+}
+
+func (l *stagedLoader) Load(_ loader.LoaderOptions, dir string, _ chan<- domain.ProgressEvent) (string, error) {
+	l.loads++
+	if err := os.WriteFile(filepath.Join(dir, "server.jar"), []byte("fixture"), 0o600); err != nil {
+		return "", err
+	}
+	if l.makeEULAPathDir {
+		return "", os.Mkdir(filepath.Join(dir, "eula.txt"), 0o700)
+	}
+	if l.writeEULAFalse {
+		return "", os.WriteFile(filepath.Join(dir, "eula.txt"), []byte("eula=false\n"), 0o600)
+	}
+	return "", nil
+}
+
+func (*stagedLoader) GetSupportedVersions(loader.LoaderOptions) ([]string, error) {
+	return []string{"1.21.5"}, nil
+}
+
+func (*stagedLoader) GetMetadata(loader.LoaderOptions) (*loader.LoaderMetadata, error) {
+	return &loader.LoaderMetadata{LatestVersion: "1.21.5"}, nil
+}
+
+func fixtureJava(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell-based fake Java runtime")
+	}
+	runtimes := t.TempDir()
+	javaPath := filepath.Join(runtimes, "java-21", "bin", "java")
+	if err := os.MkdirAll(filepath.Dir(javaPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(javaPath, []byte("#!/bin/sh\nprintf 'openjdk version \\\"21.0.1\\\"\\n' >&2\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return runtimes
+}
+
+func TestProvisionInstallStagesAcceptedEULAAndPropagatesWriteFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		loader    *stagedLoader
+		wantError bool
+	}{
+		{name: "accepted creation receipt", loader: &stagedLoader{writeEULAFalse: true}},
+		{name: "eula write failure", loader: &stagedLoader{makeEULAPathDir: true}, wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runtimes := fixtureJava(t)
+			restore := loader.RegisterLoaderForTest("vanilla", func() loader.ServerLoader { return tc.loader })
+			defer restore()
+			dir := filepath.Join(t.TempDir(), "server")
+			_, err := invoke(t, "provision.install", sdk.ServerContext{
+				Directory: dir, RuntimesPath: runtimes, Version: "1.21.5", JavaVersion: 21,
+				Consent: []sdk.ConsentReceipt{{ID: "minecraft-eula", Version: "current", UserID: "fixture-user", AcceptedAt: "2026-11-02T00:00:00Z"}},
+			})
+			if tc.wantError {
+				if err == nil || !strings.Contains(err.Error(), "eula.txt") {
+					t.Fatalf("staging write failure was not returned: %v", err)
+				}
+				if _, statErr := os.Stat(dir); !os.IsNotExist(statErr) {
+					t.Fatalf("failed install published its stage: stat err=%v", statErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(filepath.Join(dir, "eula.txt"))
+			if err != nil || string(got) != "eula=true\n" {
+				t.Fatalf("accepted creation consent did not reach staged EULA: %q err=%v", got, err)
+			}
+		})
+	}
+}
+
+func TestProvisionUpdatePreservesAcceptedOrRevokedEULA(t *testing.T) {
+	for _, eula := range []string{"eula=true\n", "eula=false\n"} {
+		t.Run(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(eula), "eula="), "\n"), func(t *testing.T) {
+			runtimes := fixtureJava(t)
+			fixture := &stagedLoader{}
+			restore := loader.RegisterLoaderForTest("vanilla", func() loader.ServerLoader { return fixture })
+			defer restore()
+			dir := filepath.Join(t.TempDir(), "server")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			for name, content := range map[string]string{"server.jar": "old", "eula.txt": eula} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err := invoke(t, "provision.update", sdk.ServerContext{
+				Directory: dir, RuntimesPath: runtimes, Version: "1.21.5", JavaVersion: 21,
+				Consent: []sdk.ConsentReceipt{{ID: "minecraft-eula", Version: "current", UserID: "fixture-user", AcceptedAt: "2026-11-02T00:00:00Z"}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(filepath.Join(dir, "eula.txt"))
+			if err != nil || string(got) != eula {
+				t.Fatalf("update changed eula.txt: got=%q want=%q err=%v", got, eula, err)
+			}
+		})
 	}
 }
 func TestImportPreservesFiles(t *testing.T) {

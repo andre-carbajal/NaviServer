@@ -145,6 +145,20 @@ func eula(dir string) bool {
 	}
 	return accepted
 }
+
+func stageEULA(dir string, update bool) error {
+	path := filepath.Join(dir, "eula.txt")
+	if !update {
+		return os.WriteFile(path, []byte("eula=true\n"), 0600)
+	}
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return os.WriteFile(path, []byte("eula=false\n"), 0600)
+}
+
 func ensureJava(ctx context.Context, c sdk.ServerContext) (string, error) {
 	if c.RuntimesPath == "" {
 		return "", errors.New("runtimesPath is required")
@@ -329,10 +343,8 @@ func Handle(ctx context.Context, method string, raw json.RawMessage) (any, error
 		if err = ctx.Err(); err != nil {
 			return nil, err
 		}
-		if _, err = os.Stat(filepath.Join(stage, "eula.txt")); os.IsNotExist(err) {
-			if err = os.WriteFile(filepath.Join(stage, "eula.txt"), []byte("eula=false\n"), 0600); err != nil {
-				return nil, err
-			}
+		if err = stageEULA(stage, update); err != nil {
+			return nil, err
 		}
 		if update {
 			progress(95, "Applying version update")
