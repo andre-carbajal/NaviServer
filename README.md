@@ -7,7 +7,7 @@ NaviServer is a control panel and daemon for running Minecraft servers. It lets 
 monitor multiple server instances from one place, without manually managing Java installations, server files or backups.
 
 It is designed for both personal servers and small self-hosted environments. Use the browser dashboard for everyday
-operations, the CLI for automation, or the interactive TUI when working directly from a terminal.
+operations and the CLI for command-line administration or automation.
 
 ## What NaviServer does
 
@@ -15,7 +15,7 @@ NaviServer manages the complete lifecycle of each Minecraft server:
 
 - Create instances for Vanilla, Paper, Fabric, Forge or NeoForge.
 - Download and manage the required loader versions and Java runtimes.
-- Start, stop, restart and monitor servers from the Web UI, CLI or TUI.
+- Start, stop, restart and monitor servers from the Web UI or CLI.
 - Follow live server output and send console commands through WebSockets.
 - Edit server files, upload/download files and manage icons.
 - Install and synchronize addons from supported providers.
@@ -35,10 +35,10 @@ Web UI is served by the daemon, so a normal installation does not require a sepa
 | Headless Linux or macOS host | Native headless service                           |
 | Docker host, NAS or homelab  | Docker image or Compose                           |
 | Automation and scripts       | `naviserver-cli`                                  |
-| Terminal-only administration | `naviserver-cli tui`                              |
+| Command-line administration | `naviserver-cli`                                  |
 
 Start with the [installation guide](wiki/installation.md). It covers native installers, headless services, Docker,
-volumes, ports, upgrades and uninstallation. The [wiki home](wiki/home.md) links to configuration, CLI, TUI and
+volumes, ports, upgrades and uninstallation. The [wiki home](wiki/home.md) links to configuration, CLI and
 migration documentation.
 
 ## Quick start with Docker
@@ -83,13 +83,12 @@ For detailed native installation, headless service setup, data locations and mig
 
 ## CLI administration
 
-NaviServer can also be administered through `naviserver-cli`, which is useful for scripts, automation, remote
-administration and terminal-only environments. The CLI covers server lifecycle operations, settings, backups, users,
-permissions and shell completion. It also includes an interactive TUI for managing the application directly from a
-terminal.
+NaviServer can also be administered through `naviserver-cli`, which is useful for scripts, automation and remote
+administration. The CLI covers server lifecycle operations, settings, backups, users, permissions and shell completion.
+The interactive terminal dashboard was removed in v3; use the browser UI for interactive administration.
 
 The [CLI documentation](wiki/cli.md) contains the complete command reference, authentication details, port
-configuration, shell completion and TUI information.
+configuration and shell completion.
 
 ## Supported platforms and loaders
 
@@ -102,7 +101,6 @@ configuration, shell completion and TUI information.
 - [Installation and Docker](wiki/installation.md)
 - [Configuration and environment variables](wiki/configuration.md)
 - [CLI reference](wiki/cli.md)
-- [TUI guide](wiki/tui.md)
 - [Migration from 1.x](wiki/migration-from-1x.md)
 - [Project wiki home](wiki/home.md)
 

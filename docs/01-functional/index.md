@@ -11,11 +11,11 @@ Priority scale for later product decisions: `P0` = essential for the first safe 
 | Source | Capability | Disposition | Requirement mapping |
 |---|---|---|---|
 | [README: What NaviServer does](../../README.md#what-naviserver-does) | Instance creation, loaders/JVM, lifecycle/monitoring, console, files, add-ons, backups, users, links. | Current documented capability; code paths inspected. | RF-002–RF-009 |
-| [README: administration options](../../README.md#cli-administration), [CLI](../../wiki/cli.md), [TUI](../../wiki/tui.md) | Web, CLI, TUI administration. | Current clients use the daemon API. Owner intends TUI discontinuation; not removed, no deadline. CLI remains in scope. | RF-010 |
+| [README: administration options](../../README.md#cli-administration), [CLI](../../wiki/cli.md) | Web and CLI administration. | Current clients use the daemon API. The interactive TUI was removed in v3 on 2026-11-02; CLI remains in scope. | RF-010 |
 | [Configuration guide](../../wiki/configuration.md) | Paths, API binding, origins, secrets, CLI authentication. | Current documented configuration. | RF-001, RF-007, RNF-001 |
 | [Installation guide](../../wiki/installation.md), [migration guide](../../wiki/migration-from-1x.md) | Native/Docker install, upgrades, migration, uninstall. | Current documented operations. | RNF-003, RNF-004 |
 | [Changelog](../../CHANGELOG.md) | Chunked uploads, automatic backups, add-on preview/dependencies, per-server Java selection, security hardening. | Current history; relevant behavior rechecked in code where used below. | RF-004–RF-008, RNF-001 |
-| Product owner clarification (2026-10-04) | Maintainer/developer audience, personal/small self-hosted use on LAN/VPN; opt-in public control, console power permission, backup restore paths, explicit first-start EULA consent; TUI retirement intent and development convention; no plan. | Confirmed context and policies; the EULA target has since been implemented with fixture evidence, while real Java runtime and rendered-browser acceptance remain open. | RF-005, RF-007, RF-009, RF-011, RN-002, RN-003, RN-005, RNF-005 |
+| Product owner clarification (2026-10-04) | Maintainer/developer audience, personal/small self-hosted use on LAN/VPN; opt-in public control, console power permission, backup restore paths, explicit first-start EULA consent; TUI retirement intent (implemented in v3) and development convention. | Confirmed context and policies; the EULA target has since been implemented with fixture evidence, while real Java runtime and rendered-browser acceptance remain open. | RF-005, RF-007, RF-009, RF-011, RN-002, RN-003, RN-005, RNF-005 |
 
 ## Actors and capabilities
 
@@ -27,9 +27,9 @@ Priority scale for later product decisions: `P0` = essential for the first safe 
 | CU-004 | Administrator | Manage users, server permissions, and application/server settings. | RF-007, RF-008 |
 | CU-005 | Public-link visitor | View server status/player summary and use the current link's start/stop actions. | RF-009 |
 | CU-007 | Authorized starter | Explicitly accept EULA before first launch of a new server with `eula=false` (accepted target, pending implementation). | RF-011 |
-| CU-006 | CLI/TUI operator | Perform supported administration via the daemon API from a terminal or script. | RF-010 |
+| CU-006 | CLI operator | Perform supported administration via the daemon API from a terminal or script. | RF-010 |
 
-The TUI remains implemented but is intended for discontinuation by owner decision (2026-10-04); no removal version/date is assigned. RF-010 records current clients, not a future TUI support commitment. CLI is not discontinued.
+The interactive TUI was removed in v3 on 2026-11-02. RF-010 covers the browser UI and non-interactive CLI; the CLI is not discontinued.
 
 ## User stories
 
@@ -43,7 +43,7 @@ The TUI remains implemented but is intended for discontinuation by owner decisio
 | HU-006 | As an authorized operator, I want to find, install, update, disable, and remove add-ons so I can maintain a modded server. | RF-006, RF-007 |
 | HU-007 | As an administrator, I want to manage users, permissions, Java choices, and system settings so access and runtime behavior match my installation. | RF-007, RF-008 |
 | HU-008 | As a server owner, I want to share a public link so visitors can inspect the server and use the currently available controls. | RF-009 |
-| HU-009 | As a terminal user, I want CLI/TUI access to the daemon so I can automate or administer it without the browser. | RF-010 |
+| HU-009 | As a terminal user, I want CLI access to the daemon so I can automate or administer it without the browser. | RF-010 |
 | HU-010 | As an authorized starter, I want to explicitly accept EULA when a new server has `eula=false`, so server creation does not silently accept it for me. | RF-011 |
 
 ## Functional requirements
@@ -61,8 +61,8 @@ The register separates source-derived current behavior from owner-approved polic
 | RF-007 | The system shall allow permitted operators to administer eligible server features while restricting administrator-only operations to administrators. | `router.go`, `middleware.go`, handler permission checks, user UI. Observed current; owner confirms console permission includes start/stop control. | TBD | Admin-only endpoints reject non-admin identities; a non-admin can access only servers/features allowed by stored permissions. Automated plus manual: TC-007. |
 | RF-008 | The system shall expose global and per-server settings, including network/log settings, server properties, Java selection, and supported version updates. | Settings handlers, `internal/server/settings.go`, configuration guide. Observed current. | TBD | Read/update requests persist valid settings; invalid values are rejected; supported Java/version choices are surfaced. Automated plus manual: TC-008. |
 | RF-009 | Public links shall be disabled by default and enabled explicitly by an admin or a user with console permission on that server; anyone holding an enabled link can inspect on/off status and start/stop the server. | `handlers/links.go`, `PublicServer.tsx`. Owner-approved policy (2026-10-04); control actions observed. Admin/console role is owner-confirmed and matches handler checks; default state requires runtime verification. | TBD | Before activation, no usable link exists; after activation, a valid token shows status and permits start/stop without account login; revocation/invalid tokens reject access. Existing summary also includes version/loader and player counts. Manual: TC-009. |
-| RF-010 | The system shall expose supported administration through the browser UI and `naviserver-cli`; interactive TUI is recorded as a current client intended for discontinuation. | `web/src/App.tsx`, `cmd/cli`, `internal/cli`, `pkg/sdk`; README/wiki. Observed current. | TBD | The client calls the configured daemon API; CLI authentication uses its configured token; core operations work without direct database access. Manual: TC-010. |
-| RF-011 | On a start attempt for a newly created server with `eula=false`, the browser shall show an explicit EULA acceptance modal and block process launch until acceptance. | Owner-approved target (2026-10-04); common backend guard, authenticated acceptance route, browser/TUI flows and public-link/CLI refusal now have fixture evidence. Real Java startup and rendered-browser acceptance remain open. | TBD | Creation does not implicitly accept EULA; false triggers the modal; cancel leaves the server stopped/unaccepted; explicit acceptance permits start; already accepted does not prompt. Admins and server-console users may accept. Public-link and CLI starts report acceptance required and stop; TUI offers explicit acceptance while supported. No caller may bypass the gate. TC-014. |
+| RF-010 | The system shall expose supported administration through the browser UI and non-interactive `naviserver-cli`. | `web/src/App.tsx`, `cmd/cli`, `internal/cli/cmd`, `pkg/sdk`; README/wiki. Observed current. | TBD | Browser and CLI clients call the configured daemon API; CLI authentication uses its configured token; core operations work without direct database access. The interactive TUI was removed in v3. Manual: TC-010. |
+| RF-011 | On a start attempt for a newly created server with `eula=false`, the browser shall show an explicit EULA acceptance modal and block process launch until acceptance. | Owner-approved target (2026-10-04); common backend guard, authenticated acceptance route, browser flow and public-link/CLI refusal have fixture evidence. Historical TUI acceptance tests predate its v3 removal. Real Java startup and rendered-browser acceptance remain open. | TBD | Creation does not implicitly accept EULA; false triggers the modal; cancel leaves the server stopped/unaccepted; explicit acceptance permits start; already accepted does not prompt. Admins and server-console users may accept. Public-link and CLI starts report acceptance required and stop. No caller may bypass the gate. TC-014. |
 
 ## Non-functional requirements and quality targets
 
@@ -84,7 +84,7 @@ This register distinguishes implemented controls from owner-approved quality tar
 | RN-002 | When permissions are saved, `CanViewConsole` forces `CanControlPower`; start/stop/restart/kill checks accept either flag. | [`users.go`](../../internal/api/handlers/users.go), [`server.go`](../../internal/api/handlers/server.go) | RF-003, RF-007 | Owner confirms console access intentionally includes start/stop. Current restart/kill checks also accept either flag; that broader implementation is recorded, not separately approved. |
 | RN-003 | A generated public link currently has action `control`; its bearer token enables unauthenticated status lookup and start/stop commands. | [`links.go`](../../internal/api/handlers/links.go) | RF-009, RNF-001 | Owner approves start/stop through opt-in links, disabled by default. Verify the enable/revoke boundary in TC-009. |
 | RN-004 | A server must be stopped before deletion; the handler returns conflict otherwise. | [`server.go`](../../internal/api/handlers/server.go), [`server_delete_test.go`](../../internal/api/handlers/server_delete_test.go) | RF-003 | TC-003. |
-| RN-005 | When a new server is started with `eula=false`, require explicit EULA acceptance before launching; do not prompt when already accepted. | Owner decision (2026-10-04); implemented with fixture evidence across legacy/plugin supervision, authenticated acceptance, browser/TUI and refusal-only public-link/CLI paths. | RF-002, RF-011 | TC-014; real Java runtime and rendered-browser acceptance remain open. |
+| RN-005 | When a new server is started with `eula=false`, require explicit EULA acceptance before launching; do not prompt when already accepted. | Owner decision (2026-10-04); implemented with fixture evidence across legacy/plugin supervision, authenticated browser acceptance and refusal-only public-link/CLI paths. TUI fixture evidence is historical; that client was removed in v3. | RF-002, RF-011 | TC-014; real Java runtime and rendered-browser acceptance remain open. |
 | RN-006 | The CLI auth token is treated as an administrator identity by API middleware. | [`middleware.go`](../../internal/api/middleware.go), [`configuration.md`](../../wiki/configuration.md) | RF-007, RF-010, RNF-001 | Protect this secret as an admin credential; test/review token handling. |
 
 ## Use-case view
@@ -96,7 +96,7 @@ flowchart LR
     admin([Administrator])
     operator([Scoped operator])
     visitor([Public-link visitor])
-    terminal([CLI/TUI operator])
+    terminal([CLI operator])
 
     subgraph ns["NaviServer"]
         auth([Initialize and authenticate])
@@ -122,13 +122,13 @@ flowchart LR
     automate -.-> maintain
 ```
 
-The CLI/TUI is a separate client, not a second data owner. It invokes capabilities through the daemon's API and WebSocket routes.
+The non-interactive CLI is a separate client, not a second data owner. It invokes capabilities through the daemon's API and WebSocket routes.
 
 ## Detailed use cases
 
 ### CU-001 — Create a server
 
-- **Actor:** Administrator using the Web UI; CLI/TUI use the same API with their documented interaction modes.
+- **Actor:** Administrator using the Web UI; The CLI uses the same API with non-interactive command semantics.
 - **Requirements:** RF-001, RF-002, RF-008, RF-010.
 - **Preconditions:** Daemon is available; the caller is authorized; the selected loader/version is supported; local disk and an available server port exist.
 - **Main flow:**
@@ -151,11 +151,11 @@ The CLI/TUI is a separate client, not a second data owner. It invokes capabiliti
 
 ### CU-007 — Explicit EULA acceptance on first start (accepted target)
 
-- **Actor:** Admin or user with console permission on that server, using the browser or current TUI.
+- **Actor:** Admin or user with console permission on that server, using the browser.
 - **Requirements:** RF-011, RN-005; relates to RF-003 and RF-009 start paths.
 - **Precondition:** Newly created server is stopped and its EULA value is false.
 - **Target flow:** Start attempt checks EULA; the UI shows an explicit acceptance modal; cancellation leaves it stopped; acceptance records the accepted state before process launch. With EULA already true, start proceeds without the modal.
-- **Implementation gap:** Creation writes `eula=false`; Java plugin execution-plan preparation rejects false/missing, but the legacy supervisor path can spawn without checking. Browser/API/TUI/CLI/public-link callers lack the accepted consent interaction; restart can stop a running process before plugin EULA validation. Do not describe the accepted flow as implemented until all start callers, authorization, cancellation and restart preflight are verified. Missing/malformed-file handling remains undecided.
+- **Implementation status:** Browser/API consent and the public-link/CLI fail-closed paths have fixture evidence. The TUI consent fixture was historical and its client was removed in v3. Real Java startup and rendered-browser acceptance remain separate verification gates.
 
 ## Primary-use-case sequence
 
@@ -214,9 +214,9 @@ sequenceDiagram
 | README/changelog: add-ons and providers | Current documented/observed | RF-006, RF-007 | HU-006, CU-003 | Add-on manager and external APIs | TC-006 |
 | Configuration/changelog: users, permission, Java, application settings | Current documented/observed | RF-007, RF-008, RN-001, RN-002, RN-006, RNF-001 | HU-007, CU-004 | Auth middleware, storage, settings | TC-001, TC-007, TC-008 |
 | README: public links | Owner-approved opt-in policy; current control actions observed | RF-009, RN-003, RNF-001 | HU-008, CU-005 | Link token and public endpoint | TC-009 |
-| README/wiki: CLI/TUI | Current documented/observed | RF-010, RN-006 | HU-009, CU-006 | CLI/TUI client, SDK, daemon API | TC-010 |
+| README/wiki: CLI | Current documented/observed | RF-010, RN-006 | HU-009, CU-006 | CLI client, SDK, daemon API | TC-010 |
 | README/wiki: native/Docker installation and migration | Current documented/observed | RNF-002–RNF-005 | Host operator | Build/release, config, data volume | TC-011–TC-013 |
-| Owner clarification: first-start EULA consent | IMPLEMENTED WITH FIXTURE EVIDENCE; RUNTIME/RENDERED ACCEPTANCE OPEN | RF-011, RN-005 | HU-010, CU-007 | Creation defaults, common backend start guard, browser/TUI acceptance; all start callers | TC-014; see [Java EULA consent evidence](../04-quality-operations/plugin-implementation-evidence.md#java-eula-consent-follow-up) |
+| Owner clarification: first-start EULA consent | IMPLEMENTED WITH FIXTURE EVIDENCE; RUNTIME/RENDERED ACCEPTANCE OPEN | RF-011, RN-005 | HU-010, CU-007 | Creation defaults, common backend start guard, browser acceptance; public-link/CLI refusal | TC-014; see [Java EULA consent evidence](../04-quality-operations/plugin-implementation-evidence.md#java-eula-consent-follow-up) |
 
 ## Proposed recipe-based game architecture
 

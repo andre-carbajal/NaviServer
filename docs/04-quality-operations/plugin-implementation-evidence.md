@@ -4,6 +4,8 @@
 
 **OBSERVED implementation with fixture verification; production acceptance is incomplete.** The plugin platform, shared services, Java adapter, Bedrock adapter and web integrations now have source implementations. This is not a declaration that all five OpenSpec changes are complete. Composite tasks remain unchecked when an acceptance clause lacks evidence.
 
+**Historical client note:** TUI references below describe behavior and fixture coverage from before the interactive CLI TUI was removed in v3 on 2026-11-02. They do not describe a currently shipped CLI path; the non-interactive CLI remains available.
+
 ## Bedrock package/provider runtime attempt (2026-10-26; partial)
 
 After the owner accepted the separate Microsoft Privacy Statement notice for this temporary test, `TestBedrockPackageRuntimeAcceptance` ran in a disposable Docker `ubuntu:22.04` amd64 image (base digest `sha256:0a9887931b0e38af2e3487ed39e29436b0535c4f3f52e57745baaf79d1898956`). The test used UID/GID 65534, read-only root, a private executable `/tmp` tmpfs, dropped capabilities, `no-new-privileges`, and bounded CPU/memory/PIDs. It published no host ports, mounted no host files or Docker socket, used no Java, and did not touch an existing world or firewall. The versioned Bedrock 1.2.4 ZIP was local and checksum-verified; a loopback release-API fixture supplied it to the normal package installer, so this was not an external GitHub release.
