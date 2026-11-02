@@ -1150,10 +1150,7 @@ const ServerDetail: React.FC = () => {
   if (!server) return <div>Server not found</div>;
 
   const address = `${publicIP}:${server.port}`;
-  const powerControlState = getPowerControlState(
-    server.status,
-    powerAction,
-  );
+  const powerControlState = getPowerControlState(server.status, powerAction);
   const isStoppedLike = server.status === 'STOPPED';
 
   return (

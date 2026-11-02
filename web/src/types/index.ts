@@ -17,8 +17,7 @@ export interface Server {
   loader: string;
   port: number;
   ram: number;
-  status:
-    'STOPPED' | 'RUNNING' | 'STARTING' | 'STOPPING' | 'CREATING';
+  status: 'STOPPED' | 'RUNNING' | 'STARTING' | 'STOPPING' | 'CREATING';
   customArgs?: string;
   autoBackupEnabled?: boolean;
   autoBackupIntervalValue?: number;

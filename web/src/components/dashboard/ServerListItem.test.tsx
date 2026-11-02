@@ -82,5 +82,4 @@ describe('dashboard plugin capabilities and metrics', () => {
     expect(screen.getByText(/Unavailable \/ /)).toBeTruthy();
     expect(screen.getByText('Ticks: Unavailable')).toBeTruthy();
   });
-
 });
