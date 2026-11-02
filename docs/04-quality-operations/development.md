@@ -4,7 +4,7 @@
 
 Source-derived instructions for the current checkout; Linux/Bash commands below. See [verification evidence](index.md#documentation-pass-checks) for what was actually exercised. This guide does not claim a clean-machine install or a live browser smoke test.
 
-- Go **1.26.8**, declared in [`go.mod`](../../go.mod) and the release workflow.
+- Go **1.26.10**, declared in [`go.mod`](../../go.mod) and the release workflow.
 - Node.js **24** matches the release workflow; npm and the checked-in `web/package-lock.json` provide frontend dependencies. The locally inspected runtime is Node 26.10.0, not a test of Node 24 compatibility.
 - Native compiler and platform GUI libraries for the server's systray dependency. Linux CI installs `gcc`, `libgtk-3-dev`, and `libayatana-appindicator3-dev` on Ubuntu. These are CI package names, not Fedora/macOS instructions. `--headless` skips the GUI at runtime but does not remove the compiled systray dependency.
 - Internet access for initial dependency retrieval and provider-backed creation/downloads. Java is managed through `internal/jvm`; do not assume one system Java version fits every Minecraft version.
