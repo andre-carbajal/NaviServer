@@ -123,6 +123,32 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 		return api.AuthMiddleware(h, role, api.Config.JWTSecret)
 	}
 
+	pluginHandler := &handlers.PluginHandler{BaseHandler: baseHandler}
+	for _, route := range []string{"POST /plugins", "DELETE /plugins/{id}", "POST /plugins/{id}/update", "PUT /plugins/{id}/policy", "GET /plugins/github-credentials", "PUT /plugins/github-credentials", "DELETE /plugins/github-credentials"} {
+		mux.Handle(route, protect(pluginHandler.Management, "admin"))
+	}
+	mux.HandleFunc("GET /plugins", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Vary", "Accept")
+		if wantsHTMLDocument(r) {
+			serveWebApp(w, r)
+			return
+		}
+		protect(pluginHandler.Management, "admin").ServeHTTP(w, r)
+	})
+	mux.Handle("GET /server-types", protect(pluginHandler.Types, ""))
+	mux.Handle("GET /recipes", protect(pluginHandler.Recipes, "admin"))
+	mux.Handle("POST /recipes", protect(pluginHandler.Recipes, "admin"))
+	mux.Handle("GET /recipes/{id}/{version}/terms", protect(pluginHandler.RecipeTerms, "admin"))
+	mux.Handle("GET /plugin-contributions", protect(pluginHandler.Contributions, ""))
+	mux.Handle("POST /plugin-servers", protect(pluginHandler.Provision, "admin"))
+	mux.Handle("GET /plugin-jobs/{id}", protect(pluginHandler.Job, ""))
+	mux.Handle("DELETE /plugin-jobs/{id}", protect(pluginHandler.Job, ""))
+	mux.Handle("GET /plugins/{id}/consent-requirements", protect(pluginHandler.Consent, "admin"))
+	mux.Handle("GET /servers/{id}/configuration", protect(pluginHandler.Configuration, "admin"))
+	mux.Handle("PUT /servers/{id}/configuration", protect(pluginHandler.Configuration, "admin"))
+	mux.Handle("GET /plugin-assets/{id}/{version}/{path...}", protect(pluginHandler.Assets, ""))
+	mux.Handle("POST /plugins/{id}/operations", protect(pluginHandler.Operations, ""))
+
 	mux.Handle("DELETE /public-links/{token}", protect(linksHandler.HandleDeletePublicLink, ""))
 
 	mux.Handle("GET /auth/me", protect(authHandler.HandleMe, ""))
@@ -179,6 +205,7 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("DELETE /servers/{id}/addons/{addonId}", protect(addonsHandler.HandleDeleteAddon, ""))
 
 	mux.Handle("POST /servers/{id}/start", protect(serverHandler.HandleStartServer, ""))
+	mux.Handle("POST /servers/{id}/eula", protect(serverHandler.HandleAcceptJavaEULA, ""))
 	mux.Handle("POST /servers/{id}/stop", protect(serverHandler.HandleStopServer, ""))
 	mux.Handle("POST /servers/{id}/restart", protect(serverHandler.HandleRestartServer, ""))
 	mux.Handle("POST /servers/{id}/kill", protect(serverHandler.HandleKillServer, ""))

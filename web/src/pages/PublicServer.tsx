@@ -15,6 +15,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../services/api';
 
 interface PublicServerInfo {
+  typeId?: string;
+  capabilities?: { players?: boolean };
   name: string;
   version: string;
   loader: string;
@@ -130,7 +132,7 @@ const PublicServer: React.FC = () => {
 
           <div className="tw:mb-4 tw:flex tw:items-center tw:gap-2 tw:text-sm tw:text-gray-400">
             <span className="tw:font-semibold tw:text-white">
-              {info.loader}
+              {info.typeId ?? info.loader}
             </span>
             <span>•</span>
             <span>{info.version}</span>
@@ -147,11 +149,12 @@ const PublicServer: React.FC = () => {
             {info.status}
           </div>
 
-          {info.status === 'RUNNING' && (
+          {info.status === 'RUNNING' && info.capabilities?.players === true && (
             <div className="tw:mb-6 tw:flex tw:items-center tw:gap-2 tw:rounded-full tw:border tw:border-white/10 tw:bg-white/5 tw:px-3 tw:py-1 tw:text-sm tw:text-gray-400">
               <div className="tw:h-2 tw:w-2 tw:rounded-full tw:bg-green-500"></div>
               <span className="tw:font-medium tw:text-white">
-                {info.onlinePlayers || 0} / {info.maxPlayers || 0}
+                {info.onlinePlayers ?? 'Unavailable'} /{' '}
+                {info.maxPlayers ?? 'Unavailable'}
               </span>
               <span>Players Online</span>
             </div>

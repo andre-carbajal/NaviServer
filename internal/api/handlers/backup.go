@@ -56,20 +56,26 @@ func (h *BackupHandler) HandleDownloadBackup(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "Missing backup name", http.StatusBadRequest)
 		return
 	}
-
+	var backup *domain.Backup
+	if h.Store != nil {
+		var err error
+		backup, err = h.Store.GetBackupByName(name)
+		if err != nil {
+			http.Error(w, "Backup metadata is unavailable", http.StatusServiceUnavailable)
+			return
+		}
+	}
 	userCtx := r.Context().Value(domain.UserContextKey)
 	if userCtx != nil {
 		claims := userCtx.(map[string]string)
+		if claims["role"] != "admin" && backup == nil {
+			http.Error(w, "Backup not found", http.StatusNotFound)
+			return
+		}
 		role := claims["role"]
 		userID := claims["id"]
 
 		if role != "admin" {
-			backup, err := h.Store.GetBackupByName(name)
-			if err != nil || backup == nil {
-				http.Error(w, "Backup not found", http.StatusNotFound)
-				return
-			}
-
 			if backup.ServerID == "" {
 				http.Error(w, "Forbidden", http.StatusForbidden)
 				return
@@ -95,7 +101,6 @@ func (h *BackupHandler) HandleDownloadBackup(w http.ResponseWriter, r *http.Requ
 			}
 		}
 	}
-
 	path, err := h.BackupManager.GetBackupFilePath(name)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
@@ -112,20 +117,26 @@ func (h *BackupHandler) HandleDeleteBackup(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Missing backup name", http.StatusBadRequest)
 		return
 	}
-
+	var backup *domain.Backup
+	if h.Store != nil {
+		var err error
+		backup, err = h.Store.GetBackupByName(name)
+		if err != nil {
+			http.Error(w, "Backup metadata is unavailable", http.StatusServiceUnavailable)
+			return
+		}
+	}
 	userCtx := r.Context().Value(domain.UserContextKey)
 	if userCtx != nil {
 		claims := userCtx.(map[string]string)
+		if claims["role"] != "admin" && backup == nil {
+			http.Error(w, "Backup not found", http.StatusNotFound)
+			return
+		}
 		role := claims["role"]
 		userID := claims["id"]
 
 		if role != "admin" {
-			backup, err := h.Store.GetBackupByName(name)
-			if err != nil || backup == nil {
-				http.Error(w, "Backup not found", http.StatusNotFound)
-				return
-			}
-
 			if backup.ServerID == "" {
 				http.Error(w, "Forbidden", http.StatusForbidden)
 				return
@@ -151,7 +162,6 @@ func (h *BackupHandler) HandleDeleteBackup(w http.ResponseWriter, r *http.Reques
 			}
 		}
 	}
-
 	if err := h.BackupManager.DeleteBackup(name); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -234,7 +244,6 @@ func (h *BackupHandler) HandleRestoreBackup(w http.ResponseWriter, r *http.Reque
 			}
 		}
 	}
-
 	if err := h.BackupManager.RestoreBackup(name, req.TargetServerID, req.NewServerName, req.NewServerRAM, req.NewServerLoader, req.NewServerVersion); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -259,7 +268,10 @@ func (h *BackupHandler) HandleListBackupsByServer(w http.ResponseWriter, r *http
 		role = claims["role"]
 		userID = claims["id"]
 	}
-
+	if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanControlPower }) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
 	backups, err := h.BackupManager.ListBackups(id, userID, role)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -317,7 +329,6 @@ func (h *BackupHandler) HandleUpdateBackup(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
-
 	if err := h.BackupManager.UpdateBackup(name, req.ServerID); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

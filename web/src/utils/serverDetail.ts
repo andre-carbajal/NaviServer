@@ -13,9 +13,12 @@ export const getPowerControlState = (
   powerAction: ServerPowerAction,
 ) => ({
   stopDisabled:
-    status === 'STARTING' || status === 'STOPPING' || powerAction !== null,
+    status === 'STARTING' ||
+    status === 'STOPPING' ||
+    powerAction !== null,
   moreDisabled: status === 'STARTING' || powerAction !== null,
-  restartDisabled: status === 'STOPPING' || powerAction !== null,
+  restartDisabled:
+    status === 'STOPPING' || powerAction !== null,
   killDisabled: powerAction !== null,
 });
 

@@ -120,6 +120,19 @@ func (c *Client) delete(path string) error {
 	return nil
 }
 
+func (c *Client) deleteAccepted(path string) error {
+	resp, err := c.doRequest(http.MethodDelete, path, nil)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted && resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return newAPIError(resp.StatusCode, body)
+	}
+	return nil
+}
+
 func (c *Client) put(path string, body interface{}) error {
 	resp, err := c.doRequest(http.MethodPut, path, body)
 	if err != nil {
@@ -128,6 +141,32 @@ func (c *Client) put(path string, body interface{}) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
+		bodyBytes, _ := io.ReadAll(resp.Body)
+		return newAPIError(resp.StatusCode, bodyBytes)
+	}
+	return nil
+}
+
+func (c *Client) putNoContent(path string, body interface{}) error {
+	resp, err := c.doRequest(http.MethodPut, path, body)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
+		bodyBytes, _ := io.ReadAll(resp.Body)
+		return newAPIError(resp.StatusCode, bodyBytes)
+	}
+	return nil
+}
+
+func (c *Client) postNoContent(path string, body interface{}) error {
+	resp, err := c.doRequest(http.MethodPost, path, body)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusAccepted {
 		bodyBytes, _ := io.ReadAll(resp.Body)
 		return newAPIError(resp.StatusCode, bodyBytes)
 	}

@@ -1,6 +1,9 @@
 package loader
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+)
 
 type loaderFactory func() ServerLoader
 
@@ -33,7 +36,7 @@ func GetLoader(loaderType string) (ServerLoader, error) {
 }
 
 func GetLoaderVersions(loaderType string, options LoaderOptions) ([]string, error) {
-	loader, err := GetLoader(loaderType)
+	loader, err := GetLoaderContext(options.Context, loaderType)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +44,7 @@ func GetLoaderVersions(loaderType string, options LoaderOptions) ([]string, erro
 }
 
 func GetLoaderMetadata(loaderType string, options LoaderOptions) (*LoaderMetadata, error) {
-	loader, err := GetLoader(loaderType)
+	loader, err := GetLoaderContext(options.Context, loaderType)
 	if err != nil {
 		return nil, err
 	}
@@ -50,4 +53,25 @@ func GetLoaderMetadata(loaderType string, options LoaderOptions) (*LoaderMetadat
 
 func GetAvailableLoaders() []string {
 	return []string{"vanilla", "paper", "fabric", "forge", "neoforge"}
+}
+
+// GetLoaderContext binds provider HTTP and installer cancellation to one operation.
+func GetLoaderContext(ctx context.Context, loaderType string) (ServerLoader, error) {
+	l, err := GetLoader(loaderType)
+	if err != nil {
+		return nil, err
+	}
+	switch v := l.(type) {
+	case *VanillaLoader:
+		v.Context = ctx
+	case *PaperLoader:
+		v.Context = ctx
+	case *FabricLoader:
+		v.Context = ctx
+	case *ForgeLoader:
+		v.Context = ctx
+	case *NeoForgeLoader:
+		v.Context = ctx
+	}
+	return l, nil
 }

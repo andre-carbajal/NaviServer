@@ -38,6 +38,19 @@ else
     go build -ldflags "${LDFLAGS}" -v -o dist/naviserver-server ./cmd/server
 fi
 
+echo "Building default Java plugin..."
+mkdir -p dist/plugins/minecraft-java
+if [[ "$OSTYPE" == "darwin"* ]]; then
+ GOOS=darwin GOARCH=amd64 go build -ldflags "${LDFLAGS}" -o dist/plugins/minecraft-java/minecraft-java-amd64 ./cmd/plugins/minecraft-java
+ GOOS=darwin GOARCH=arm64 go build -ldflags "${LDFLAGS}" -o dist/plugins/minecraft-java/minecraft-java-arm64 ./cmd/plugins/minecraft-java
+ lipo -create -output dist/plugins/minecraft-java/minecraft-java dist/plugins/minecraft-java/minecraft-java-{amd64,arm64}
+ rm dist/plugins/minecraft-java/minecraft-java-{amd64,arm64}
+else
+ go build -ldflags "${LDFLAGS}" -o dist/plugins/minecraft-java/minecraft-java ./cmd/plugins/minecraft-java
+fi
+
+dist/plugins/minecraft-java/minecraft-java --write-ui dist/plugins/minecraft-java
+
 echo "Building CLI..."
 if [[ "$OSTYPE" == "darwin"* ]]; then
     GOOS=darwin GOARCH=amd64 go build -ldflags "${LDFLAGS}" -v -o dist/naviserver-cli-amd64 ./cmd/cli
@@ -62,6 +75,7 @@ if [[ "$OSTYPE" == "darwin"* ]]; then
     cp "dist/naviserver-server" "${MACOS_DIR}/${APP_NAME}"
 
     cp -r "dist/web_dist" "${MACOS_DIR}/"
+    cp -r "dist/plugins" "${MACOS_DIR}/"
 
     cat > "${CONTENTS_DIR}/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

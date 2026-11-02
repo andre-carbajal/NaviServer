@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -1100,9 +1101,9 @@ func TestPersistentAddonCacheWritesAndReusesMetadata(t *testing.T) {
 	jarPath := filepath.Join(addonDir, "cached.jar")
 	writeTestJar(t, jarPath, "cached-content")
 
-	calls := 0
+	var calls atomic.Int64
 	m.httpClient = testAddonHTTPClient(func(method, url string) (int, string) {
-		calls++
+		calls.Add(1)
 		switch {
 		case strings.Contains(url, "/version_files/update"):
 			return 200, `{}`
@@ -1120,7 +1121,7 @@ func TestPersistentAddonCacheWritesAndReusesMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first ListAddons failed: %v", err)
 	}
-	if calls == 0 {
+	if calls.Load() == 0 {
 		t.Fatalf("expected first load to call metadata APIs")
 	}
 	if len(first.Items) != 1 || first.Items[0].ProjectID != "project-1" || first.Items[0].IconURL == "" {
@@ -1171,16 +1172,16 @@ func TestPersistentAddonCacheInvalidatesChangedFile(t *testing.T) {
 	}
 	writeTestPersistentCache(t, addonDir, cache)
 
-	calls := 0
+	var calls atomic.Int64
 	m.httpClient = testAddonHTTPClient(func(method, url string) (int, string) {
-		calls++
+		calls.Add(1)
 		return 200, `{}`
 	})
 	response, err := m.ListAddons(t.Context(), srv.ID)
 	if err != nil {
 		t.Fatalf("ListAddons failed: %v", err)
 	}
-	if calls == 0 {
+	if calls.Load() == 0 {
 		t.Fatalf("expected stale cache to trigger metadata refresh")
 	}
 	if len(response.Items) != 1 || response.Items[0].ProjectID == "stale-project" {
@@ -1220,9 +1221,9 @@ func TestSyncAddonsBypassesPersistentCache(t *testing.T) {
 	}
 	writeTestPersistentCache(t, addonDir, cache)
 
-	calls := 0
+	var calls atomic.Int64
 	m.httpClient = testAddonHTTPClient(func(method, url string) (int, string) {
-		calls++
+		calls.Add(1)
 		switch {
 		case strings.Contains(url, "/version_files/update"):
 			return 200, `{}`
@@ -1239,7 +1240,7 @@ func TestSyncAddonsBypassesPersistentCache(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SyncAddons failed: %v", err)
 	}
-	if calls == 0 {
+	if calls.Load() == 0 {
 		t.Fatalf("expected SyncAddons to call metadata APIs")
 	}
 	if len(response.Items) != 1 || response.Items[0].ProjectID != "fresh-project" {

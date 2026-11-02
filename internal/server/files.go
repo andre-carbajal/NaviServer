@@ -2,9 +2,13 @@ package server
 
 import (
 	"archive/zip"
+	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -19,93 +23,130 @@ type FileEntry struct {
 	LastModified time.Time `json:"lastModified"`
 }
 
-func (m *Manager) sanitizePath(serverID, requestPath string) (string, error) {
+func (m *Manager) openServerRoot(serverID string) (*os.Root, error) {
 	srv, err := m.GetServer(serverID)
-	if err != nil {
-		return "", err
-	}
-	if srv == nil {
-		return "", fmt.Errorf("server not found")
-	}
-
-	folderName := srv.FolderName
-	if folderName == "" {
-		folderName = serverID
-	}
-	serverRoot := filepath.Join(m.ServersPath, folderName)
-
-	cleanRequestPath := filepath.Clean(requestPath)
-
-	cleanRequestPath = strings.TrimPrefix(cleanRequestPath, "/")
-	cleanRequestPath = strings.TrimPrefix(cleanRequestPath, "\\")
-
-	fullPath := filepath.Join(serverRoot, cleanRequestPath)
-
-	if !strings.HasPrefix(fullPath, serverRoot+string(os.PathSeparator)) && fullPath != serverRoot {
-		return "", fmt.Errorf("access denied: path outside server directory")
-	}
-
-	return fullPath, nil
-}
-
-func (m *Manager) ListFiles(serverID, requestPath string) ([]FileEntry, error) {
-	fullPath, err := m.sanitizePath(serverID, requestPath)
 	if err != nil {
 		return nil, err
 	}
+	if srv == nil {
+		return nil, fmt.Errorf("server not found")
+	}
+	folder := srv.FolderName
+	if folder == "" {
+		folder = serverID
+	}
+	if folder == "" || folder == "." || folder == ".." || filepath.Base(folder) != folder || strings.ContainsAny(folder, `/\\`) {
+		return nil, fmt.Errorf("invalid server folder")
+	}
 
-	info, err := os.Stat(fullPath)
+	// shortcut: os.Root does not fence bind mounts, so server trees must not contain untrusted mounted filesystems.
+	servers, err := os.OpenRoot(m.ServersPath)
+	if err != nil {
+		return nil, err
+	}
+	defer servers.Close()
+	before, err := servers.Lstat(folder)
+	if err != nil {
+		return nil, err
+	}
+	if !before.IsDir() || before.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("server folder is not a regular directory")
+	}
+	root, err := servers.OpenRoot(folder)
+	if err != nil {
+		return nil, err
+	}
+	after, err := root.Stat(".")
+	if err != nil || !os.SameFile(before, after) {
+		_ = root.Close()
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("server folder changed while opening")
+	}
+	return root, nil
+}
+
+func serverRelativePath(requestPath string) (string, error) {
+	if strings.IndexByte(requestPath, 0) >= 0 {
+		return "", fmt.Errorf("invalid path")
+	}
+	clean := path.Clean(strings.TrimLeft(strings.ReplaceAll(requestPath, `\`, "/"), "/"))
+	if clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", fmt.Errorf("access denied: path outside server directory")
+	}
+	local := filepath.FromSlash(clean)
+	if filepath.IsAbs(local) || filepath.VolumeName(local) != "" {
+		return "", fmt.Errorf("access denied: path outside server directory")
+	}
+	return local, nil
+}
+
+func (m *Manager) fileRoot(serverID, requestPath string) (*os.Root, string, error) {
+	relative, err := serverRelativePath(requestPath)
+	if err != nil {
+		return nil, "", err
+	}
+	root, err := m.openServerRoot(serverID)
+	if err != nil {
+		return nil, "", err
+	}
+	return root, relative, nil
+}
+
+func (m *Manager) ListFiles(serverID, requestPath string) ([]FileEntry, error) {
+	root, relative, err := m.fileRoot(serverID, requestPath)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+
+	info, err := root.Stat(relative)
 	if err != nil {
 		return nil, err
 	}
 	if !info.IsDir() {
 		return nil, fmt.Errorf("path is not a directory")
 	}
-
-	entries, err := os.ReadDir(fullPath)
+	entries, err := fs.ReadDir(root.FS(), filepath.ToSlash(relative))
 	if err != nil {
 		return nil, err
 	}
-
-	files := make([]FileEntry, 0)
+	base := filepath.ToSlash(relative)
+	if base == "." {
+		base = ""
+	}
+	files := make([]FileEntry, 0, len(entries))
 	for _, entry := range entries {
 		info, err := entry.Info()
 		if err != nil {
 			continue
 		}
-
-		relPath := filepath.Join(requestPath, entry.Name())
-		relPath = strings.ReplaceAll(relPath, "\\", "/")
-		if !strings.HasPrefix(relPath, "/") {
-			relPath = "/" + relPath
-		}
-
+		entryPath := path.Join(base, entry.Name())
 		files = append(files, FileEntry{
 			Name:         entry.Name(),
-			Path:         relPath,
+			Path:         "/" + entryPath,
 			IsDirectory:  entry.IsDir(),
 			Size:         info.Size(),
 			LastModified: info.ModTime(),
 		})
 	}
-
 	sort.Slice(files, func(i, j int) bool {
 		if files[i].IsDirectory != files[j].IsDirectory {
 			return files[i].IsDirectory
 		}
 		return strings.ToLower(files[i].Name) < strings.ToLower(files[j].Name)
 	})
-
 	return files, nil
 }
 
 func (m *Manager) ReadFile(serverID, requestPath string) ([]byte, error) {
-	fullPath, err := m.sanitizePath(serverID, requestPath)
+	root, relative, err := m.fileRoot(serverID, requestPath)
 	if err != nil {
 		return nil, err
 	}
-
-	info, err := os.Stat(fullPath)
+	defer root.Close()
+	info, err := root.Stat(relative)
 	if err != nil {
 		return nil, err
 	}
@@ -115,75 +156,100 @@ func (m *Manager) ReadFile(serverID, requestPath string) ([]byte, error) {
 	if info.Size() > 10*1024*1024 {
 		return nil, fmt.Errorf("file too large to read (max 10MB)")
 	}
-
-	return os.ReadFile(fullPath)
+	return root.ReadFile(relative)
 }
 
 func (m *Manager) WriteFile(serverID, requestPath string, content []byte) error {
-	fullPath, err := m.sanitizePath(serverID, requestPath)
+	root, relative, err := m.fileRoot(serverID, requestPath)
 	if err != nil {
 		return err
 	}
-
-	if err := os.MkdirAll(filepath.Dir(fullPath), 0755); err != nil {
+	defer root.Close()
+	if err := root.MkdirAll(filepath.Dir(relative), 0755); err != nil {
 		return fmt.Errorf("failed to create directories: %w", err)
 	}
-
-	return os.WriteFile(fullPath, content, 0644)
+	return root.WriteFile(relative, content, 0644)
 }
 
 func (m *Manager) CreateDirectory(serverID, requestPath string) error {
-	fullPath, err := m.sanitizePath(serverID, requestPath)
+	root, relative, err := m.fileRoot(serverID, requestPath)
 	if err != nil {
 		return err
 	}
-	return os.MkdirAll(fullPath, 0755)
+	defer root.Close()
+	return root.MkdirAll(relative, 0755)
 }
 
 func (m *Manager) DeleteFile(serverID, requestPath string) error {
-	fullPath, err := m.sanitizePath(serverID, requestPath)
+	root, relative, err := m.fileRoot(serverID, requestPath)
 	if err != nil {
 		return err
 	}
-	return os.RemoveAll(fullPath)
+	defer root.Close()
+	if relative == "." {
+		return fmt.Errorf("cannot delete the server root")
+	}
+	return root.RemoveAll(relative)
 }
 
 func (m *Manager) RenameFile(serverID, oldPath, newPath string) error {
-	fullOldPath, err := m.sanitizePath(serverID, oldPath)
+	root, oldRelative, err := m.fileRoot(serverID, oldPath)
 	if err != nil {
 		return err
 	}
-	fullNewPath, err := m.sanitizePath(serverID, newPath)
+	defer root.Close()
+	newRelative, err := serverRelativePath(newPath)
 	if err != nil {
 		return err
 	}
-	return os.Rename(fullOldPath, fullNewPath)
+	if oldRelative == "." || newRelative == "." {
+		return fmt.Errorf("cannot rename the server root")
+	}
+	return root.Rename(oldRelative, newRelative)
 }
 
 func (m *Manager) DownloadFile(serverID, requestPath string) (io.ReadCloser, error) {
-	fullPath, err := m.sanitizePath(serverID, requestPath)
+	root, relative, err := m.fileRoot(serverID, requestPath)
 	if err != nil {
 		return nil, err
 	}
-
-	info, err := os.Stat(fullPath)
+	f, err := root.Open(relative)
+	_ = root.Close()
 	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
 		return nil, err
 	}
 	if info.IsDir() {
+		_ = f.Close()
 		return nil, fmt.Errorf("cannot download directory")
 	}
-
-	return os.Open(fullPath)
+	return f, nil
 }
 
 func (m *Manager) DownloadDirectory(serverID, requestPath string, w io.Writer) error {
-	fullPath, err := m.sanitizePath(serverID, requestPath)
+	root, _, err := m.fileRoot(serverID, requestPath)
 	if err != nil {
 		return err
 	}
+	defer root.Close()
+	return WriteDirectoryArchive(context.Background(), root, requestPath, w)
+}
 
-	info, err := os.Stat(fullPath)
+// WriteDirectoryArchive creates a symlink-rejecting zip from a path inside an
+// already scoped server root. The caller owns the output size limit.
+func WriteDirectoryArchive(ctx context.Context, root *os.Root, requestPath string, w io.Writer) error {
+	if ctx == nil || root == nil || w == nil {
+		return fmt.Errorf("directory archive is not configured")
+	}
+	relative, err := serverRelativePath(requestPath)
+	if err != nil {
+		return err
+	}
+	info, err := root.Stat(relative)
 	if err != nil {
 		return err
 	}
@@ -192,54 +258,68 @@ func (m *Manager) DownloadDirectory(serverID, requestPath string, w io.Writer) e
 	}
 
 	archive := zip.NewWriter(w)
-	defer archive.Close()
-
-	return filepath.Walk(fullPath, func(path string, info os.FileInfo, err error) error {
+	walkRoot := filepath.ToSlash(relative)
+	walkErr := fs.WalkDir(root.FS(), walkRoot, func(name string, entry fs.DirEntry, err error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err != nil {
 			return err
 		}
-
-		if info.IsDir() {
+		if entry.Type()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("symbolic links cannot be included in a directory download")
+		}
+		if entry.IsDir() {
 			return nil
 		}
-
-		relPath, err := filepath.Rel(fullPath, path)
+		zipName := name
+		if walkRoot == "." {
+			zipName = strings.TrimPrefix(name, "./")
+		} else if name == walkRoot {
+			return nil
+		} else {
+			zipName = strings.TrimPrefix(name, walkRoot+"/")
+		}
+		file, err := root.Open(filepath.FromSlash(name))
 		if err != nil {
 			return err
 		}
-
-		f, err := os.Open(path)
+		zipFile, err := archive.Create(zipName)
 		if err != nil {
+			_ = file.Close()
 			return err
 		}
-		defer f.Close()
-
-		zipFile, err := archive.Create(relPath)
-		if err != nil {
-			return err
-		}
-
-		_, err = io.Copy(zipFile, f)
-		return err
+		_, copyErr := io.Copy(zipFile, contextReader{ctx: ctx, reader: file})
+		return errors.Join(copyErr, file.Close())
 	})
+	return errors.Join(walkErr, archive.Close())
+}
+
+type contextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r contextReader) Read(data []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(data)
 }
 
 func (m *Manager) UploadFile(serverID, requestPath string, content io.Reader) error {
-	fullPath, err := m.sanitizePath(serverID, requestPath)
+	root, relative, err := m.fileRoot(serverID, requestPath)
 	if err != nil {
 		return err
 	}
-
-	if err := os.MkdirAll(filepath.Dir(fullPath), 0755); err != nil {
+	defer root.Close()
+	if err := root.MkdirAll(filepath.Dir(relative), 0755); err != nil {
 		return fmt.Errorf("failed to create directories: %w", err)
 	}
-
-	f, err := os.Create(fullPath)
+	file, err := root.OpenFile(relative, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-
-	_, err = io.Copy(f, content)
-	return err
+	_, copyErr := io.Copy(file, content)
+	return errors.Join(copyErr, file.Close())
 }

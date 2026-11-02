@@ -226,6 +226,7 @@ const Backups: React.FC = () => {
     } catch (error) {
       console.error('Failed to initiate backup creation:', error);
       removeCreatingBackup(requestId);
+      setCreateModalOpen(false);
       await showAlert({
         title: 'Backup Failed',
         message: 'Failed to start backup creation.',
@@ -280,14 +281,14 @@ const Backups: React.FC = () => {
 
   const handleRestore = async (backupName: string, data: RestoreData) => {
     await api.restoreBackup(backupName, data);
-    await Promise.all([
-      refreshServers(),
-      showAlert({
-        title: 'Backup Restored',
-        message: 'Backup restored successfully.',
-        variant: 'success',
-      }),
-    ]);
+    await refreshServers();
+    setRestoreModalOpen(false);
+    setSelectedBackup(null);
+    await showAlert({
+      title: 'Backup Restored',
+      message: 'Backup restored successfully.',
+      variant: 'success',
+    });
   };
 
   const handleUploadClick = () => {

@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"io"
 	"log/slog"
 	"naviserver/internal/jvm"
+	"naviserver/internal/plugins"
 	"naviserver/internal/runner/strategy"
 	"naviserver/internal/server"
 	"naviserver/internal/storage"
@@ -16,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -27,15 +30,23 @@ import (
 )
 
 type Supervisor struct {
-	Store       *storage.GormStore
-	JVM         *jvm.Manager
-	HubManager  *ws.HubManager
-	ServersPath string
-	processes   map[string]*ActiveProcess
-	mu          sync.Mutex
+	Plugins              *plugins.Manager
+	containerEngine      containerRuntime
+	RuntimesPath         string
+	instances            sync.Map
+	endpointReservations map[string][]sdk.Endpoint
+	Store                *storage.GormStore
+	JVM                  *jvm.Manager
+	HubManager           *ws.HubManager
+	ServersPath          string
+	processes            map[string]*ActiveProcess
+	mu                   sync.Mutex
 }
 
 type ActiveProcess struct {
+	StopCommand   string
+	StopTimeout   time.Duration
+	Container     *containerSession
 	Cmd           *exec.Cmd
 	Stdin         io.WriteCloser
 	Cancel        context.CancelFunc
@@ -171,11 +182,33 @@ func (s *Supervisor) Shutdown(ctx context.Context) error {
 	return errors.Join(shutdownErrors...)
 }
 
-func (s *Supervisor) StartServer(serverID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Supervisor) checkJavaEULA(serverID string, srv *domain.Server) error {
+	checkJavaEULA := s.Plugins == nil
+	if s.Plugins != nil && srv.PluginID != "" {
+		_, pluginErr := s.Plugins.Get(srv.PluginID)
+		checkJavaEULA = pluginErr == nil
+	}
+	if !server.IsJavaServer(srv) || !checkJavaEULA {
+		return nil
+	}
+	accepted, err := server.NewManager(s.ServersPath, s.Store, nil).JavaEULAAccepted(serverID)
+	if err != nil {
+		return fmt.Errorf("check Minecraft EULA: %w", err)
+	}
+	if !accepted {
+		return server.ErrJavaEULARequired
+	}
+	return nil
+}
 
-	if _, exists := s.processes[serverID]; exists {
+func (s *Supervisor) StartServer(serverID string) error {
+	release, err := s.acquireInstance(serverID)
+	if err != nil {
+		return err
+	}
+	defer release()
+
+	if s.IsRunning(serverID) {
 		return fmt.Errorf("server is already running")
 	}
 
@@ -185,6 +218,9 @@ func (s *Supervisor) StartServer(serverID string) error {
 	}
 	if srv == nil {
 		return fmt.Errorf("server not found")
+	}
+	if err := s.checkJavaEULA(serverID, srv); err != nil {
+		return err
 	}
 
 	folderName := srv.FolderName
@@ -198,35 +234,89 @@ func (s *Supervisor) StartServer(serverID string) error {
 		return fmt.Errorf("error getting absolute path for server: %w", err)
 	}
 
-	if err := checkPortAvailable(srv.Port); err != nil {
-		slog.Info("Port is busy, attempting to allocate a new one", "port", srv.Port)
-		newPort, err := server.AllocatePort(s.Store)
+	var cmd *exec.Cmd
+	var containerPlan *sdk.ContainerPlan
+	var managedContainer *containerSession
+	stopCommand := "stop"
+	readyPattern := ""
+	readinessTimeoutSeconds := 0
+	stopPlan := sdk.StopPlan{}
+	if s.Plugins != nil {
+		if srv.PluginID == "" {
+			return fmt.Errorf("server is not associated with a game plugin")
+		}
+		execution, planErr := s.pluginCommand(srv, absServerDir)
+		err = planErr
 		if err != nil {
-			return fmt.Errorf("failed to allocate new port: %w", err)
+			return err
+		}
+		cmd = execution.Command
+		containerPlan = execution.Container
+		stopPlan = execution.Stop
+		stopCommand = stopPlan.Command
+		readyPattern = execution.ReadyPattern
+		readinessTimeoutSeconds = execution.ReadinessTimeoutSeconds
+	} else {
+		if err := checkPortAvailable(srv.Port); err != nil {
+			slog.Info("Port is busy, attempting to allocate a new one", "port", srv.Port)
+			newPort, err := server.AllocatePort(s.Store)
+			if err != nil {
+				return fmt.Errorf("failed to allocate new port: %w", err)
+			}
+
+			if err := s.Store.UpdateServerPort(srv.ID, newPort); err != nil {
+				return fmt.Errorf("failed to update server port in database: %w", err)
+			}
+			srv.Port = newPort
+			slog.Info("Reassigned server to new port", "server", srv.Name, "port", newPort)
 		}
 
-		if err := s.Store.UpdateServerPort(srv.ID, newPort); err != nil {
-			return fmt.Errorf("failed to update server port in database: %w", err)
+		configFile := filepath.Join(absServerDir, "server.properties")
+		if err := ensurePortInProperties(configFile, srv.Port); err != nil {
+			slog.Warn("Could not update server.properties", "error", err)
 		}
-		srv.Port = newPort
-		slog.Info("Reassigned server to new port", "server", srv.Name, "port", newPort)
+
+		javaVersion := jvm.ResolveJavaVersion(srv.Version, srv.JavaVersion)
+		javaPath, err := s.JVM.EnsureJava(javaVersion)
+		if err != nil {
+			return fmt.Errorf("error preparing Java: %w", err)
+		}
+
+		runner := strategy.GetRunner(srv.Loader)
+		cmd, err = runner.BuildCommand(javaPath, absServerDir, srv.RAM, srv.CustomArgs)
+		if err != nil {
+			return err
+		}
+
 	}
 
-	configFile := filepath.Join(absServerDir, "server.properties")
-	if err := ensurePortInProperties(configFile, srv.Port); err != nil {
-		slog.Warn("Could not update server.properties", "error", err)
+	var readiness *regexp.Regexp
+	if readyPattern != "" {
+		readiness, err = regexp.Compile(readyPattern)
+		if err != nil {
+			return fmt.Errorf("invalid plugin readiness pattern: %w", err)
+		}
 	}
 
-	javaVersion := jvm.ResolveJavaVersion(srv.Version, srv.JavaVersion)
-	javaPath, err := s.JVM.EnsureJava(javaVersion)
-	if err != nil {
-		return fmt.Errorf("error preparing Java: %w", err)
+	endpoints := srv.Endpoints
+	if len(endpoints) == 0 && s.Plugins == nil {
+		endpoints = []sdk.Endpoint{{Name: "legacy", Protocol: "tcp", Port: srv.Port}}
 	}
-
-	runner := strategy.GetRunner(srv.Loader)
-	cmd, err := runner.BuildCommand(javaPath, absServerDir, srv.RAM, srv.CustomArgs)
+	releaseEndpoints, err := s.reserveEndpoints(serverID, endpoints)
 	if err != nil {
 		return err
+	}
+	launched := false
+	defer func() {
+		if !launched {
+			releaseEndpoints()
+		}
+	}()
+	if containerPlan != nil {
+		cmd, managedContainer, err = s.prepareContainer(srv, *containerPlan)
+		if err != nil {
+			return err
+		}
 	}
 
 	prepareCommand(cmd)
@@ -250,6 +340,8 @@ func (s *Supervisor) StartServer(serverID string) error {
 
 	ctx, cancel := context.WithCancel(context.Background())
 
+	ready := make(chan struct{})
+	var readyOnce sync.Once
 	go func() {
 		scanner := bufio.NewScanner(stdout)
 		for scanner.Scan() {
@@ -258,6 +350,9 @@ func (s *Supervisor) StartServer(serverID string) error {
 				return
 			default:
 				text := scanner.Text()
+				if readiness != nil && readiness.MatchString(text) {
+					readyOnce.Do(func() { close(ready) })
+				}
 				hub.Broadcast([]byte(text))
 			}
 		}
@@ -295,33 +390,72 @@ func (s *Supervisor) StartServer(serverID string) error {
 
 	if err := cmd.Start(); err != nil {
 		cancel()
+		s.stopContainerAfterAttach(managedContainer, err)
 		return fmt.Errorf("failed to start: %w", err)
 	}
+	if managedContainer != nil {
+		managedContainer.record.State = "running"
+		if err := s.Store.SaveContainerExecution(managedContainer.record); err != nil {
+			ctx, stopCancel := context.WithTimeout(context.Background(), 15*time.Second)
+			killErr := managedContainer.runtime.Kill(ctx, managedContainer.record.ContainerID, managedContainer.owner)
+			stopCancel()
+			cancel()
+			if killErr != nil {
+				slog.Warn("could not stop container after journal update failure", "server", serverID, "error", killErr)
+			}
+			if processErr := cmd.Process.Kill(); processErr != nil && !errors.Is(processErr, os.ErrProcessDone) {
+				slog.Warn("could not stop console attachment after journal update failure", "server", serverID, "error", processErr)
+			}
+			_ = cmd.Wait()
+			s.stopContainerAfterAttach(managedContainer, err)
+			return fmt.Errorf("could not journal running container: %w", err)
+		}
+	}
 
-	if err := s.Store.UpdateStatus(serverID, "RUNNING"); err != nil {
+	initialStatus := "RUNNING"
+	if readyPattern != "" {
+		initialStatus = "STARTING"
+	}
+	if err := s.Store.UpdateStatus(serverID, initialStatus); err != nil {
+		if managedContainer != nil {
+			ctx, stopCancel := context.WithTimeout(context.Background(), 15*time.Second)
+			if killErr := managedContainer.runtime.Kill(ctx, managedContainer.record.ContainerID, managedContainer.owner); killErr != nil {
+				slog.Warn("could not stop container after status update failure", "error", killErr)
+			}
+			stopCancel()
+		}
 		cancel()
 		if killErr := cmd.Process.Kill(); killErr != nil {
 			slog.Warn("could not clean up process after status update failure", "error", killErr)
 		}
-		_ = cmd.Wait()
+		waitErr := cmd.Wait()
+		s.stopContainerAfterAttach(managedContainer, waitErr)
 		return fmt.Errorf("could not update status to RUNNING: %w", err)
 	}
 
 	done := make(chan struct{})
+	s.mu.Lock()
 	s.processes[serverID] = &ActiveProcess{
-		Cmd:       cmd,
-		Stdin:     stdin,
-		Cancel:    cancel,
-		StartedAt: time.Now(),
-		Done:      done,
+		StopCommand: stopCommand,
+		StopTimeout: time.Duration(stopPlan.TimeoutSeconds) * time.Second,
+		Container:   managedContainer,
+		Cmd:         cmd,
+		Stdin:       stdin,
+		Cancel:      cancel,
+		StartedAt:   time.Now(),
+		Done:        done,
 	}
 
-	go func(id string, c *exec.Cmd, cancelFunc context.CancelFunc) {
+	s.mu.Unlock()
+	launched = true
+	go func(id string, c *exec.Cmd, cancelFunc context.CancelFunc, container *containerSession) {
 		err := c.Wait()
+		s.stopContainerAfterAttach(container, err)
 		cancelFunc()
 
 		s.mu.Lock()
 		delete(s.processes, id)
+		delete(s.endpointReservations, id)
 		s.mu.Unlock()
 
 		hub := s.HubManager.GetHub(id)
@@ -339,7 +473,53 @@ func (s *Supervisor) StartServer(serverID string) error {
 			slog.Warn("could not update status to STOPPED", "error", uerr)
 		}
 		close(done)
-	}(serverID, cmd, cancel)
+	}(serverID, cmd, cancel, managedContainer)
+
+	if readyPattern != "" {
+		markReady := func() error {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			active := s.processes[serverID]
+			if active == nil || active.stopRequested || active.killRequested {
+				return fmt.Errorf("server stopped before becoming ready")
+			}
+			return s.Store.UpdateStatus(serverID, "RUNNING")
+		}
+		if readinessTimeoutSeconds > 0 {
+			timer := time.NewTimer(time.Duration(readinessTimeoutSeconds) * time.Second)
+			defer timer.Stop()
+			select {
+			case <-ready:
+				if err := markReady(); err != nil {
+					_ = s.requestStop(serverID, gracefulShutdownTimeout)
+					return fmt.Errorf("server reported readiness but status could not be updated: %w", err)
+				}
+			case <-done:
+				return fmt.Errorf("server exited before becoming ready")
+			case <-timer.C:
+				select {
+				case <-ready:
+					if err := markReady(); err != nil {
+						return fmt.Errorf("server stopped before becoming ready: %w", err)
+					}
+					return nil
+				case <-done:
+					return fmt.Errorf("server exited before becoming ready")
+				default:
+				}
+				_ = s.requestStop(serverID, gracefulShutdownTimeout)
+				return fmt.Errorf("server readiness timed out after %d seconds", readinessTimeoutSeconds)
+			}
+		} else {
+			go func() {
+				select {
+				case <-ready:
+					_ = markReady()
+				case <-done:
+				}
+			}()
+		}
+	}
 
 	return nil
 }
@@ -375,7 +555,7 @@ func (s *Supervisor) requestStop(serverID string, fallbackTimeout time.Duration)
 		return nil
 	}
 
-	if _, err := io.WriteString(proc.Stdin, "stop\n"); err != nil {
+	if _, err := io.WriteString(proc.Stdin, stopCommand(proc)+"\n"); err != nil {
 		if killErr := s.forceKillProcess(serverID, proc); killErr != nil {
 			return errors.Join(err, killErr)
 		}
@@ -384,6 +564,9 @@ func (s *Supervisor) requestStop(serverID string, fallbackTimeout time.Duration)
 	}
 
 	if fallbackTimeout > 0 {
+		if proc.StopTimeout > 0 {
+			fallbackTimeout = proc.StopTimeout
+		}
 		s.watchStopTimeout(serverID, proc, fallbackTimeout)
 	}
 
@@ -425,19 +608,28 @@ func (s *Supervisor) forceKillProcess(serverID string, proc *ActiveProcess) erro
 		slog.Warn("could not update status to STOPPING", "error", err)
 	}
 
+	var killErrors []error
+	if proc.Container != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		if err := proc.Container.runtime.Kill(ctx, proc.Container.record.ContainerID, proc.Container.owner); err != nil {
+			killErrors = append(killErrors, fmt.Errorf("failed to kill owned container: %w", err))
+		}
+		cancel()
+	}
 	if proc.Cancel != nil {
 		proc.Cancel()
 	}
 
 	if proc.Cmd == nil || proc.Cmd.Process == nil {
-		return fmt.Errorf("server process is not available")
+		killErrors = append(killErrors, fmt.Errorf("server process is not available"))
+	} else if err := proc.Cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		killErrors = append(killErrors, fmt.Errorf("failed to kill server process: %w", err))
 	}
 
-	if err := proc.Cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
-		return fmt.Errorf("failed to kill server process: %w", err)
+	if err := s.waitForProcessDone(proc); err != nil {
+		killErrors = append(killErrors, err)
 	}
-
-	return s.waitForProcessDone(proc)
+	return errors.Join(killErrors...)
 }
 
 func (s *Supervisor) waitForProcessDone(proc *ActiveProcess) error {
@@ -463,6 +655,15 @@ func (s *Supervisor) RestartServer(serverID string) error {
 func (s *Supervisor) restartServerWithTimeout(serverID string, timeout time.Duration) error {
 	if !s.IsRunning(serverID) {
 		return s.StartServer(serverID)
+	}
+	srv, err := s.Store.GetServerByID(serverID)
+	if err != nil {
+		return err
+	}
+	if srv != nil {
+		if err := s.checkJavaEULA(serverID, srv); err != nil {
+			return err
+		}
 	}
 
 	if err := s.requestStop(serverID, 0); err != nil {
@@ -536,7 +737,7 @@ func (s *Supervisor) GetServerStats(serverID string) (*domain.ServerStats, error
 	}
 
 	if !exists {
-		if srv != nil && srv.Status == "RUNNING" {
+		if s.Plugins == nil && srv != nil && srv.Status == "RUNNING" {
 			mcServer, err := mcstatus.NewJavaServer(fmt.Sprintf("127.0.0.1:%d", srv.Port))
 			if err == nil {
 				status, err := mcServer.Status()
@@ -559,7 +760,17 @@ func (s *Supervisor) GetServerStats(serverID string) (*domain.ServerStats, error
 		return stats, nil
 	}
 
-	if proc.Cmd != nil && proc.Cmd.Process != nil {
+	if proc.Container != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		containerStats, err := proc.Container.runtime.Stats(ctx, proc.Container.record.ContainerID, proc.Container.owner)
+		cancel()
+		if err != nil {
+			slog.Warn("could not read owned container stats", "server", serverID, "error", err)
+		} else {
+			stats.CPU = containerStats.CPUPercent
+			stats.RAM = containerStats.MemoryBytes
+		}
+	} else if proc.Cmd != nil && proc.Cmd.Process != nil {
 		p, err := process.NewProcess(int32(proc.Cmd.Process.Pid))
 		if err == nil {
 			if cpu, err := p.CPUPercent(); err == nil {
@@ -575,25 +786,29 @@ func (s *Supervisor) GetServerStats(serverID string) (*domain.ServerStats, error
 		stats.UptimeSeconds = int64(time.Since(proc.StartedAt).Seconds())
 	}
 
-	mcServer, err := mcstatus.NewJavaServer(fmt.Sprintf("127.0.0.1:%d", srv.Port))
-	if err == nil {
-		status, err := mcServer.Status()
+	if s.Plugins != nil && srv != nil && srv.PluginID != "" {
+		s.pluginMetrics(srv, stats)
+	} else {
+		mcServer, err := mcstatus.NewJavaServer(fmt.Sprintf("127.0.0.1:%d", srv.Port))
 		if err == nil {
-			if s, ok := status.(*mcstatus.JavaStatusResponse); ok {
-				stats.OnlinePlayers = s.Players.Online
-				stats.MaxPlayers = s.Players.Max
-				players := make([]domain.Player, 0, len(s.Players.Sample))
-				for _, player := range s.Players.Sample {
-					players = append(players, domain.Player{
-						Name: player.Name,
-						ID:   player.ID,
-					})
+			status, err := mcServer.Status()
+			if err == nil {
+				if s, ok := status.(*mcstatus.JavaStatusResponse); ok {
+					stats.OnlinePlayers = s.Players.Online
+					stats.MaxPlayers = s.Players.Max
+					players := make([]domain.Player, 0, len(s.Players.Sample))
+					for _, player := range s.Players.Sample {
+						players = append(players, domain.Player{
+							Name: player.Name,
+							ID:   player.ID,
+						})
+					}
+					stats.Players = players
 				}
-				stats.Players = players
 			}
 		}
-	}
 
+	}
 	return stats, nil
 }
 

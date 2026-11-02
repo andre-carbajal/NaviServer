@@ -224,4 +224,5 @@ describe('useConsole', () => {
 
     unmount();
   });
+
 });

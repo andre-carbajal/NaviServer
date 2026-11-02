@@ -2,11 +2,15 @@ package server
 
 import (
 	"fmt"
+	pluginsdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"image"
 	"image/png"
 	"naviserver/internal/domain"
 	"naviserver/internal/jvm"
 	"naviserver/internal/loader"
+	"naviserver/internal/operations"
+	"naviserver/internal/plugins"
+	"naviserver/internal/recipes"
 	"naviserver/internal/storage"
 	"os"
 	"path/filepath"
@@ -19,9 +23,15 @@ import (
 )
 
 type Manager struct {
-	ServersPath string
-	Store       *storage.GormStore
-	Java        JavaEnsurer
+	Jobs           *operations.Registry
+	AcquireStopped func(string) (func(), error)
+	PluginContext  func(*domain.Server) pluginsdk.ServerContext
+	Plugins        *plugins.Manager
+	RuntimesPath   string
+	ServersPath    string
+	Store          *storage.GormStore
+	Java           JavaEnsurer
+	RecipeFetcher  recipes.Fetcher
 }
 
 type JavaEnsurer interface {
@@ -306,7 +316,7 @@ func (m *Manager) CreateServer(name string, loaderType string, options loader.Lo
 	if progressChan != nil {
 		progressChan <- domain.ProgressEvent{Message: "Configuring server..."}
 	}
-	os.WriteFile(filepath.Join(serverDir, "eula.txt"), []byte("eula=true"), 0644)
+	os.WriteFile(filepath.Join(serverDir, "eula.txt"), []byte("eula=false"), 0644)
 
 	if err := UpdateServerProperties(serverDir, assignedPort); err != nil {
 		fmt.Printf("Warning: Could not write server.properties: %v\n", err)
@@ -333,11 +343,19 @@ func (m *Manager) CreateServer(name string, loaderType string, options loader.Lo
 }
 
 func (m *Manager) GetServer(id string) (*domain.Server, error) {
-	return m.Store.GetServerByID(id)
+	record, err := m.Store.GetServerByID(id)
+	if record != nil {
+		m.decorate(record)
+	}
+	return record, err
 }
 
 func (m *Manager) ListServers() ([]domain.Server, error) {
-	return m.Store.ListServers()
+	records, err := m.Store.ListServers()
+	for i := range records {
+		m.decorate(&records[i])
+	}
+	return records, err
 }
 
 func (m *Manager) UpdateServer(id string, name *string, ram *int, customArgs *string, javaVersion *int) error {
@@ -380,6 +398,13 @@ func (m *Manager) UpdateServer(id string, name *string, ram *int, customArgs *st
 }
 
 func (m *Manager) DeleteServer(id string) error {
+	if m.AcquireStopped != nil {
+		release, err := m.AcquireStopped(id)
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
 	srv, err := m.Store.GetServerByID(id)
 	if err != nil || srv == nil {
 		return fmt.Errorf("server not found in DB")

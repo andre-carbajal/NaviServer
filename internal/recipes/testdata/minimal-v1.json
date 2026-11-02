@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "id": "example.dedicated",
+  "name": "Example Dedicated Server",
+  "version": "1.0.0",
+  "platforms": [
+    { "os": "linux", "arch": "amd64" }
+  ],
+  "capabilities": {
+    "console": true,
+    "files": true,
+    "backups": true
+  },
+  "configuration": {
+    "type": "object",
+    "properties": {
+      "gamePort": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535,
+        "default": 25565
+      }
+    },
+    "required": ["gamePort"]
+  },
+  "terms": [
+    {
+      "id": "example-terms",
+      "title": "Example terms",
+      "url": "https://terms.example.invalid",
+      "version": "1"
+    }
+  ],
+  "artifact": {
+    "url": "https://downloads.example.invalid/dedicated-1.0.0.zip",
+    "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "format": "zip"
+  },
+  "files": [
+    {
+      "path": "config/server.json",
+      "content": "{\"port\":{{var:gamePort}}}\n"
+    }
+  ],
+  "execution": {
+    "executable": "bin/server",
+    "args": ["--port", "{{var:gamePort}}"],
+    "env": { "SERVER_MODE": "dedicated" },
+    "endpoints": [
+      { "name": "game", "protocol": "tcp", "portVariable": "gamePort" }
+    ],
+    "readiness": { "stdoutPattern": "^Server ready$", "timeoutSeconds": 60 },
+    "stop": { "command": "stop", "timeoutSeconds": 30 }
+  }
+}

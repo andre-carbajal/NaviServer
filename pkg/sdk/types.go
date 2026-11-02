@@ -1,16 +1,29 @@
 package sdk
 
-import "time"
+import (
+	pluginsdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	"time"
+)
 
 type Server struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Version   string    `json:"version"`
-	Loader    string    `json:"loader"`
-	Port      int       `json:"port"`
-	RAM       int       `json:"ram"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
+	Endpoints             []pluginsdk.Endpoint    `json:"endpoints,omitempty"`
+	Capabilities          *pluginsdk.Capabilities `json:"capabilities,omitempty"`
+	ConfigurationRevision uint64                  `json:"configurationRevision,omitempty"`
+	PluginID              string                  `json:"pluginId,omitempty"`
+	ProviderID            string                  `json:"providerId,omitempty"`
+	TypeID                string                  `json:"typeId,omitempty"`
+	PluginAvailable       bool                    `json:"pluginAvailable,omitempty"`
+	RecipeID              string                  `json:"recipeId,omitempty"`
+	RecipeVersion         string                  `json:"recipeVersion,omitempty"`
+	RecipeDigest          string                  `json:"recipeDigest,omitempty"`
+	ID                    string                  `json:"id"`
+	Name                  string                  `json:"name"`
+	Version               string                  `json:"version"`
+	Loader                string                  `json:"loader"`
+	Port                  int                     `json:"port"`
+	RAM                   int                     `json:"ram"`
+	Status                string                  `json:"status"`
+	CreatedAt             time.Time               `json:"created_at"`
 }
 
 type BackupInfo struct {
@@ -51,6 +64,52 @@ type CreateServerRequest struct {
 	LoaderOptions LoaderOptions `json:"loaderOptions,omitempty"`
 	Ram           int           `json:"ram"`
 	RequestID     string        `json:"requestId"`
+}
+
+type RecipeRef struct {
+	ID      string `json:"id"`
+	Version string `json:"version"`
+	Digest  string `json:"digest"`
+}
+
+type ConsentRequirement struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	URL     string `json:"url"`
+	Version string `json:"version"`
+}
+
+type ConsentReceipt struct {
+	ID      string `json:"id"`
+	Version string `json:"version"`
+}
+
+type RecipeProvisionRequest struct {
+	RequestID     string           `json:"requestId"`
+	Name          string           `json:"name"`
+	PluginID      string           `json:"pluginId"`
+	TypeID        string           `json:"typeId"`
+	Configuration map[string]any   `json:"configuration"`
+	Consent       []ConsentReceipt `json:"consent"`
+	Recipe        RecipeRef        `json:"recipe"`
+}
+
+type OperationAccepted struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+}
+
+type PluginJob struct {
+	ID        string  `json:"id"`
+	Kind      string  `json:"kind"`
+	PluginID  string  `json:"pluginId"`
+	ServerID  string  `json:"serverId,omitempty"`
+	State     string  `json:"state"`
+	Progress  float64 `json:"progress"`
+	Message   string  `json:"message"`
+	ErrorCode string  `json:"errorCode,omitempty"`
+	Error     string  `json:"error,omitempty"`
+	Result    any     `json:"result,omitempty"`
 }
 
 type LoaderOptions struct {

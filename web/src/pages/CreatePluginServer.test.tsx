@@ -1,0 +1,475 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { apiInstance } from '../services/api';
+import { pluginsApi } from '../services/plugins';
+import CreatePluginServer from './CreatePluginServer';
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'owner', role: 'admin' } }),
+}));
+vi.mock('../services/api', () => ({ apiInstance: { get: vi.fn() } }));
+vi.mock('../services/plugins', () => ({
+  pluginsApi: {
+    contributions: vi.fn().mockResolvedValue({ data: [] }),
+    recipeTerms: vi.fn().mockResolvedValue({ data: [] }),
+    asset: vi.fn().mockResolvedValue({ data: '<p>Custom game form</p>' }),
+    types: vi.fn(),
+    create: vi.fn(),
+    job: vi.fn(),
+    cancelJob: vi.fn(),
+  },
+}));
+function Location() {
+  const location = useLocation();
+  return (
+    <output aria-label="Current route">
+      {location.pathname}
+      {location.search}
+    </output>
+  );
+}
+function mount(path = '/plugin-servers/new') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <CreatePluginServer />
+      <Location />
+    </MemoryRouter>,
+  );
+}
+async function submit() {
+  await screen.findByRole('option', { name: 'Fixture native' });
+  fireEvent.change(screen.getByLabelText('Server type'), {
+    target: { value: 'fixture/native' },
+  });
+  fireEvent.change(screen.getByLabelText('Name'), {
+    target: { value: 'Test server' },
+  });
+  await waitFor(() =>
+    expect(
+      (
+        screen.getByRole('button', {
+          name: 'Install server',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Install server' }));
+}
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(pluginsApi.contributions).mockResolvedValue({ data: [] } as never);
+  vi.mocked(pluginsApi.types).mockResolvedValue({
+    data: [
+      {
+        pluginId: 'fixture',
+        typeId: 'native',
+        name: 'Fixture native',
+        configuration: { type: 'object' },
+        capabilities: {},
+      },
+    ],
+  } as never);
+  vi.mocked(apiInstance.get).mockResolvedValue({ data: [] } as never);
+  vi.mocked(pluginsApi.create).mockResolvedValue({
+    data: { id: 'operation-1', status: 'running' },
+  } as never);
+  vi.mocked(pluginsApi.cancelJob).mockResolvedValue({
+    data: { status: 'cancelling' },
+  } as never);
+});
+afterEach(cleanup);
+describe('asynchronous plugin server preparation', () => {
+  it('keeps creation blocked until every required agreement is accepted', async () => {
+    const terms = [
+      {
+        id: 'game-terms',
+        title: 'Game terms',
+        url: 'https://example.com/terms',
+        version: 'current',
+      },
+    ];
+    vi.mocked(apiInstance.get).mockResolvedValue({ data: terms } as never);
+    mount();
+    await screen.findByRole('option', { name: 'Fixture native' });
+    fireEvent.change(screen.getByLabelText('Server type'), {
+      target: { value: 'fixture/native' },
+    });
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'Test server' },
+    });
+    const consent = await screen.findByRole('checkbox');
+    const submitButton = screen.getByRole('button', { name: 'Install server' });
+    expect((submitButton as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.submit(submitButton.closest('form')!);
+    expect(pluginsApi.create).not.toHaveBeenCalled();
+
+    fireEvent.click(consent);
+    await waitFor(() =>
+      expect((submitButton as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.submit(submitButton.closest('form')!);
+    await waitFor(() => expect(pluginsApi.create).toHaveBeenCalledTimes(1));
+    expect(pluginsApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        consent: terms.map(({ id, version }) => ({ id, version })),
+      }),
+    );
+  });
+
+  it('navigates only to the final server ID, not the operation ID', async () => {
+    vi.mocked(pluginsApi.job).mockResolvedValue({
+      data: {
+        id: 'operation-1',
+        kind: 'install',
+        pluginId: 'fixture',
+        state: 'succeeded',
+        result: { id: 'actual-server' },
+      },
+    } as never);
+    mount();
+    await submit();
+    await waitFor(() =>
+      expect(screen.getByLabelText('Current route').textContent).toBe(
+        '/servers/actual-server',
+      ),
+    );
+    expect(pluginsApi.create).toHaveBeenCalledTimes(1);
+    expect(pluginsApi.job).toHaveBeenCalledWith('operation-1');
+  });
+  it('shows progress and sends a correlated cancellation without re-submitting', async () => {
+    vi.mocked(pluginsApi.job).mockResolvedValue({
+      data: {
+        id: 'operation-1',
+        state: 'running',
+        progress: 42,
+        message: 'Downloading',
+      },
+    } as never);
+    mount();
+    await submit();
+    await screen.findByText(/Downloading/);
+    expect((screen.getByRole('progressbar') as HTMLProgressElement).value).toBe(
+      42,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel preparation' }));
+    await waitFor(() =>
+      expect(pluginsApi.cancelJob).toHaveBeenCalledWith('operation-1'),
+    );
+    expect(screen.getByLabelText('Current route').textContent).toContain(
+      '?job=operation-1',
+    );
+    expect(pluginsApi.create).toHaveBeenCalledTimes(1);
+  });
+  it.each(['failed', 'interrupted', 'cancelled'] as const)(
+    'renders terminal %s without automatic retry',
+    async (state) => {
+      vi.mocked(pluginsApi.job).mockResolvedValue({
+        data: {
+          id: 'operation-1',
+          state,
+          errorCode: 'PROVIDER_ERROR',
+          error: 'Provider unavailable',
+        },
+      } as never);
+      mount();
+      await submit();
+      await screen.findByText(
+        state === 'failed'
+          ? /Preparation failed/
+          : state === 'interrupted'
+            ? /Preparation interrupted/
+            : /Preparation cancelled/,
+      );
+      expect(pluginsApi.create).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText('Current route').textContent).not.toContain(
+        '/servers/',
+      );
+    },
+  );
+  it('resumes a job from its URL after refresh without replaying creation', async () => {
+    vi.mocked(pluginsApi.job).mockResolvedValue({
+      data: { id: 'resume', state: 'running', message: 'Preparing' },
+    } as never);
+    mount('/plugin-servers/new?job=resume');
+    await screen.findByText(/Operation resume/);
+    expect(pluginsApi.job).toHaveBeenCalledWith('resume');
+    expect(pluginsApi.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('embedded game selection', () => {
+  it('asks for an installed game before showing configuration', async () => {
+    render(
+      <MemoryRouter>
+        <CreatePluginServer embedded />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByLabelText('Name')).toBeNull();
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Fixture native/ }),
+    );
+    expect(screen.getByLabelText('Name')).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', { name: 'Create or import server' }),
+    ).toBeNull();
+  });
+  it('creates a pinned recipe type with explicit terms despite unavailable plugin screens', async () => {
+    const recipe = {
+      id: 'example.dedicated',
+      version: '1.0.0',
+      digest: 'a'.repeat(64),
+    };
+    vi.mocked(pluginsApi.types).mockResolvedValue({
+      data: [
+        {
+          pluginId: 'game-recipes',
+          typeId: 'recipe.example.dedicated',
+          name: 'Example Dedicated Server',
+          configuration: {
+            type: 'object',
+            properties: {
+              gamePort: { type: 'integer', default: 25565 },
+            },
+            required: ['gamePort'],
+          },
+          capabilities: {},
+          recipe,
+        },
+      ],
+    } as never);
+    vi.mocked(pluginsApi.contributions).mockRejectedValueOnce(
+      new Error('plugin screens unavailable'),
+    );
+    vi.mocked(pluginsApi.recipeTerms).mockResolvedValue({
+      data: [
+        {
+          id: 'terms',
+          title: 'Publisher terms',
+          url: 'https://example.com/terms',
+          version: '1',
+        },
+      ],
+    } as never);
+    vi.mocked(pluginsApi.create).mockRejectedValueOnce(
+      new Error('connection lost after send'),
+    );
+    render(
+      <MemoryRouter>
+        <CreatePluginServer embedded />
+      </MemoryRouter>,
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Example Dedicated Server/ }),
+    );
+    await screen.findByText(/Recipe revision 1.0.0/);
+    expect(await screen.findByText('Publisher terms')).toBeTruthy();
+    expect(
+      screen.queryByText(/Could not check plugin creation screens/),
+    ).toBeNull();
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'Reviewed recipe' },
+    });
+    fireEvent.click(screen.getByRole('checkbox'));
+    const submitButton = screen.getByRole('button', {
+      name: 'Prepare from recipe',
+    });
+    await waitFor(() =>
+      expect((submitButton as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(submitButton);
+    expect(await screen.findByText('Server preparation failed.')).toBeTruthy();
+    const firstRequestId = vi.mocked(pluginsApi.create).mock.calls[0][0]
+      .requestId;
+    fireEvent.click(submitButton);
+    await waitFor(() => expect(pluginsApi.create).toHaveBeenCalledTimes(2));
+    expect(pluginsApi.recipeTerms).toHaveBeenCalledWith(recipe);
+    expect(vi.mocked(pluginsApi.create).mock.calls[1][0].requestId).toBe(
+      firstRequestId,
+    );
+    expect(pluginsApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pluginId: 'game-recipes',
+        typeId: 'recipe.example.dedicated',
+        recipe,
+        consent: [{ id: 'terms', version: '1' }],
+      }),
+    );
+  });
+  it('uses an optional provider create screen only when its declared capability is present', async () => {
+    const recipe = {
+      id: 'example.dedicated',
+      version: '2.0.0',
+      digest: 'b'.repeat(64),
+    };
+    vi.mocked(pluginsApi.types).mockResolvedValue({
+      data: [
+        {
+          pluginId: 'game-recipes',
+          providerId: 'recipe-tools',
+          typeId: 'recipe.example.dedicated',
+          name: 'Example Dedicated Server',
+          configuration: { type: 'object' },
+          capabilities: { players: true },
+          recipe,
+        },
+      ],
+    } as never);
+    vi.mocked(pluginsApi.contributions).mockResolvedValue({
+      data: [
+        {
+          pluginId: 'recipe-tools',
+          version: '1.2.0',
+          ui: [
+            {
+              id: 'recipe-create',
+              title: 'Recipe creation',
+              scope: 'create',
+              typeId: 'recipe.example.dedicated',
+              path: 'create.html',
+              requiresCapabilities: ['players'],
+            },
+          ],
+        },
+      ],
+    } as never);
+    render(
+      <MemoryRouter>
+        <CreatePluginServer embedded />
+      </MemoryRouter>,
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Example Dedicated Server/ }),
+    );
+    expect(await screen.findByTitle('Recipe creation')).toBeTruthy();
+    expect(screen.queryByLabelText('Name')).toBeNull();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Use standard configuration form' }),
+    );
+    expect(screen.getByLabelText('Name')).toBeTruthy();
+  });
+  it('omits a provider screen when the recipe does not advertise its capability', async () => {
+    vi.mocked(pluginsApi.types).mockResolvedValue({
+      data: [
+        {
+          pluginId: 'game-recipes',
+          providerId: 'recipe-tools',
+          typeId: 'recipe.example.dedicated',
+          name: 'Example Dedicated Server',
+          configuration: { type: 'object' },
+          capabilities: { players: false },
+          recipe: {
+            id: 'example.dedicated',
+            version: '2.0.0',
+            digest: 'b'.repeat(64),
+          },
+        },
+      ],
+    } as never);
+    vi.mocked(pluginsApi.contributions).mockResolvedValue({
+      data: [
+        {
+          pluginId: 'recipe-tools',
+          version: '1.2.0',
+          ui: [
+            {
+              id: 'recipe-create',
+              title: 'Recipe creation',
+              scope: 'create',
+              typeId: 'recipe.example.dedicated',
+              path: 'create.html',
+              requiresCapabilities: ['players'],
+            },
+          ],
+        },
+      ],
+    } as never);
+    render(
+      <MemoryRouter>
+        <CreatePluginServer embedded />
+      </MemoryRouter>,
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Example Dedicated Server/ }),
+    );
+    expect(await screen.findByLabelText('Name')).toBeTruthy();
+    expect(screen.queryByTitle('Recipe creation')).toBeNull();
+  });
+  it('does not invent games when no plugin types are available', async () => {
+    vi.mocked(pluginsApi.types).mockResolvedValue({ data: [] } as never);
+    render(
+      <MemoryRouter>
+        <CreatePluginServer embedded />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByText(/No server types are available/),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Manage plugins' }).getAttribute('href'),
+    ).toBe('/plugins');
+    expect(screen.queryByLabelText('Name')).toBeNull();
+  });
+});
+
+it('replaces generic fields with declared custom creation UI and offers explicit fallback', async () => {
+  vi.mocked(apiInstance.get).mockResolvedValue({
+    data: [
+      {
+        id: 'terms',
+        title: 'Game terms',
+        url: 'https://example.com/terms',
+        version: '1',
+      },
+    ],
+  } as never);
+  vi.mocked(pluginsApi.contributions).mockResolvedValue({
+    data: [
+      {
+        pluginId: 'fixture',
+        version: '1.0.0',
+        ui: [
+          {
+            id: 'create',
+            title: 'Native creation',
+            scope: 'create',
+            typeId: 'native',
+            path: 'create.html',
+          },
+        ],
+      },
+    ],
+  } as never);
+  render(
+    <MemoryRouter>
+      <CreatePluginServer embedded />
+    </MemoryRouter>,
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Fixture native/ }),
+  );
+  await screen.findByTitle('Native creation');
+  expect(screen.queryByLabelText('Name')).toBeNull();
+  const consent = await screen.findByRole('checkbox');
+  expect((consent as HTMLInputElement).checked).toBe(false);
+  expect(
+    (
+      screen.getByRole('button', {
+        name: 'Install server',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Use standard configuration form' }),
+  );
+  expect(screen.getByLabelText('Name')).toBeTruthy();
+  expect(screen.queryByTitle('Native creation')).toBeNull();
+});

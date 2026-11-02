@@ -1,0 +1,383 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	"naviserver/internal/backup"
+	"naviserver/internal/domain"
+	"naviserver/internal/plugins"
+	gamerecipes "naviserver/internal/recipes"
+	"naviserver/internal/runner"
+	"naviserver/internal/server"
+	"naviserver/internal/storage"
+	"naviserver/internal/ws"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+func pluginHandlerFixture(t *testing.T) (*PluginHandler, *plugins.Host) {
+	t.Helper()
+	root := t.TempDir()
+	store, err := storage.NewGormStore(filepath.Join(root, "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	manager := server.NewManager(filepath.Join(root, "servers"), store, nil)
+	pm, err := plugins.NewManager(filepath.Join(root, "plugins"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.Plugins = pm
+	schema := sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"label": {Type: "string"}, "password": {Type: "string", Secret: true}, "credentials": {Type: "object", Properties: map[string]sdk.Schema{"token": {Type: "string", Secret: true}}}}}
+	manifest := sdk.Manifest{SchemaVersion: 1, ID: "test-plugin", Name: "Test", Version: "1.0.0", NaviServerRange: "*", ProtocolMajor: 1, Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, EntryPoint: "ui/plugin", Types: []sdk.ServerType{{ID: "game", Name: "Game", Configuration: schema}}, Operations: []sdk.OperationDescriptor{{Method: "extension.echo", Scope: "server", Permission: "console"}, {Method: "extension.power", Scope: "server", Permission: "power"}, {Method: "extension.global", Scope: "global", Permission: "admin"}, {Method: "create.options", Scope: "create", Permission: "admin"}}, UI: []sdk.UIContribution{{ID: "creation", Title: "Create", Scope: "create", TypeID: "game", Path: "ui/create.html", Operations: []string{"create.options"}}, {ID: "server", Title: "Server", Scope: "server", TypeID: "game", Path: "ui/index.html", Operations: []string{"extension.echo", "extension.power"}}, {ID: "global", Title: "Global", Scope: "global", Path: "ui/global.html", Operations: []string{"extension.global"}}}}
+	dir := filepath.Join(root, "package")
+	if err = os.MkdirAll(filepath.Join(dir, "ui"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"ui/index.html", "ui/global.html", "ui/create.html", "ui/private.key"} {
+		if err = os.WriteFile(filepath.Join(dir, name), []byte("private-or-ui"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	python, err := exec.LookPath("python3")
+	if err != nil || runtime.GOOS == "windows" {
+		t.Skip("Python executable fixture unavailable")
+	}
+	raw, _ := json.Marshal(manifest)
+	quoted, _ := json.Marshal(string(raw))
+	script := "#!" + python + "\n" + `import sys,json
+manifest=json.loads(` + string(quoted) + `)
+while True:
+    line=sys.stdin.buffer.readline()
+    if not line: break
+    n=int(line.decode().split(":",1)[1]);sys.stdin.buffer.readline()
+    req=json.loads(sys.stdin.buffer.read(n))
+    result=manifest if req["method"]=="handshake" else req.get("params")
+    out=json.dumps({"jsonrpc":"2.0","id":req["id"],"result":result}).encode()
+    sys.stdout.buffer.write(("Content-Length: %d\r\n\r\n"%len(out)).encode()+out);sys.stdout.buffer.flush()
+`
+	if err = os.WriteFile(filepath.Join(dir, "ui/plugin"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = pm.RegisterBuiltin(manifest, dir); err != nil {
+		t.Fatal(err)
+	}
+	host, err := pm.Get(manifest.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = host.Close() })
+	for _, id := range []string{"allowed", "denied"} {
+		if err = store.SaveServer(&domain.Server{ID: id, Name: id, FolderName: id, PluginID: manifest.ID, TypeID: "game", Status: "STOPPED", Configuration: json.RawMessage(`{"label":"old","password":"top-secret","credentials":{"token":"nested-secret"}}`), CreatedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = store.CreateUser(&domain.User{ID: "user", Username: "user", Password: "hash", Role: "user"}); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.SetPermissions([]domain.Permission{{UserID: "user", ServerID: "allowed", CanViewConsole: true, CanControlPower: false}}); err != nil {
+		t.Fatal(err)
+	}
+	supervisor := runner.NewSupervisor(store, nil, ws.NewHubManager(10), manager.ServersPath)
+	supervisor.Plugins = pm
+	bm := backup.NewManager(manager.ServersPath, filepath.Join(root, "backups"), store)
+	bm.AcquireStopped = supervisor.AcquireStopped
+	return &PluginHandler{BaseHandler: &BaseHandler{Store: store, Manager: manager, Supervisor: supervisor, BackupManager: bm}}, host
+}
+func pluginRequest(method, path, body, role string) *http.Request {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	return r.WithContext(context.WithValue(r.Context(), domain.UserContextKey, map[string]string{"id": "user", "role": role}))
+}
+func TestPluginOperationAuthorizationAndContribution(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	for _, tt := range []struct {
+		name, body string
+		code       int
+	}{{"allowed", `{"pluginVersion":"1.0.0","resourcePath":"ui/index.html","contributionId":"server","serverId":"allowed","method":"extension.echo","params":{"message":"hello"}}`, 200}, {"cross-server", `{"pluginVersion":"1.0.0","resourcePath":"ui/index.html","contributionId":"server","serverId":"denied","method":"extension.echo","params":{}}`, 403}, {"power", `{"pluginVersion":"1.0.0","resourcePath":"ui/index.html","contributionId":"server","serverId":"allowed","method":"extension.power","params":{}}`, 403}, {"undeclared", `{"pluginVersion":"1.0.0","resourcePath":"ui/index.html","contributionId":"server","serverId":"allowed","method":"execution.plan","params":{}}`, 403}, {"global", `{"pluginVersion":"1.0.0","resourcePath":"ui/global.html","contributionId":"global","method":"extension.global","params":{}}`, 403}, {"stale-version", `{"pluginVersion":"0.9.0","resourcePath":"ui/index.html","contributionId":"server","serverId":"allowed","method":"extension.echo","params":{}}`, 409}, {"stale-resource", `{"pluginVersion":"1.0.0","resourcePath":"ui/old.html","contributionId":"server","serverId":"allowed","method":"extension.echo","params":{}}`, 409}} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := pluginRequest("POST", "/plugins/test-plugin/operations", tt.body, "user")
+			r.SetPathValue("id", "test-plugin")
+			rec := httptest.NewRecorder()
+			h.Operations(rec, r)
+			if rec.Code != tt.code {
+				t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestPluginOperationRejectsNestedServerScopeOverride(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	for _, params := range []string{`{"serverId":"denied"}`, `{"nested":{"serverId":"denied"}}`} {
+		r := pluginRequest("POST", "/plugins/test-plugin/operations", `{"pluginVersion":"1.0.0","resourcePath":"ui/index.html","contributionId":"server","serverId":"allowed","method":"extension.echo","params":`+params+`}`, "user")
+		r.SetPathValue("id", "test-plugin")
+		rec := httptest.NewRecorder()
+		h.Operations(rec, r)
+		if rec.Code < 400 {
+			t.Fatalf("accepted scope override: %s", rec.Body.String())
+		}
+	}
+}
+
+func TestPluginOperationFailsClosedWhenProviderIsUnavailable(t *testing.T) {
+	h, host := pluginHandlerFixture(t)
+	if err := host.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r := pluginRequest("POST", "/plugins/test-plugin/operations", `{"pluginVersion":"1.0.0","resourcePath":"ui/index.html","contributionId":"server","serverId":"allowed","method":"extension.echo","params":{}}`, "user")
+	r.SetPathValue("id", "test-plugin")
+	rec := httptest.NewRecorder()
+	h.Operations(rec, r)
+	if rec.Code != http.StatusConflict || strings.Contains(rec.Body.String(), "plugin host closed") {
+		t.Fatalf("unavailable provider did not fail closed: %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRecipeProviderOperationsRequireCurrentContributionAndRecipePin(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	recipeStore, err := gamerecipes.NewStore(filepath.Join(t.TempDir(), "recipes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Manager.Plugins.SetRecipeStore(recipeStore)
+	raw, err := os.ReadFile(filepath.Join("..", "..", "recipes", "testdata", "provider-v2.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision, err := recipeStore.Import(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	python, err := exec.LookPath("python3")
+	if err != nil || runtime.GOOS == "windows" {
+		t.Skip("Python executable fixture unavailable")
+	}
+	manifest := sdk.Manifest{
+		SchemaVersion: 1, ID: "recipe-tools", Name: "Recipe Tools", Version: "1.2.0",
+		NaviServerRange: "*", ProtocolMajor: 1, Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, EntryPoint: "provider",
+		ProviderBindings: []sdk.TypeBinding{{TypeID: revision.Document.TypeID(), RecipeVersionRange: ">=2.0.0 <3.0.0", Capabilities: sdk.Capabilities{Players: true, Addons: true}}},
+		Operations:       []sdk.OperationDescriptor{{Method: "extension.read", Scope: "server", Permission: "console"}},
+		UI:               []sdk.UIContribution{{ID: "recipe-screen", Title: "Recipe", Scope: "server", TypeID: revision.Document.TypeID(), Path: "ui/recipe.html", RequiresCapabilities: []string{"players"}, Operations: []string{"extension.read"}}},
+	}
+	dir := t.TempDir()
+	if err = os.MkdirAll(filepath.Join(dir, "ui"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, "ui", "recipe.html"), []byte("<p>Recipe</p>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	manifestJSON, _ := json.Marshal(manifest)
+	quotedManifest, _ := json.Marshal(string(manifestJSON))
+	script := "#!" + python + "\n" + `import json,sys
+manifest=json.loads(` + string(quotedManifest) + `)
+while True:
+    line=sys.stdin.buffer.readline()
+    if not line: break
+    n=int(line.decode().split(":",1)[1]);sys.stdin.buffer.readline()
+    req=json.loads(sys.stdin.buffer.read(n))
+    result=manifest if req["method"]=="handshake" else req.get("params")
+    out=json.dumps({"jsonrpc":"2.0","id":req["id"],"result":result}).encode()
+    sys.stdout.buffer.write(("Content-Length: %d\r\n\r\n"%len(out)).encode()+out);sys.stdout.buffer.flush()
+`
+	if err = os.WriteFile(filepath.Join(dir, "provider"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = h.Manager.Plugins.RegisterBuiltin(manifest, dir); err != nil {
+		t.Fatal(err)
+	}
+	host, err := h.Manager.Plugins.Get(manifest.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = host.Close() })
+	serverRecord := &domain.Server{ID: "recipe-owned", Name: "Recipe", FolderName: "recipe-owned", PluginID: gamerecipes.ProviderID, TypeID: revision.Document.TypeID(), RecipeID: revision.Document.ID, RecipeVersion: revision.Document.Version, RecipeDigest: revision.Digest, Configuration: json.RawMessage(`{}`), Status: "STOPPED", CreatedAt: time.Now()}
+	if err = h.Store.SaveServer(serverRecord); err != nil {
+		t.Fatal(err)
+	}
+	if err = h.Store.SetPermissions([]domain.Permission{{UserID: "user", ServerID: serverRecord.ID, CanViewConsole: true}}); err != nil {
+		t.Fatal(err)
+	}
+	makeRequest := func(pluginVersion, resourcePath string, ref gamerecipes.Ref) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]any{
+			"pluginVersion": pluginVersion, "resourcePath": resourcePath, "contributionId": "recipe-screen",
+			"serverId": serverRecord.ID, "method": "extension.read", "params": map[string]any{}, "recipe": ref,
+		})
+		r := pluginRequest("POST", "/plugins/recipe-tools/operations", string(body), "user")
+		r.SetPathValue("id", "recipe-tools")
+		response := httptest.NewRecorder()
+		h.Operations(response, r)
+		return response
+	}
+	if response := makeRequest(manifest.Version, "ui/recipe.html", revision.Ref()); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"serverId":"recipe-owned"`) {
+		t.Fatalf("compatible recipe provider call failed: %d %s", response.Code, response.Body.String())
+	}
+	addonHandler := &AddonsHandler{BaseHandler: h.BaseHandler}
+	addonResult, handled, addonErr := addonHandler.callAddonPlugin(httptest.NewRequest(http.MethodGet, "/", nil), serverRecord.ID, "addons.search", map[string]any{"query": "example"}, false)
+	var addonContext map[string]any
+	if addonErr != nil || !handled || json.Unmarshal(addonResult, &addonContext) != nil || addonContext["serverId"] != serverRecord.ID || addonContext["query"] != "example" {
+		t.Fatalf("recipe-bound addon capability did not use its provider: handled=%v err=%v result=%s", handled, addonErr, addonResult)
+	}
+	if response := makeRequest("1.1.0", "ui/recipe.html", revision.Ref()); response.Code != http.StatusConflict {
+		t.Fatalf("stale plugin version returned %d: %s", response.Code, response.Body.String())
+	}
+	if response := makeRequest(manifest.Version, "ui/old.html", revision.Ref()); response.Code != http.StatusConflict {
+		t.Fatalf("stale contribution resource returned %d: %s", response.Code, response.Body.String())
+	}
+	wrongPin := revision.Ref()
+	wrongPin.Digest = strings.Repeat("0", 64)
+	if response := makeRequest(manifest.Version, "ui/recipe.html", wrongPin); response.Code != http.StatusForbidden {
+		t.Fatalf("wrong immutable recipe pin returned %d: %s", response.Code, response.Body.String())
+	}
+}
+func TestPluginAssetsExcludeExecutableAndUndeclaredSecrets(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	for _, tt := range []struct {
+		path string
+		code int
+	}{{"ui/index.html", 200}, {"ui/plugin", 404}, {"ui/private.key", 404}, {"../inventory.json", 404}} {
+		r := pluginRequest("GET", "/plugin-assets/test-plugin/1.0.0/"+tt.path, "", "user")
+		r.SetPathValue("id", "test-plugin")
+		r.SetPathValue("version", "1.0.0")
+		r.SetPathValue("path", tt.path)
+		rec := httptest.NewRecorder()
+		h.Assets(rec, r)
+		if rec.Code != tt.code {
+			t.Fatalf("%s got %d: %s", tt.path, rec.Code, rec.Body.String())
+		}
+	}
+}
+func TestPluginConfigurationRedactsAndPreservesNestedSecrets(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	r := pluginRequest("GET", "/servers/allowed/configuration", "", "admin")
+	r.SetPathValue("id", "allowed")
+	rec := httptest.NewRecorder()
+	h.Configuration(rec, r)
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "top-secret") || strings.Contains(rec.Body.String(), "nested-secret") {
+		t.Fatalf("GET leaked secrets: %d %s", rec.Code, rec.Body.String())
+	}
+	r = pluginRequest("PUT", "/servers/allowed/configuration", `{"configuration":{"label":"new","credentials":{}}}`, "admin")
+	r.SetPathValue("id", "allowed")
+	rec = httptest.NewRecorder()
+	h.Configuration(rec, r)
+	if rec.Code != 200 {
+		t.Fatalf("PUT %d %s", rec.Code, rec.Body.String())
+	}
+	record, _ := h.Store.GetServerByID("allowed")
+	var values map[string]any
+	_ = json.Unmarshal(record.Configuration, &values)
+	nested, _ := values["credentials"].(map[string]any)
+	if values["password"] != "top-secret" || nested["token"] != "nested-secret" {
+		t.Fatalf("omitted secrets erased: %s", record.Configuration)
+	}
+}
+func TestPluginConfigurationRejectsStaleRevision(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	if err := h.Store.UpdatePluginConfiguration("allowed", json.RawMessage(`{"label":"current"}`)); err != nil {
+		t.Fatal(err)
+	}
+	r := pluginRequest("PUT", "/servers/allowed/configuration", `{"revision":0,"configuration":{"label":"stale"}}`, "admin")
+	r.SetPathValue("id", "allowed")
+	rec := httptest.NewRecorder()
+	h.Configuration(rec, r)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("stale revision got %d: %s", rec.Code, rec.Body.String())
+	}
+	record, err := h.Store.GetServerByID("allowed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values map[string]any
+	if err = json.Unmarshal(record.Configuration, &values); err != nil {
+		t.Fatal(err)
+	}
+	if values["label"] != "current" {
+		t.Fatalf("stale configuration overwrote current value: %s", record.Configuration)
+	}
+}
+func TestPluginConfigurationRejectsInvalidDirectPayload(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	r := pluginRequest("PUT", "/servers/allowed/configuration", `{"revision":0,"configuration":{"label":42}}`, "admin")
+	r.SetPathValue("id", "allowed")
+	rec := httptest.NewRecorder()
+	h.Configuration(rec, r)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid schema value got %d: %s", rec.Code, rec.Body.String())
+	}
+	record, err := h.Store.GetServerByID("allowed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(record.Configuration), `"label":"old"`) {
+		t.Fatalf("invalid configuration was persisted: %s", record.Configuration)
+	}
+}
+func TestPluginConfigurationNullDoesNotPanic(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	defer func() {
+		if p := recover(); p != nil {
+			t.Errorf("null configuration panic: %v", p)
+		}
+	}()
+	r := pluginRequest("PUT", "/servers/allowed/configuration", `{"configuration":null}`, "admin")
+	r.SetPathValue("id", "allowed")
+	rec := httptest.NewRecorder()
+	h.Configuration(rec, r)
+	if rec.Code < 400 {
+		t.Fatal("null configuration accepted")
+	}
+}
+func TestPluginBackupActiveRejectedBeforeAsyncJob(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	if err := h.Store.UpdateStatus("allowed", "RUNNING"); err != nil {
+		t.Fatal(err)
+	}
+	serverHandler := &ServerHandler{BaseHandler: h.BaseHandler}
+	r := pluginRequest("POST", "/servers/allowed/backup", `{"name":"backup","requestId":"req"}`, "admin")
+	r.SetPathValue("id", "allowed")
+	rec := httptest.NewRecorder()
+	serverHandler.HandleBackupServer(rec, r)
+	if rec.Code < 400 {
+		t.Fatalf("active backup accepted: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPluginCreationOperationScope(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	for _, tt := range []struct {
+		name, body, role string
+		code             int
+	}{
+		{"admin", `{"pluginVersion":"1.0.0","resourcePath":"ui/create.html","contributionId":"creation","method":"create.options","params":{"loader":"fabric"}}`, "admin", 200},
+		{"non-admin", `{"pluginVersion":"1.0.0","resourcePath":"ui/create.html","contributionId":"creation","method":"create.options","params":{}}`, "user", 403},
+		{"existing-server", `{"pluginVersion":"1.0.0","resourcePath":"ui/create.html","contributionId":"creation","serverId":"allowed","method":"create.options","params":{}}`, "admin", 403},
+		{"wrong-screen", `{"pluginVersion":"1.0.0","resourcePath":"ui/global.html","contributionId":"global","method":"create.options","params":{}}`, "admin", 403},
+		{"context-injection", `{"pluginVersion":"1.0.0","resourcePath":"ui/create.html","contributionId":"creation","method":"create.options","params":{"nested":{"directory":"/tmp"}}}`, "admin", 400},
+		{"consent-injection", `{"pluginVersion":"1.0.0","resourcePath":"ui/create.html","contributionId":"creation","method":"create.options","params":{"consent":[]}}`, "admin", 400},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := pluginRequest("POST", "/plugins/test-plugin/operations", tt.body, tt.role)
+			r.SetPathValue("id", "test-plugin")
+			w := httptest.NewRecorder()
+			h.Operations(w, r)
+			if w.Code != tt.code {
+				t.Fatalf("%d: %s", w.Code, w.Body.String())
+			}
+			if tt.code == 200 {
+				var payload map[string]json.RawMessage
+				json.Unmarshal(w.Body.Bytes(), &payload)
+				if string(payload["typeId"]) != `"game"` || len(payload["serverId"]) != 0 {
+					t.Fatalf("unbound context: %s", w.Body.String())
+				}
+			}
+		})
+	}
+}

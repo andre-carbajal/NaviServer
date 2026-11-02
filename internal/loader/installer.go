@@ -1,6 +1,7 @@
 package loader
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os/exec"
@@ -8,13 +9,17 @@ import (
 	"strings"
 )
 
-func installerCommand(javaPath, destDir string) (*exec.Cmd, error) {
+func installerCommand(javaPath, destDir string, contexts ...context.Context) (*exec.Cmd, error) {
 	javaPath = strings.TrimSpace(javaPath)
 	if javaPath == "" || !filepath.IsAbs(javaPath) {
 		return nil, fmt.Errorf("an absolute Java path is required to run the installer")
 	}
 
-	cmd := exec.Command(javaPath, "-jar", "installer.jar", "--installServer")
+	ctx := context.Background()
+	if len(contexts) > 0 && contexts[0] != nil {
+		ctx = contexts[0]
+	}
+	cmd := exec.CommandContext(ctx, javaPath, "-jar", "installer.jar", "--installServer")
 	cmd.Dir = destDir
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard

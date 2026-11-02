@@ -24,7 +24,6 @@ func (h *FilesHandler) HandleListFiles(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-
 	files, err := h.Manager.ListFiles(id, path)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -47,7 +46,6 @@ func (h *FilesHandler) HandleGetFileContent(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-
 	content, err := h.Manager.ReadFile(id, path)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -70,7 +68,6 @@ func (h *FilesHandler) HandleSaveFileContent(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-
 	content, err := io.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "Failed to read body", http.StatusInternalServerError)
@@ -99,7 +96,6 @@ func (h *FilesHandler) HandleCreateDirectory(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-
 	if err := h.Manager.CreateDirectory(id, req.Path); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -120,7 +116,6 @@ func (h *FilesHandler) HandleDeleteFile(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-
 	if err := h.Manager.DeleteFile(id, path); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -136,12 +131,16 @@ func (h *FilesHandler) HandleDownloadFile(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Missing path", http.StatusBadRequest)
 		return
 	}
+	archive := r.URL.Query().Get("archive")
+	if archive != "" && archive != "true" {
+		http.Error(w, "Invalid archive parameter", http.StatusBadRequest)
+		return
+	}
 
 	if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanViewConsole }) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-
 	isDir := false
 	entries, err := h.Manager.ListFiles(id, filepath.Dir(path))
 	if err == nil {
@@ -164,6 +163,10 @@ func (h *FilesHandler) HandleDownloadFile(w http.ResponseWriter, r *http.Request
 			// Too late for http.Error headers, but we can log it
 			return
 		}
+		return
+	}
+	if archive == "true" {
+		http.Error(w, "Only directories can be downloaded as archives", http.StatusBadRequest)
 		return
 	}
 
@@ -191,7 +194,6 @@ func (h *FilesHandler) HandleUploadFile(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-
 	r.Body = http.MaxBytesReader(w, r.Body, 100<<20)
 	if err := r.ParseMultipartForm(100 << 20); err != nil {
 		http.Error(w, "File too large", http.StatusBadRequest)

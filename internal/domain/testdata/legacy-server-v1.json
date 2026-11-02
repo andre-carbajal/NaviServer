@@ -1,0 +1,16 @@
+{
+  "id": "legacy-server-1",
+  "name": "Legacy Java World",
+  "folderName": "legacy-java-world",
+  "version": "1.20.4",
+  "loader": "paper",
+  "port": 25565,
+  "ram": 4096,
+  "status": "STOPPED",
+  "customArgs": "-XX:+UseG1GC",
+  "created_at": "2026-10-12T00:00:00Z",
+  "autoBackupEnabled": false,
+  "autoBackupIntervalValue": 24,
+  "autoBackupIntervalUnit": "hour",
+  "autoBackupMaxBackups": 10
+}

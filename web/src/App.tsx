@@ -4,13 +4,16 @@ import { useEffect, useState } from 'react';
 
 import Layout from './components/Layout';
 import PrivateRoute from './components/PrivateRoute';
+import { GlobalPluginScreen } from './components/plugins/PluginNavigation';
 import UploadTray from './components/uploads/UploadTray';
 import { AuthProvider } from './context/AuthContext';
 import { ServerProvider } from './context/ServerContext';
 import { UploadProvider } from './context/UploadContext';
 import Backups from './pages/Backups';
+import CreatePluginServer from './pages/CreatePluginServer';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
+import Plugins from './pages/Plugins';
 import PublicServer from './pages/PublicServer';
 import ServerDetail from './pages/ServerDetail';
 import Settings from './pages/Settings';
@@ -86,6 +89,15 @@ const App = () => {
                   <Route path="servers/:id/backups" element={<Backups />} />
                   <Route path="users" element={<UsersPage />} />
                   <Route path="settings" element={<Settings />} />
+                  <Route path="plugins" element={<Plugins />} />
+                  <Route
+                    path="plugin-servers/new"
+                    element={<CreatePluginServer />}
+                  />
+                  <Route
+                    path="extensions/:pluginId/:contributionId"
+                    element={<GlobalPluginScreen />}
+                  />
                 </Route>
               </Route>
             </Routes>

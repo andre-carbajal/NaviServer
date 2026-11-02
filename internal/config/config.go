@@ -80,7 +80,6 @@ func LoadConfig(configDir string) (*Config, error) {
 		return nil, err
 	}
 	cfg.applyEnvOverrides()
-
 	if err := cfg.loadRuntimeSecrets(configDir); err != nil {
 		return nil, err
 	}
@@ -98,6 +97,10 @@ func migrateConfigFileIfNeeded(configPath string, file []byte, cfg Config) error
 	}
 
 	changed := false
+	if _, ok := root["node_control"]; ok {
+		delete(root, "node_control")
+		changed = true
+	}
 	setIfMissing := func(key string, value any) error {
 		if _, ok := root[key]; ok {
 			return nil
@@ -198,7 +201,6 @@ func migrateConfigFileIfNeeded(configPath string, file []byte, cfg Config) error
 func createDefaultConfig(configPath, configDir string) (*Config, error) {
 	cfg := defaultConfig(configDir)
 	cfg.applyEnvOverrides()
-
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return nil, err
@@ -352,7 +354,6 @@ func (cfg *Config) applyEnvOverrides() {
 			cfg.API.Port = port
 		}
 	}
-
 	if trustProxyRaw := strings.TrimSpace(os.Getenv(envTrustProxy)); trustProxyRaw != "" {
 		if trustProxy, err := strconv.ParseBool(trustProxyRaw); err == nil {
 			cfg.API.TrustProxy = trustProxy

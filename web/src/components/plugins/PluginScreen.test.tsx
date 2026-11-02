@@ -1,0 +1,339 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { pluginsApi } from '../../services/plugins';
+import { PluginScreen } from './PluginScreen';
+
+vi.mock('../../services/plugins', () => ({
+  pluginsApi: {
+    asset: vi.fn().mockResolvedValue({ data: '<h1>Screen</h1>' }),
+    assetResource: vi.fn(),
+    operation: vi.fn(),
+  },
+}));
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+describe('packaged extension screens', () => {
+  it('uses an opaque sandbox without sharing credentials or host origin', async () => {
+    render(
+      <PluginScreen
+        pluginId="test"
+        version="1.0.0"
+        contribution={{
+          id: 'screen',
+          title: 'Plugin screen',
+          scope: 'global',
+          path: 'screen.html',
+        }}
+      />,
+    );
+    const iframe = await screen.findByTitle('Plugin screen');
+    expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(iframe.getAttribute('referrerpolicy')).toBe('no-referrer');
+    expect(iframe.getAttribute('src')).toBeNull();
+    expect(iframe.getAttribute('srcdoc')).toContain('<h1>Screen</h1>');
+    expect(iframe.getAttribute('srcdoc')).toContain("connect-src 'none'");
+  });
+  it('embeds declared static resources in the opaque iframe document', async () => {
+    vi.mocked(pluginsApi.asset).mockResolvedValueOnce({
+      data: '<img src="./logo.png">',
+    } as never);
+    vi.mocked(pluginsApi.assetResource).mockResolvedValueOnce({
+      data: new Blob([new Uint8Array([1, 2])], { type: 'image/png' }),
+    } as never);
+    render(
+      <PluginScreen
+        pluginId="test"
+        version="1.0.0"
+        contribution={{
+          id: 'screen',
+          title: 'Plugin screen',
+          scope: 'global',
+          path: 'ui/screen.html',
+          resources: ['ui/logo.png'],
+        }}
+      />,
+    );
+
+    const iframe = await screen.findByTitle('Plugin screen');
+    expect(pluginsApi.assetResource).toHaveBeenCalledWith(
+      'test',
+      '1.0.0',
+      'ui/logo.png',
+    );
+    expect(iframe.getAttribute('srcdoc')).toContain(
+      'src="data:image/png;base64,',
+    );
+    expect(iframe.getAttribute('srcdoc')).toContain('img-src data:');
+  });
+  it('contains asset errors without replacing common controls', async () => {
+    render(
+      <PluginScreen
+        pluginId="test"
+        version="1.0.0"
+        contribution={{
+          id: 'screen',
+          title: 'Plugin screen',
+          scope: 'global',
+          path: 'screen.html',
+        }}
+      />,
+    );
+    await screen.findByTitle('Plugin screen');
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'MessageChannel',
+      class {
+        port1 = { postMessage: vi.fn(), close: vi.fn(), onmessage: null };
+        port2 = {};
+      },
+    );
+    fireEvent.load(screen.getByTitle('Plugin screen'));
+    await import('@testing-library/react').then(({ act }) =>
+      act(() => vi.advanceTimersByTime(10000)),
+    );
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Common server controls remain available',
+    );
+  });
+});
+
+describe('creation message bridge', () => {
+  async function setup(
+    scope: 'create' | 'global' = 'create',
+    disabled = false,
+    recipe?: { id: string; version: string; digest: string },
+  ) {
+    const ports: {
+      onmessage: ((event: { data: unknown }) => Promise<void>) | null;
+      postMessage: ReturnType<typeof vi.fn>;
+      close: ReturnType<typeof vi.fn>;
+    }[] = [];
+    vi.stubGlobal(
+      'MessageChannel',
+      class {
+        port1 = { onmessage: null, postMessage: vi.fn(), close: vi.fn() };
+        port2 = {};
+        constructor() {
+          ports.push(this.port1);
+        }
+      },
+    );
+    const onDraft = vi.fn();
+    const props = {
+      pluginId: 'test',
+      version: '1.0.0',
+      contribution: {
+        id: 'creation',
+        title: 'Creation',
+        scope,
+        path: 'create.html',
+        operations: ['versions.list'],
+      },
+      onDraft,
+      disabled,
+      recipe,
+    };
+    const view = render(<PluginScreen {...props} />);
+    const iframe = await screen.findByTitle('Creation');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const init = vi.spyOn(
+      (iframe as HTMLIFrameElement).contentWindow!,
+      'postMessage',
+    );
+    fireEvent.load(iframe);
+    const port = ports[ports.length - 1];
+    const send = async (data: unknown) => {
+      await act(async () => {
+        await port.onmessage!({ data });
+      });
+    };
+    return { port, send, onDraft, props, view, init };
+  }
+  const draft = {
+    type: 'naviserver:draft',
+    valid: true,
+    data: {
+      name: 'Game',
+      version: '1',
+      configuration: { port: 19132 },
+      importPath: '/managed/import',
+      pluginId: 'evil',
+      consent: ['accepted'],
+    },
+  };
+  it('initializes without credentials, acknowledges ready and sends busy changes', async () => {
+    const { send, port, props, view, init } = await setup();
+    expect(init.mock.calls[0][0]).toEqual({
+      type: 'naviserver:init',
+      protocolMajor: 1,
+      pluginId: 'test',
+      version: '1.0.0',
+      contributionId: 'creation',
+      serverId: undefined,
+      recipe: undefined,
+    });
+    vi.useFakeTimers();
+    await send({ type: 'naviserver:ready' });
+    expect(port.postMessage).toHaveBeenCalledWith({
+      type: 'naviserver:busy',
+      busy: false,
+    });
+    view.rerender(<PluginScreen {...props} disabled />);
+    expect(port.postMessage).toHaveBeenCalledWith({
+      type: 'naviserver:busy',
+      busy: true,
+    });
+    await act(async () => vi.advanceTimersByTime(10000));
+    expect(screen.queryByRole('alert')).toBeNull();
+    view.unmount();
+    expect(port.close).toHaveBeenCalled();
+  });
+  it('copies only allowed draft fields and reports invalid drafts without accepting consent', async () => {
+    const { send, onDraft } = await setup();
+    await send(draft);
+    expect(onDraft).toHaveBeenCalledWith(
+      {
+        name: 'Game',
+        version: '1',
+        configuration: { port: 19132 },
+        importPath: '/managed/import',
+      },
+      true,
+    );
+    await send({ ...draft, valid: false });
+    expect(onDraft.mock.calls[1][1]).toBe(false);
+    await send({ ...draft, data: { ...draft.data, configuration: [] } });
+    await send({ ...draft, valid: 'true' });
+    expect(onDraft).toHaveBeenCalledTimes(2);
+  });
+  it.each([
+    ['global', false],
+    ['create', true],
+  ] as const)('rejects draft scope=%s disabled=%s', async (scope, disabled) => {
+    const { send, onDraft } = await setup(scope, disabled);
+    await send(draft);
+    expect(onDraft).not.toHaveBeenCalled();
+  });
+  it('rejects undeclared operations and binds allowed calls to the host identity', async () => {
+    const { send, port } = await setup();
+    await send({
+      id: 'one',
+      method: 'server.create',
+      params: { pluginId: 'evil' },
+    });
+    expect(pluginsApi.operation).not.toHaveBeenCalled();
+    expect(port.postMessage).toHaveBeenCalledWith({
+      id: 'one',
+      error: 'Operation not declared by this screen.',
+    });
+    vi.mocked(pluginsApi.operation).mockResolvedValue({
+      data: ['1.0'],
+    } as never);
+    await send({
+      id: 'two',
+      method: 'versions.list',
+      params: { pluginId: 'evil' },
+    });
+    expect(pluginsApi.operation).toHaveBeenCalledWith(
+      'test',
+      '1.0.0',
+      'creation',
+      'create.html',
+      undefined,
+      'versions.list',
+      { pluginId: 'evil' },
+      undefined,
+    );
+    expect(port.postMessage).toHaveBeenCalledWith({
+      id: 'two',
+      result: ['1.0'],
+    });
+  });
+  it('sends provider version and pinned recipe identity with each bridge call', async () => {
+    const recipe = {
+      id: 'example.dedicated',
+      version: '2.0.0',
+      digest: 'b'.repeat(64),
+    };
+    const { send, init } = await setup('create', false, recipe);
+    expect(init.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ version: '1.0.0', recipe }),
+    );
+    vi.mocked(pluginsApi.operation).mockResolvedValue({ data: [] } as never);
+    await send({ id: 'request', method: 'versions.list', params: {} });
+    expect(pluginsApi.operation).toHaveBeenCalledWith(
+      'test',
+      '1.0.0',
+      'creation',
+      'create.html',
+      undefined,
+      'versions.list',
+      {},
+      recipe,
+    );
+  });
+});
+
+it('never loads a previous plugin document under a new bridge identity', async () => {
+  vi.mocked(pluginsApi.asset).mockResolvedValueOnce({
+    data: '<p>Plugin A private screen</p>',
+  } as never);
+  const view = render(
+    <PluginScreen
+      pluginId="a"
+      version="1"
+      contribution={{
+        id: 'screen',
+        title: 'A',
+        scope: 'global',
+        path: 'a.html',
+      }}
+    />,
+  );
+  expect((await screen.findByTitle('A')).getAttribute('srcdoc')).toContain(
+    'Plugin A private screen',
+  );
+  let resolve!: (value: never) => void;
+  vi.mocked(pluginsApi.asset).mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+  view.rerender(
+    <PluginScreen
+      pluginId="b"
+      version="2"
+      contribution={{
+        id: 'screen-b',
+        title: 'B',
+        scope: 'global',
+        path: 'b.html',
+      }}
+    />,
+  );
+  expect(screen.queryByTitle('A')).toBeNull();
+  expect(screen.queryByTitle('B')).toBeNull();
+  expect(screen.getByRole('status').textContent).toContain(
+    'Loading plugin screen',
+  );
+  await act(async () => resolve({ data: '<p>Plugin B screen</p>' } as never));
+  const frame = await screen.findByTitle('B');
+  expect(frame.getAttribute('srcdoc')).toContain('Plugin B screen');
+  expect(frame.getAttribute('srcdoc')).not.toContain('Plugin A');
+});

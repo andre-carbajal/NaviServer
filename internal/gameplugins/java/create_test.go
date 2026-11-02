@@ -1,0 +1,39 @@
+package java
+
+import (
+	"context"
+	"encoding/json"
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+func TestCreationContributionAndEmbeddedAsset(t *testing.T) {
+	m := Manifest()
+	if len(m.UI) != 1 || m.UI[0].Scope != "create" || m.UI[0].TypeID != ID || m.UI[0].Path != "create.html" || len(m.Operations) != 1 || m.Operations[0].Permission != "admin" {
+		t.Fatalf("creation contract missing: %+v", m)
+	}
+	for _, token := range []string{"naviserver:init", "naviserver:ready", "naviserver:draft", "create.options", "ticket!==generation", "No supported versions", "[hidden]{display:none!important}", "snapshotLabel", "unstableLabel", "Retry provider options", "naviserver:busy"} {
+		if !strings.Contains(string(CreationHTML), token) {
+			t.Fatalf("missing HTML safeguard %s", token)
+		}
+	}
+}
+func TestCreationOptionsRejectInvalidTypeAndLoaderWithoutInstallation(t *testing.T) {
+	for _, raw := range []string{`{"typeId":"other","params":{"loader":"vanilla"}}`, `{"typeId":"minecraft-java","params":{"loader":"invalid","directory":"/tmp/ignored","consent":[]}}`} {
+		if _, err := Handle(context.Background(), "create.options", json.RawMessage(raw)); err == nil {
+			t.Fatalf("invalid creation request accepted: %s", raw)
+		}
+	}
+}
+
+func TestCreationHTMLBehavior(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("Node unavailable: embedded HTML behavior fixture not executed")
+	}
+	cmd := exec.Command(node, "create_test.cjs", "create.html")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("embedded HTML behavior failed: %v\n%s", err, output)
+	}
+}

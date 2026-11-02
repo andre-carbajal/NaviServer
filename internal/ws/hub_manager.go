@@ -1,6 +1,9 @@
 package ws
 
-import "sync"
+import (
+	"fmt"
+	"sync"
+)
 
 type HubManager struct {
 	hubs               map[string]*Hub
@@ -27,6 +30,11 @@ func (m *HubManager) GetHub(serverID string) *Hub {
 	go hub.Run()
 	m.hubs[serverID] = hub
 	return hub
+}
+
+func (m *HubManager) GetProgressHub(ownerID, requestID string) *Hub {
+	key := fmt.Sprintf("progress:%d:%s%d:%s", len(ownerID), ownerID, len(requestID), requestID)
+	return m.GetHub(key)
 }
 
 func (m *HubManager) RemoveHub(serverID string) {

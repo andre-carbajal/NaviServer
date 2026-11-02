@@ -78,6 +78,19 @@ type View struct {
 	Error         string `json:"error,omitempty"`
 }
 
+// FinalizationTarget contains the server-owned destination for a completed
+// upload without exposing it in the public upload-status response.
+type FinalizationTarget struct {
+	Kind          Kind
+	ServerID      string
+	DirectoryPath string
+	RelativePath  string
+	Filename      string
+	ContentType   string
+}
+
+type Finalizer func(FinalizationTarget, io.Reader) error
+
 type session struct {
 	mu sync.Mutex
 	View
@@ -254,6 +267,19 @@ func (m *Manager) AppendChunk(
 }
 
 func (m *Manager) Complete(id, userID string) (View, error) {
+	return m.complete(id, userID, nil)
+}
+
+// CompleteWithFinalizer lets a caller route a server-file upload to an
+// assigned executor while retaining the manager's ownership and status flow.
+func (m *Manager) CompleteWithFinalizer(id, userID string, finalizer Finalizer) (View, error) {
+	if finalizer == nil {
+		return View{}, ErrInvalidRequest
+	}
+	return m.complete(id, userID, finalizer)
+}
+
+func (m *Manager) complete(id, userID string, finalizer Finalizer) (View, error) {
 	s, err := m.getSession(id, userID)
 	if err != nil {
 		return View{}, err
@@ -281,7 +307,7 @@ func (m *Manager) Complete(id, userID string) (View, error) {
 	s.mu.Unlock()
 	m.notify(s)
 
-	go m.finalize(s)
+	go m.finalize(s, finalizer)
 	return view, nil
 }
 
@@ -378,8 +404,24 @@ func progress(received, total int64) int {
 	return int((received * 100) / total)
 }
 
-func (m *Manager) finalize(s *session) {
-	err := m.finalizeTarget(s)
+func (m *Manager) finalize(s *session, finalizer Finalizer) {
+	var err error
+	if finalizer == nil {
+		err = m.finalizeTarget(s)
+	} else {
+		file, openErr := os.Open(s.TempPath)
+		if openErr != nil {
+			err = fmt.Errorf("open completed upload: %w", openErr)
+		} else {
+			err = finalizer(FinalizationTarget{
+				Kind: s.Kind, ServerID: s.ServerID, DirectoryPath: s.DirectoryPath,
+				RelativePath: s.RelativePath, Filename: s.Filename, ContentType: s.ContentType,
+			}, file)
+			if closeErr := file.Close(); err == nil && closeErr != nil {
+				err = fmt.Errorf("close completed upload: %w", closeErr)
+			}
+		}
+	}
 
 	s.mu.Lock()
 	if err != nil {
@@ -435,15 +477,16 @@ func (m *Manager) finalizeTarget(s *session) error {
 func (m *Manager) notify(s *session) {
 	s.mu.Lock()
 	view := s.viewLocked()
+	userID := s.UserID
 	s.mu.Unlock()
-	m.notifyView(view)
+	m.notifyView(userID, view)
 }
 
 func (m *Manager) notifyLocked(s *session) {
-	m.notifyView(s.viewLocked())
+	m.notifyView(s.UserID, s.viewLocked())
 }
 
-func (m *Manager) notifyView(view View) {
+func (m *Manager) notifyView(userID string, view View) {
 	if m.hubManager == nil {
 		return
 	}
@@ -451,7 +494,7 @@ func (m *Manager) notifyView(view View) {
 	if err != nil {
 		return
 	}
-	m.hubManager.GetHub(view.ID).Broadcast(message)
+	m.hubManager.GetProgressHub(userID, view.ID).Broadcast(message)
 }
 
 func (m *Manager) removeSession(id string) {

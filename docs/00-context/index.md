@@ -43,16 +43,24 @@ The [README](../../README.md) describes the end-user value and distribution choi
 - Public links are opt-in and disabled by default. Once enabled by the server administrator, anyone who can reach NaviServer and holds the link can see whether the server is on/off and start/stop it.
 - Console permission intentionally includes starting and stopping the server. Admins and users with console permission on the server may activate/revoke its public link.
 - Automatic backups are configurable and run when enabled. A backup can be restored into a previously created server or into a new server. This describes functionality, not a numeric RPO/RTO guarantee.
-- **Accepted target, not implemented:** after creation, attempting to start a new server with `eula=false` must present an explicit EULA acceptance modal. The process must not start until acceptance; when EULA is already accepted, no modal is needed. Current creation still writes `eula=true` automatically.
+- **Accepted target, implemented with fixture evidence:** Java starts now fail closed for missing, false or malformed EULA state in both legacy and configured-plugin supervision. Browser start/restart prompts for explicit consent; an authenticated administrator or console-permission user can accept only while the server is stopped. Acceptance sets `eula=true` without replacing unrelated file content and records the actor/time. TUI offers an explicit accept/cancel choice; public-link and noninteractive CLI starts refuse without accepting. Real Java runtime and rendered browser acceptance remain open; see the Java migration verification record.
 
 ## Remaining clarifications
 
 1. No numeric availability, capacity, retention, RPO, or RTO objectives were supplied. Keep them unspecified rather than interpreting the backup feature description as a recovery guarantee.
-2. EULA missing/malformed-file behavior is not yet specified.
+2. Missing or malformed Java EULA files are treated as unaccepted. Receipts use the current terms label; no historical EULA revision-selection policy is defined.
 3. No version/date or compatibility policy is assigned to TUI retirement; it remains available in the current code.
 
 ## Additional owner decisions (2026-10-04)
 
-- EULA may be accepted by an admin or a user with console permission on that server. Browser start shows explicit consent when false; public-link and noninteractive CLI starts must explain acceptance is required and stop. While TUI remains available, it should offer explicit acceptance to an eligible user. This remains an unimplemented target.
+- EULA may be accepted by an admin or a user with console permission on that server. Browser start/restart presents explicit consent; public-link and noninteractive CLI starts explain the requirement and fail closed; TUI offers accept/cancel while it remains available. Code and fixture coverage now exercise these paths. Rendered browser/real Java-runtime acceptance remains separate and incomplete.
 - Development convention: set `NAVISERVER_DEV=true` for both backend and frontend; actual frontend dev-mode detection is explained in the [development guide](../04-quality-operations/development.md).
 - The owner intends to discontinue TUI because the web UI covers its needs. This is a future product direction, not evidence that TUI has been removed, and does not discontinue CLI.
+
+## Proposed recipe-based game architecture
+
+See [game platform](game-platform.md) for the 2026-10-12 proposal. This does not replace the current-state baseline or claim implementation.
+
+## Plugin platform
+
+See [plugin context](plugins.md) for scope and accepted decisions. The plugin-platform source is being integrated into the local game-platform branch; its implementation evidence and outstanding acceptance work remain separate from the current-state baseline.

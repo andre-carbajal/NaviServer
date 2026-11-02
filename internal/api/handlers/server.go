@@ -1,19 +1,28 @@
 package handlers
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	// Register the JPEG decoder for image.Decode.
 	_ "image/jpeg"
 	// Register the PNG decoder for image.Decode.
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	_ "image/png"
 	"naviserver/internal/domain"
 	"naviserver/internal/loader"
+	"naviserver/internal/operations"
 	"naviserver/internal/server"
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/google/uuid"
 )
 
 type ServerHandler struct {
@@ -70,12 +79,16 @@ func (h *ServerHandler) HandleListServers(w http.ResponseWriter, r *http.Request
 			}
 		}
 	}
+	if servers == nil {
+		servers = []domain.Server{}
+	}
 
 	json.NewEncoder(w).Encode(servers)
 }
 
 func (h *ServerHandler) HandleCreateServer(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		Consent       []sdk.ConsentReceipt `json:"consent,omitempty"`
 		Name          string               `json:"name"`
 		Version       string               `json:"version"`
 		Loader        string               `json:"loader"`
@@ -93,7 +106,9 @@ func (h *ServerHandler) HandleCreateServer(w http.ResponseWriter, r *http.Reques
 	if req.RequestID != "" {
 		hubID = req.RequestID
 	}
-	hub := h.HubManager.GetHub(hubID)
+	claims, _ := r.Context().Value(domain.UserContextKey).(map[string]string)
+	ownerID := claims["id"]
+	hub := h.HubManager.GetProgressHub(ownerID, hubID)
 
 	go func() {
 		for event := range progressChan {
@@ -108,7 +123,28 @@ func (h *ServerHandler) HandleCreateServer(w http.ResponseWriter, r *http.Reques
 	if req.LoaderOptions.MCVersion == "" && req.Version != "" {
 		req.LoaderOptions.MCVersion = req.Version
 	}
-	h.Manager.StartCreateServerJob(req.Name, req.Loader, req.LoaderOptions, req.Version, req.RAM, progressChan)
+	if h.Manager.Plugins != nil {
+		for i := range req.Consent {
+			req.Consent[i].UserID = ownerID
+			req.Consent[i].AcceptedAt = time.Now().UTC().Format(time.RFC3339)
+		}
+		go func() {
+			defer close(progressChan)
+			port, err := server.AllocatePort(h.Store)
+			if err != nil {
+				progressChan <- domain.ProgressEvent{ServerID: "error", Message: err.Error()}
+				return
+			}
+			record, err := h.Manager.Provision(context.Background(), server.ProvisionRequest{Name: req.Name, PluginID: "minecraft-java", TypeID: "minecraft-java", Version: req.Version, Consent: req.Consent, Configuration: map[string]any{"loader": req.Loader, "version": req.Version, "ram": req.RAM, "port": port, "buildVersion": req.LoaderOptions.BuildVersion, "loaderVersion": req.LoaderOptions.LoaderVersion, "installerVersion": req.LoaderOptions.InstallerVersion, "includeSnapshots": req.LoaderOptions.IncludeSnapshots, "includeUnstable": req.LoaderOptions.IncludeUnstable}})
+			if err != nil {
+				progressChan <- domain.ProgressEvent{ServerID: "error", Message: "Server preparation failed: " + err.Error()}
+				return
+			}
+			progressChan <- domain.ProgressEvent{ServerID: record.ID, Progress: 100, Message: "Server created successfully"}
+		}()
+	} else {
+		h.Manager.StartCreateServerJob(req.Name, req.Loader, req.LoaderOptions, req.Version, req.RAM, progressChan)
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
@@ -345,6 +381,7 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 	var req struct {
 		Version             string `json:"version"`
 		IncludeDependencies *bool  `json:"includeDependencies,omitempty"`
+		RequestID           string `json:"requestId,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid JSON", http.StatusBadRequest)
@@ -371,6 +408,46 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 		if claims["id"] != "" {
 			userID = claims["id"]
 		}
+	}
+	if srv.PluginID != "" {
+		if h.Manager.Jobs == nil {
+			http.Error(w, "operation registry unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		if strings.TrimSpace(req.RequestID) == "" {
+			http.Error(w, "requestId is required for plugin version updates", http.StatusBadRequest)
+			return
+		}
+		fingerprint, err := json.Marshal(struct {
+			ServerID            string `json:"serverId"`
+			PluginID            string `json:"pluginId"`
+			Version             string `json:"version"`
+			IncludeDependencies bool   `json:"includeDependencies"`
+		}{id, srv.PluginID, version, includeDependencies})
+		if err != nil {
+			http.Error(w, "invalid update request", http.StatusBadRequest)
+			return
+		}
+		digest := sha256.Sum256(fingerprint)
+		claims, _ := r.Context().Value(domain.UserContextKey).(map[string]string)
+		job, err := h.Manager.Jobs.StartIdempotentForServer("server-version-update", srv.PluginID, id, userID, req.RequestID, hex.EncodeToString(digest[:]), func(ctx context.Context, operationID string) (any, error) {
+			if claims != nil {
+				ctx = context.WithValue(ctx, domain.UserContextKey, claims)
+			}
+			return h.runPluginServerVersionUpdate(ctx, r, srv, version, includeDependencies, userID, operationID)
+		})
+		if err != nil {
+			status := http.StatusBadRequest
+			if errors.Is(err, operations.ErrIdempotencyConflict) {
+				status = http.StatusConflict
+			}
+			http.Error(w, err.Error(), status)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		json.NewEncoder(w).Encode(map[string]string{"id": job.ID, "status": job.State})
+		return
 	}
 
 	backupLabel := fmt.Sprintf("pre-update-%s-%s-to-%s", srv.Name, srv.Version, version)
@@ -401,17 +478,18 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 	}
 
 	var addonsResult any
-	if h.AddonsManager != nil {
+	bridge := &AddonsHandler{BaseHandler: h.BaseHandler}
+	pluginResult, handled, addonErr := bridge.callAddonPlugin(r, id, "addons.update-server-version", map[string]any{"includeDependencies": includeDependencies}, true)
+	if handled {
+		if addonErr != nil {
+			addonsResult = map[string]any{"updated": []string{}, "disabled": []string{}, "failed": []map[string]string{{"id": "addons", "reason": addonErr.Error()}}}
+		} else {
+			addonsResult = pluginResult
+		}
+	} else if h.AddonsManager != nil {
 		result, err := h.AddonsManager.UpdateAddonsForServerVersion(r.Context(), id, includeDependencies)
 		if err != nil {
-			addonsResult = map[string]any{
-				"updated":  []string{},
-				"disabled": []string{},
-				"failed": []map[string]string{{
-					"id":     "addons",
-					"reason": err.Error(),
-				}},
-			}
+			addonsResult = map[string]any{"updated": []string{}, "disabled": []string{}, "failed": []map[string]string{{"id": "addons", "reason": err.Error()}}}
 		} else {
 			addonsResult = result
 		}
@@ -429,8 +507,77 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 	json.NewEncoder(w).Encode(response)
 }
 
+func (h *ServerHandler) runPluginServerVersionUpdate(ctx context.Context, request *http.Request, record *domain.Server, version string, includeDependencies bool, userID, operationID string) (any, error) {
+	progress := func(percent float64) {
+		if h.Manager.Jobs != nil {
+			h.Manager.Jobs.Progress(sdk.Progress{OperationID: operationID, Percent: percent, Message: "Updating game server"})
+		}
+	}
+	progress(1)
+	backupLabel := fmt.Sprintf("pre-update-%s-%s-to-%s", record.Name, record.Version, version)
+	backupEvents := make(chan domain.ProgressEvent, 16)
+	progressDone := make(chan struct{})
+	go func() {
+		defer close(progressDone)
+		for event := range backupEvents {
+			if event.Progress > 0 {
+				progress(event.Progress * 0.2)
+			}
+		}
+	}()
+	backupPath, err := h.BackupManager.CreateBackup(ctx, record.ID, backupLabel, userID, backupEvents)
+	close(backupEvents)
+	<-progressDone
+	if err != nil {
+		return nil, err
+	}
+	backupName := filepath.Base(backupPath)
+	result := map[string]any{"backupName": backupName, "restored": false, "serverUpdated": false, "version": record.Version}
+	progress(25)
+	resolvedVersion, err := h.Manager.ApplyServerVersionUpdateContext(ctx, record.ID, version, operationID)
+	if err != nil {
+		if errors.Is(err, sdk.ErrCancelUnacknowledged) {
+			result["reconciliationRequired"] = true
+			return result, fmt.Errorf("%w: provider may still be writing; backup was not restored", operations.ErrReconciliationRequired)
+		}
+		restoreErr := h.BackupManager.RestoreBackup(backupName, record.ID, "", 0, "", "")
+		if restoreErr != nil {
+			result["reconciliationRequired"] = true
+			return result, fmt.Errorf("%w: pre-update backup could not be restored", operations.ErrReconciliationRequired)
+		}
+		result["restored"] = true
+		return result, err
+	}
+	result["serverUpdated"] = true
+	result["version"] = resolvedVersion
+	progress(85)
+
+	var addonsResult any
+	bridge := &AddonsHandler{BaseHandler: h.BaseHandler}
+	pluginResult, handled, addonErr := bridge.callAddonPlugin(request.Clone(ctx), record.ID, "addons.update-server-version", map[string]any{"includeDependencies": includeDependencies}, true)
+	if handled {
+		if addonErr != nil {
+			addonsResult = map[string]any{"updated": []string{}, "disabled": []string{}, "failed": []map[string]string{{"id": "addons", "reason": addonErr.Error()}}}
+		} else {
+			addonsResult = pluginResult
+		}
+	} else if h.AddonsManager != nil {
+		addonsResult, err = h.AddonsManager.UpdateAddonsForServerVersion(ctx, record.ID, includeDependencies)
+		if err != nil {
+			addonsResult = map[string]any{"updated": []string{}, "disabled": []string{}, "failed": []map[string]string{{"id": "addons", "reason": err.Error()}}}
+		}
+	}
+	result["addons"] = addonsResult
+	progress(100)
+	return result, nil
+}
+
 func (h *ServerHandler) writeVersionUpdateError(w http.ResponseWriter, err error) {
 	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "recipe version update") {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
 	if strings.Contains(msg, "not found") {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -510,13 +657,62 @@ func (h *ServerHandler) HandleStartServer(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-
 	if err := h.Supervisor.StartServer(id); err != nil {
-		http.Error(w, fmt.Sprintf("Error starting: %v", err), http.StatusBadRequest)
+		writeServerStartError(w, fmt.Sprintf("Error starting: %v", err), err)
 		return
 	}
 
 	w.Write([]byte(`{"status": "started"}`))
+}
+
+func (h *ServerHandler) HandleAcceptJavaEULA(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "Missing ID", http.StatusBadRequest)
+		return
+	}
+	var request struct {
+		Accepted bool `json:"accepted"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil || !request.Accepted {
+		http.Error(w, "Explicit EULA acceptance is required", http.StatusBadRequest)
+		return
+	}
+	if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanViewConsole }) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+	if h.Supervisor == nil || h.Manager == nil {
+		http.Error(w, "Server lifecycle is unavailable", http.StatusInternalServerError)
+		return
+	}
+	release, err := h.Supervisor.AcquireStopped(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	defer release()
+	claims, _ := r.Context().Value(domain.UserContextKey).(map[string]string)
+	if err = h.Manager.AcceptJavaEULA(id, claims["id"]); err != nil {
+		status := http.StatusBadRequest
+		if strings.Contains(strings.ToLower(err.Error()), "not found") {
+			status = http.StatusNotFound
+		}
+		http.Error(w, err.Error(), status)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"accepted":true}`))
+}
+
+func writeServerStartError(w http.ResponseWriter, message string, err error) {
+	if errors.Is(err, server.ErrJavaEULARequired) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(map[string]string{"code": "java_eula_required", "message": server.ErrJavaEULARequired.Error()})
+		return
+	}
+	http.Error(w, message, http.StatusBadRequest)
 }
 
 func (h *ServerHandler) HandleStopServer(w http.ResponseWriter, r *http.Request) {
@@ -532,7 +728,6 @@ func (h *ServerHandler) HandleStopServer(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-
 	if err := h.Supervisor.StopServer(id); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -555,7 +750,7 @@ func (h *ServerHandler) HandleRestartServer(w http.ResponseWriter, r *http.Reque
 	}
 
 	if err := h.Supervisor.RestartServer(id); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeServerStartError(w, err.Error(), err)
 		return
 	}
 
@@ -607,7 +802,6 @@ func (h *ServerHandler) HandleGetAllServerStats(w http.ResponseWriter, r *http.R
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(stats)
 }
@@ -669,6 +863,10 @@ func (h *ServerHandler) HandleBackupServer(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanControlPower }) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
 	var req struct {
 		Name      string `json:"name,omitempty"`
 		RequestID string `json:"requestId"`
@@ -681,21 +879,36 @@ func (h *ServerHandler) HandleBackupServer(w http.ResponseWriter, r *http.Reques
 		claims := userCtx.(map[string]string)
 		userID = claims["id"]
 	}
+	release, err := h.BackupManager.StoppedLease(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	release()
+	if req.RequestID == "" {
+		req.RequestID = uuid.NewString()
+	}
 
 	progressChan := make(chan domain.ProgressEvent)
 	hubID := req.RequestID
 	if hubID == "" {
 		hubID = "backup-" + id
 	}
-	hub := h.HubManager.GetHub(hubID)
+	var broadcast func([]byte)
+	if h.HubManager != nil {
+		hub := h.HubManager.GetProgressHub(userID, hubID)
+		broadcast = hub.Broadcast
+	}
 
 	go func() {
 		for event := range progressChan {
 			if event.ServerID == "" {
 				event.ServerID = id
 			}
-			jsonBytes, _ := json.Marshal(event)
-			hub.Broadcast(jsonBytes)
+			if broadcast != nil {
+				jsonBytes, _ := json.Marshal(event)
+				broadcast(jsonBytes)
+			}
 		}
 	}()
 

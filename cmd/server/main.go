@@ -237,6 +237,21 @@ func startDaemonService(ctx context.Context) {
 	hubManager := ws.NewHubManager(bufferSize)
 	supervisor := runner.NewSupervisor(store, jvmMgr, hubManager, cfg.ServersPath)
 	backupManager := backup.NewManager(cfg.ServersPath, cfg.BackupsPath, store)
+	srvMgr.RuntimesPath = cfg.RuntimesPath
+	supervisor.RuntimesPath = cfg.RuntimesPath
+	pluginManager, err := configurePlugins(ctx, configDir, srvMgr, supervisor, backupManager, store)
+	if err != nil {
+		log.Printf("Plugin platform initialization failed: %v", err)
+		return
+	}
+	defer func() {
+		for _, record := range pluginManager.List() {
+			if host, err := pluginManager.Get(record.Manifest.ID); err == nil {
+				_ = host.Close()
+			}
+		}
+	}()
+
 	addonsManager := addons.NewManager(srvMgr, store)
 	uploadManager, err := upload.NewManager(srvMgr, backupManager, hubManager)
 	if err != nil {
@@ -252,11 +267,12 @@ func startDaemonService(ctx context.Context) {
 	if err := backupManager.SyncBackups(); err != nil {
 		log.Printf("Warning syncing backups: %v", err)
 	}
-	backupManager.StartAutoBackupScheduler(ctx)
 
 	if err := supervisor.ResetRunningStates(); err != nil {
 		log.Printf("Warning resetting states: %v", err)
 	}
+
+	backupManager.StartAutoBackupScheduler(ctx)
 
 	apiServer := api.NewAPIServer(
 		srvMgr,
@@ -291,7 +307,6 @@ func startDaemonService(ctx context.Context) {
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		log.Printf("HTTP Shutdown error: %v", err)
 	}
-
 	if err := supervisor.Shutdown(context.Background()); err != nil {
 		log.Printf("Server shutdown error: %v", err)
 	}

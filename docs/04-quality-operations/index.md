@@ -36,7 +36,7 @@ These cases map requirement IDs to evidence and clearly separate existing automa
 | TC-011 — Persistence and recovery | RNF-002, RNF-004 | Back up the complete configured data root; restore into an isolated host/container; inspect users, servers, secrets, backup metadata, and files. | State is recovered without a data/secret mismatch; measured recovery is compared to owner-approved RPO/RTO. | Manual operational test; no quantified recovery target and no result available. |
 | TC-012 — Distribution compatibility | RNF-003 | Build/test native targets and Docker `linux/amd64`/`linux/arm64`; launch the produced artifacts on supported environments. | Each published target installs and starts using documented paths. | Release pipeline matrix in `.github/workflows/release.yml`; current release artifacts were not inspected or executed. |
 | TC-013 — Remote transport and proxy trust | RNF-001, RNF-005 | Deploy on the intended LAN/VPN, verify only trusted network clients can reach the daemon and authentication still applies. If a TLS proxy is used, validate cookie/origin/proxy-trust settings. | The installation is not directly Internet-exposed; trusted network access does not bypass authentication. If HTTPS/proxy is configured, cookie behavior follows it and untrusted headers do not affect security. | Manual deployment/security review against owner-confirmed LAN/VPN scope; not run. |
-| TC-014 — Explicit EULA gate (target) | RF-011, RN-005 | Create a new server with EULA false; request start, cancel, retry and accept; repeat with true. Exercise every backend start caller including public links and CLI/TUI. | False blocks launch pending explicit consent; cancellation does not accept; acceptance records true before launch; true does not prompt again; public-link/CLI report acceptance required and do not start; TUI offers consent to admin/console users while supported; other callers cannot bypass validation. | Planned target verification only; code/UI changes and tests have NOT been implemented in this documentation task. |
+| TC-014 — Explicit EULA gate | RF-011, RN-005 | Use both legacy and plugin-backed Java instances with false/missing/malformed and true EULA states. Exercise supervisor start/restart, authenticated API, Dashboard/Java/plugin details, public-link start/control, CLI start and TUI start; test authorized, denied, accept and cancel paths. | False/missing/malformed blocks every launch; cancel leaves file/process unchanged; an eligible admin/console user must explicitly accept before launch; true skips the prompt. Restart validates before stopping. Public-link and noninteractive CLI refuse without accepting; TUI prompts while supported; no caller bypasses the common guard. | Fixture coverage now includes common legacy/plugin start/restart guards, authenticated acceptance roles, public-link/CLI refusal, TUI/browser actions, and DOM lifecycle behavior. A loopback browser smoke used a mocked API. Real Java startup and the full rendered-browser/caller matrix against the daemon remain unverified; see the [Java EULA evidence](plugin-implementation-evidence.md#java-eula-consent-follow-up). |
 
 ## Running checks from a checkout
 
@@ -75,7 +75,7 @@ NaviServer's in-product backups protect Minecraft server instances. They are not
 - **Tests/builds:** no full suite/build; targeted config and frontend API-URL tests passed in the follow-up (see below).
 - **Unverified:** live browser behavior, provider availability, container/native startup, deployed TLS/proxy behavior, restore from an actual backup, release artifact compatibility, and performance/capacity.
 - **Owner-confirmed:** opt-in public start/stop links, console access including start/stop, optional automatic backups, restore to existing/new instances, and trusted LAN/VPN deployment.
-- **Accepted target, not implemented:** first-start EULA modal/gate for a newly created server with `eula=false` (RF-011).
+- **EULA implementation follow-up (2026-10-26):** the common start/restart gate, authenticated acceptance, browser/TUI flows and refusal-only public-link/CLI paths have fixture evidence; real Java startup and rendered-browser acceptance remain open (see the [Java migration verification record](plugin-implementation-evidence.md#java-eula-consent-follow-up)).
 - **Owner-confirmed follow-up:** admin or scoped console users manage links and accept EULA; public-link/CLI refuse start pending consent; TUI offers acceptance while it exists. TUI discontinuation is intended, not implemented.
 - **Still unspecified:** numeric recovery/capacity/availability targets, missing/malformed EULA handling, TUI retirement timing.
 
@@ -90,3 +90,11 @@ Follow-up on 2026-10-04, separate from the earlier static baseline:
 - No dependency installation, full build, live server creation/restore, or EULA implementation was performed.
 
 [Development guide](development.md) and [technical contracts](../02-architecture/contracts.md) provide executable instructions and current wire reference. The extraction records two source-level verification gaps: WebSocket per-server/job permission enforcement is absent in the handler; frames can batch newline-separated payloads while browser progress consumers parse a single JSON object. Neither was fixed or runtime-demonstrated in this documentation task.
+
+## Proposed recipe-based game architecture
+
+See [game platform](game-platform.md) for the 2026-10-12 proposal. This does not replace the current-state baseline or claim implementation.
+
+## Plugin platform
+
+See [plugin operations](plugins.md) and [implementation evidence](plugin-implementation-evidence.md). Historical evidence is not a fresh verification of the current merged worktree.

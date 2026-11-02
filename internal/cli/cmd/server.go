@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"naviserver/pkg/sdk"
@@ -49,6 +50,13 @@ var (
 	createIncludeUnstable  bool
 	createBuildVersion     string
 	createLoaderVersion    string
+	createRecipeID         string
+	createRecipeVersion    string
+	createRecipeDigest     string
+	createRecipeName       string
+	createRecipeConfig     string
+	createRecipeAccept     []string
+	createRecipeRequestID  string
 )
 
 var serverCreateCmd = &cobra.Command{
@@ -81,6 +89,53 @@ var serverStartCmd = &cobra.Command{
 	},
 }
 
+var serverCreateRecipeCmd = &cobra.Command{
+	Use:   "create-recipe",
+	Short: "Create a server from a reviewed recipe revision",
+	Long:  "Create a server from an immutable recipe pin. Review every publisher term and pass its ID with --accept-terms.",
+	Args:  cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		if strings.TrimSpace(createRecipeName) == "" || createRecipeID == "" || createRecipeVersion == "" || createRecipeDigest == "" {
+			return newValidationError("--name, --recipe-id, --recipe-version and --recipe-digest are required")
+		}
+		configuration := map[string]any{}
+		if err := json.Unmarshal([]byte(createRecipeConfig), &configuration); err != nil || configuration == nil {
+			return newValidationError("--configuration must be a JSON object")
+		}
+		ref := sdk.RecipeRef{ID: createRecipeID, Version: createRecipeVersion, Digest: createRecipeDigest}
+		terms, err := Client.GetRecipeTerms(ref)
+		if err != nil {
+			return fmt.Errorf("load pinned recipe terms: %w", err)
+		}
+		for _, term := range terms {
+			fmt.Fprintf(cmd.ErrOrStderr(), "Review %s (%s): %s\n", term.Title, term.Version, term.URL)
+		}
+		consent, err := acceptedRecipeTerms(terms, createRecipeAccept)
+		if err != nil {
+			return err
+		}
+		requestID := strings.TrimSpace(createRecipeRequestID)
+		if requestID == "" {
+			requestID = uuid.NewString()
+		}
+		operation, err := Client.CreateRecipeServer(sdk.RecipeProvisionRequest{
+			RequestID: requestID, Name: strings.TrimSpace(createRecipeName), PluginID: "game-recipes", TypeID: "recipe." + createRecipeID,
+			Recipe: ref, Configuration: configuration, Consent: consent,
+		})
+		if err != nil {
+			return fmt.Errorf("create recipe server: %w", err)
+		}
+		if operation.ID == "" || operation.Status != "running" {
+			return errors.New("server returned an invalid recipe operation response")
+		}
+		if isJSONOutput() {
+			return printJSON(map[string]any{"action": "create_recipe_server", "status": "accepted", "operation_id": operation.ID, "request_id": requestID, "recipe": ref})
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "OK  recipe operation accepted: %s (request %s)\n", operation.ID, requestID)
+		return nil
+	},
+}
+
 var serverStopCmd = &cobra.Command{
 	Use:   "stop [id]",
 	Short: "Stop a server",
@@ -100,9 +155,41 @@ func init() {
 	serverCreateCmd.Flags().BoolVar(&createIncludeUnstable, "include-unstable", false, "Include unstable versions (fabric/neoforge)")
 	serverCreateCmd.Flags().StringVar(&createBuildVersion, "build-version", "", "Build version (paper)")
 	serverCreateCmd.Flags().StringVar(&createLoaderVersion, "loader-version", "", "Loader version (fabric/forge/neoforge)")
+	serverCreateRecipeCmd.Flags().StringVar(&createRecipeName, "name", "", "Server name")
+	serverCreateRecipeCmd.Flags().StringVar(&createRecipeID, "recipe-id", "", "Recipe ID")
+	serverCreateRecipeCmd.Flags().StringVar(&createRecipeVersion, "recipe-version", "", "Immutable recipe version")
+	serverCreateRecipeCmd.Flags().StringVar(&createRecipeDigest, "recipe-digest", "", "Immutable recipe SHA-256")
+	serverCreateRecipeCmd.Flags().StringVar(&createRecipeConfig, "configuration", "{}", "Recipe configuration as a JSON object")
+	serverCreateRecipeCmd.Flags().StringArrayVar(&createRecipeAccept, "accept-terms", nil, "Explicitly accept a reviewed terms ID (repeat once per requirement)")
+	serverCreateRecipeCmd.Flags().StringVar(&createRecipeRequestID, "request-id", "", "Idempotency key (reuse with the exact same payload to safely retry)")
 
-	serverCmd.AddCommand(serverListCmd, serverCreateCmd, serverDeleteCmd, serverStartCmd, serverStopCmd)
+	serverCmd.AddCommand(serverListCmd, serverCreateCmd, serverCreateRecipeCmd, serverDeleteCmd, serverStartCmd, serverStopCmd)
 	RootCmd.AddCommand(serverCmd)
+}
+
+func acceptedRecipeTerms(terms []sdk.ConsentRequirement, accepted []string) ([]sdk.ConsentReceipt, error) {
+	if len(terms) == 0 || len(accepted) != len(terms) {
+		return nil, newValidationError("review and explicitly accept every listed terms ID with --accept-terms")
+	}
+	acceptedIDs := make(map[string]bool, len(accepted))
+	for _, id := range accepted {
+		if acceptedIDs[id] {
+			return nil, newValidationError("duplicate --accept-terms ID")
+		}
+		acceptedIDs[id] = true
+	}
+	receipts := make([]sdk.ConsentReceipt, 0, len(terms))
+	for _, term := range terms {
+		if !acceptedIDs[term.ID] {
+			return nil, newValidationError("accept all required terms IDs; review the URLs printed above")
+		}
+		receipts = append(receipts, sdk.ConsentReceipt{ID: term.ID, Version: term.Version})
+		delete(acceptedIDs, term.ID)
+	}
+	if len(acceptedIDs) != 0 {
+		return nil, newValidationError("an unknown --accept-terms ID was supplied")
+	}
+	return receipts, nil
 }
 
 func validateCreateLoaderFlags() error {

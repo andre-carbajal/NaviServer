@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
@@ -7,7 +8,7 @@ type DialogVariant = 'default' | 'danger' | 'success';
 
 export type AlertOptions = {
   title: string;
-  message: string;
+  message: ReactNode;
   confirmText?: string;
   variant?: DialogVariant;
 };

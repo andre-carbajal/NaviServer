@@ -2,7 +2,9 @@ package upload
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -12,6 +14,7 @@ import (
 	"naviserver/internal/domain"
 	"naviserver/internal/server"
 	"naviserver/internal/storage"
+	"naviserver/internal/ws"
 )
 
 func newUploadManagerForTest(t *testing.T) *Manager {
@@ -32,6 +35,34 @@ func validFileInput(clientID, userID string, totalBytes int64) CreateInput {
 		ServerID:   "server-1",
 		Filename:   "config.txt",
 		TotalBytes: totalBytes,
+	}
+}
+
+func TestUploadProgressHubIsScopedToUploadOwner(t *testing.T) {
+	hubs := ws.NewHubManager(10)
+	manager, err := NewManager(nil, nil, hubs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = manager.Close() })
+	created, err := manager.Create(validFileInput("client-1", "owner-1", 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for len(hubs.GetProgressHub("owner-1", created.ID).GetHistorySnapshot()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	history := hubs.GetProgressHub("owner-1", created.ID).GetHistorySnapshot()
+	if len(history) != 1 {
+		t.Fatalf("owner upload stream has %d events", len(history))
+	}
+	var event View
+	if err := json.Unmarshal(history[0], &event); err != nil || event.ID != created.ID {
+		t.Fatalf("wrong upload event: %+v %v", event, err)
+	}
+	if len(hubs.GetProgressHub("other-user", created.ID).GetHistorySnapshot()) != 0 || len(hubs.GetHub(created.ID).GetHistorySnapshot()) != 0 {
+		t.Fatal("upload progress leaked to another user or an unscoped hub")
 	}
 }
 
@@ -121,6 +152,58 @@ func TestCancelRemovesSessionAndTemporaryFile(t *testing.T) {
 	if _, err := manager.Get(created.ID, "user-1"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected removed session, got %v", err)
 	}
+}
+
+func TestCompleteWithFinalizerStreamsOwnedTargetAndSource(t *testing.T) {
+	manager := newUploadManagerForTest(t)
+	input := validFileInput("client-remote", "user-1", int64(len("remote bytes")))
+	input.DirectoryPath = "/world"
+	input.RelativePath = "region/r.0.0.mca"
+	created, err := manager.Create(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.AppendChunk(created.ID, "user-1", 0, input.TotalBytes-1, input.TotalBytes, bytes.NewReader([]byte("remote bytes"))); err != nil {
+		t.Fatal(err)
+	}
+
+	type result struct {
+		target FinalizationTarget
+		data   string
+		err    error
+	}
+	finalized := make(chan result, 1)
+	view, err := manager.CompleteWithFinalizer(created.ID, "user-1", func(target FinalizationTarget, source io.Reader) error {
+		data, err := io.ReadAll(source)
+		finalized <- result{target: target, data: string(data), err: err}
+		return err
+	})
+	if err != nil || view.Status != StatusProcessing {
+		t.Fatalf("remote finalizer did not enter processing: view=%+v err=%v", view, err)
+	}
+	select {
+	case got := <-finalized:
+		if got.err != nil || got.data != "remote bytes" || got.target.ServerID != input.ServerID || got.target.DirectoryPath != input.DirectoryPath || got.target.RelativePath != input.RelativePath || got.target.Filename != input.Filename {
+			t.Fatalf("finalizer received wrong target or bytes: %+v", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("remote upload finalizer did not run")
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		view, err = manager.Get(created.ID, "user-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if view.Status == StatusCompleted {
+			return
+		}
+		if view.Status == StatusError {
+			t.Fatalf("remote upload finalizer failed: %+v", view)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("remote upload did not complete: %+v", view)
 }
 
 func TestCreateValidatesTraversalAndChunkBounds(t *testing.T) {
@@ -229,6 +312,9 @@ func TestCompleteFinalizesServerFileAsynchronously(t *testing.T) {
 		Status:     "STOPPED",
 	}); err != nil {
 		t.Fatalf("save server: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "servers", "test-server"), 0755); err != nil {
+		t.Fatalf("create server directory: %v", err)
 	}
 
 	manager, err := NewManager(

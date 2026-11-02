@@ -1,6 +1,7 @@
 package jvm
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,10 +12,12 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Manager struct {
 	RuntimesPath string
+	Context      context.Context
 }
 
 func NewManager(runtimesPath string) *Manager {
@@ -122,7 +125,15 @@ func (m *Manager) downloadAndInstall(version int, destDir string) error {
 	tmpPath := tmpFile.Name()
 	defer func(p string) { _ = os.Remove(p) }(tmpPath)
 
-	resp, err := http.Get(url)
+	ctx := m.Context
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := (&http.Client{Timeout: 5 * time.Minute}).Do(req)
 	if err != nil {
 		return fmt.Errorf("network error: %w", err)
 	}

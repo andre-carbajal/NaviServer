@@ -1,11 +1,11 @@
 package loader
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"naviserver/internal/domain"
-	"net/http"
 	"os"
 	"path/filepath"
 )
@@ -31,7 +31,7 @@ type DownloadInfo struct {
 	URL string `json:"url"`
 }
 
-type VanillaLoader struct{}
+type VanillaLoader struct{ Context context.Context }
 
 func NewVanillaLoader() *VanillaLoader {
 	return &VanillaLoader{}
@@ -127,7 +127,7 @@ func (l *VanillaLoader) Load(options LoaderOptions, destDir string, progressChan
 }
 
 func (l *VanillaLoader) fetchManifest() (*Manifest, error) {
-	resp, err := http.Get(ManifestURL)
+	resp, err := requestGet(l.Context, ManifestURL)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +140,7 @@ func (l *VanillaLoader) fetchManifest() (*Manifest, error) {
 }
 
 func (l *VanillaLoader) fetchVersionDetails(url string) (*VersionDetails, error) {
-	resp, err := http.Get(url)
+	resp, err := requestGet(l.Context, url)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +158,7 @@ func (l *VanillaLoader) downloadFile(url string, dest string, progressChan chan<
 		return err
 	}
 	defer out.Close()
-	resp, err := http.Get(url)
+	resp, err := requestGet(l.Context, url)
 	if err != nil {
 		return err
 	}

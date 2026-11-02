@@ -45,7 +45,6 @@ func (h *UploadHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 		h.writeUploadError(w, err)
 		return
 	}
-
 	view, err := h.UploadManager.Create(upload.CreateInput{
 		ClientID:      req.ClientID,
 		UserID:        userID,
@@ -66,7 +65,7 @@ func (h *UploadHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UploadHandler) HandleGet(w http.ResponseWriter, r *http.Request) {
-	userID, _, ok := uploadUser(r)
+	userID, role, ok := uploadUser(r)
 	if !ok {
 		h.writeUploadError(w, upload.ErrForbidden)
 		return
@@ -77,16 +76,28 @@ func (h *UploadHandler) HandleGet(w http.ResponseWriter, r *http.Request) {
 		h.writeUploadError(w, err)
 		return
 	}
+	if err := h.authorize(view.Kind, view.ServerID, role, r); err != nil {
+		h.writeUploadError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, view)
 }
 
 func (h *UploadHandler) HandleChunk(w http.ResponseWriter, r *http.Request) {
-	userID, _, ok := uploadUser(r)
+	userID, role, ok := uploadUser(r)
 	if !ok {
 		h.writeUploadError(w, upload.ErrForbidden)
 		return
 	}
-
+	view, err := h.UploadManager.Get(r.PathValue("id"), userID)
+	if err != nil {
+		h.writeUploadError(w, err)
+		return
+	}
+	if err := h.authorize(view.Kind, view.ServerID, role, r); err != nil {
+		h.writeUploadError(w, err)
+		return
+	}
 	start, end, total, err := parseContentRange(r.Header.Get("Content-Range"))
 	if err != nil {
 		h.writeUploadError(w, err)
@@ -103,7 +114,7 @@ func (h *UploadHandler) HandleChunk(w http.ResponseWriter, r *http.Request) {
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, chunkLength+1)
-	view, err := h.UploadManager.AppendChunk(
+	view, err = h.UploadManager.AppendChunk(
 		r.PathValue("id"),
 		userID,
 		start,
@@ -119,13 +130,21 @@ func (h *UploadHandler) HandleChunk(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UploadHandler) HandleComplete(w http.ResponseWriter, r *http.Request) {
-	userID, _, ok := uploadUser(r)
+	userID, role, ok := uploadUser(r)
 	if !ok {
 		h.writeUploadError(w, upload.ErrForbidden)
 		return
 	}
-
-	view, err := h.UploadManager.Complete(r.PathValue("id"), userID)
+	view, err := h.UploadManager.Get(r.PathValue("id"), userID)
+	if err != nil {
+		h.writeUploadError(w, err)
+		return
+	}
+	if err := h.authorize(view.Kind, view.ServerID, role, r); err != nil {
+		h.writeUploadError(w, err)
+		return
+	}
+	view, err = h.UploadManager.Complete(r.PathValue("id"), userID)
 	if err != nil {
 		h.writeUploadError(w, err)
 		return

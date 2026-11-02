@@ -14,6 +14,7 @@ import React, { useEffect, useState } from 'react';
 
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { PluginNavigation } from './plugins/PluginNavigation';
 
 const Layout: React.FC = () => {
   const [updateAvailable, setUpdateAvailable] = useState(false);
@@ -167,6 +168,16 @@ const Layout: React.FC = () => {
               <span>Settings</span>
             </NavLink>
           )}
+          {user?.role === 'admin' && (
+            <NavLink
+              to="/plugins"
+              onClick={closeMobileMenu}
+              className="tw:flex tw:items-center tw:rounded-lg tw:px-4 tw:py-3 tw:text-text-muted tw:no-underline tw:hover:bg-primary/10"
+            >
+              Plugins
+            </NavLink>
+          )}
+          <PluginNavigation onNavigate={closeMobileMenu} />
         </nav>
         <div className="tw:mt-auto tw:shrink-0 tw:border-t tw:border-border tw:bg-black/20 tw:p-4">
           <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-3 tw:text-text-muted">

@@ -16,6 +16,7 @@ import type {
   UploadStatusResponse,
   UploadTarget,
 } from '../types';
+import type { OperationAccepted } from '../types/plugins';
 import { resolveApiBaseUrl, resolveWsBaseUrl } from '../utils/apiUrls';
 
 const API_BASE_URL = resolveApiBaseUrl(import.meta.env, window.location);
@@ -57,7 +58,7 @@ const startNetworkOutage = () => {
   }, NETWORK_OUTAGE_GRACE_MS);
 };
 
-const apiInstance = axios.create({
+export const apiInstance = axios.create({
   baseURL: API_BASE_URL,
   timeout: 5000,
   withCredentials: true,
@@ -146,15 +147,21 @@ export const api = {
     apiInstance.get<{ versions: string[] }>(`/servers/${id}/version-options`),
   updateServerVersion: (
     id: string,
-    data: { version: string; includeDependencies?: boolean },
+    data: {
+      version: string;
+      includeDependencies?: boolean;
+      requestId?: string;
+    },
   ) =>
-    apiInstance.post<ServerVersionUpdateResult>(
+    apiInstance.post<ServerVersionUpdateResult | OperationAccepted>(
       `/servers/${id}/version-update`,
       data,
       { timeout: 300000 },
     ),
   deleteServer: (id: string) => apiInstance.delete(`/servers/${id}`),
   startServer: (id: string) => apiInstance.post(`/servers/${id}/start`),
+  acceptJavaEULA: (id: string) =>
+    apiInstance.post(`/servers/${id}/eula`, { accepted: true }),
   stopServer: (id: string) => apiInstance.post(`/servers/${id}/stop`),
   restartServer: (id: string) => apiInstance.post(`/servers/${id}/restart`),
   killServer: (id: string) => apiInstance.post(`/servers/${id}/kill`),
@@ -288,9 +295,9 @@ export const api = {
     apiInstance.post(`/servers/${serverId}/files/directory`, { path }),
   deleteFile: (serverId: string, path: string) =>
     apiInstance.delete(`/servers/${serverId}/files`, { params: { path } }),
-  downloadFile: (serverId: string, path: string) =>
+  downloadFile: (serverId: string, path: string, archive = false) =>
     apiInstance.get(`/servers/${serverId}/files/download`, {
-      params: { path },
+      params: { path, ...(archive ? { archive: 'true' } : {}) },
       responseType: 'blob',
     }),
   listAddons: (serverId: string) =>

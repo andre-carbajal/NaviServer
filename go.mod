@@ -82,3 +82,7 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.59.0 // indirect
 )
+
+require github.com/andre-carbajal/NaviServer/plugin-sdk v0.0.0
+
+replace github.com/andre-carbajal/NaviServer/plugin-sdk => ./plugin-sdk

@@ -1,13 +1,17 @@
 package storage
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"naviserver/internal/config"
 	"naviserver/internal/domain"
+	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/glebarez/sqlite"
@@ -16,17 +20,26 @@ import (
 )
 
 type Server struct {
-	ID          string `gorm:"primaryKey"`
-	Name        string
-	FolderName  string
-	Version     string
-	Loader      string
-	Port        int
-	RAM         int
-	Status      string
-	CustomArgs  string
-	JavaVersion int `gorm:"not null;default:0"`
-	CreatedAt   time.Time
+	Endpoints             string
+	Consent               string
+	ConfigurationRevision uint64 `gorm:"not null;default:0"`
+	PluginID              string `gorm:"index"`
+	TypeID                string
+	RecipeID              string `gorm:"index"`
+	RecipeVersion         string
+	RecipeDigest          string
+	Configuration         string
+	ID                    string `gorm:"primaryKey"`
+	Name                  string
+	FolderName            string
+	Version               string
+	Loader                string
+	Port                  int
+	RAM                   int
+	Status                string
+	CustomArgs            string
+	JavaVersion           int `gorm:"not null;default:0"`
+	CreatedAt             time.Time
 
 	AutoBackupEnabled       bool   `gorm:"not null;default:false"`
 	AutoBackupIntervalValue int    `gorm:"not null;default:24"`
@@ -113,16 +126,21 @@ func NewGormStore(path string) (*GormStore, error) {
 		log.New(os.Stdout, "", log.LstdFlags),
 		gormlogger.Config{
 			IgnoreRecordNotFoundError: true,
+			ParameterizedQueries:      true,
 			LogLevel:                  gormlogger.Error,
 		},
 	)
 
-	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{Logger: newLogger})
+	dsn, err := sqliteDSN(path)
+	if err != nil {
+		return nil, err
+	}
+	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{Logger: newLogger})
 	if err != nil {
 		return nil, err
 	}
 
-	err = db.AutoMigrate(&Server{}, &Setting{}, &User{}, &Permission{}, &PublicLink{}, &Backup{})
+	err = db.AutoMigrate(&Server{}, &Setting{}, &User{}, &Permission{}, &PublicLink{}, &Backup{}, &PluginInventory{}, &OperationRecord{}, &OperationIdempotencyRecord{}, &ContainerExecutionRecord{})
 	if err != nil {
 		return nil, fmt.Errorf("error migrating database: %w", err)
 	}
@@ -134,6 +152,31 @@ func NewGormStore(path string) (*GormStore, error) {
 	}
 
 	return store, nil
+}
+
+func sqliteDSN(databasePath string) (string, error) {
+	if strings.HasPrefix(databasePath, "file:") {
+		dsn, err := url.Parse(databasePath)
+		if err != nil {
+			return "", fmt.Errorf("invalid SQLite database URI: %w", err)
+		}
+		query := dsn.Query()
+		query.Add("_pragma", "busy_timeout(5000)")
+		dsn.RawQuery = query.Encode()
+		return dsn.String(), nil
+	}
+	if databasePath == ":memory:" {
+		return "file::memory:?cache=shared&_pragma=busy_timeout(5000)", nil
+	}
+	absolutePath, err := filepath.Abs(databasePath)
+	if err != nil {
+		return "", fmt.Errorf("resolve SQLite database path: %w", err)
+	}
+	dsn := &url.URL{Scheme: "file", Path: filepath.ToSlash(absolutePath)}
+	query := dsn.Query()
+	query.Add("_pragma", "busy_timeout(5000)")
+	dsn.RawQuery = query.Encode()
+	return dsn.String(), nil
 }
 
 func (s *GormStore) initDefaultSettings() error {
@@ -169,7 +212,8 @@ func (s *GormStore) SaveServer(srv *domain.Server) error {
 	)
 
 	gormServer := &Server{
-		ID:                      srv.ID,
+		ID:        srv.ID,
+		Endpoints: encodeEndpoints(srv.Endpoints), Consent: string(srv.Consent), ConfigurationRevision: srv.ConfigurationRevision, PluginID: srv.PluginID, TypeID: srv.TypeID, RecipeID: srv.RecipeID, RecipeVersion: srv.RecipeVersion, RecipeDigest: srv.RecipeDigest, Configuration: string(srv.Configuration),
 		Name:                    srv.Name,
 		FolderName:              srv.FolderName,
 		Version:                 srv.Version,
@@ -226,6 +270,17 @@ func (s *GormStore) UpdateServerPort(id string, port int) error {
 	return s.db.Model(&Server{}).Where("id = ?", id).Update("port", port).Error
 }
 
+func (s *GormStore) UpdateServerConsent(id string, consent json.RawMessage) error {
+	result := s.db.Model(&Server{}).Where("id = ?", id).Update("consent", string(consent))
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return errors.New("server not found")
+	}
+	return nil
+}
+
 func (s *GormStore) UpdateServerAutoBackupConfig(id string, enabled bool, intervalValue int, intervalUnit string, maxBackups int, lastRunAt *time.Time) error {
 	_, normalizedIntervalValue, normalizedIntervalUnit, normalizedMaxBackups := normalizeAutoBackupConfig(
 		enabled,
@@ -269,7 +324,8 @@ func (s *GormStore) ListServers() ([]domain.Server, error) {
 		)
 
 		servers = append(servers, domain.Server{
-			ID:                      gs.ID,
+			ID:        gs.ID,
+			Endpoints: decodeEndpoints(gs.Endpoints), Consent: json.RawMessage(gs.Consent), ConfigurationRevision: gs.ConfigurationRevision, PluginID: gs.PluginID, TypeID: gs.TypeID, RecipeID: gs.RecipeID, RecipeVersion: gs.RecipeVersion, RecipeDigest: gs.RecipeDigest, Configuration: json.RawMessage(gs.Configuration),
 			Name:                    gs.Name,
 			FolderName:              gs.FolderName,
 			Version:                 gs.Version,
@@ -308,7 +364,8 @@ func (s *GormStore) GetServerByID(id string) (*domain.Server, error) {
 	)
 
 	return &domain.Server{
-		ID:                      gormServer.ID,
+		ID:        gormServer.ID,
+		Endpoints: decodeEndpoints(gormServer.Endpoints), Consent: json.RawMessage(gormServer.Consent), ConfigurationRevision: gormServer.ConfigurationRevision, PluginID: gormServer.PluginID, TypeID: gormServer.TypeID, RecipeID: gormServer.RecipeID, RecipeVersion: gormServer.RecipeVersion, RecipeDigest: gormServer.RecipeDigest, Configuration: json.RawMessage(gormServer.Configuration),
 		Name:                    gormServer.Name,
 		FolderName:              gormServer.FolderName,
 		Version:                 gormServer.Version,

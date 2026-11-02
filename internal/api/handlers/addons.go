@@ -3,11 +3,13 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"naviserver/internal/addons"
 	"naviserver/internal/domain"
+	gamerecipes "naviserver/internal/recipes"
 )
 
 type AddonsHandler struct {
@@ -15,17 +17,19 @@ type AddonsHandler struct {
 }
 
 func (h *AddonsHandler) ensureManager(w http.ResponseWriter) bool {
-	if h.AddonsManager != nil {
+	if h.AddonsManager != nil || (h.Manager != nil && h.Manager.Plugins != nil) {
 		return true
 	}
 	http.Error(w, "Addon manager is not configured", http.StatusServiceUnavailable)
 	return false
 }
 
-func (h *AddonsHandler) canManageAddons(r *http.Request, serverID string) bool {
-	return h.checkPermission(r, serverID, func(p *domain.Permission) bool {
-		return p.CanViewConsole
-	})
+func (h *AddonsHandler) canManageAddons(w http.ResponseWriter, r *http.Request, serverID string) bool {
+	if !h.checkPermission(r, serverID, func(p *domain.Permission) bool { return p.CanViewConsole }) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return false
+	}
+	return true
 }
 
 func (h *AddonsHandler) HandleListAddons(w http.ResponseWriter, r *http.Request) {
@@ -37,11 +41,13 @@ func (h *AddonsHandler) HandleListAddons(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Missing server id", http.StatusBadRequest)
 		return
 	}
-	if !h.canManageAddons(r, id) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	if !h.canManageAddons(w, r, id) {
 		return
 	}
 
+	if h.pluginAddons(w, r, id, "addons.list", nil, http.StatusOK, false) {
+		return
+	}
 	result, err := h.AddonsManager.ListAddons(r.Context(), id)
 	if err != nil {
 		h.writeAddonError(w, err)
@@ -61,11 +67,13 @@ func (h *AddonsHandler) HandleSyncAddons(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Missing server id", http.StatusBadRequest)
 		return
 	}
-	if !h.canManageAddons(r, id) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	if !h.canManageAddons(w, r, id) {
 		return
 	}
 
+	if h.pluginAddons(w, r, id, "addons.sync", nil, http.StatusOK, false) {
+		return
+	}
 	result, err := h.AddonsManager.SyncAddons(r.Context(), id)
 	if err != nil {
 		h.writeAddonError(w, err)
@@ -85,8 +93,7 @@ func (h *AddonsHandler) HandleSearchAddons(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Missing server id", http.StatusBadRequest)
 		return
 	}
-	if !h.canManageAddons(r, id) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	if !h.canManageAddons(w, r, id) {
 		return
 	}
 
@@ -96,6 +103,9 @@ func (h *AddonsHandler) HandleSearchAddons(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if h.pluginAddons(w, r, id, "addons.search", map[string]any{"query": req.Query, "source": req.Source, "offset": req.Offset, "limit": req.Limit}, http.StatusOK, false) {
+		return
+	}
 	results, err := h.AddonsManager.SearchAddons(
 		r.Context(),
 		id,
@@ -122,8 +132,7 @@ func (h *AddonsHandler) HandleAddonVersions(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "Missing server id", http.StatusBadRequest)
 		return
 	}
-	if !h.canManageAddons(r, id) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	if !h.canManageAddons(w, r, id) {
 		return
 	}
 
@@ -133,6 +142,9 @@ func (h *AddonsHandler) HandleAddonVersions(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	if h.pluginAddons(w, r, id, "addons.versions", map[string]any{"request": req}, http.StatusOK, false) {
+		return
+	}
 	result, err := h.AddonsManager.ListAddonVersions(r.Context(), id, req)
 	if err != nil {
 		h.writeAddonError(w, err)
@@ -152,8 +164,7 @@ func (h *AddonsHandler) HandleInstallAddon(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Missing server id", http.StatusBadRequest)
 		return
 	}
-	if !h.canManageAddons(r, id) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	if !h.canManageAddons(w, r, id) {
 		return
 	}
 
@@ -163,6 +174,9 @@ func (h *AddonsHandler) HandleInstallAddon(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if h.pluginAddons(w, r, id, "addons.install", map[string]any{"request": req}, http.StatusCreated, true) {
+		return
+	}
 	if err := h.AddonsManager.InstallAddon(r.Context(), id, req); err != nil {
 		h.writeAddonError(w, err)
 		return
@@ -179,8 +193,7 @@ func (h *AddonsHandler) HandleInstallPreview(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "Missing server id", http.StatusBadRequest)
 		return
 	}
-	if !h.canManageAddons(r, id) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	if !h.canManageAddons(w, r, id) {
 		return
 	}
 
@@ -190,6 +203,9 @@ func (h *AddonsHandler) HandleInstallPreview(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	if h.pluginAddons(w, r, id, "addons.preview", map[string]any{"request": req}, http.StatusOK, false) {
+		return
+	}
 	result, err := h.AddonsManager.PreviewInstallAddon(r.Context(), id, req)
 	if err != nil {
 		h.writeAddonError(w, err)
@@ -209,11 +225,13 @@ func (h *AddonsHandler) HandleDeleteAddon(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Missing id", http.StatusBadRequest)
 		return
 	}
-	if !h.canManageAddons(r, id) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	if !h.canManageAddons(w, r, id) {
 		return
 	}
 
+	if h.pluginAddons(w, r, id, "addons.delete", map[string]any{"addonId": addonID}, http.StatusNoContent, true) {
+		return
+	}
 	if err := h.AddonsManager.DeleteAddon(id, addonID); err != nil {
 		h.writeAddonError(w, err)
 		return
@@ -231,8 +249,7 @@ func (h *AddonsHandler) HandleSetAddonDisabled(w http.ResponseWriter, r *http.Re
 		http.Error(w, "Missing id", http.StatusBadRequest)
 		return
 	}
-	if !h.canManageAddons(r, id) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	if !h.canManageAddons(w, r, id) {
 		return
 	}
 
@@ -244,6 +261,9 @@ func (h *AddonsHandler) HandleSetAddonDisabled(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	if h.pluginAddons(w, r, id, "addons.disable", map[string]any{"addonId": addonID, "disabled": body.Disabled}, http.StatusOK, true) {
+		return
+	}
 	if err := h.AddonsManager.SetAddonDisabled(id, addonID, body.Disabled); err != nil {
 		h.writeAddonError(w, err)
 		return
@@ -261,8 +281,7 @@ func (h *AddonsHandler) HandleUpdateAddon(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Missing id", http.StatusBadRequest)
 		return
 	}
-	if !h.canManageAddons(r, id) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	if !h.canManageAddons(w, r, id) {
 		return
 	}
 
@@ -271,6 +290,9 @@ func (h *AddonsHandler) HandleUpdateAddon(w http.ResponseWriter, r *http.Request
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
+	if h.pluginAddons(w, r, id, "addons.update", map[string]any{"addonId": addonID, "includeDependencies": body.IncludeDependencies}, http.StatusOK, true) {
+		return
+	}
 	if err := h.AddonsManager.UpdateAddon(r.Context(), id, addonID, body.IncludeDependencies); err != nil {
 		h.writeAddonError(w, err)
 		return
@@ -287,8 +309,7 @@ func (h *AddonsHandler) HandleUpdateAllAddons(w http.ResponseWriter, r *http.Req
 		http.Error(w, "Missing server id", http.StatusBadRequest)
 		return
 	}
-	if !h.canManageAddons(r, id) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	if !h.canManageAddons(w, r, id) {
 		return
 	}
 
@@ -297,6 +318,9 @@ func (h *AddonsHandler) HandleUpdateAllAddons(w http.ResponseWriter, r *http.Req
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
+	if h.pluginAddons(w, r, id, "addons.update-all", map[string]any{"includeDependencies": body.IncludeDependencies}, http.StatusOK, true) {
+		return
+	}
 	result, err := h.AddonsManager.UpdateAllAddons(r.Context(), id, body.IncludeDependencies)
 	if err != nil {
 		h.writeAddonError(w, err)
@@ -309,8 +333,12 @@ func (h *AddonsHandler) HandleUpdateAllAddons(w http.ResponseWriter, r *http.Req
 func (h *AddonsHandler) writeAddonError(w http.ResponseWriter, err error) {
 	msg := strings.ToLower(err.Error())
 	switch {
-	case addons.IsCurseForgeKeyMissing(err):
+	case addons.IsCurseForgeKeyMissing(err) || strings.Contains(msg, "curseforge api key is not configured"):
 		http.Error(w, err.Error(), http.StatusFailedDependency)
+	case strings.Contains(msg, "plugin unavailable") || strings.Contains(msg, "supervision unavailable"):
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+	case strings.Contains(msg, "does not support addons"):
+		http.Error(w, err.Error(), http.StatusBadRequest)
 	case strings.Contains(msg, "forbidden"):
 		http.Error(w, err.Error(), http.StatusForbidden)
 	case strings.Contains(msg, "not found"):
@@ -327,4 +355,116 @@ func (h *AddonsHandler) writeAddonError(w http.ResponseWriter, err error) {
 		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// pluginAddons preserves legacy HTTP DTOs while never trusting request server context.
+func (h *AddonsHandler) pluginAddons(w http.ResponseWriter, r *http.Request, id, method string, extra map[string]any, status int, mutation bool) bool {
+	result, handled, err := h.callAddonPlugin(r, id, method, extra, mutation)
+	if !handled {
+		return false
+	}
+	if err != nil {
+		h.writeAddonError(w, err)
+		return true
+	}
+	if status == http.StatusCreated || status == http.StatusNoContent || method == "addons.disable" || method == "addons.update" {
+		w.WriteHeader(status)
+		return true
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if len(result) == 0 {
+		result = json.RawMessage(`null`)
+	}
+	_, _ = w.Write(result)
+	return true
+}
+
+// callAddonPlugin is also reused by the version-update workflow without writing HTTP.
+func (h *AddonsHandler) callAddonPlugin(r *http.Request, id, method string, extra map[string]any, mutation bool) (json.RawMessage, bool, error) {
+	if h.Manager == nil || h.Manager.Plugins == nil {
+		return nil, false, nil
+	}
+	if h.Supervisor == nil {
+		return nil, true, fmt.Errorf("plugin supervision unavailable")
+	}
+	srv, err := h.Manager.GetServer(id)
+	if err != nil {
+		return nil, true, err
+	}
+	if srv == nil {
+		return nil, true, fmt.Errorf("server not found")
+	}
+	if srv.PluginID == "" {
+		return nil, true, fmt.Errorf("server has no plugin association")
+	}
+	pluginID := srv.PluginID
+	recipeServer := srv.PluginID == gamerecipes.ProviderID
+	if recipeServer {
+		if srv.ProviderID == "" || srv.Capabilities == nil || !srv.Capabilities.Addons {
+			return nil, true, fmt.Errorf("server type does not support addons")
+		}
+		pluginID = srv.ProviderID
+		providerRelease := h.Manager.Plugins.Acquire(pluginID)
+		defer providerRelease()
+	}
+	release := func() {}
+	if mutation {
+		release, err = h.Supervisor.AcquireStopped(id)
+		if err != nil {
+			return nil, true, err
+		}
+	} else if !recipeServer {
+		release = h.Manager.Plugins.Acquire(pluginID)
+	}
+	defer release()
+	srv, err = h.Manager.GetServer(id)
+	if err != nil {
+		return nil, true, err
+	}
+	if srv == nil {
+		return nil, true, fmt.Errorf("server not found")
+	}
+	if recipeServer && srv.ProviderID != pluginID {
+		return nil, true, fmt.Errorf("recipe provider binding changed")
+	}
+	host, err := h.Manager.Plugins.Get(pluginID)
+	if err != nil {
+		return nil, true, fmt.Errorf("server plugin unavailable: %w", err)
+	}
+	supported := recipeServer && srv.Capabilities != nil && srv.Capabilities.Addons
+	if !recipeServer {
+		for _, t := range host.Manifest.Types {
+			if t.ID == srv.TypeID && t.Capabilities.Addons {
+				supported = true
+			}
+		}
+	}
+	if !supported {
+		return nil, true, fmt.Errorf("server type does not support addons")
+	}
+	raw, err := json.Marshal(h.Supervisor.Context(srv))
+	if err != nil {
+		return nil, true, err
+	}
+	params := map[string]any{}
+	if err = json.Unmarshal(raw, &params); err != nil {
+		return nil, true, err
+	}
+	for key, value := range extra {
+		switch key {
+		case "query", "source", "offset", "limit", "request", "addonId", "disabled", "includeDependencies":
+			params[key] = value
+		}
+	}
+	if h.AddonsManager != nil {
+		params["curseforgeKey"] = h.AddonsManager.EffectiveAdapterCurseForgeKey()
+	}
+	var result json.RawMessage
+	if mutation {
+		err = host.CallOperation(r.Context(), method, params, &result)
+	} else {
+		err = host.Call(r.Context(), method, params, &result)
+	}
+	return result, true, err
 }

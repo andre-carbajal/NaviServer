@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "minecraft-java",
+  "name": "Minecraft Java",
+  "version": "1.0.0",
+  "naviserverRange": "*",
+  "protocolMajor": 1,
+  "platforms": [{ "os": "linux", "arch": "amd64" }],
+  "entryPoint": "plugin",
+  "types": [{
+    "id": "minecraft-java",
+    "name": "Minecraft Java",
+    "capabilities": { "console": true, "files": true, "backups": true },
+    "configuration": { "type": "object" }
+  }]
+}

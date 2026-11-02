@@ -3,6 +3,7 @@ package backup
 import (
 	"archive/zip"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,9 +24,18 @@ import (
 )
 
 type Manager struct {
-	ServersPath string
-	BackupsPath string
-	Store       *storage.GormStore
+	AcquirePlugin     func(string) func()
+	PrepareNewRuntime func(context.Context, *domain.Server, string, RestoreMetadata) error
+	PrepareRestore    func(context.Context, *domain.Server, string, RestoreMetadata) error
+	ValidateRuntime   func(context.Context, *domain.Server, RestoreMetadata) error
+	BeforeReplace     func(context.Context, *domain.Server, RestoreMetadata) error
+	AcquireStopped    func(string) (func(), error)
+	Policy            func(context.Context, *domain.Server) (BackupSelection, error)
+	ValidateRestore   func(context.Context, *domain.Server) error
+	instanceLocks     sync.Map
+	ServersPath       string
+	BackupsPath       string
+	Store             *storage.GormStore
 
 	activeBackups   map[string]context.CancelFunc
 	activeBackupsMu sync.Mutex
@@ -137,7 +147,7 @@ func (m *Manager) runAutoBackupCycle(ctx context.Context) {
 
 	now := time.Now().UTC()
 	for _, srv := range servers {
-		if !srv.AutoBackupEnabled {
+		if !srv.AutoBackupEnabled || srv.Status != "STOPPED" {
 			continue
 		}
 
@@ -603,6 +613,19 @@ func (m *Manager) SyncBackups() error {
 }
 
 func (m *Manager) StartBackupJob(serverID, backupName, requestID, userID string, progressChan chan<- domain.ProgressEvent) {
+	m.StartBackupJobWith(serverID, requestID, progressChan, func(ctx context.Context, progress chan<- domain.ProgressEvent) error {
+		_, err := m.CreateBackup(ctx, serverID, backupName, userID, progress)
+		return err
+	})
+}
+
+func (m *Manager) StartBackupJobWith(serverID, requestID string, progressChan chan<- domain.ProgressEvent, create func(context.Context, chan<- domain.ProgressEvent) error) {
+	if create == nil {
+		if progressChan != nil {
+			close(progressChan)
+		}
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 
 	m.activeBackupsMu.Lock()
@@ -617,8 +640,7 @@ func (m *Manager) StartBackupJob(serverID, backupName, requestID, userID string,
 			m.activeBackupsMu.Unlock()
 		}()
 
-		_, err := m.CreateBackup(ctx, serverID, backupName, userID, progressChan)
-		if err != nil {
+		if err := create(ctx, progressChan); err != nil {
 			event := domain.ProgressEvent{
 				ServerID: serverID,
 				Message:  fmt.Sprintf("Error: %v", err),
@@ -650,13 +672,50 @@ func (m *Manager) CancelBackup(requestID string) {
 	}
 }
 
-func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName string, userID string, progressChan chan<- domain.ProgressEvent) (string, error) {
+func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName string, userID string, progressChan chan<- domain.ProgressEvent) (backupPath string, resultErr error) {
+	release, err := m.StoppedLease(serverID)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	srv, err := m.Store.GetServerByID(serverID)
 	if err != nil {
 		return "", fmt.Errorf("could not get server info: %w", err)
 	}
 	if srv == nil {
 		return "", fmt.Errorf("server with ID '%s' not found in database", serverID)
+	}
+
+	selection := BackupSelection{}
+	if m.Policy != nil {
+		selection, err = m.Policy(ctx, srv)
+		if err != nil {
+			return "", err
+		}
+	}
+	if err = ValidateSelection(selection); err != nil {
+		return "", err
+	}
+	after := selection.After
+	cleanup := func() error {
+		if after == nil {
+			return nil
+		}
+		f := after
+		after = nil
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		return f(cleanupCtx)
+	}
+	defer func() {
+		if err := cleanup(); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("backup compensation: %w", err))
+		}
+	}()
+	if selection.Before != nil {
+		if err = selection.Before(ctx); err != nil {
+			return "", err
+		}
 	}
 
 	folderName := srv.FolderName
@@ -674,7 +733,7 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 	}
 
 	safeName := sanitizeFileName(backupName)
-	timestamp := time.Now().Format("20060102-150405")
+	timestamp := time.Now().Format("20060102-150405.000000000")
 	backupFileName := fmt.Sprintf("%s-%s.zip", safeName, timestamp)
 	backupFilePath := filepath.Join(m.BackupsPath, backupFileName)
 	tempBackupFilePath := backupFilePath + ".temp"
@@ -690,6 +749,20 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 		}
 		return nil
 	})
+	metadata := metadataFor(srv)
+	metadata.Includes = selection.Includes
+	metadata.Excludes = selection.Excludes
+	containerExecution, err := m.Store.GetContainerExecution(srv.ID)
+	if err != nil {
+		return "", fmt.Errorf("read portable container metadata: %w", err)
+	}
+	if containerExecution != nil {
+		if !validImageDigest(containerExecution.ImageDigest) {
+			return "", fmt.Errorf("container execution journal has an invalid portable image digest")
+		}
+		metadata.ExecutionBackend = "podman-rootless"
+		metadata.ContainerImageDigest = containerExecution.ImageDigest
+	}
 
 	backupFile, err := os.Create(tempBackupFilePath)
 	if err != nil {
@@ -697,6 +770,20 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 	}
 
 	zipWriter := zip.NewWriter(backupFile)
+	metadataBytes, err := json.Marshal(metadata)
+	if err == nil {
+		var metadataWriter io.Writer
+		metadataWriter, err = zipWriter.Create(backupMetadataName)
+		if err == nil {
+			_, err = metadataWriter.Write(metadataBytes)
+		}
+	}
+	if err != nil {
+		_ = zipWriter.Close()
+		_ = backupFile.Close()
+		_ = os.Remove(tempBackupFilePath)
+		return "", err
+	}
 
 	var processedSize int64
 	var lastProgress int
@@ -717,10 +804,16 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 			return err
 		}
 
-		if relPath == "." {
+		if relPath == "." || filepath.ToSlash(relPath) == backupMetadataName {
 			return nil
 		}
 
+		if info.Mode()&os.ModeSymlink != 0 {
+			return nil
+		}
+		if !info.IsDir() && !selection.Contains(filepath.ToSlash(relPath)) {
+			return nil
+		}
 		header, err := zip.FileInfoHeader(info)
 		if err != nil {
 			return err
@@ -743,8 +836,8 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 			if err != nil {
 				return err
 			}
-			defer file.Close()
 			_, err = io.Copy(writer, file)
+			_ = file.Close()
 			if err != nil {
 				return err
 			}
@@ -779,6 +872,15 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 		return "", fmt.Errorf("error closing files: %v, %v", zipErr, fileErr)
 	}
 
+	if err = cleanup(); err != nil {
+		_ = os.Remove(tempBackupFilePath)
+		return "", fmt.Errorf("backup compensation: %w", err)
+	}
+	if err = ctx.Err(); err != nil {
+		_ = os.Remove(tempBackupFilePath)
+		return "", err
+	}
+
 	if err := os.Rename(tempBackupFilePath, backupFilePath); err != nil {
 		return "", fmt.Errorf("error renaming temp file: %w", err)
 	}
@@ -794,6 +896,7 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 		CreatedBy: userID,
 	}
 	if err := m.Store.SaveBackup(backup); err != nil {
+		_ = os.Remove(backupFilePath)
 		return "", err
 	}
 	if err := m.applyBackupLimit(serverID); err != nil {
@@ -804,92 +907,198 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 }
 
 func (m *Manager) RestoreBackup(backupName string, targetServerID string, newServerName string, newServerRAM int, newServerLoader, newServerVersion string) error {
-	backupPath := filepath.Join(m.BackupsPath, backupName)
-	if _, err := os.Stat(backupPath); os.IsNotExist(err) {
-		return fmt.Errorf("backup not found")
+	if backupName == "" || filepath.Base(backupName) != backupName || strings.ContainsAny(backupName, "\\:") {
+		return fmt.Errorf("invalid backup name")
 	}
-
-	var targetDir string
-	var targetPort int
-
 	if targetServerID != "" {
-		srv, err := m.Store.GetServerByID(targetServerID)
+		release, err := m.StoppedLease(targetServerID)
 		if err != nil {
 			return err
 		}
-		if srv == nil {
+		defer release()
+	}
+	if err := os.MkdirAll(m.ServersPath, 0755); err != nil {
+		return err
+	}
+	stage, err := os.MkdirTemp(m.ServersPath, ".restore-stage-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+	if err = unarchive(filepath.Join(m.BackupsPath, backupName), stage); err != nil {
+		return fmt.Errorf("failed to validate/extract backup: %w", err)
+	}
+	meta, err := readArchiveMetadata(stage)
+	if err != nil {
+		return err
+	}
+	if targetServerID == "" && m.AcquirePlugin != nil {
+		release := m.AcquirePlugin(meta.PluginID)
+		defer release()
+	}
+	var target *domain.Server
+	var originalTarget *domain.Server
+	if targetServerID != "" {
+		target, err = m.Store.GetServerByID(targetServerID)
+		if err != nil {
+			return err
+		}
+		if target == nil {
 			return fmt.Errorf("server not found")
 		}
-		if srv.Status != "STOPPED" {
-			return fmt.Errorf("server must be stopped to restore backup")
+		original := *target
+		originalTarget = &original
+		identity := metadataFor(target)
+		if identity.PluginID != meta.PluginID || identity.TypeID != meta.TypeID {
+			return fmt.Errorf("backup plugin/type is incompatible with target")
 		}
-
-		folderName := srv.FolderName
-		if folderName == "" {
-			folderName = srv.ID
-		}
-		targetDir = filepath.Join(m.ServersPath, folderName)
-		targetPort = srv.Port
-
-		files, err := os.ReadDir(targetDir)
-		if err != nil {
-			return err
-		}
-		for _, file := range files {
-			os.RemoveAll(filepath.Join(targetDir, file.Name()))
-		}
-
 	} else {
 		if newServerName == "" {
 			return fmt.Errorf("server name is required for new server")
 		}
-
 		id := uuid.New().String()
-
-		folderName := sanitizeFileName(newServerName)
-		targetDir = filepath.Join(m.ServersPath, folderName)
-
-		if _, err := os.Stat(targetDir); !os.IsNotExist(err) {
-			folderName = fmt.Sprintf("%s-%s", folderName, id[:8])
-			targetDir = filepath.Join(m.ServersPath, folderName)
+		folder := sanitizeFileName(newServerName)
+		if _, err = os.Stat(filepath.Join(m.ServersPath, folder)); !os.IsNotExist(err) {
+			folder += "-" + id[:8]
 		}
-
-		port, err := server.AllocatePort(m.Store)
+		target = &domain.Server{ID: id, Name: newServerName, FolderName: folder, PluginID: meta.PluginID, TypeID: meta.TypeID, Configuration: meta.Configuration, Version: meta.Version, Loader: meta.Loader, JavaVersion: meta.JavaVersion, RAM: meta.RAM, Port: meta.Port, CustomArgs: meta.CustomArgs, Status: "STOPPED", CreatedAt: time.Now()}
+		if meta.PluginID == "minecraft-java" {
+			port, e := server.AllocatePort(m.Store)
+			if e != nil {
+				return e
+			}
+			target.Port = port
+			if newServerRAM > 0 {
+				target.RAM = newServerRAM
+			}
+			if newServerLoader != "" {
+				target.Loader = newServerLoader
+			}
+			if newServerVersion != "" {
+				target.Version = newServerVersion
+			}
+		}
+	}
+	folder := target.FolderName
+	if folder == "" {
+		folder = target.ID
+	}
+	targetDir := filepath.Join(m.ServersPath, folder)
+	rootAbs, _ := filepath.Abs(m.ServersPath)
+	targetAbs, e := filepath.Abs(targetDir)
+	if e != nil || !strings.HasPrefix(targetAbs, rootAbs+string(os.PathSeparator)) {
+		return fmt.Errorf("target directory outside server root")
+	}
+	if targetServerID != "" {
+		if err = preserveUnselected(targetDir, stage, BackupSelection{Includes: meta.Includes, Excludes: meta.Excludes}); err != nil {
+			return err
+		}
+	}
+	if targetServerID == "" && m.PrepareNewRuntime != nil {
+		if err = m.PrepareNewRuntime(context.Background(), target, stage, meta); err != nil {
+			return err
+		}
+	}
+	if m.PrepareRestore != nil {
+		if err = m.PrepareRestore(context.Background(), target, stage, meta); err != nil {
+			return fmt.Errorf("restore preparation: %w", err)
+		}
+	}
+	validationTarget := *target
+	if m.ValidateRestore != nil {
+		if err = m.ValidateRestore(context.Background(), &validationTarget); err != nil {
+			return fmt.Errorf("restored server validation: %w", err)
+		}
+	}
+	if meta.ExecutionBackend != "" {
+		if m.ValidateRuntime == nil {
+			return fmt.Errorf("container backup compatibility cannot be verified")
+		}
+		if err = m.ValidateRuntime(context.Background(), &validationTarget, meta); err != nil {
+			return fmt.Errorf("restored container runtime compatibility: %w", err)
+		}
+	}
+	if meta.PluginID == "minecraft-java" {
+		if err = server.UpdateServerProperties(stage, target.Port); err != nil {
+			return fmt.Errorf("failed to prepare Java properties: %w", err)
+		}
+	}
+	// Publish only after full extraction, compatibility and configuration validation.
+	oldDir := ""
+	if m.BeforeReplace != nil {
+		if err = m.BeforeReplace(context.Background(), target, meta); err != nil {
+			return fmt.Errorf("prepare owned runtime for data replacement: %w", err)
+		}
+	}
+	if targetServerID != "" {
+		oldDir, err = os.MkdirTemp(m.ServersPath, ".restore-old-")
 		if err != nil {
 			return err
 		}
-		targetPort = port
-
-		if err := os.MkdirAll(targetDir, 0755); err != nil {
+		if err = os.Remove(oldDir); err != nil {
 			return err
 		}
-
-		newServer := &domain.Server{
-			ID:         id,
-			Name:       newServerName,
-			FolderName: folderName,
-			Version:    newServerVersion,
-			Loader:     newServerLoader,
-			Port:       targetPort,
-			RAM:        newServerRAM,
-			Status:     "STOPPED",
-			CreatedAt:  time.Now(),
-		}
-
-		if err := m.Store.SaveServer(newServer); err != nil {
-			os.RemoveAll(targetDir)
+		if err = os.Rename(targetDir, oldDir); err != nil {
 			return err
 		}
 	}
-
-	if err := unarchive(backupPath, targetDir); err != nil {
-		return fmt.Errorf("failed to unarchive backup: %w", err)
+	rollback := func() error {
+		removeErr := os.RemoveAll(targetDir)
+		if oldDir != "" {
+			if restoreErr := os.Rename(oldDir, targetDir); restoreErr != nil {
+				return errors.Join(removeErr, fmt.Errorf("original world retained at %s; rollback failed: %w", oldDir, restoreErr))
+			}
+		}
+		return removeErr
+	}
+	if err = os.Rename(stage, targetDir); err != nil {
+		if oldDir != "" {
+			if restoreErr := os.Rename(oldDir, targetDir); restoreErr != nil {
+				return errors.Join(err, fmt.Errorf("original world retained at %s; rollback failed: %w", oldDir, restoreErr))
+			}
+		}
+		return err
+	}
+	if targetServerID == "" {
+		if err = m.Store.SaveServer(target); err != nil {
+			return errors.Join(err, rollback())
+		}
+	} else if m.PrepareRestore != nil {
+		if err = m.Store.RestorePluginSnapshots(target.PluginID, []domain.Server{*target}); err != nil {
+			return errors.Join(err, rollback())
+		}
+	}
+	if meta.ExecutionBackend == "podman-rootless" {
+		execution, loadErr := m.Store.GetContainerExecution(target.ID)
+		if loadErr != nil {
+			err = loadErr
+		} else {
+			if execution == nil {
+				execution = &storage.ContainerExecutionRecord{ServerID: target.ID, ExecutionID: uuid.NewString()}
+			}
+			execution.ContainerID = ""
+			execution.ImageDigest = meta.ContainerImageDigest
+			execution.State = "installed"
+			execution.InstallStage = ""
+			execution.InstallDigest = ""
+			err = m.Store.SaveContainerExecution(*execution)
+		}
+		if err != nil {
+			var cleanupErr error
+			if targetServerID == "" {
+				cleanupErr = m.Store.DeleteServer(target.ID)
+			} else if originalTarget != nil {
+				cleanupErr = m.Store.RestorePluginSnapshots(originalTarget.PluginID, []domain.Server{*originalTarget})
+			}
+			return errors.Join(fmt.Errorf("could not record portable container runtime: %w", err), cleanupErr, rollback())
+		}
 	}
 
-	if err := server.UpdateServerProperties(targetDir, targetPort); err != nil {
-		return fmt.Errorf("failed to update server properties: %w", err)
+	if oldDir != "" {
+		if err = os.RemoveAll(oldDir); err != nil {
+			return fmt.Errorf("restore published but old directory cleanup failed: %w", err)
+		}
 	}
-
 	return nil
 }
 
@@ -947,6 +1156,17 @@ func unarchive(src, dest string) error {
 }
 
 func unarchiveZip(src, dest string) error {
+	return unarchiveZipContext(context.Background(), src, dest)
+}
+
+func unarchiveZipContext(ctx context.Context, src, dest string) error {
+	return unarchiveZipContextWithLimit(ctx, src, dest, 0)
+}
+
+func unarchiveZipContextWithLimit(ctx context.Context, src, dest string, maxExpanded uint64) error {
+	if ctx == nil {
+		return errors.New("archive extraction context is unavailable")
+	}
 	r, err := zip.OpenReader(src)
 	if err != nil {
 		return err
@@ -958,8 +1178,21 @@ func unarchiveZip(src, dest string) error {
 		return err
 	}
 
+	var expanded uint64
 	for _, entry := range r.File {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !entry.FileInfo().IsDir() {
+			if maxExpanded > 0 && (entry.UncompressedSize64 > maxExpanded-expanded) {
+				return errors.New("backup archive exceeds the expanded size limit")
+			}
+			expanded += entry.UncompressedSize64
+		}
 		name := filepath.Clean(entry.Name)
+		if strings.ContainsAny(entry.Name, "\\:") || entry.Mode()&os.ModeSymlink != 0 || (!entry.FileInfo().IsDir() && !entry.Mode().IsRegular()) {
+			return fmt.Errorf("illegal archive entry: %s", entry.Name)
+		}
 		if name == "." || strings.HasPrefix(name, "..") || filepath.IsAbs(name) {
 			return fmt.Errorf("illegal archive entry: %s", entry.Name)
 		}
@@ -989,7 +1222,11 @@ func unarchiveZip(src, dest string) error {
 			rc.Close()
 			return err
 		}
-		_, copyErr := io.Copy(out, rc)
+		reader := io.Reader(backupContextReader{ctx: ctx, reader: rc})
+		if entry.UncompressedSize64 < uint64(^uint64(0)>>1) {
+			reader = io.LimitReader(reader, int64(entry.UncompressedSize64)+1)
+		}
+		copied, copyErr := io.Copy(out, reader)
 		closeErr := out.Close()
 		rc.Close()
 		if copyErr != nil {
@@ -998,9 +1235,24 @@ func unarchiveZip(src, dest string) error {
 		if closeErr != nil {
 			return closeErr
 		}
+		if uint64(copied) != entry.UncompressedSize64 {
+			return errors.New("backup archive entry size does not match its header")
+		}
 	}
 
 	return nil
+}
+
+type backupContextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r backupContextReader) Read(buffer []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(buffer)
 }
 
 func (m *Manager) UpdateBackup(name, serverID string) error {

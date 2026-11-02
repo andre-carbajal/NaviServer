@@ -1,0 +1,75 @@
+name: Plugin package and protocol fixtures
+run-name: Plugin package and protocol fixtures on ${{ github.ref_name }}
+
+on:
+  push:
+    paths:
+      - '.github/workflows/plugin-protocol-fixture.yml'
+      - 'go.mod'
+      - 'go.sum'
+      - 'internal/plugins/**'
+      - 'internal/gameplugins/**'
+      - 'cmd/plugins/**'
+      - 'scripts/build-plugin-packages.sh'
+      - 'scripts/verify-plugin-packages.py'
+      - 'plugin-sdk/**'
+  pull_request:
+    paths:
+      - '.github/workflows/plugin-protocol-fixture.yml'
+      - 'go.mod'
+      - 'go.sum'
+      - 'internal/plugins/**'
+      - 'internal/gameplugins/**'
+      - 'cmd/plugins/**'
+      - 'scripts/build-plugin-packages.sh'
+      - 'scripts/verify-plugin-packages.py'
+      - 'plugin-sdk/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plugin-packages:
+    name: Build and verify plugin package matrix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.8'
+          check-latest: true
+      - name: Build local versioned packages
+        env:
+          PLUGIN_OUTPUT: ${{ runner.temp }}/plugin-packages
+          PLUGIN_VERSION: '1.2.3'
+        run: bash scripts/build-plugin-packages.sh
+      - name: Reject invalid package version before creating output
+        shell: bash
+        run: |
+          for version in '../../escape' '1.2.3-rc.01'; do
+            output="${{ runner.temp }}/invalid-plugin-packages-$RANDOM"
+            if PLUGIN_VERSION="$version" PLUGIN_OUTPUT="$output" TARGETS=linux/amd64 bash scripts/build-plugin-packages.sh; then
+              echo "invalid semantic version was accepted: $version" >&2
+              exit 1
+            fi
+            test ! -e "$output"
+          done
+      - name: Verify package matrix, checksums, and Linux entrypoints
+        run: python3 scripts/verify-plugin-packages.py "${{ runner.temp }}/plugin-packages" 1.2.3
+
+  protocol-fixture:
+    name: Protocol fixture on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.8'
+          check-latest: true
+      - name: Run portable host framing, correlation, and reconnect fixture
+        run: go test -count=1 ./internal/plugins/testdata/protocol-plugin

@@ -8,18 +8,20 @@ import {
 
 import React, { useEffect, useMemo, useState } from 'react';
 
-import CreateModal from '../components/dashboard/CreateModal';
 import ServerListItem from '../components/dashboard/ServerListItem';
 import { Button } from '../components/ui/Button';
+import { Modal } from '../components/ui/Modal';
+import { useAuth } from '../context/AuthContext';
 import { useServers } from '../hooks/useServers';
 import { api } from '../services/api';
 import type { ServerStats } from '../types';
 import { formatBytes } from '../utils/format';
+import CreatePluginServer from './CreatePluginServer';
 
 const Dashboard: React.FC = () => {
-  const { servers, loading, createServer, startServer, stopServer } =
-    useServers();
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const { user } = useAuth();
+  const { servers, loading, startServer, stopServer } = useServers();
+  const [createOpen, setCreateOpen] = useState(false);
   const [allStats, setAllStats] = useState<Record<string, ServerStats>>({});
 
   useEffect(() => {
@@ -60,11 +62,20 @@ const Dashboard: React.FC = () => {
 
   return (
     <div className="tw:flex tw:flex-col">
+      <Modal
+        isOpen={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Create New Server"
+        contentClassName="tw:max-w-[600px]!"
+      >
+        {createOpen && <CreatePluginServer embedded />}
+      </Modal>
       <div className="tw:mb-5 tw:flex tw:items-center tw:justify-between tw:gap-3">
         <h1 className="tw:m-0">Dashboard</h1>
         <Button
           className="tw:shrink-0"
-          onClick={() => setIsCreateModalOpen(true)}
+          onClick={() => setCreateOpen(true)}
+          disabled={user?.role !== 'admin'}
         >
           <Plus size={20} /> Create Server
         </Button>
@@ -134,12 +145,6 @@ const Dashboard: React.FC = () => {
           ))}
         </div>
       )}
-
-      <CreateModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        onCreate={createServer}
-      />
     </div>
   );
 };

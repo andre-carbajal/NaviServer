@@ -165,13 +165,16 @@ type UpdateAllResult struct {
 }
 
 type Manager struct {
-	serverManager *server.Manager
-	store         *storage.GormStore
-	httpClient    *http.Client
-	userAgent     string
-	addonCacheMu  sync.Mutex
-	addonCache    map[string]addonCacheEntry
-	provenanceMu  sync.Mutex
+	adapterServer        *domain.Server
+	adapterRoot          string
+	adapterCurseForgeKey string
+	serverManager        *server.Manager
+	store                *storage.GormStore
+	httpClient           *http.Client
+	userAgent            string
+	addonCacheMu         sync.Mutex
+	addonCache           map[string]addonCacheEntry
+	provenanceMu         sync.Mutex
 }
 
 type addonCacheEntry struct {
@@ -247,6 +250,9 @@ type CurseForgeKeyStatus struct {
 }
 
 func (m *Manager) resolveCurseForgeAPIKey() string {
+	if m.adapterCurseForgeKey != "" {
+		return m.adapterCurseForgeKey
+	}
 	custom, err := m.getCustomCurseForgeAPIKey()
 	if err == nil && strings.TrimSpace(custom) != "" {
 		return strings.TrimSpace(custom)
@@ -1350,19 +1356,29 @@ func (m *Manager) resolveServerAddonContext(serverID string) (*domain.Server, st
 }
 
 func (m *Manager) resolveServerAddonContextWithOptions(serverID string, createAddonDir bool) (*domain.Server, string, AddonType, string, []string, error) {
-	srv, err := m.serverManager.GetServer(serverID)
-	if err != nil {
-		return nil, "", "", "", nil, err
+	var srv *domain.Server
+	var root string
+	if m.adapterServer != nil {
+		if serverID != m.adapterServer.ID {
+			return nil, "", "", "", nil, fmt.Errorf("server context mismatch")
+		}
+		srv = m.adapterServer
+		root = m.adapterRoot
+	} else {
+		var err error
+		srv, err = m.serverManager.GetServer(serverID)
+		if err != nil {
+			return nil, "", "", "", nil, err
+		}
+		if srv == nil {
+			return nil, "", "", "", nil, fmt.Errorf("server not found")
+		}
+		folderName := srv.FolderName
+		if strings.TrimSpace(folderName) == "" {
+			folderName = srv.ID
+		}
+		root = filepath.Join(m.serverManager.ServersPath, folderName)
 	}
-	if srv == nil {
-		return nil, "", "", "", nil, fmt.Errorf("server not found")
-	}
-
-	folderName := srv.FolderName
-	if strings.TrimSpace(folderName) == "" {
-		folderName = srv.ID
-	}
-	root := filepath.Join(m.serverManager.ServersPath, folderName)
 	addonType, relativePath, loaders, ok := addonScopeForLoader(strings.ToLower(srv.Loader))
 	if !ok {
 		return nil, "", "", "", nil, fmt.Errorf("addon management is only supported for paper, fabric, forge and neoforge servers")

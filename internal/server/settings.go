@@ -1,10 +1,15 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"naviserver/internal/domain"
 	"naviserver/internal/jvm"
 	"naviserver/internal/loader"
+	gamerecipes "naviserver/internal/recipes"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -65,6 +70,23 @@ func (m *Manager) GetServerSettings(id string) (*ServerSettings, error) {
 	}
 	if srv == nil {
 		return nil, fmt.Errorf("server not found")
+	}
+
+	if m.Plugins != nil && srv.PluginID != "" {
+		host, err := m.Plugins.Get(srv.PluginID)
+		if err != nil {
+			return nil, err
+		}
+		input := m.PluginContext(srv)
+		if input.Configuration == nil {
+			input.Configuration = map[string]any{}
+		}
+		input.Configuration["name"] = srv.Name
+		var result ServerSettings
+		if err = host.Call(context.Background(), "settings.get", input, &result); err != nil {
+			return nil, err
+		}
+		return &result, nil
 	}
 
 	root, err := m.serverRootByID(id)
@@ -156,12 +178,21 @@ func (m *Manager) UpdateServerSettings(id string, next ServerSettings) error {
 	if srv.Status != "STOPPED" {
 		return fmt.Errorf("server must be stopped to update settings")
 	}
-
 	if err := validateSettings(next); err != nil {
 		return err
 	}
 
+	var release func()
+	if m.Plugins != nil && srv.PluginID != "" {
+		release, err = m.AcquireStopped(id)
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
+
 	name := strings.TrimSpace(next.Name)
+	customArgs := strings.TrimSpace(next.CustomArgs)
 	var rename *serverFolderRename
 	if name != srv.Name {
 		rename, err = m.prepareServerFolderRename(srv, name)
@@ -169,18 +200,82 @@ func (m *Manager) UpdateServerSettings(id string, next ServerSettings) error {
 			return err
 		}
 	}
+	var folderName *string
+	if rename != nil {
+		folderName = &rename.folderName
+	}
+
+	if m.Plugins != nil && srv.PluginID != "" {
+		host, err := m.Plugins.Get(srv.PluginID)
+		if err != nil {
+			return err
+		}
+		configuration := map[string]any{}
+		if len(srv.Configuration) > 0 {
+			if err := json.Unmarshal(srv.Configuration, &configuration); err != nil {
+				return err
+			}
+		}
+		if configuration == nil {
+			configuration = map[string]any{}
+		}
+		delete(configuration, "name")
+		configuration["ram"] = next.RAM
+		configuration["javaVersion"] = next.JavaVersion
+		configuration["customArgs"] = customArgs
+		rawConfiguration, err := json.Marshal(configuration)
+		if err != nil {
+			return err
+		}
+
+		var rollback func() error
+		pluginServer := *srv
+		pluginServer.Name = name
+		if rename != nil {
+			rollback, err = applyServerFolderRename(rename)
+			if err != nil {
+				return fmt.Errorf("failed to rename server folder: %w", err)
+			}
+			pluginServer.FolderName = rename.folderName
+		}
+		rollbackFolder := func(cause error) error {
+			if rollback == nil {
+				return cause
+			}
+			if rollbackErr := rollback(); rollbackErr != nil {
+				return fmt.Errorf("%w (failed to restore server folder: %v)", cause, rollbackErr)
+			}
+			return cause
+		}
+
+		rawContext, err := json.Marshal(m.PluginContext(&pluginServer))
+		if err != nil {
+			return rollbackFolder(err)
+		}
+		var input map[string]any
+		if err = json.Unmarshal(rawContext, &input); err != nil {
+			return rollbackFolder(err)
+		}
+		input["request"] = next
+		var result any
+		if err = host.Call(context.Background(), "settings.apply", input, &result); err != nil {
+			return rollbackFolder(err)
+		}
+		if err = m.Store.UpdatePluginSettings(id, name, next.RAM, customArgs, next.JavaVersion, folderName, rawConfiguration); err != nil {
+			return rollbackFolder(err)
+		}
+		return nil
+	}
 
 	root, err := m.serverDirectory(srv)
 	if err != nil {
 		return err
 	}
 	path := filepath.Join(root, "server.properties")
-
 	props, err := parsePropertiesFile(path)
 	if err != nil {
 		return fmt.Errorf("failed to parse server.properties: %w", err)
 	}
-
 	props.SetMany(map[string]string{
 		"gamemode":             strings.ToLower(next.Gamemode),
 		"difficulty":           strings.ToLower(next.Difficulty),
@@ -212,13 +307,7 @@ func (m *Manager) UpdateServerSettings(id string, next ServerSettings) error {
 		}
 		return fmt.Errorf("failed to write server.properties: %w", err)
 	}
-
-	customArgs := strings.TrimSpace(next.CustomArgs)
-	var folderName *string
-	if rename != nil {
-		folderName = &rename.folderName
-	}
-	if err := m.Store.UpdateServer(id, &name, &next.RAM, &customArgs, &next.JavaVersion, folderName); err != nil {
+	if err = m.Store.UpdateServer(id, &name, &next.RAM, &customArgs, &next.JavaVersion, folderName); err != nil {
 		if rollback != nil {
 			if rollbackErr := rollback(); rollbackErr != nil {
 				return fmt.Errorf("%w (failed to restore server folder: %v)", err, rollbackErr)
@@ -226,7 +315,6 @@ func (m *Manager) UpdateServerSettings(id string, next ServerSettings) error {
 		}
 		return err
 	}
-
 	return nil
 }
 
@@ -257,6 +345,9 @@ func (m *Manager) ValidateServerVersionUpdate(id, targetVersion string) (*domain
 	}
 	if srv == nil {
 		return nil, "", fmt.Errorf("server not found")
+	}
+	if srv.PluginID == gamerecipes.ProviderID {
+		return nil, "", fmt.Errorf("recipe version update is not supported; the instance pin is immutable")
 	}
 	if srv.Status != "STOPPED" {
 		return nil, "", fmt.Errorf("server must be stopped to update version")
@@ -294,6 +385,10 @@ func (m *Manager) ValidateServerVersionUpdate(id, targetVersion string) (*domain
 }
 
 func (m *Manager) ApplyServerVersionUpdate(id, version string) (string, error) {
+	return m.ApplyServerVersionUpdateContext(context.Background(), id, version, "")
+}
+
+func (m *Manager) ApplyServerVersionUpdateContext(ctx context.Context, id, version, operationID string) (string, error) {
 	srv, err := m.GetServer(id)
 	if err != nil {
 		return "", err
@@ -301,18 +396,65 @@ func (m *Manager) ApplyServerVersionUpdate(id, version string) (string, error) {
 	if srv == nil {
 		return "", fmt.Errorf("server not found")
 	}
+	if srv.PluginID == gamerecipes.ProviderID {
+		return "", fmt.Errorf("recipe version update is not supported; the instance pin is immutable")
+	}
 
 	root, err := m.serverRootByID(id)
 	if err != nil {
 		return "", err
 	}
 
-	downloader, err := loader.GetLoader(srv.Loader)
+	if m.Plugins != nil && srv.PluginID != "" {
+		release, err := m.AcquireStopped(id)
+		if err != nil {
+			return "", err
+		}
+		defer release()
+		host, err := m.Plugins.Get(srv.PluginID)
+		if err != nil {
+			return "", err
+		}
+		if m.PluginContext == nil {
+			return "", fmt.Errorf("plugin server context is unavailable")
+		}
+		input := m.PluginContext(srv)
+		input.Version = version
+		input.OperationID = operationID
+		if input.Configuration == nil {
+			input.Configuration = map[string]any{}
+		}
+		input.Configuration["version"] = version
+		var result sdk.ProvisionResult
+		if err = host.CallOperation(ctx, "provision.update", input, &result); err != nil {
+			if errors.Is(err, sdk.ErrCancelUnacknowledged) || errors.Is(err, sdk.ErrDisconnected) {
+				return "", err
+			}
+			if ctx.Err() != nil {
+				return "", ctx.Err()
+			}
+			return "", err
+		}
+		if result.Version == "" {
+			result.Version = version
+		}
+		if err = m.Store.UpdateServerVersion(id, result.Version); err != nil {
+			return "", err
+		}
+		raw, _ := json.Marshal(input.Configuration)
+		if err = m.Store.UpdatePluginConfiguration(id, raw); err != nil {
+			return "", err
+		}
+		return result.Version, nil
+	}
+
+	downloader, err := loader.GetLoaderContext(ctx, srv.Loader)
 	if err != nil {
 		return "", err
 	}
 
 	loadOptions, err := m.prepareLoaderOptions(srv.Loader, downloader, loader.LoaderOptions{
+		Context:   ctx,
 		MCVersion: version,
 	}, version, srv.JavaVersion)
 	if err != nil {

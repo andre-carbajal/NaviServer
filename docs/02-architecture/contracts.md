@@ -1,6 +1,6 @@
 # Technical contracts — current implementation
 
-Extracted from router, handlers, domain/storage models, client calls and WebSocket code on 2026-10-04. This is a source-based reference, not an OpenAPI specification or proof of runtime compliance. The EULA section is explicitly a target contract; no endpoint is invented for it.
+Extracted from router, handlers, domain/storage models, client calls and WebSocket code; updated for Java EULA consent on 2026-10-26. This is a source-based reference, not an OpenAPI specification or proof of runtime compliance.
 
 ## Transport and authentication
 
@@ -66,6 +66,7 @@ Generated from [`router.go`](../../internal/api/router.go). SPA fallback `/` is 
 | `POST /servers/{id}/addons/{addonId}/disabled` | Authenticated | [`HandleSetAddonDisabled`](../../internal/api/handlers/addons.go) |
 | `DELETE /servers/{id}/addons/{addonId}` | Authenticated | [`HandleDeleteAddon`](../../internal/api/handlers/addons.go) |
 | `POST /servers/{id}/start` | Authenticated | [`HandleStartServer`](../../internal/api/handlers/server.go) |
+| `POST /servers/{id}/eula` | Authenticated; admin or server console permission | [`HandleAcceptJavaEULA`](../../internal/api/handlers/server.go) |
 | `POST /servers/{id}/stop` | Authenticated | [`HandleStopServer`](../../internal/api/handlers/server.go) |
 | `POST /servers/{id}/restart` | Authenticated | [`HandleRestartServer`](../../internal/api/handlers/server.go) |
 | `POST /servers/{id}/kill` | Authenticated | [`HandleKillServer`](../../internal/api/handlers/server.go) |
@@ -103,7 +104,7 @@ Generated from [`router.go`](../../internal/api/router.go). SPA fallback `/` is 
 | `POST /public-links` | Authenticated | [`HandleCreatePublicLink`](../../internal/api/handlers/links.go) |
 | `GET /servers/{id}/public-link` | Authenticated | [`HandleGetPublicLink`](../../internal/api/handlers/links.go) |
 
-The route table covers 85 registered method/path pairs. The SPA fallback is separate. CORS middleware responds to OPTIONS with 200, advertises GET/POST/PUT/OPTIONS/DELETE, credentials and Content-Type/Content-Range/Authorization/X-Requested-With headers; it does not itself grant authorization.
+The route table covers 86 registered method/path pairs. The SPA fallback is separate. CORS middleware responds to OPTIONS with 200, advertises GET/POST/PUT/OPTIONS/DELETE, credentials and Content-Type/Content-Range/Authorization/X-Requested-With headers; it does not itself grant authorization.
 
 ## Inputs declared by handlers
 
@@ -133,6 +134,7 @@ This extraction lists JSON-tagged request fields, query keys and multipart form 
 | `LoadersHandler.HandleGetLoaderVersions` | query `includeSnapshots`; query `includeUnstable`; query `mcVersion` | [loaders.go](../../internal/api/handlers/loaders.go) |
 | `ServerHandler.HandleBackupServer` | `name` (omitempty): string; `requestId`: string | [server.go](../../internal/api/handlers/server.go) |
 | `ServerHandler.HandleCreateServer` | `name`: string; `version`: string; `loader`: string; `loaderOptions`: loader.LoaderOptions; `ram`: int; `requestId`: string | [server.go](../../internal/api/handlers/server.go) |
+| `ServerHandler.HandleAcceptJavaEULA` | `accepted`: bool (must be `true`) | [server.go](../../internal/api/handlers/server.go) |
 | `ServerHandler.HandleUpdateServer` | `name`: *string; `ram`: *int; `customArgs`: *string | [server.go](../../internal/api/handlers/server.go) |
 | `ServerHandler.HandleUpdateServerAutoBackup` | `enabled`: bool; `intervalValue`: int; `intervalUnit`: string; `maxBackups`: int | [server.go](../../internal/api/handlers/server.go) |
 | `ServerHandler.HandleUpdateServerSettings` | body: `server.ServerSettings` | [server.go](../../internal/api/handlers/server.go) |
@@ -152,7 +154,7 @@ This extraction lists JSON-tagged request fields, query keys and multipart form 
 
 `POST /servers` (admin) accepts `name`, `loader`, `version`, `ram`, `requestId`, and `loaderOptions`. It returns **202** `{ "status": "creating", "id": "<requestId>" }`, not a completed Server. Subscribe to `/ws/progress/{requestId}` before submitting; omitted IDs use the shared `progress` hub. `loaderOptions.mcVersion` falls back to `version`. Completion/error is asynchronous. The frontend `createServer` generic currently names `Server`, despite this different handler response; consumers should follow the handler wire contract.
 
-`GET /servers` returns an array of domain Server records filtered for non-admin users; a nil Go slice can serialize as `null`, so clients must not assume an empty result is always `[]`. `/servers/{id}/stats` returns ServerStats; `/servers-stats` aggregates stats. Start/stop/restart/kill enforce `CanControlPower || CanViewConsole` in their HTTP handlers. Creation currently writes `eula=true`; explicit consent is not available yet.
+`GET /servers` returns an array of domain Server records filtered for non-admin users; a nil Go slice can serialize as `null`, so clients must not assume an empty result is always `[]`. `/servers/{id}/stats` returns ServerStats; `/servers-stats` aggregates stats. Start/stop/restart/kill enforce `CanControlPower || CanViewConsole` in their HTTP handlers. Java creation writes `eula=false`; common supervision blocks Java start and preflights restart before stopping. Browser and TUI offer explicit consent, while public-link and noninteractive CLI paths refuse without accepting.
 
 ### Public links
 
@@ -178,14 +180,14 @@ Add-on handlers accept provider source/project/version/file selections and optio
 
 ## WebSocket contract
 
-Both paths are authenticated HTTP upgrades: `/ws/servers/{id}/console` and `/ws/progress/{id}`. The handler selects an in-memory hub by `id`; the path category does not create a different protocol or namespace.
+Both paths are authenticated HTTP upgrades: `/ws/servers/{id}/console` and `/ws/progress/{id}`. Console hubs remain keyed by server ID and the handler checks `CanViewConsole` before subscribing. Progress hubs are keyed by authenticated owner plus request ID; server creation, backup and upload producers use that same namespace, so sharing or guessing an ID does not expose another user's events. Plugin provisioning jobs use the separate owner/admin-scoped HTTP job API.
 
 - Console outbound: text log lines; inbound: raw command bytes forwarded via hub Commands to the process supervisor. It is not a JSON command envelope.
 - Provisioning outbound: JSON `ProgressEvent` with `serverId`, `message`, `progress`, `currentBytes`, `totalBytes`. Success uses progress 100 and message `Server created successfully`; failure uses serverId `error`, message prefixed `Error:`, progress 0. These are current producer conventions, not a typed universal event discriminator.
-- Upload progress broadcasts Upload View on the upload ID hub. Other jobs can have their own progress conventions; consumers must use the corresponding producer contract.
+- Upload progress broadcasts the Upload View on the upload owner's request-scoped progress hub. Other jobs can have their own progress conventions; consumers must use the corresponding producer contract.
 - **Framing:** writePump may combine multiple messages into one text frame with newline separators. A frame is not guaranteed to contain exactly one JSON object. Existing browser progress handlers call JSON.parse(event.data); this is a source-level mismatch to verify, not a runtime-tested failure.
 - Bounded in-memory history is replayed on connection. No cursor, persistent replay or automatic reconnection guarantee is defined. Slow clients can be disconnected; fetch REST state after interruption. Inbound limit 512 bytes; ping interval 54 seconds, pong deadline 60 seconds, write deadline 10 seconds.
-- **Authorization limit observed:** WSHandler validates a nonempty ID but does not call a server-permission or job-owner check. Routes require authentication; upgrader CheckOrigin currently returns true. Do not claim HTTP per-server checks automatically cover these sockets. This is a review/verification gap, not an authorized code change.
+- **Authorization:** Console subscription requires scoped console permission, progress subscription resolves to the authenticated user's hub, and a public-link bearer token is not accepted as private API/WS authentication. `CheckOrigin` currently returns true, so origin policy remains a separate security review item. These checks have local negative tests; file access and deployment behavior are not thereby verified.
 
 Sources: [`ws.go`](../../internal/api/handlers/ws.go), [`hub.go`](../../internal/ws/hub.go), [`client.go`](../../internal/ws/client.go), [`hub_manager.go`](../../internal/ws/hub_manager.go).
 
@@ -495,13 +497,13 @@ type LoaderMetadata struct {
 
 SQLite models are separate from transport DTOs in [`gorm.go`](../../internal/storage/gorm.go). Server and User use ID primary keys; usernames are unique. Permission has composite `(UserID, ServerID)` key. PublicLink uses Token primary key and stores ServerID/action. Backup has ID key, unique Name, indexed ServerID, archive FileName and metadata; ServerName is a read-only projection. Setting uses Key as primary key and string Value. These are logical ID references; the declarations do not establish enforced database foreign-key/cascade relationships.
 
-Startup calls AutoMigrate for Server, Setting, User, Permission, PublicLink and Backup, then initializes missing default settings. There is no versioned migration/rollback contract in this flow. Test schema upgrades against a copy and retain a consistent DB/config/files backup; do not promise automatic downgrade. Backup scheduling normalizes invalid/missing interval to 24 hours and maximum count to 10, with units minute/hour/day; enabled defaults false. These implementation defaults are not RPO/RTO guarantees. EULA state is a server file, not a persisted consent record in these models.
+Startup calls AutoMigrate for Server, Setting, User, Permission, PublicLink and Backup, then initializes missing default settings. There is no versioned migration/rollback contract in this flow. Test schema upgrades against a copy and retain a consistent DB/config/files backup; do not promise automatic downgrade. Backup scheduling normalizes invalid/missing interval to 24 hours and maximum count to 10, with units minute/hour/day; enabled defaults false. These implementation defaults are not RPO/RTO guarantees. Java's `eula.txt` stores the accepted flag; `Server.Consent` stores the accepting actor/time receipt. Java provider-download terms are separate.
 
-## Accepted EULA target — not implemented
+## Accepted Java EULA contract — implemented, runtime/UI acceptance pending
 
-Admin and server-specific console users may explicitly accept. For a newly created server with EULA false, browser start presents the modal; decline leaves it stopped/unaccepted, accept persists consent before launch, true skips prompting. Public-link and noninteractive CLI starts must report that EULA acceptance is required and stop without launching or accepting. While TUI exists, it should offer explicit acceptance to an eligible admin/console user; the CLI admin credential maps to admin under current auth. TUI retirement is planned, not completed.
+`POST /servers/{id}/eula` accepts `{"accepted":true}` from an authenticated administrator or user with that server's console permission; power-only permission is insufficient. The server must be stopped, enforced through the supervisor's stopped-instance lease. Success returns 200 `{"accepted":true}`, updates active `eula=` directives to `true` while preserving other file content, and records the actor and UTC acceptance time in `Server.Consent`. Missing, malformed or false EULA state is unaccepted; `accepted:false` is a 400. Admin and server-console users may accept, but no caller's role alone counts as consent.
 
-No target endpoint, status code or response DTO has been selected. Do not invent an implemented `/eula` route. Creation defaults, common start validation, UI/TUI acceptance and user-visible CLI/public refusal remain implementation work (RF-011 / TC-014). Missing or malformed EULA-file handling remains unspecified.
+Starting with pending consent returns 409 JSON `{ "code": "java_eula_required", "message": "..." }`. Browser start/restart asks the user to review the linked Minecraft EULA and sends acceptance only after explicit confirmation; decline leaves consent and server state unchanged. TUI uses an explicit yes/no prompt. Both public-link start/control and noninteractive CLI start report the requirement and never accept on the caller's behalf. Restart checks consent before sending a stop command. Source/unit/API/CLI/TUI tests cover these paths, but a rendered browser flow and a real Java-game launch remain unverified under the Java migration acceptance tasks.
 
 ## Contract maintenance and verification
 

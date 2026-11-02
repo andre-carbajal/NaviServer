@@ -1,11 +1,24 @@
 export interface Server {
+  pluginId?: string;
+  providerId?: string;
+  typeId?: string;
+  recipeId?: string;
+  recipeVersion?: string;
+  recipeDigest?: string;
+  configurationRevision?: number;
+  endpoints?: ServerEndpoint[];
+  pluginAvailable?: boolean;
+  capabilities?: import('./plugins').Capabilities;
+  pluginUI?: import('./plugins').UIContribution[];
+  pluginVersion?: string;
   id: string;
   name: string;
   version: string;
   loader: string;
   port: number;
   ram: number;
-  status: 'STOPPED' | 'RUNNING' | 'STARTING' | 'STOPPING' | 'CREATING';
+  status:
+    'STOPPED' | 'RUNNING' | 'STARTING' | 'STOPPING' | 'CREATING';
   customArgs?: string;
   autoBackupEnabled?: boolean;
   autoBackupIntervalValue?: number;
@@ -16,6 +29,14 @@ export interface Server {
   progressMessage?: string;
   steps?: ProgressStep[];
   permissions?: Permission;
+}
+
+export interface ServerEndpoint {
+  name: string;
+  protocol: 'tcp' | 'udp';
+  host?: string;
+  port: number;
+  portEnd?: number;
 }
 
 export interface ProgressStep {
@@ -37,6 +58,8 @@ export interface Backup {
 }
 
 export interface ServerStats {
+  additional?: Record<string, unknown>;
+  pluginAvailable?: boolean;
   cpu: number;
   ram: number;
   disk: number;
@@ -231,6 +254,7 @@ export interface ServerVersionUpdateResult {
   restored: boolean;
   serverUpdated: boolean;
   version: string;
+  reconciliationRequired?: boolean;
   addons?: {
     updated: Addon[];
     disabled: Addon[];

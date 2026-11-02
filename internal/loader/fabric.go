@@ -1,6 +1,7 @@
 package loader
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -26,7 +27,7 @@ type FabricInstallerVersion struct {
 	Stable  bool   `json:"stable"`
 }
 
-type FabricLoader struct{}
+type FabricLoader struct{ Context context.Context }
 
 func NewFabricLoader() *FabricLoader {
 	return &FabricLoader{}
@@ -128,7 +129,7 @@ func (l *FabricLoader) Load(options LoaderOptions, destDir string, progressChan 
 }
 
 func (l *FabricLoader) getGameVersions(includeUnstable bool) ([]string, error) {
-	resp, err := http.Get(FabricAPIURL + "game")
+	resp, err := requestGet(l.Context, FabricAPIURL+"game")
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +155,7 @@ func (l *FabricLoader) getGameVersions(includeUnstable bool) ([]string, error) {
 }
 
 func (l *FabricLoader) getLoaderVersions() ([]string, error) {
-	resp, err := http.Get(FabricAPIURL + "loader")
+	resp, err := requestGet(l.Context, FabricAPIURL+"loader")
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +179,7 @@ func (l *FabricLoader) getLoaderVersions() ([]string, error) {
 }
 
 func (l *FabricLoader) getLatestInstallerVersion() (string, error) {
-	resp, err := http.Get(FabricAPIURL + "installer")
+	resp, err := requestGet(l.Context, FabricAPIURL+"installer")
 	if err != nil {
 		return "", err
 	}
@@ -209,7 +210,7 @@ func (l *FabricLoader) downloadFile(url string, dest string, progressChan chan<-
 	}
 	defer out.Close()
 
-	resp, err := http.Get(url)
+	resp, err := requestGet(l.Context, url)
 	if err != nil {
 		return err
 	}

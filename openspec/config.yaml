@@ -1,0 +1,33 @@
+schema: spec-driven
+context: |
+  Language: English; preserve OpenSpec structural headings and SHALL/MUST keywords.
+  NaviServer is an existing Go daemon with SQLite/GORM, HTTP/WebSocket, React/TypeScript/Vite UI and CLI.
+  Read docs/index.md, the linked plugin context, requirements, architecture and quality pages, plus the game-platform pages in all four DocTrail areas.
+  The plugin-platform implementation source is integrated in the local, uncommitted worktree from feat/plugin-platform; its OpenSpec tasks and real-game acceptance remain incomplete until independently verified. Current deployment remains small self-hosted LAN/VPN.
+  Plugins are trusted external processes with daemon permissions; no sandbox or microservices deployment is promised.
+  Core owns game processes, logs and lifecycle; plugin failures must not kill games or duplicate launches.
+  Java is the removable default plugin. Bedrock is the owner-accepted first additional type (2026-10-04); the G-02 current platform/terms check is recorded in the DocTrail context and recipe change. This architectural choice does not authorize downloading or executing BDS; explicit provider consent is still required.
+  Installation uses versioned GitHub Releases packages; Go SDK is official but the contract is language-neutral.
+  Reject unsupported OS/architecture. Block removal with associated servers. Update only when all associated servers are stopped.
+  Preserve existing server IDs, folders, files, permissions, links, backup references and Java configuration during migration.
+  The owner authorizes local-only code and tests for the recipe/container slices in their respective OpenSpec changes on feature/game-recipes-platform. Preserve main; do not commit, push, deploy, publish, synchronize/archive, create a private remote, run Podman/BDS for this continuation, or modify live game data. G-03/TC-105 runtime acceptance remains open; the five plugin-platform changes remain independently incomplete.
+  Accepted: JSON-RPC process pipes, iframe plus authorized bridge, public/private GitHub, manual updates default and opt-in stable compatible minor/patch.
+  ALL backups require STOPPED and no live process: reject active manual attempts, defer scheduled work and never stop games automatically.
+  Provider consent must be explicit; selecting the flow is not acceptance of any terms. Real client/world acceptance requires owner evidence.
+  Recipe v1 is strict JSON schemaVersion 1; use type IDs recipe.<id> under built-in game-recipes. It rejects secret values/credentialed recipes until a separately implemented encrypted vault exists; do not reuse plugin-sdk Secret for recipe credentials because it only redacts output.
+  The plugin-platform merge is local and its overlapping paths have been reconciled; Go/Web tests pass. Keep the merge uncommitted and do not treat it as real-game acceptance.
+  Keep each implementation scoped to its matching OpenSpec change. Local container-executor code is authorized; runtime acceptance remains gated by G-03 and separate authorization.
+rules:
+  proposal:
+    - Link canonical DocTrail requirement IDs and explicitly name dependencies and non-goals.
+  specs:
+    - Use Purpose followed by ADDED Requirements for new capabilities, with SHALL and WHEN/THEN scenarios.
+    - Link canonical RF/RNF/RN identifiers; document acceptance here instead of duplicating criteria in DocTrail.
+    - Do not invent performance targets, authentication mechanisms or game platform support.
+  design:
+    - Separate observed implementation, owner-accepted decisions, technical recommendations and unresolved decisions.
+    - Identify blocking design decisions and require resolution before implementation of their affected tasks.
+    - Include failure, concurrency, rollout and rollback considerations.
+  tasks:
+    - Keep all implementation checkboxes unchecked until implementation and verification actually occur.
+    - Include explicit dependency and decision gates, negative tests and source-linked acceptance evidence.

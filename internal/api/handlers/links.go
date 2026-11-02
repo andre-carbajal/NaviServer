@@ -2,9 +2,11 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"naviserver/internal/domain"
+	"naviserver/internal/server"
 
 	"github.com/google/uuid"
 )
@@ -147,11 +149,13 @@ func (h *LinksHandler) HandleGetPublicServerInfo(w http.ResponseWriter, r *http.
 		http.Error(w, "Server not found", http.StatusNotFound)
 		return
 	}
+	(&ServerHandler{BaseHandler: h.BaseHandler}).applyRuntimeStatus(srv)
 
 	status := srv.Status
 
 	response := map[string]interface{}{
-		"name":          srv.Name,
+		"name":     srv.Name,
+		"pluginId": srv.PluginID, "typeId": srv.TypeID, "capabilities": srv.Capabilities,
 		"version":       srv.Version,
 		"loader":        srv.Loader,
 		"status":        status,
@@ -201,7 +205,7 @@ func (h *LinksHandler) HandleAccessPublicLink(w http.ResponseWriter, r *http.Req
 	if link.Action == "control" {
 		if req.Action == "start" {
 			if err := h.Supervisor.StartServer(link.ServerID); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				writePublicLinkStartError(w, err)
 				return
 			}
 		} else if req.Action == "stop" {
@@ -216,7 +220,7 @@ func (h *LinksHandler) HandleAccessPublicLink(w http.ResponseWriter, r *http.Req
 	} else if link.Action == "start" {
 		if req.Action == "start" {
 			if err := h.Supervisor.StartServer(link.ServerID); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				writePublicLinkStartError(w, err)
 				return
 			}
 		} else {
@@ -229,4 +233,12 @@ func (h *LinksHandler) HandleAccessPublicLink(w http.ResponseWriter, r *http.Req
 	}
 
 	w.Write([]byte(`{"status": "executed"}`))
+}
+
+func writePublicLinkStartError(w http.ResponseWriter, err error) {
+	status := http.StatusInternalServerError
+	if errors.Is(err, server.ErrJavaEULARequired) {
+		status = http.StatusConflict
+	}
+	http.Error(w, err.Error(), status)
 }

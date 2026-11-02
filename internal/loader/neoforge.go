@@ -1,6 +1,7 @@
 package loader
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,8 +14,21 @@ import (
 
 const NeoForgeAPIURL = "https://maven.neoforged.net/api/maven/versions/releases/net%2Fneoforged%2Fneoforge"
 
-type NeoForgeLoader struct{}
+type NeoForgeLoader struct {
+	Context context.Context
+	APIURL  string
+}
 
+func (l *NeoForgeLoader) apiURL() string {
+	if l.APIURL != "" {
+		return l.APIURL
+	}
+	return NeoForgeAPIURL
+}
+func neoForgeUnstable(version string) bool {
+	version = strings.ToLower(version)
+	return strings.HasPrefix(version, "0.") || strings.Contains(version, "snapshot") || strings.Contains(version, "alpha") || strings.Contains(version, "beta") || strings.Contains(version, "-rc")
+}
 func NewNeoForgeLoader() *NeoForgeLoader {
 	return &NeoForgeLoader{}
 }
@@ -24,7 +38,7 @@ type NeoForgeVersionsResponse struct {
 }
 
 func (l *NeoForgeLoader) getSupportedVersions(includeUnstable bool) ([]string, error) {
-	resp, err := http.Get(NeoForgeAPIURL)
+	resp, err := requestGet(l.Context, l.apiURL())
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +57,7 @@ func (l *NeoForgeLoader) getSupportedVersions(includeUnstable bool) ([]string, e
 	seen := make(map[string]bool)
 
 	for _, version := range response.Versions {
-		if !includeUnstable && (strings.HasPrefix(version, "0.") || strings.Contains(version, "snapshot") || strings.Contains(version, "alpha")) {
+		if !includeUnstable && neoForgeUnstable(version) {
 			continue
 		}
 
@@ -91,13 +105,13 @@ func (l *NeoForgeLoader) GetMetadata(options LoaderOptions) (*LoaderMetadata, er
 		target = versions[0]
 	}
 	if target != "" {
-		md.LoaderVersions, _ = l.getLoaderVersions(target)
+		md.LoaderVersions, _ = l.getLoaderVersions(target, options.IncludeUnstable)
 	}
 	return md, nil
 }
 
-func (l *NeoForgeLoader) getLoaderVersions(minecraftVersion string) ([]string, error) {
-	resp, err := http.Get(NeoForgeAPIURL)
+func (l *NeoForgeLoader) getLoaderVersions(minecraftVersion string, includeUnstable bool) ([]string, error) {
+	resp, err := requestGet(l.Context, l.apiURL())
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +134,7 @@ func (l *NeoForgeLoader) getLoaderVersions(minecraftVersion string) ([]string, e
 			versionPrefix := parts[1] + "." + parts[2] + "."
 
 			for _, version := range response.Versions {
-				if strings.HasPrefix(version, versionPrefix) {
+				if strings.HasPrefix(version, versionPrefix) && (includeUnstable || !neoForgeUnstable(version)) {
 					loaderVersionsList = append(loaderVersionsList, version)
 				}
 			}
@@ -128,7 +142,7 @@ func (l *NeoForgeLoader) getLoaderVersions(minecraftVersion string) ([]string, e
 			versionPrefix := parts[0] + "." + parts[1] + "." + parts[2] + "."
 
 			for _, version := range response.Versions {
-				if strings.HasPrefix(version, versionPrefix) {
+				if strings.HasPrefix(version, versionPrefix) && (includeUnstable || !neoForgeUnstable(version)) {
 					loaderVersionsList = append(loaderVersionsList, version)
 				}
 			}
@@ -138,7 +152,7 @@ func (l *NeoForgeLoader) getLoaderVersions(minecraftVersion string) ([]string, e
 			versionPrefix := parts[1] + ".0."
 
 			for _, version := range response.Versions {
-				if strings.HasPrefix(version, versionPrefix) {
+				if strings.HasPrefix(version, versionPrefix) && (includeUnstable || !neoForgeUnstable(version)) {
 					loaderVersionsList = append(loaderVersionsList, version)
 				}
 			}
@@ -146,7 +160,7 @@ func (l *NeoForgeLoader) getLoaderVersions(minecraftVersion string) ([]string, e
 			versionPrefix := parts[0] + "." + parts[1] + "."
 
 			for _, version := range response.Versions {
-				if strings.HasPrefix(version, versionPrefix) {
+				if strings.HasPrefix(version, versionPrefix) && (includeUnstable || !neoForgeUnstable(version)) {
 					loaderVersionsList = append(loaderVersionsList, version)
 				}
 			}
@@ -190,7 +204,7 @@ func (l *NeoForgeLoader) Load(options LoaderOptions, destDir string, progressCha
 	if progressChan != nil {
 		progressChan <- domain.ProgressEvent{Message: "Getting loader versions..."}
 	}
-	loaderVersions, err := l.getLoaderVersions(versionID)
+	loaderVersions, err := l.getLoaderVersions(versionID, options.IncludeUnstable)
 	if err != nil {
 		return "", fmt.Errorf("error getting NeoForge loader versions: %w", err)
 	}
@@ -218,7 +232,7 @@ func (l *NeoForgeLoader) Load(options LoaderOptions, destDir string, progressCha
 	if progressChan != nil {
 		progressChan <- domain.ProgressEvent{Message: "Running NeoForge installer..."}
 	}
-	cmd, err := installerCommand(options.JavaPath, destDir)
+	cmd, err := installerCommand(options.JavaPath, destDir, options.Context)
 	if err != nil {
 		return "", fmt.Errorf("cannot prepare NeoForge installer: %w", err)
 	}
@@ -247,7 +261,7 @@ func (l *NeoForgeLoader) downloadFile(url string, dest string, progressChan chan
 	}
 	defer out.Close()
 
-	resp, err := http.Get(url)
+	resp, err := requestGet(l.Context, url)
 	if err != nil {
 		return err
 	}

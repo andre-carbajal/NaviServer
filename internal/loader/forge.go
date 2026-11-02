@@ -1,25 +1,44 @@
 package loader
 
 import (
+	"context"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"naviserver/internal/domain"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
-const ForgeAPIURL = "https://bmclapi2.bangbang93.com/forge/"
+const (
+	ForgePromotionsURL    = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
+	ForgeMavenMetadataURL = "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml"
+	ForgeMavenURL         = "https://maven.minecraftforge.net/net/minecraftforge/forge/"
+)
 
-type ForgeLoader struct{}
+type ForgeLoader struct{ Context context.Context }
+
+type forgePromotions struct {
+	Promos map[string]string `json:"promos"`
+}
+
+type forgeMavenMetadata struct {
+	Versioning struct {
+		Versions struct {
+			Version []string `xml:"version"`
+		} `xml:"versions"`
+	} `xml:"versioning"`
+}
 
 func NewForgeLoader() *ForgeLoader {
 	return &ForgeLoader{}
 }
 
 func (l *ForgeLoader) GetSupportedVersions(options LoaderOptions) ([]string, error) {
-	resp, err := http.Get(ForgeAPIURL + "minecraft")
+	resp, err := requestGet(l.Context, ForgePromotionsURL)
 	if err != nil {
 		return nil, err
 	}
@@ -29,11 +48,23 @@ func (l *ForgeLoader) GetSupportedVersions(options LoaderOptions) ([]string, err
 		return nil, fmt.Errorf("API responded with status %d", resp.StatusCode)
 	}
 
-	var versions []string
-	if err := json.NewDecoder(resp.Body).Decode(&versions); err != nil {
+	var response forgePromotions
+	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
 		return nil, err
 	}
 
+	versionsByMC := make(map[string]struct{})
+	for promotion := range response.Promos {
+		for _, suffix := range []string{"-latest", "-recommended"} {
+			if version := strings.TrimSuffix(promotion, suffix); version != promotion {
+				versionsByMC[version] = struct{}{}
+			}
+		}
+	}
+	versions := make([]string, 0, len(versionsByMC))
+	for version := range versionsByMC {
+		versions = append(versions, version)
+	}
 	SortVersions(versions)
 	return versions, nil
 }
@@ -58,7 +89,7 @@ func (l *ForgeLoader) GetMetadata(options LoaderOptions) (*LoaderMetadata, error
 }
 
 func (l *ForgeLoader) getLoaderVersions(minecraftVersion string) ([]string, error) {
-	resp, err := http.Get(ForgeAPIURL + "minecraft/" + minecraftVersion)
+	resp, err := requestGet(l.Context, ForgeMavenMetadataURL)
 	if err != nil {
 		return nil, err
 	}
@@ -68,18 +99,17 @@ func (l *ForgeLoader) getLoaderVersions(minecraftVersion string) ([]string, erro
 		return nil, fmt.Errorf("API responded with status %d", resp.StatusCode)
 	}
 
-	type forgeLoaderVersion struct {
-		Version string `json:"version"`
-	}
-
-	var loaderInfo []forgeLoaderVersion
-	if err := json.NewDecoder(resp.Body).Decode(&loaderInfo); err != nil {
+	var metadata forgeMavenMetadata
+	if err := xml.NewDecoder(resp.Body).Decode(&metadata); err != nil {
 		return nil, err
 	}
 
-	var versions []string
-	for _, v := range loaderInfo {
-		versions = append(versions, v.Version)
+	prefix := minecraftVersion + "-"
+	versions := make([]string, 0)
+	for _, version := range metadata.Versioning.Versions.Version {
+		if strings.HasPrefix(version, prefix) {
+			versions = append(versions, version)
+		}
 	}
 
 	SortVersions(versions)
@@ -126,13 +156,26 @@ func (l *ForgeLoader) Load(options LoaderOptions, destDir string, progressChan c
 	if len(loaderVersions) == 0 {
 		return "", fmt.Errorf("no loader versions found for Forge on minecraft version %s", versionID)
 	}
-	latestLoaderVersion := loaderVersions[0]
+	forgeVersion := loaderVersions[0]
 	if options.LoaderVersion != "" {
-		latestLoaderVersion = options.LoaderVersion
+		selected := options.LoaderVersion
+		if !strings.HasPrefix(selected, versionID+"-") {
+			selected = versionID + "-" + selected
+		}
+		found := false
+		for _, version := range loaderVersions {
+			if version == selected {
+				forgeVersion = version
+				found = true
+				break
+			}
+		}
+		if !found {
+			return "", fmt.Errorf("invalid Forge loader version: %s", options.LoaderVersion)
+		}
 	}
 
-	forgeVersion := fmt.Sprintf("%s-%s", versionID, latestLoaderVersion)
-	downloadURL := fmt.Sprintf("https://maven.minecraftforge.net/net/minecraftforge/forge/%s/forge-%s-installer.jar", forgeVersion, forgeVersion)
+	downloadURL := fmt.Sprintf("%s%s/forge-%s-installer.jar", ForgeMavenURL, forgeVersion, forgeVersion)
 
 	installerPath := filepath.Join(destDir, "installer.jar")
 	if progressChan != nil {
@@ -147,7 +190,7 @@ func (l *ForgeLoader) Load(options LoaderOptions, destDir string, progressChan c
 	if progressChan != nil {
 		progressChan <- domain.ProgressEvent{Message: "Running Forge installer..."}
 	}
-	cmd, err := installerCommand(options.JavaPath, destDir)
+	cmd, err := installerCommand(options.JavaPath, destDir, options.Context)
 	if err != nil {
 		return "", fmt.Errorf("cannot prepare Forge installer: %w", err)
 	}
@@ -176,7 +219,7 @@ func (l *ForgeLoader) downloadFile(url string, dest string, progressChan chan<- 
 	}
 	defer out.Close()
 
-	resp, err := http.Get(url)
+	resp, err := requestGet(l.Context, url)
 	if err != nil {
 		return err
 	}

@@ -54,7 +54,6 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
   }, []);
 
   const address = `${publicIP}:${server.port}`;
-
   const handleCopyAddress = () => {
     copy(address);
   };
@@ -122,7 +121,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
           <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-[15px] tw:text-[0.85rem] tw:text-text-muted tw:max-[481px]:flex-col tw:max-[481px]:items-start tw:max-[481px]:gap-1.5">
             <div className="tw:flex tw:items-center tw:gap-1.5 tw:whitespace-nowrap">
               <span className="tw:font-semibold tw:text-text-main">
-                {server.loader}
+                {server.typeId ?? server.loader}
               </span>
               <span>{server.version}</span>
             </div>
@@ -164,7 +163,13 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
             CPU
           </div>
           <div className="tw:font-mono tw:text-[0.75rem] tw:font-semibold tw:text-text-main tw:min-[1350px]:text-[0.95rem]">
-            {isRunning && stats ? `${stats.cpu.toFixed(1)}%` : '0.0%'}
+            {isRunning
+              ? stats
+                ? `${stats.cpu.toFixed(1)}%`
+                : 'Unavailable'
+              : server.status === 'STOPPED'
+                ? '0.0%'
+                : 'Unavailable'}
           </div>
         </div>
 
@@ -178,9 +183,13 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
             Memory
           </div>
           <div className="tw:font-mono tw:text-[0.75rem] tw:font-semibold tw:text-text-main tw:min-[1350px]:text-[0.95rem]">
-            {isRunning && stats
-              ? `${formatBytes(stats.ram)} / ${formatBytes(server.ram * 1024 * 1024)}`
-              : `0 B / ${formatBytes(server.ram * 1024 * 1024)}`}
+            {isRunning
+              ? stats
+                ? `${formatBytes(stats.ram)} / ${formatBytes(server.ram * 1024 * 1024)}`
+                : `Unavailable / ${formatBytes(server.ram * 1024 * 1024)}`
+              : server.status === 'STOPPED'
+                ? `0 B / ${formatBytes(server.ram * 1024 * 1024)}`
+                : `Unavailable / ${formatBytes(server.ram * 1024 * 1024)}`}
           </div>
         </div>
 
@@ -194,21 +203,48 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
             Disk
           </div>
           <div className="tw:font-mono tw:text-[0.75rem] tw:font-semibold tw:text-text-main tw:min-[1350px]:text-[0.95rem]">
-            {stats ? formatBytes(stats.disk) : '0 B'}
+            {stats
+              ? formatBytes(stats.disk)
+              : server.status === 'STOPPED'
+                ? '0 B'
+                : 'Unavailable'}
           </div>
         </div>
 
-        <div className="tw:flex tw:min-w-0 tw:flex-col tw:items-center tw:gap-1 tw:min-[1350px]:min-w-[70px]">
-          <Users size={22} aria-hidden="true" className="tw:text-text-muted" />
-          <div className="tw:text-[0.65rem] tw:font-medium tw:tracking-[0.02em] tw:text-text-muted tw:uppercase tw:min-[1350px]:text-xs">
-            Players
+        {server.capabilities?.players === true && (
+          <div className="tw:flex tw:min-w-0 tw:flex-col tw:items-center tw:gap-1 tw:min-[1350px]:min-w-[70px]">
+            <Users
+              size={22}
+              aria-hidden="true"
+              className="tw:text-text-muted"
+            />
+            <div className="tw:text-[0.65rem] tw:font-medium tw:tracking-[0.02em] tw:text-text-muted tw:uppercase tw:min-[1350px]:text-xs">
+              Players
+            </div>
+            <div className="tw:font-mono tw:text-[0.75rem] tw:font-semibold tw:text-text-main tw:min-[1350px]:text-[0.95rem]">
+              {isRunning
+                ? stats
+                  ? `${stats.onlinePlayers} / ${stats.maxPlayers}`
+                  : 'Unavailable'
+                : server.status === 'STOPPED'
+                  ? '0 / 0'
+                  : 'Unavailable'}
+            </div>
           </div>
-          <div className="tw:font-mono tw:text-[0.75rem] tw:font-semibold tw:text-text-main tw:min-[1350px]:text-[0.95rem]">
-            {isRunning && stats
-              ? `${stats.onlinePlayers} / ${stats.maxPlayers}`
-              : '0 / 0'}
+        )}
+
+        {server.capabilities?.metrics?.length ? (
+          <div className="tw:col-span-full tw:flex tw:flex-wrap tw:gap-x-4 tw:gap-y-1 tw:border-t tw:border-border tw:pt-2 tw:text-xs">
+            {server.capabilities.metrics.map((metric) => (
+              <span key={metric.id}>
+                {metric.name}:{' '}
+                {isRunning && stats?.additional?.[metric.id] !== undefined
+                  ? `${String(stats.additional[metric.id])}${metric.unit ? ` ${metric.unit}` : ''}`
+                  : 'Unavailable'}
+              </span>
+            ))}
           </div>
-        </div>
+        ) : null}
 
         <div className="tw:col-span-full tw:flex tw:w-full tw:min-w-0 tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-border tw:pt-3 tw:min-[1350px]:ml-3 tw:min-[1350px]:w-auto tw:min-[1350px]:min-w-[180px] tw:min-[1350px]:flex-nowrap tw:min-[1350px]:justify-start tw:min-[1350px]:border-t-0 tw:min-[1350px]:border-l tw:min-[1350px]:pt-0 tw:min-[1350px]:pl-3">
           {(server.permissions?.canControlPower ||

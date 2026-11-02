@@ -1,15 +1,19 @@
 package loader
 
-import "naviserver/internal/domain"
+import (
+	"context"
+	"naviserver/internal/domain"
+)
 
 type LoaderOptions struct {
-	MCVersion        string `json:"mcVersion,omitempty"`
-	IncludeSnapshots bool   `json:"includeSnapshots,omitempty"`
-	IncludeUnstable  bool   `json:"includeUnstable,omitempty"`
-	BuildVersion     string `json:"buildVersion,omitempty"`
-	LoaderVersion    string `json:"loaderVersion,omitempty"`
-	InstallerVersion string `json:"installerVersion,omitempty"`
-	JavaPath         string `json:"-"`
+	Context          context.Context `json:"-"`
+	MCVersion        string          `json:"mcVersion,omitempty"`
+	IncludeSnapshots bool            `json:"includeSnapshots,omitempty"`
+	IncludeUnstable  bool            `json:"includeUnstable,omitempty"`
+	BuildVersion     string          `json:"buildVersion,omitempty"`
+	LoaderVersion    string          `json:"loaderVersion,omitempty"`
+	InstallerVersion string          `json:"installerVersion,omitempty"`
+	JavaPath         string          `json:"-"`
 }
 
 type LoaderMetadata struct {

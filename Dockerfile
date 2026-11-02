@@ -15,10 +15,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config \
     && rm -rf /var/lib/apt/lists/*
 COPY go.mod go.sum ./
+COPY plugin-sdk/go.mod ./plugin-sdk/go.mod
 RUN go mod download
 COPY . .
 COPY --from=frontend /src/web/dist ./web/dist
 RUN CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o /out/naviserver-server ./cmd/server
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/plugins/minecraft-java/minecraft-java ./cmd/plugins/minecraft-java
+
+RUN /out/plugins/minecraft-java/minecraft-java --write-ui /out/plugins/minecraft-java
 
 FROM debian:bookworm-slim AS runtime
 ARG UID=10001
@@ -37,6 +41,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && mkdir -p /data && chown -R "${UID}:${GID}" /data
 WORKDIR /app
 COPY --from=backend /out/naviserver-server /app/naviserver-server
+COPY --from=backend /out/plugins /app/plugins
 COPY --from=frontend /src/web/dist /app/web_dist
 RUN chown -R naviserver:naviserver /app
 ENV HOME=/data XDG_CONFIG_HOME=/data NAVISERVER_HOST=0.0.0.0 NAVISERVER_PORT=23008

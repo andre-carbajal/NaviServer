@@ -152,6 +152,20 @@ func TestRunAutoBackupCycleCreatesBackupWhenDue(t *testing.T) {
 	}
 }
 
+func TestRunAutoBackupCycleDefersRunningServer(t *testing.T) {
+	manager, store, _, _ := newTestBackupManager(t)
+	createTestServerForBackups(t, store, "srv-running", 10, true, nil)
+	if err := store.UpdateStatus("srv-running", "RUNNING"); err != nil {
+		t.Fatal(err)
+	}
+	manager.runAutoBackupCycle(context.Background())
+	backups, err := store.ListBackupsByServerID("srv-running")
+	server, serverErr := store.GetServerByID("srv-running")
+	if err != nil || serverErr != nil || len(backups) != 0 || server.AutoBackupLastRunAt != nil {
+		t.Fatalf("scheduler should defer while the game is running: backups=%#v server=%#v err=%v/%v", backups, server, err, serverErr)
+	}
+}
+
 func TestAutoBackupLockPreventsOverlap(t *testing.T) {
 	manager, _, _, _ := newTestBackupManager(t)
 

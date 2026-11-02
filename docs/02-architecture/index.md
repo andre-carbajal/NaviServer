@@ -69,7 +69,7 @@ The loader factory selects installer implementations; the runner strategy select
 ## Trust and integration boundaries
 
 - Web authentication uses JWT-backed cookies; the API also accepts the CLI token. Middleware maps the CLI token to an administrator identity. Passwords are stored as bcrypt hashes.
-- HTTP administrator-only routes and handler-specific permission checks are enforced at the API boundary; UI visibility is not the security boundary. WebSocket routes authenticate but the inspected handler lacks per-server/job permission checks; see [contracts](contracts.md#websocket-contract).
+- HTTP administrator-only routes and handler-specific permission checks are enforced at the API boundary; UI visibility is not the security boundary. The historical `d65df2d` baseline lacked scoped WebSocket checks; the local recipe branch now checks server console permission and owner-scopes progress streams (including upload progress). Provisioning-job HTTP reads/cancellation are owner/admin scoped; see [contracts](contracts.md#websocket-contract) and the [recipe architecture](game-platform.md).
 - `NAVISERVER_TRUST_PROXY` controls whether `X-Forwarded-Proto` affects secure-cookie handling; it defaults off. The app's HTTP server does not itself configure a TLS listener.
 - A public link is a bearer capability. Owner-approved policy is disabled by default, explicitly enabled by the server administrator, then status and start/stop access for anyone holding the token. Current creation uses `action=control`; link handlers permit `CanViewConsole`, matching the owner-confirmed enabling role (admin or scoped console user).
 - Core server creation, Java management, add-on discovery/download, and update checks depend on external HTTP providers. Provider failure can block the related operation; no offline catalog/service mode was found.
@@ -90,7 +90,7 @@ No ADRs were found. Owner-approved policies and source observations are distingu
 | Persistence and recovery | SQLite plus local files; container data is on `/data`. A backup of Minecraft instances is not a full backup of DB/config/secrets. No RPO/RTO is documented. | User needs quantified restore guarantees, off-host copies, or storage migration. |
 | Public access | Owner-approved: disabled by default, explicit activation grants bearer status/start/stop access. Verify enable/revoke enforcement. | Public sharing is exposed beyond a trusted community or capability separation is requested. |
 | Permission boundary | Owner confirms console permission includes start/stop; current code also permits restart/kill. | A use case requires read-only console/files access or least-privilege separation. |
-| EULA workflow | Current creation writes `eula=true`; owner requires explicit first-start modal when EULA is false. This is an accepted target with an implementation gap (RF-011). | Implement creation defaults, backend start gating and browser consent together; public-link/CLI must refuse pending consent; TUI offers acceptance while available. |
+| EULA workflow | Java creation still writes `eula=false`. Common legacy/plugin start and restart checks fail closed; authenticated acceptance records a receipt only for stopped Java servers. Browser/TUI prompts and CLI/public-link refusal have fixture coverage (RF-011). | Real Java-runtime and rendered browser acceptance remain pending; retain explicit acceptance and do not infer consent from CLI/admin credentials. |
 | Scale and availability | Product target is small self-hosted use; no limits, SLO, or HA objectives are stated. | Measured concurrency, availability, or recovery needs exceed the single-host process model. |
 | Testability boundary | Core managers depend on concrete GORM storage despite repository interfaces. | Tests or alternate persistence adapters become a current need; do not refactor solely to match a pattern. |
 
@@ -104,4 +104,12 @@ This page was prepared from a static source/documentation review at `d65df2d`. E
 - [HTTP, WebSocket, DTO and persistence contracts](contracts.md) — registered routes, wire formats, role boundaries and source-level mismatches.
 - [Development guide](../04-quality-operations/development.md) — two-process dev mode, data isolation, builds and extension points.
 
-The TUI is currently implemented; the owner intends to discontinue it without a removal date/version. CLI remains a separate supported administration path. WebSocket middleware authentication does not imply per-server/job authorization: the current handler lacks those checks; see the contract reference before making broader security claims.
+The TUI is currently implemented; the owner intends to discontinue it without a removal date/version. CLI remains a separate supported administration path. WebSocket authorization is now scoped for server consoles and owner-scoped progress in the recipe feature branch. See the contract reference before making broader security claims.
+
+## Proposed recipe-based game architecture
+
+See [game platform](game-platform.md) for the 2026-10-12 proposal and [recipe authoring](recipe-authoring.md) for the locally implemented schema, provider binding, trust boundary and compatibility limits. These do not replace the current-state baseline or claim real-game acceptance.
+
+## Plugin platform
+
+See [plugin architecture](plugins.md) and [technical contracts](contracts.md); plugin ADRs 001–003 remain distinct from the proposed game-platform ADR-004.

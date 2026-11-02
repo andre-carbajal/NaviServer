@@ -281,7 +281,11 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
   const handleDownload = async (file: FileEntry) => {
     try {
       const filePath = joinServerPath(currentPath, file.name);
-      const response = await api.downloadFile(serverId, filePath);
+      const response = await api.downloadFile(
+        serverId,
+        filePath,
+        file.isDirectory,
+      );
       const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement('a');
       link.href = url;

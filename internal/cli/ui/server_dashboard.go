@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"naviserver/pkg/sdk"
 	"os"
@@ -37,6 +39,7 @@ type model struct {
 	mode             dashboardMode
 	deleteServerID   string
 	deleteServerName string
+	eulaServerID     string
 	showHelp         bool
 	navigateLogs     bool
 }
@@ -47,6 +50,7 @@ const (
 	ViewDashboard dashboardMode = iota
 	ViewWizard
 	ViewDeleteConfirm
+	ViewEULAConfirm
 )
 
 type serverDataMsg struct {
@@ -55,6 +59,11 @@ type serverDataMsg struct {
 }
 
 type errMsg error
+
+type startServerMsg struct {
+	serverID string
+	err      error
+}
 
 func RunServerDashboard(client *sdk.Client) string {
 	l := list.New([]list.Item{}, list.NewDefaultDelegate(), 0, 0)
@@ -129,6 +138,23 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		return m, wCmd
 	}
+	if m.mode == ViewEULAConfirm {
+		if msg, ok := msg.(tea.KeyMsg); ok {
+			switch msg.String() {
+			case "y", "enter":
+				serverID := m.eulaServerID
+				m.eulaServerID = ""
+				m.mode = ViewDashboard
+				return m, acceptEULAAndStartCmd(m.client, serverID)
+			case "n", "esc":
+				m.eulaServerID = ""
+				m.mode = ViewDashboard
+				m.message = "EULA not accepted; server was not started"
+				return m, tea.Tick(3*time.Second, func(time.Time) tea.Msg { return "clear_message" })
+			}
+		}
+		return m, nil
+	}
 
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
@@ -177,8 +203,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if status == "RUNNING" || status == "STARTING" {
 					m.message = fmt.Sprintf("Server %s is already %s", id, status)
 				} else {
-					go m.client.StartServer(id)
 					m.message = fmt.Sprintf("Starting server %s...", id)
+					return m, startServerCmd(m.client, id)
 				}
 
 				return m, tea.Tick(2*time.Second, func(t time.Time) tea.Msg {
@@ -249,6 +275,24 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.stats = msg.stats
 		m.updateList()
 		return m, nil
+	case startServerMsg:
+		if msg.err == nil {
+			m.message = fmt.Sprintf("Starting server %s...", msg.serverID)
+			return m, tea.Batch(fetchDataCmd(m.client), tea.Tick(3*time.Second, func(time.Time) tea.Msg { return "clear_message" }))
+		}
+		var apiErr *sdk.APIError
+		if errors.As(msg.err, &apiErr) && apiErr.StatusCode == 409 {
+			var response struct {
+				Code string `json:"code"`
+			}
+			if json.Unmarshal([]byte(apiErr.Message), &response) == nil && response.Code == "java_eula_required" {
+				m.eulaServerID = msg.serverID
+				m.mode = ViewEULAConfirm
+				return m, nil
+			}
+		}
+		m.message = fmt.Sprintf("Start failed: %v", msg.err)
+		return m, tea.Tick(5*time.Second, func(time.Time) tea.Msg { return "clear_message" })
 	case tickMsg:
 		return m, tea.Batch(fetchDataCmd(m.client), tickCmd())
 	case errMsg:
@@ -344,6 +388,17 @@ func (m model) View() string {
 			Align(lipgloss.Center, lipgloss.Center).
 			Render(content)
 
+		return lipgloss.JoinVertical(lipgloss.Center, title, header, confirmBox)
+	}
+	if m.mode == ViewEULAConfirm {
+		title := headerStyle.Width(m.width).Render("NAVISERVER DASHBOARD")
+		header := headerStyle.Render("MINECRAFT EULA")
+		content := "Starting requires acceptance of the Minecraft EULA. Review it at:\nhttps://www.minecraft.net/en-us/eula\n\nPress y/Enter only if you agree; press n/Esc to cancel."
+		confirmBox := baseStyle.
+			Width(m.width-4).
+			Height(m.height-4).
+			Align(lipgloss.Center, lipgloss.Center).
+			Render(content)
 		return lipgloss.JoinVertical(lipgloss.Center, title, header, confirmBox)
 	}
 
@@ -447,6 +502,19 @@ func fetchDataCmd(client *sdk.Client) tea.Cmd {
 		}
 
 		return serverDataMsg{servers: servers, stats: stats}
+	}
+}
+
+func startServerCmd(client *sdk.Client, serverID string) tea.Cmd {
+	return func() tea.Msg { return startServerMsg{serverID: serverID, err: client.StartServer(serverID)} }
+}
+
+func acceptEULAAndStartCmd(client *sdk.Client, serverID string) tea.Cmd {
+	return func() tea.Msg {
+		if err := client.AcceptJavaEULA(serverID); err != nil {
+			return startServerMsg{serverID: serverID, err: err}
+		}
+		return startServerMsg{serverID: serverID, err: client.StartServer(serverID)}
 	}
 }
 

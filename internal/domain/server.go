@@ -1,25 +1,41 @@
 package domain
 
-import "time"
+import (
+	"encoding/json"
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	"time"
+)
 
 type Server struct {
-	ID                      string      `json:"id"`
-	Name                    string      `json:"name"`
-	FolderName              string      `json:"folderName"`
-	Version                 string      `json:"version"`
-	Loader                  string      `json:"loader"`
-	Port                    int         `json:"port"`
-	RAM                     int         `json:"ram"`
-	Status                  string      `json:"status"`
-	CustomArgs              string      `json:"customArgs"`
-	JavaVersion             int         `json:"-"`
-	CreatedAt               time.Time   `json:"created_at"`
-	AutoBackupEnabled       bool        `json:"autoBackupEnabled"`
-	AutoBackupIntervalValue int         `json:"autoBackupIntervalValue"`
-	AutoBackupIntervalUnit  string      `json:"autoBackupIntervalUnit"`
-	AutoBackupMaxBackups    int         `json:"autoBackupMaxBackups"`
-	AutoBackupLastRunAt     *time.Time  `json:"autoBackupLastRunAt,omitempty"`
-	Permissions             *Permission `json:"permissions,omitempty"`
+	Endpoints               []sdk.Endpoint    `json:"endpoints,omitempty"`
+	Consent                 json.RawMessage   `json:"-"`
+	ConfigurationRevision   uint64            `json:"configurationRevision"`
+	Capabilities            *sdk.Capabilities `json:"capabilities,omitempty"`
+	PluginID                string            `json:"pluginId,omitempty"`
+	ProviderID              string            `json:"providerId,omitempty" gorm:"-"`
+	TypeID                  string            `json:"typeId,omitempty"`
+	RecipeID                string            `json:"recipeId,omitempty"`
+	RecipeVersion           string            `json:"recipeVersion,omitempty"`
+	RecipeDigest            string            `json:"recipeDigest,omitempty"`
+	Configuration           json.RawMessage   `json:"-"`
+	PluginAvailable         bool              `json:"pluginAvailable"`
+	ID                      string            `json:"id"`
+	Name                    string            `json:"name"`
+	FolderName              string            `json:"folderName"`
+	Version                 string            `json:"version"`
+	Loader                  string            `json:"loader"`
+	Port                    int               `json:"port"`
+	RAM                     int               `json:"ram"`
+	Status                  string            `json:"status"`
+	CustomArgs              string            `json:"customArgs"`
+	JavaVersion             int               `json:"-"`
+	CreatedAt               time.Time         `json:"created_at"`
+	AutoBackupEnabled       bool              `json:"autoBackupEnabled"`
+	AutoBackupIntervalValue int               `json:"autoBackupIntervalValue"`
+	AutoBackupIntervalUnit  string            `json:"autoBackupIntervalUnit"`
+	AutoBackupMaxBackups    int               `json:"autoBackupMaxBackups"`
+	AutoBackupLastRunAt     *time.Time        `json:"autoBackupLastRunAt,omitempty"`
+	Permissions             *Permission       `json:"permissions,omitempty"`
 }
 
 type BackupInfo struct {
@@ -36,13 +52,15 @@ type ProgressEvent struct {
 }
 
 type ServerStats struct {
-	CPU           float64  `json:"cpu"`
-	RAM           uint64   `json:"ram"`
-	Disk          int64    `json:"disk"`
-	OnlinePlayers int      `json:"onlinePlayers"`
-	MaxPlayers    int      `json:"maxPlayers"`
-	UptimeSeconds int64    `json:"uptimeSeconds"`
-	Players       []Player `json:"players"`
+	PlayerObservation *sdk.PlayerStats `json:"playerObservation,omitempty"`
+	Additional        map[string]any   `json:"additional,omitempty"`
+	CPU               float64          `json:"cpu"`
+	RAM               uint64           `json:"ram"`
+	Disk              int64            `json:"disk"`
+	OnlinePlayers     int              `json:"onlinePlayers"`
+	MaxPlayers        int              `json:"maxPlayers"`
+	UptimeSeconds     int64            `json:"uptimeSeconds"`
+	Players           []Player         `json:"players"`
 }
 
 type Player struct {
