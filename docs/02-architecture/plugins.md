@@ -144,21 +144,46 @@ These choices supersede the original preparation alternatives above; they do not
 
 On the only currently declared host (Linux/amd64/Ubuntu 22.04+), the Bedrock adapter plans the native `bedrock_server` executable with no Java command or arguments and adds the instance directory to `LD_LIBRARY_PATH`. A Windows executable-name branch exists in source, but Windows is not declared in the manifest until package smoke evidence exists. The stop plan sends `stop` with a 30-second timeout, and readiness matches `Server started`. `transport=nethernet` maps `server-port` to TCP signaling and `server-udp-ports` to UDP gameplay ports/ranges; `transport=raknet` maps IPv4/IPv6 gameplay to UDP `server-port`/`server-portv6`, with LAN visibility opt-in. The adapter declares console, files and backups, but not player or add-on support. These mappings have adapter/runner fixture coverage; the current real BDS acceptance instance was launched through the recipe executor and is not evidence of this plugin package's runtime behavior.
 
+### Core-owned port allocation
+
+The global inclusive port pool is configurable from 1 through 65535. New plugin server types declare `types[].portAllocations`; `null` remains accepted for loading/managing legacy types, while `[]` explicitly means networkless and a networked type without declarations cannot be newly provisioned. The core assigns mapped config keys at create and plugin-configuration save, persists protocol/host/ranges alongside the legacy scalar `Server.port`, reserves stopped as well as running instances, probes OS listeners, and revalidates the provider's execution plan before launch. Matching assignments are reused on edit; an unavailable saved endpoint causes the edit to fail rather than silently moving it. TCP and UDP are distinct port spaces, while overlapping bind hosts/ranges are rejected (wildcards and IPv6 dual-stack are conservative). These values describe local bind endpoints; public/NAT translation is outside this contract.
+
+Java's mapped `port` is an automatically assigned TCP endpoint. NetherNet maps a TCP signaling port and a contiguous UDP gameplay range whose size follows `max-players` (one gameplay port per player slot); RakNet maps separate UDP IPv4 and IPv6 config fields. With Bedrock LAN visibility enabled, UDP 19132 and 19133 are fixed reservations and remain protected even when outside the configurable pool; a conflicting dynamic assignment is moved around them or the allocation fails if no valid range remains. These are not user-selectable external ports. Recipes use the same conflict checks and global pool for declared `portVariable` endpoints, but immutable literal recipe ports remain fixed and are only accepted when conflict-free. Recipe configuration remains immutable after creation.
+
 The Bedrock backup policy selects `worlds`, `server.properties`, `allowlist.json`, `permissions.json`, `behavior_packs`, and `resource_packs`; it does not claim live consistency hooks or archive the native executable. The shared backup service requires a stopped server with no live process, so this is the consistency boundary until online world consistency is verified. Adapter/integration fixtures cover selection, failure handling, and restore-existing/new while preserving the target runtime; they do not prove restored-world playability.
 
 ## Creation contributions — accepted extension
 
-Each installed server type can declare one `create` UI contribution. NaviServer
-owns the Dashboard modal and type selector; the selected plugin owns its packaged
-form, independent of core React. Creation-scoped option queries require an
-administrator and manifest-declared operations, are bound to the manifest type,
-and have no existing-server/path/credential/consent context. Creation drafts are
-untrusted data, not permission to install. The core retains explicit terms,
-configuration validation and identified provisioning jobs.
+An executable plugin-owned type can be created only when its manifest declares
+exactly one matching `scope: create` UI contribution. A legacy package missing
+the contribution can still load and manage existing servers; creation is denied
+for that type. NaviServer owns the Dashboard modal
+and type selector; after successful type and manifest lookup, that packaged
+screen is the sole form. A legacy plugin without a matching screen may still
+load and manage its existing servers, but cannot create new servers of that
+type; `types[].configuration` is not a UI fallback. Recipe creation retains its
+declarative schema flow and existing explicitly bound optional provider
+contribution; no recipe provider screen becomes mandatory under this rule. The
+plugin schema remains the backend validation contract for every proposed plugin
+draft. The create API rejects a plugin type without a matching contribution,
+even when called directly. If lookup fails or no contribution exists, creation
+is unavailable; if the declared screen fails, retry it and keep creation disabled until it supplies
+a fresh valid draft. Creation-scoped option queries require an administrator
+and manifest-declared operations, are bound to the manifest type, and have no
+existing-server/path/credential/consent context. Creation drafts are untrusted
+data, not permission to install. The core retains explicit terms, configuration
+validation and identified provisioning jobs.
 
-Authenticated HTML is fetched by the parent and rendered in opaque iframe
-`srcdoc` with restrictive CSP and a per-contribution MessageChannel. Only a
-custom form or its explicitly selected declarative fallback is visible at once.
+Every packaged screen—global, server and create—receives NaviServer's native
+theme CSS before the plugin document and its styles. It provides the native
+color tokens and low-specificity defaults; a plugin stylesheet may override
+those visual defaults. Java relies on the injected theme; Bedrock owns its
+packaged creation UI and queries current stable provider versions through
+`create.options` without Java loader choices or fabricated historical options.
+Theme injection does not change the opaque iframe, CSP, sandbox or bridge
+permissions. Authenticated HTML is fetched by the parent and rendered in opaque
+iframe `srcdoc` with restrictive CSP and a per-contribution MessageChannel; no
+schema form is rendered beside a plugin screen or offered when it fails.
 The parent resolves and fetches only manifest-declared relative resources from
 HTML/CSS and embeds them as data URLs; remote or absolute resources are not
 loaded. Recursive CSS imports and `url()` references use the same allowlist,
@@ -167,4 +192,5 @@ URLs only for script, style, image, font and media content and keeps network,
 forms, nested frames, objects and same-origin access disabled.
 The Java form queries provider metadata through its own adapter, guards against
 stale responses and shows loader-dependent version/build selectors. Technical
-fields and import are advanced options. See the [SDK bridge contract](../../plugin-sdk/README.md).
+fields are advanced options; importing an existing directory is not part of the
+create-server screen. See the [SDK bridge contract](../../plugin-sdk/README.md).

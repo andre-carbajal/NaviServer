@@ -55,26 +55,63 @@ Trace: [RF-022](../../../../../docs/01-functional/plugins.md); verification: TC-
 - **WHEN** a caller navigates directly to a plugin page or invokes its bridge without required scope
 - **THEN** backend operations remain unauthorized regardless of hidden UI links
 
-### Requirement: Plugin-owned creation forms
+### Requirement: Executable plugin creation screens
 
-NaviServer SHALL display an installed type's declared `create` contribution in
-the Dashboard modal after type selection. Creation operations SHALL require
-administrator authorization and bind the manifest type without existing server
-context. The core SHALL retain consent, validation, submission and job controls.
+An executable plugin-owned type SHALL be creatable only when its manifest has
+exactly one matching `scope: create` contribution. Its
+`types[].configuration` schema SHALL remain the backend validation contract,
+not a UI fallback. A legacy type without a screen SHALL remain
+loadable/manageable but SHALL NOT create new servers.
 
-#### Scenario: Custom form replaces technical schema fields
-- **WHEN** a selected installed type declares a packaged creation form
-- **THEN** only that form is displayed, with no duplicate generic configuration
+#### Scenario: Declared plugin screen is authoritative
+- **WHEN** an administrator selects an executable plugin type with a matching packaged `create` contribution
+- **THEN** only that screen is displayed, without generic schema fields or an alternate-form toggle
+- **AND** its draft is validated against the type schema by the core
 - **AND** a valid draft alone does not accept terms or start installation
 
-#### Scenario: Explicit standard-form fallback
-- **WHEN** the custom form fails to load or acknowledge its bridge
-- **THEN** the administrator can explicitly choose the declarative alternative
-- **AND** the failed form is removed rather than displayed concurrently
+#### Scenario: Legacy plugin has no creation screen
+- **WHEN** an installed plugin type has no matching `create` contribution
+- **THEN** its existing servers remain manageable
+- **AND** new server creation for that type is unavailable with no schema-generated fallback
+- **AND** direct create API requests are rejected before invoking the plugin or provisioning
+
+#### Scenario: Declarative recipe retains schema form
+- **WHEN** an administrator selects a declarative recipe type with no bound provider creation contribution
+- **THEN** NaviServer renders its schema-generated form independently of plugin creation-contribution lookup
+
+#### Scenario: Optional recipe-provider screen remains optional
+- **WHEN** a recipe has an explicitly bound provider creation contribution
+- **THEN** NaviServer may render that declared contribution under the existing provider-binding and authorization checks
+- **AND** a recipe without such a contribution keeps its declarative schema form
+
+### Requirement: Core-owned creation controls
+
+Creation operations SHALL be admin-authorized. The core SHALL own consent,
+final schema validation, submission and provisioning-job controls.
+
+#### Scenario: Custom-screen draft does not start installation
+- **WHEN** a custom screen submits a valid draft
+- **THEN** its draft is validated against the executable type's configuration schema
+- **AND** the draft alone does not accept terms or start installation
 
 #### Scenario: Creation bridge rejects context injection
 - **WHEN** a non-administrator calls a creation operation, or a caller supplies an existing server identity or nested filesystem/consent context
 - **THEN** NaviServer rejects the request before invoking the plugin
+
+#### Scenario: Declared custom form fails
+- **WHEN** a declared creation screen fails to load or acknowledge its bridge
+- **THEN** creation remains disabled and the screen error can be retried
+- **AND** NaviServer does not switch to schema-generated fields
+
+#### Scenario: Type or contribution lookup fails
+- **WHEN** the client cannot successfully resolve the selected executable plugin's type and creation contribution
+- **THEN** creation remains unavailable instead of treating a failed lookup as a legacy plugin with no screen
+
+#### Scenario: Native theme styling is inherited without expanding trust
+- **WHEN** NaviServer renders any packaged global, server or creation screen
+- **THEN** it injects its native theme CSS before the plugin document and styles
+- **AND** plugin CSS may override the low-specificity visual defaults
+- **AND** the opaque iframe, CSP, sandbox and bridge permissions remain unchanged
 
 #### Scenario: Loader-dependent provider options
 - **WHEN** the Java form changes loader or Minecraft version

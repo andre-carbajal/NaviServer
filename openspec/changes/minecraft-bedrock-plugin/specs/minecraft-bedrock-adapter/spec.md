@@ -32,6 +32,12 @@ Trace: [RF-026](../../../../../docs/01-functional/plugins.md); verification: TC-
 - **WHEN** the requested host has no verified usable Bedrock binary/runtime combination
 - **THEN** the package/creation flow rejects it rather than advertising unverified support
 
+#### Scenario: Bedrock creation options
+- **WHEN** an administrator requests `create.options` from Bedrock's packaged creation screen
+- **THEN** the adapter returns only current compatible stable Bedrock server version metadata from the official provider
+- **AND** the lookup downloads no game artifact and does not create or change a consent receipt
+- **AND** the screen offers no Java loader choices or fabricated historical versions
+
 #### Scenario: Plugin crash during game
 - **WHEN** the Bedrock plugin process is terminated while its game is running
 - **THEN** the original game remains alive and compatible plugin recovery does not create another game process

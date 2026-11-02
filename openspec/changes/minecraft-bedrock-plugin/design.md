@@ -12,7 +12,7 @@ Requires [kernel](../plugin-kernel-contract/design.md), [packages](../plugin-pac
 
 ## Accepted decisions
 
-Bedrock is the first additional type. The plugin decides execution/runtime/platform needs; the core keeps supervision. Install and import are both required. Optional player/add-on UI appears only when implemented and declared. Common backups use plugin selection and before/after actions.
+Bedrock is the first additional type. The plugin decides execution/runtime/platform needs; the core keeps supervision. Install and import are both required. Bedrock owns its packaged creation screen and admin-scoped `create.options` provider lookup; this metadata query returns the current compatible stable BDS version without downloading the artifact or changing consent. Optional player/add-on UI appears only when implemented and declared. Common backups use plugin selection and before/after actions.
 
 ## Provider and platform gate (D-07)
 

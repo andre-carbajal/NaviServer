@@ -35,5 +35,15 @@ Acceptance authority: [this change's design](design.md), its linked delta scenar
 ## 5. Plugin-owned creation form follow-up
 
 - [x] 5.1 Add typed creation contributions and administrator-only option bridge with identity/context injection tests.
-- [x] 5.2 Render authenticated isolated creation screens instead of generic fields; retain core consent/jobs and explicit fallback; verify bridge/component negative cases.
+- [x] 5.2 Render authenticated isolated creation screens under the then-approved optional contribution/schema selection; retain core consent/jobs and verify bridge/component negative cases. **Historical verification (2026-11-02):** `cd web && npm test` passed (31 files, 129 tests), along with lint/build, Prettier, `git diff --check`, and `openspec validate plugin-web-extensions --strict`. The fixtures covered schema-only executable types, custom forms, bridge retry and recipe schema behavior. **Superseded:** The owner-approved section 6 now requires a packaged screen for executable plugin types; this schema-only executable fixture is not acceptance of the current contract. The existing Vite large-chunk warning remains.
 - [x] 5.3 Package Java's curated loader/version form in all builds; verify stale provider responses, relevant options and real daemon rendering without creating servers.
+
+## 6. Required executable-plugin creation screens and native theme
+
+Owner-approved follow-up (2026-11-02). This supersedes the optional executable-plugin screen/schema-form selection in task 5.2. Legacy plugins remain loadable/manageable, recipes remain declarative, and the schema continues to validate executable-plugin drafts on the backend.
+
+- [ ] 6.1 Require a matching create contribution before creating a server for an executable plugin type, while preserving activation and management for legacy types without one; cover the create API guard and schema-validation path.
+- [ ] 6.2 Render only the declared screen for executable plugin types, preserve recipe schema flow and existing optional bound-provider screens, and show explicit unavailable/retry states for missing plugin screens or bridge failure; never fall back to generated plugin schema fields.
+- [ ] 6.3 Inject native theme CSS before plugin markup/styles in global, server and create screens, permit low-specificity visual overrides, and verify opaque iframe/CSP/bridge restrictions remain unchanged.
+- [ ] 6.4 Package Bedrock's own create screen and `create.options` provider metadata; verify only current compatible stable BDS versions are offered, without Java loader choices, fabricated historical choices, artifact download or consent mutation during metadata lookup.
+- [ ] 6.5 Reconcile author docs, architecture, tests and bounded verification evidence with this contract. **Docs updated (2026-11-02); implementation/evidence checks remain pending.**

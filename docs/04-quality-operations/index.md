@@ -61,7 +61,7 @@ The Go server entry point supports headless mode (`go run ./cmd/server --headles
 - Default API host/port: `0.0.0.0:23008`; development mode uses port `23009`. See [`config.go`](../../internal/config/config.go) and the [configuration guide](../../wiki/configuration.md).
 - The application stores config/database/server/backup/runtime paths under the OS config directory by default. In Docker, the image sets `HOME` and `XDG_CONFIG_HOME` to `/data`, and Compose mounts a named persistent volume there.
 - Docker exposes the web/API/WebSocket port separately from Minecraft server ports. The default server port range is `25565-25600`; operators must publish the ports they need.
-- Relevant secret/config variables include `NAVISERVER_SECRET_KEY`, `NAVISERVER_CLI_TOKEN`, `NAVISERVER_ALLOWED_ORIGINS`, `NAVISERVER_TRUST_PROXY`, and `CURSEFORGE_API_KEY`. Keep secrets out of source control and treat the CLI token as an admin credential.
+- Relevant secret/config variables include `NAVISERVER_SECRET_KEY`, `NAVISERVER_CLI_TOKEN`, `NAVISERVER_ALLOWED_ORIGINS`, and `NAVISERVER_TRUST_PROXY`. Keep secrets out of source control and treat the CLI token as an admin credential; plugin API credentials belong in that plugin's secret configuration fields.
 - Owner-approved deployment scope is a trusted LAN or VPN, not direct Internet exposure. The daemon itself uses HTTP. If the operator uses a TLS/reverse proxy, `NAVISERVER_TRUST_PROXY` should only be enabled when a trusted proxy overwrites/removes client-provided `X-Forwarded-Proto`.
 - Native install locations and platform details are maintained in the [installation guide](../../wiki/installation.md). No live host, production URL, or running deployment was inspected.
 

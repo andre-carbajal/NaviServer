@@ -6,7 +6,7 @@ Requires [kernel](../plugin-kernel-contract/design.md) and [management](../plugi
 
 ## Goals / Non-Goals
 
-**Goals:** generic create/import/settings forms; capability-driven common UI; management of plugin inventory/policy; optional global pages and server tabs that ship with plugin packages; plugin metrics/integrations.
+**Goals:** plugin-owned creation screens for executable plugin types, declarative recipe forms, typed settings; capability-driven common UI; management of plugin inventory/policy; optional global pages and server tabs that ship with plugin packages; plugin metrics/integrations.
 
 **Non-goals:** redesign the entire interface, change existing permissions, load unversioned remote scripts, implement every external author screen or remove the TUI.
 
@@ -30,6 +30,8 @@ Plugin management views call admin-only install/inventory/update/remove/policy A
 - HTML is rendered as opaque `srcdoc` with `sandbox="allow-scripts"` (never `allow-same-origin`), `referrerPolicy="no-referrer"`, and restrictive CSP: `default-src 'none'`; `data:` is enabled only for scripts, styles, images, fonts and media; no connections, forms, nested frames, objects or base URL. The iframe receives no cookie, bearer token, CLI token or direct network access.
 - The parent transfers one `MessageChannel` port per mounted contribution and sends protocol-major-1 identity/context. Calls go through `POST /plugins/{id}/operations`; the core rechecks plugin version, contribution ID/resource, declared method, scope, type/provider/recipe identity, required capabilities and caller permission. The UI hiding a link is never authorization.
 - Creation contributions use the same iframe/bridge mechanism but are administrator-only, bound to the selected manifest type and carry no existing server identity, filesystem path or consent. The core retains final validation, terms acceptance and provisioning jobs.
+- Every executable plugin type requires a matching create contribution before it can create new servers. The schema remains backend validation, not a form fallback; legacy packages without a screen remain loadable/manageable but cannot create. Recipe creation retains its declarative schema flow and any existing explicitly bound optional provider contribution; no provider screen becomes mandatory for recipes.
+- All packaged screens receive NaviServer theme CSS before plugin HTML/styles. Plugin CSS may override the low-specificity visual defaults; iframe sandbox, CSP and bridge boundaries are unchanged.
 - Replacement/unmount closes the old port and keys downloaded HTML to the complete plugin/version/contribution/resource identity. Asset and provider failures produce a contained extension error while common server controls remain available; the bridge-ready acknowledgement is bounded to 10 seconds.
 
 Alternatives and trust limits: host-loaded modules were rejected; an iframe is only a browser boundary, not a sandbox for trusted backend plugin processes. Direct route and bridge calls still require backend authorization. Fixture-backed browser results are recorded in [implementation evidence](../../../docs/04-quality-operations/plugin-implementation-evidence.md); they do not establish the complete browser/version matrix or a real installed-package-to-daemon runtime.
@@ -79,11 +81,21 @@ Supported plugin data downgrade requires an existing version-specific SQLite/fil
 
 ## Approved creation-form follow-up
 
-The Dashboard modal retains installed-type selection and hosts one per-type
-`create` contribution. Option queries use admin-only creation scope with core-bound
-type identity; the form proposes drafts through MessageChannel. HTML is loaded
-using the parent's authenticated API then opaque `srcdoc` with restrictive CSP.
-Consent and identified installation/import jobs remain core-owned. A failed form
-has an explicit declarative fallback, never parallel forms. The bundled Java
-adapter owns loader/provider lookup and packaged HTML; all package builders emit
-its embedded UI asset. This supersedes the interim raw-schema creation UI.
+The Dashboard modal retains installed-type selection. Every executable plugin
+type requires one matching `create` contribution to create new servers; a legacy
+package without it may still load and manage existing associations but cannot
+create for that type. The type schema remains the backend validation contract,
+not a UI alternative. Recipe creation retains its declarative schema flow and
+existing explicitly bound optional provider contribution; no provider UI
+becomes mandatory for recipes. Missing type/screen lookup leaves plugin creation
+unavailable; a failed declared screen must be retried rather than replaced with
+schema fields. Option
+queries use admin-only creation scope with core-bound type identity; the form
+proposes drafts through MessageChannel. Authenticated HTML is rendered through
+opaque `srcdoc` with restrictive CSP. NaviServer theme CSS precedes all packaged
+screen styles and plugin CSS may override its visual defaults without changing
+the iframe boundary. Consent and identified installation jobs remain
+core-owned. Java uses its packaged creation screen with the native theme;
+Bedrock packages `create.html` and obtains the current compatible stable BDS
+version through admin-only `create.options` metadata, with no Java loader
+choices or fabricated historical options.

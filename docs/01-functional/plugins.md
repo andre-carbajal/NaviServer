@@ -56,7 +56,7 @@ Every row is an accepted owner constraint or a quality consequence explicitly ti
 |---|---|---|
 | HU-011 | As an administrator, I want to install a compatible release from a GitHub URL so I can add a game type without rebuilding NaviServer. | RF-012, RF-013 |
 | HU-012 | As an administrator, I want guarded manual/automatic updates and removal so plugin maintenance does not disrupt associated servers. | RF-014, RF-015 |
-| HU-013 | As an administrator, I want to install or import a game server so both new and existing installations are manageable. | RF-016, RF-018, RF-028 |
+| HU-013 | As an administrator, I want to create a game server through its supported plugin screen or a declarative recipe so the instance uses the right configuration flow. | RF-016, RF-017, RF-018, RF-028 |
 | HU-014 | As an administrator, I want plugin-declared settings so non-Java games do not inherit irrelevant Java configuration. | RF-017 |
 | HU-015 | As a permitted operator, I want common console/files/resources and declared extra metrics so I can manage different games consistently. | RF-019, RF-020, RF-027 |
 | HU-016 | As a permitted operator, I want reusable backups with game-specific preparation and file selection so archives contain the appropriate data. | RF-021 |
@@ -73,7 +73,7 @@ flowchart LR
   author([Plugin author])
   subgraph system["NaviServer plugin platform — target"]
     manage([Install, update and remove plugins])
-    provision([Install or import a game])
+    provision([Install a game])
     configure([Configure declared settings])
     operate([Operate and monitor permitted servers])
     backup([Back up and restore])
@@ -93,13 +93,15 @@ Scoped operators retain their existing permissions; this diagram does not grant 
 
 ## Detailed use cases
 
-### CU-008 — Install a plugin and provision/start a game
+### CU-008 — Install a plugin and provision/start a new game
 
-- **Actor/trigger:** administrator submits a GitHub repository URL, selects an eligible release, then creates/imports a server.
-- **Preconditions:** administrative authorization; compatible host/package; trust decision and any provider interaction resolved.
-- **Flow:** resolve and stage package → validate manifest/compatibility → activate compatible plugin → collect declared configuration → install/import → persist server association → obtain execution plan → core launches and supervises game.
-- **Alternatives:** import existing files instead of download; consent pending blocks dependent work; unsupported host or incomplete package cannot activate; failed provisioning must not destroy imported data.
+- **Actor/trigger:** administrator submits a GitHub repository URL, selects an eligible release, then creates a server.
+- **Preconditions:** administrative authorization; compatible host/package; trust decision and any provider interaction resolved; executable plugin type has a matching creation contribution, or the selected game is a declarative recipe.
+- **Flow:** resolve and stage package → validate manifest/compatibility → activate compatible plugin → show its packaged creation screen (or the recipe's declarative schema/explicitly bound provider flow) → validate the draft against the declared schema → install → persist server association → obtain execution plan → core launches and supervises game.
+- **Alternatives:** consent pending blocks dependent work; unsupported host or incomplete package cannot activate; a legacy plugin without a matching screen can still manage existing servers but cannot create new servers of that type; failed provisioning cleans only operation-owned staging data and leaves existing servers untouched.
 - **Outcome/requirements:** registered plugin and server with core-owned game lifecycle; RF-012, RF-013, RF-016–RF-018, RF-028. Criteria remain in their linked scenarios.
+
+Existing-installation directory import is not exposed through this public creation flow; `provision.import` remains an internal trusted-server contract.
 
 ### CU-009 — Update or remove a plugin safely
 
@@ -142,7 +144,7 @@ sequenceDiagram
   else Compatible package
     C->>P: Start plugin and negotiate contract
     P-->>C: Capabilities and declared settings
-    A->>C: Provision or import server
+    A->>C: Provision new server
     C->>P: Validate settings and prepare game
     P-->>C: Preparation result and execution description
     C->>C: Persist stable server/plugin association
@@ -161,7 +163,7 @@ Every row maps a source capability to behavior, design, scenarios and verificati
 | GitHub prebuilt packages and trust / ACCEPTED | RF-013, RNF-008, RNF-009, RN-012 | HU-011, CU-008 | [Architecture](../02-architecture/plugins.md): Package activation and admin boundary | TC-015, TC-016 | [plugin-package-management](../../openspec/changes/plugin-package-management/proposal.md) |
 | Delete only after associated records removed / ACCEPTED | RF-014, RN-007, RN-011 | HU-012, CU-009 | [Architecture](../02-architecture/plugins.md): Inventory/lifecycle lock | TC-017, TC-019 | [plugin-package-management](../../openspec/changes/plugin-package-management/proposal.md) |
 | Manual/configurable automatic stopped-only updates / ACCEPTED | RF-015, RN-008, RNF-009 | HU-012, CU-009 | [Architecture](../02-architecture/plugins.md): Atomic activation and update policy | TC-018, TC-019 | [plugin-package-management](../../openspec/changes/plugin-package-management/proposal.md) |
-| Download/install/update/import and runtime choice / ACCEPTED | RF-016, RF-018 | HU-013, CU-008 | [Architecture](../02-architecture/plugins.md): Provisioning and execution description | TC-020, TC-022 | [plugin-kernel-contract](../../openspec/changes/plugin-kernel-contract/proposal.md) |
+| Download/install/update, internal import contract and runtime choice / ACCEPTED | RF-016, RF-018 | HU-013, CU-008 | [Architecture](../02-architecture/plugins.md): Provisioning and execution description | TC-020, TC-022 | [plugin-kernel-contract](../../openspec/changes/plugin-kernel-contract/proposal.md) |
 | Declarative configuration / ACCEPTED | RF-017 | HU-014, CU-008 | [Architecture](../02-architecture/plugins.md): Typed settings/UI/backend validation | TC-021 | [plugin-web-extensions](../../openspec/changes/plugin-web-extensions/proposal.md) |
 | Common console/files with plugin adaptations / ACCEPTED | RF-019, RN-012, RNF-008 | HU-015 | [Architecture](../02-architecture/plugins.md): Shared service adapters | TC-024 | [plugin-kernel-contract](../../openspec/changes/plugin-kernel-contract/proposal.md) |
 | CPU/RAM/disk and plugin metrics/players / ACCEPTED | RF-020, RN-009 | HU-015 | [Architecture](../02-architecture/plugins.md): Metric descriptors and optional capabilities | TC-025 | [plugin-kernel-contract](../../openspec/changes/plugin-kernel-contract/proposal.md) |
