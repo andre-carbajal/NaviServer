@@ -5,6 +5,16 @@ import type { AlertOptions, ConfirmOptions } from './useModalDialog';
 
 export const BYTES_PER_LINE_ESTIMATE = 200;
 
+const validatePortRange = (range: { start: number; end: number }) => {
+  if (!Number.isInteger(range.start) || range.start < 1 || range.start > 65535)
+    return 'Start port must be a whole number from 1 to 65535.';
+  if (!Number.isInteger(range.end) || range.end < 1 || range.end > 65535)
+    return 'End port must be a whole number from 1 to 65535.';
+  if (range.start > range.end)
+    return 'Start port must be less than or equal to end port.';
+  return null;
+};
+
 export const useGlobalSettings = (
   showAlert: (options: AlertOptions) => Promise<void>,
   showConfirm: (options: ConfirmOptions) => Promise<boolean>,
@@ -16,6 +26,9 @@ export const useGlobalSettings = (
   });
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [portRangeSaveError, setPortRangeSaveError] = useState<string | null>(
+    null,
+  );
   const [isRestarting, setIsRestarting] = useState(false);
   const [logBufferSize, setLogBufferSize] = useState(1000);
   const [initialLogBufferSize, setInitialLogBufferSize] = useState(1000);
@@ -26,26 +39,15 @@ export const useGlobalSettings = (
   const [networkInterfaces, setNetworkInterfaces] = useState<string[]>([]);
   const [isSavingPublicIP, setIsSavingPublicIP] = useState(false);
   const [publicIPWarning, setPublicIPWarning] = useState<string | null>(null);
-  const [curseForgeKey, setCurseForgeKey] = useState('');
-  const [isSavingCurseForgeKey, setIsSavingCurseForgeKey] = useState(false);
-  const [isClearingCurseForgeKey, setIsClearingCurseForgeKey] = useState(false);
-  const [curseForgeKeyStatus, setCurseForgeKeyStatus] = useState({
-    hasCustomKey: false,
-    hasEmbeddedKey: false,
-    effectiveSource: 'none' as 'custom' | 'embedded' | 'none',
-  });
-
   useEffect(() => {
     const fetchSettings = async () => {
       try {
-        const [ports, logs, publicAddress, interfaces, curseForge] =
-          await Promise.all([
-            api.getPortRange(),
-            api.getLogBufferSize(),
-            api.getPublicIP(),
-            api.getNetworkInterfaces(),
-            api.getCurseForgeKeyStatus(),
-          ]);
+        const [ports, logs, publicAddress, interfaces] = await Promise.all([
+          api.getPortRange(),
+          api.getLogBufferSize(),
+          api.getPublicIP(),
+          api.getNetworkInterfaces(),
+        ]);
         setPortRange(ports.data);
         setInitialPortRange(ports.data);
         const size = logs.data?.log_buffer_size ?? 1000;
@@ -56,7 +58,6 @@ export const useGlobalSettings = (
         setPublicIP(savedIP);
         setInitialPublicIP(savedIP);
         setNetworkInterfaces(ifaces);
-        setCurseForgeKeyStatus(curseForge.data);
         if (savedIP !== 'localhost' && !ifaces.includes(savedIP))
           setPublicIPWarning(
             `The configured IP "${savedIP}" is not currently available on any network interface.`,
@@ -71,15 +72,22 @@ export const useGlobalSettings = (
   }, []);
 
   const savePorts = async () => {
+    if (validatePortRange(portRange)) return;
     setIsSaving(true);
+    setPortRangeSaveError(null);
     try {
       await api.updatePortRange(portRange);
       setInitialPortRange(portRange);
     } catch (error) {
       console.error('Failed to save settings:', error);
+      setPortRangeSaveError('Failed to save port range. Please try again.');
     } finally {
       setIsSaving(false);
     }
+  };
+  const updatePortRange = (range: { start: number; end: number }) => {
+    setPortRange(range);
+    setPortRangeSaveError(null);
   };
   const changeLogBuffer = (raw: string) => {
     const parsed = Number.parseInt(raw, 10);
@@ -128,41 +136,6 @@ export const useGlobalSettings = (
       setIsSavingPublicIP(false);
     }
   };
-  const saveCurseForgeKey = async () => {
-    const value = curseForgeKey.trim();
-    if (!value) return;
-    setIsSavingCurseForgeKey(true);
-    try {
-      await api.setCurseForgeKey(value);
-      setCurseForgeKeyStatus((await api.getCurseForgeKeyStatus()).data);
-      setCurseForgeKey('');
-    } catch (error) {
-      console.error('Failed to save CurseForge API key:', error);
-      await showAlert({
-        title: 'Save Failed',
-        message: 'Failed to save CurseForge API key.',
-        variant: 'danger',
-      });
-    } finally {
-      setIsSavingCurseForgeKey(false);
-    }
-  };
-  const clearCurseForgeKey = async () => {
-    setIsClearingCurseForgeKey(true);
-    try {
-      await api.clearCurseForgeKey();
-      setCurseForgeKeyStatus((await api.getCurseForgeKeyStatus()).data);
-    } catch (error) {
-      console.error('Failed to clear CurseForge API key:', error);
-      await showAlert({
-        title: 'Clear Failed',
-        message: 'Failed to clear CurseForge API key.',
-        variant: 'danger',
-      });
-    } finally {
-      setIsClearingCurseForgeKey(false);
-    }
-  };
   const restart = async () => {
     if (
       !(await showConfirm({
@@ -197,7 +170,9 @@ export const useGlobalSettings = (
   return {
     loading,
     portRange,
-    setPortRange,
+    setPortRange: updatePortRange,
+    portRangeError: validatePortRange(portRange),
+    portRangeSaveError,
     portsChanged:
       JSON.stringify(portRange) !== JSON.stringify(initialPortRange),
     isSaving,
@@ -209,13 +184,6 @@ export const useGlobalSettings = (
     publicIPWarning,
     isSavingPublicIP,
     savePublicIP,
-    curseForgeKey,
-    setCurseForgeKey,
-    curseForgeKeyStatus,
-    isSavingCurseForgeKey,
-    isClearingCurseForgeKey,
-    saveCurseForgeKey,
-    clearCurseForgeKey,
     logBufferSize,
     initialLogBufferSize,
     logBufferError,

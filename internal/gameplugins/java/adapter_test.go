@@ -73,6 +73,16 @@ func TestConfigurationValidation(t *testing.T) {
 	}
 }
 func TestHandshakeAndReconcile(t *testing.T) {
+	manifest := Manifest()
+	if err := sdk.ValidateManifest(manifest); err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Icon != "assets/minecraft-java.png" || manifest.Types[0].Icon != "" {
+		t.Fatalf("unexpected Java icon metadata: %+v", manifest)
+	}
+	if property := manifest.PluginConfiguration.Properties["curseforgeKey"]; property.Type != "string" || !property.Secret {
+		t.Fatalf("Java settings schema is missing secret CurseForge key: %#v", property)
+	}
 	v, e := Handle(context.Background(), "handshake", nil)
 	if e != nil || v.(sdk.Manifest).ID != ID {
 		t.Fatalf("%v %v", v, e)

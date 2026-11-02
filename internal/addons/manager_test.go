@@ -57,7 +57,7 @@ func newTestAddonManager(t *testing.T) (*Manager, *domain.Server, string) {
 	}
 	serversDir := filepath.Join(tempDir, "servers")
 	serverManager := server.NewManager(serversDir, store, nil)
-	m := NewManager(serverManager, store)
+	m := NewManager(serverManager)
 	addonDir := filepath.Join(serversDir, srv.FolderName, "mods")
 	if err := os.MkdirAll(addonDir, 0755); err != nil {
 		t.Fatalf("failed to create addon dir: %v", err)
@@ -71,7 +71,7 @@ func newTestAddonManagerForExistingStore(t *testing.T, source *Manager, addonDir
 	if err != nil || srv == nil {
 		t.Fatalf("failed to load source server: %v", err)
 	}
-	m := NewManager(source.serverManager, source.store)
+	m := NewManager(source.serverManager)
 	return m, srv, addonDir
 }
 
@@ -345,9 +345,7 @@ func TestListCompatibleCurseFilesAllowsEnvironmentOnlyServerTag(t *testing.T) {
 
 func TestCurseForgeFingerprintResponseSupportsLatestFiles(t *testing.T) {
 	m, _, _ := newTestAddonManager(t)
-	if err := m.SetCustomCurseForgeAPIKey("test-key"); err != nil {
-		t.Fatalf("failed to set CurseForge test key: %v", err)
-	}
+	m.adapterCurseForgeKey = "test-key"
 	m.httpClient = testAddonHTTPClient(func(method, url string) (int, string) {
 		if method != http.MethodPost || !strings.HasSuffix(url, "/fingerprints") {
 			t.Fatalf("unexpected request: %s %s", method, url)
@@ -367,9 +365,7 @@ func TestCurseForgeFingerprintResponseSupportsLatestFiles(t *testing.T) {
 
 func TestEnrichCurseForgeMatchesLoadsModLogo(t *testing.T) {
 	m, _, _ := newTestAddonManager(t)
-	if err := m.SetCustomCurseForgeAPIKey("test-key"); err != nil {
-		t.Fatalf("failed to set CurseForge test key: %v", err)
-	}
+	m.adapterCurseForgeKey = "test-key"
 	m.httpClient = testAddonHTTPClient(func(method, url string) (int, string) {
 		if method != http.MethodPost || !strings.HasSuffix(url, "/mods") {
 			t.Fatalf("unexpected request: %s %s", method, url)
@@ -394,9 +390,7 @@ func TestEnrichCurseForgeMatchesLoadsModLogo(t *testing.T) {
 
 func TestListAddonsLoadsCurseForgeModLogo(t *testing.T) {
 	m, srv, addonDir := newTestAddonManager(t)
-	if err := m.SetCustomCurseForgeAPIKey("test-key"); err != nil {
-		t.Fatalf("failed to set CurseForge test key: %v", err)
-	}
+	m.adapterCurseForgeKey = "test-key"
 	jarPath := filepath.Join(addonDir, "used-totem.jar")
 	writeTestJar(t, jarPath, "used-totem-content")
 	_, _, fingerprint, err := computeJarMetadata(jarPath)
@@ -482,9 +476,7 @@ func TestFilterCurseSearchFilesFallsBackWithoutVersionIndex(t *testing.T) {
 
 func TestSearchCurseForgeIncludesServerEnvironmentFile(t *testing.T) {
 	m, _, _ := newTestAddonManager(t)
-	if err := m.SetCustomCurseForgeAPIKey("test-key"); err != nil {
-		t.Fatalf("failed to set CurseForge test key: %v", err)
-	}
+	m.adapterCurseForgeKey = "test-key"
 
 	var requestedURL string
 	m.httpClient = testAddonHTTPClient(func(method, url string) (int, string) {
@@ -512,9 +504,7 @@ func TestSearchCurseForgeIncludesServerEnvironmentFile(t *testing.T) {
 
 func TestSearchCurseForgeFallsBackToFullFilesForMissingServerLatestFile(t *testing.T) {
 	m, _, _ := newTestAddonManager(t)
-	if err := m.SetCustomCurseForgeAPIKey("test-key"); err != nil {
-		t.Fatalf("failed to set CurseForge test key: %v", err)
-	}
+	m.adapterCurseForgeKey = "test-key"
 
 	var requestedFilesURL string
 	m.httpClient = testAddonHTTPClient(func(method, url string) (int, string) {
@@ -543,9 +533,7 @@ func TestSearchCurseForgeFallsBackToFullFilesForMissingServerLatestFile(t *testi
 
 func TestSearchAddonsPropagatesCurseForgeErrors(t *testing.T) {
 	m, srv, _ := newTestAddonManager(t)
-	if err := m.SetCustomCurseForgeAPIKey("test-key"); err != nil {
-		t.Fatalf("failed to set CurseForge test key: %v", err)
-	}
+	m.adapterCurseForgeKey = "test-key"
 	m.httpClient = testAddonHTTPClient(func(method, url string) (int, string) {
 		return 400, `{"error":"invalid CurseForge request"}`
 	})
@@ -558,9 +546,7 @@ func TestSearchAddonsPropagatesCurseForgeErrors(t *testing.T) {
 
 func TestListAddonVersionsUsesLoaderAndEnvironmentFilter(t *testing.T) {
 	m, srv, _ := newTestAddonManager(t)
-	if err := m.SetCustomCurseForgeAPIKey("test-key"); err != nil {
-		t.Fatalf("failed to set CurseForge test key: %v", err)
-	}
+	m.adapterCurseForgeKey = "test-key"
 
 	var requestedURL string
 	m.httpClient = testAddonHTTPClient(func(method, url string) (int, string) {
@@ -585,9 +571,7 @@ func TestListAddonVersionsUsesLoaderAndEnvironmentFilter(t *testing.T) {
 
 func TestInstallCurseForgeRejectsClientOnlyFile(t *testing.T) {
 	m, srv, addonDir := newTestAddonManager(t)
-	if err := m.SetCustomCurseForgeAPIKey("test-key"); err != nil {
-		t.Fatalf("failed to set CurseForge test key: %v", err)
-	}
+	m.adapterCurseForgeKey = "test-key"
 
 	m.httpClient = testAddonHTTPClient(func(method, url string) (int, string) {
 		return 200, `{"data":[{"id":301,"fileName":"client-mod.jar","gameVersions":["1.21.1","Client"],"releaseType":1}],"pagination":{"index":0,"pageSize":50,"resultCount":1,"totalCount":1}}`
@@ -612,9 +596,7 @@ func TestInstallCurseForgeRejectsClientOnlyFile(t *testing.T) {
 
 func TestInstallCurseForgeAcceptsServerFileWithLoaderFilter(t *testing.T) {
 	m, srv, addonDir := newTestAddonManager(t)
-	if err := m.SetCustomCurseForgeAPIKey("test-key"); err != nil {
-		t.Fatalf("failed to set CurseForge test key: %v", err)
-	}
+	m.adapterCurseForgeKey = "test-key"
 
 	var requestedFilesURL string
 	m.httpClient = testAddonHTTPClient(func(method, url string) (int, string) {
@@ -651,9 +633,7 @@ func TestInstallCurseForgeAcceptsServerFileWithLoaderFilter(t *testing.T) {
 
 func TestInstallCurseForgeDownloadsNestedRequiredDependenciesFromCurseForge(t *testing.T) {
 	m, srv, addonDir := newTestAddonManager(t)
-	if err := m.SetCustomCurseForgeAPIKey("test-key"); err != nil {
-		t.Fatalf("failed to set CurseForge test key: %v", err)
-	}
+	m.adapterCurseForgeKey = "test-key"
 
 	requestedFiles := make([]string, 0)
 	m.httpClient = testAddonHTTPClient(func(method, url string) (int, string) {
@@ -783,9 +763,7 @@ func TestInstallModrinthDownloadsNestedRequiredDependenciesFromModrinth(t *testi
 
 func TestListAddonsUsesRecordedCurseForgeSourceWhenCatalogsOverlap(t *testing.T) {
 	m, srv, addonDir := newTestAddonManager(t)
-	if err := m.SetCustomCurseForgeAPIKey("test-key"); err != nil {
-		t.Fatalf("failed to set CurseForge test key: %v", err)
-	}
+	m.adapterCurseForgeKey = "test-key"
 	jarPath := filepath.Join(addonDir, "shared.jar")
 	writeTestJar(t, jarPath, "shared-content")
 	_, sha512Hash, fingerprint, err := computeJarMetadata(jarPath)
@@ -989,9 +967,7 @@ func TestAddonProvenanceFollowsDisableAndDeleteLifecycle(t *testing.T) {
 
 func TestUpdateAddonPreservesCurseForgeProvenance(t *testing.T) {
 	m, srv, addonDir := newTestAddonManager(t)
-	if err := m.SetCustomCurseForgeAPIKey("test-key"); err != nil {
-		t.Fatalf("failed to set CurseForge test key: %v", err)
-	}
+	m.adapterCurseForgeKey = "test-key"
 	oldFileName := "old.jar"
 	writeTestJar(t, filepath.Join(addonDir, oldFileName), "old-content")
 	if err := m.recordAddonProvenance(addonDir, oldFileName, addonProvenanceEntry{
@@ -1086,7 +1062,7 @@ func TestUpdateAddonsForServerVersionNoopsForVanilla(t *testing.T) {
 	}
 
 	serverManager := server.NewManager(filepath.Join(tempDir, "servers"), store, nil)
-	m := NewManager(serverManager, store)
+	m := NewManager(serverManager)
 	result, err := m.UpdateAddonsForServerVersion(nil, srv.ID, true)
 	if err != nil {
 		t.Fatalf("expected vanilla no-op, got %v", err)
@@ -1366,9 +1342,7 @@ func TestPreviewModrinthIncludesNestedRequiredDependenciesAndSkipsOptional(t *te
 
 func TestPreviewCurseForgeIncludesNestedRequiredDependenciesWithNames(t *testing.T) {
 	m, srv, _ := newTestAddonManager(t)
-	if err := m.SetCustomCurseForgeAPIKey("test-key"); err != nil {
-		t.Fatalf("failed to set CurseForge test key: %v", err)
-	}
+	m.adapterCurseForgeKey = "test-key"
 	downloadRequests := 0
 	var fileRequests []string
 	m.httpClient = testAddonHTTPClient(func(method, url string) (int, string) {
@@ -1475,9 +1449,7 @@ func TestPreviewExcludesInstalledDependencyBySourceAndProject(t *testing.T) {
 
 func TestPreviewCurseForgeFallsBackToProjectIDWhenMetadataMissing(t *testing.T) {
 	m, srv, _ := newTestAddonManager(t)
-	if err := m.SetCustomCurseForgeAPIKey("test-key"); err != nil {
-		t.Fatalf("failed to set CurseForge test key: %v", err)
-	}
+	m.adapterCurseForgeKey = "test-key"
 	m.httpClient = testAddonHTTPClient(func(method, url string) (int, string) {
 		switch {
 		case strings.Contains(url, "/mods/100/files?"):

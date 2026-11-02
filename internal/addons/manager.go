@@ -23,7 +23,6 @@ import (
 
 	"naviserver/internal/domain"
 	"naviserver/internal/server"
-	"naviserver/internal/storage"
 )
 
 const (
@@ -169,7 +168,6 @@ type Manager struct {
 	adapterRoot          string
 	adapterCurseForgeKey string
 	serverManager        *server.Manager
-	store                *storage.GormStore
 	httpClient           *http.Client
 	userAgent            string
 	addonCacheMu         sync.Mutex
@@ -216,9 +214,6 @@ type addonProvenanceEntry struct {
 	ModifiedAtUnix int64       `json:"modifiedAtUnix"`
 }
 
-// BuildCurseForgeAPIKey is injected at build time via ldflags in CI.
-var BuildCurseForgeAPIKey = ""
-
 type scannedAddonFile struct {
 	fileName    string
 	fullPath    string
@@ -231,10 +226,9 @@ type scannedAddonFile struct {
 	disabled    bool
 }
 
-func NewManager(serverManager *server.Manager, store *storage.GormStore) *Manager {
+func NewManager(serverManager *server.Manager) *Manager {
 	return &Manager{
 		serverManager: serverManager,
-		store:         store,
 		httpClient: &http.Client{
 			Timeout: 30 * time.Second,
 		},
@@ -243,63 +237,8 @@ func NewManager(serverManager *server.Manager, store *storage.GormStore) *Manage
 	}
 }
 
-type CurseForgeKeyStatus struct {
-	HasCustomKey    bool   `json:"hasCustomKey"`
-	HasEmbeddedKey  bool   `json:"hasEmbeddedKey"`
-	EffectiveSource string `json:"effectiveSource"`
-}
-
 func (m *Manager) resolveCurseForgeAPIKey() string {
-	if m.adapterCurseForgeKey != "" {
-		return m.adapterCurseForgeKey
-	}
-	custom, err := m.getCustomCurseForgeAPIKey()
-	if err == nil && strings.TrimSpace(custom) != "" {
-		return strings.TrimSpace(custom)
-	}
-	return strings.TrimSpace(BuildCurseForgeAPIKey)
-}
-
-func (m *Manager) getCustomCurseForgeAPIKey() (string, error) {
-	if m.store == nil {
-		return "", fmt.Errorf("settings store not configured")
-	}
-	value, err := m.store.GetSetting("curseforge_api_key")
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(value), nil
-}
-
-func (m *Manager) GetCurseForgeKeyStatus() CurseForgeKeyStatus {
-	custom, _ := m.getCustomCurseForgeAPIKey()
-	hasCustom := strings.TrimSpace(custom) != ""
-	hasEmbedded := strings.TrimSpace(BuildCurseForgeAPIKey) != ""
-	effective := "none"
-	if hasCustom {
-		effective = "custom"
-	} else if hasEmbedded {
-		effective = "embedded"
-	}
-	return CurseForgeKeyStatus{
-		HasCustomKey:    hasCustom,
-		HasEmbeddedKey:  hasEmbedded,
-		EffectiveSource: effective,
-	}
-}
-
-func (m *Manager) SetCustomCurseForgeAPIKey(key string) error {
-	if m.store == nil {
-		return fmt.Errorf("settings store not configured")
-	}
-	return m.store.SetSetting("curseforge_api_key", strings.TrimSpace(key))
-}
-
-func (m *Manager) ClearCustomCurseForgeAPIKey() error {
-	if m.store == nil {
-		return fmt.Errorf("settings store not configured")
-	}
-	return m.store.SetSetting("curseforge_api_key", "")
+	return strings.TrimSpace(m.adapterCurseForgeKey)
 }
 
 func addonCacheFilePath(addonDir string) string {
@@ -1555,7 +1494,7 @@ func shouldRestrictToServerSide(loaders []string) bool {
 	return false
 }
 
-var errCurseForgeKeyMissing = errors.New("curseforge api key is not configured (set CURSEFORGE_API_KEY)")
+var errCurseForgeKeyMissing = errors.New("CurseForge API key is not configured in Minecraft Java plugin settings")
 
 func encodeQuery(value string) string {
 	return url.QueryEscape(value)

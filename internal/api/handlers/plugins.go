@@ -13,6 +13,7 @@ import (
 	"naviserver/internal/operations"
 	gamerecipes "naviserver/internal/recipes"
 	"naviserver/internal/server"
+	"naviserver/internal/storage"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -276,6 +277,85 @@ func (h *PluginHandler) Consent(w http.ResponseWriter, r *http.Request) {
 	}
 	pluginJSON(w, requirements)
 }
+
+func (h *PluginHandler) PluginConfiguration(w http.ResponseWriter, r *http.Request) {
+	if h.Manager == nil || h.Manager.Plugins == nil || h.Store == nil {
+		http.Error(w, "plugin configuration unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	id := r.PathValue("id")
+	host, err := h.Manager.Plugins.Get(id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if host.Manifest.PluginConfiguration == nil {
+		http.NotFound(w, r)
+		return
+	}
+	schema := *host.Manifest.PluginConfiguration
+	load := func() (map[string]any, uint64, error) {
+		raw, revision, err := h.Store.GetPluginConfiguration(id)
+		if err != nil {
+			return nil, 0, err
+		}
+		configuration := map[string]any{}
+		if err = json.Unmarshal(raw, &configuration); err != nil || configuration == nil {
+			return nil, 0, fmt.Errorf("invalid stored plugin configuration")
+		}
+		return sdk.ApplyDefaults(schema, configuration), revision, nil
+	}
+	configuration, revision, err := load()
+	if err != nil {
+		http.Error(w, "plugin configuration unavailable", http.StatusInternalServerError)
+		return
+	}
+	if r.Method == http.MethodGet {
+		pluginJSON(w, map[string]any{"schema": schema, "revision": revision, "configuration": sdk.RedactConfiguration(schema, configuration)})
+		return
+	}
+	var body struct {
+		Revision      uint64         `json:"revision"`
+		Configuration map[string]any `json:"configuration"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&body) != nil || body.Configuration == nil {
+		http.Error(w, "configuration object required", http.StatusBadRequest)
+		return
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	if body.Revision != revision {
+		http.Error(w, "configuration changed; reload before saving", http.StatusConflict)
+		return
+	}
+	body.Configuration = preserveSecrets(schema, configuration, body.Configuration)
+	configuration = sdk.ApplyDefaults(schema, body.Configuration)
+	if err = sdk.ValidateConfiguration(schema, configuration); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	encoded, err := json.Marshal(configuration)
+	if err != nil {
+		http.Error(w, "invalid configuration", http.StatusBadRequest)
+		return
+	}
+	if err = h.Store.UpdatePluginGlobalConfiguration(id, revision, encoded); err != nil {
+		if errors.Is(err, storage.ErrStalePluginConfiguration) {
+			http.Error(w, "configuration changed; reload before saving", http.StatusConflict)
+		} else {
+			http.Error(w, "plugin configuration could not be saved", http.StatusInternalServerError)
+		}
+		return
+	}
+	pluginJSON(w, map[string]any{"updated": true, "revision": revision + 1})
+}
+
 func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	record, err := h.Store.GetServerByID(id)
@@ -528,6 +608,24 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "operation params cannot override server context", 400)
 		return
 	}
+	secretValues := []string{}
+	if schema := host.Manifest.PluginConfiguration; schema != nil {
+		if h.Store == nil {
+			http.Error(w, "plugin configuration unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		raw, _, err := h.Store.GetPluginConfiguration(host.Manifest.ID)
+		if err != nil {
+			http.Error(w, "plugin configuration unavailable", http.StatusInternalServerError)
+			return
+		}
+		configuration := map[string]any{}
+		if err = json.Unmarshal(raw, &configuration); err != nil || configuration == nil {
+			http.Error(w, "plugin configuration unavailable", http.StatusInternalServerError)
+			return
+		}
+		secretValues = schemaSecretStrings(*schema, configuration)
+	}
 	var result any
 	input := map[string]any{"serverId": body.ServerID, "params": body.Params}
 	if operation.Scope == "create" {
@@ -537,7 +635,7 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 		pluginError(w, fmt.Errorf("extension operation failed"))
 		return
 	}
-	pluginJSON(w, result)
+	pluginJSON(w, redactPluginSecrets(result, secretValues))
 }
 
 func contributionHasCapabilities(contribution sdk.UIContribution, capabilities sdk.Capabilities) bool {
@@ -580,6 +678,74 @@ func preserveSecrets(schema sdk.Schema, old, next map[string]any) map[string]any
 	}
 	return next
 }
+
+func schemaSecretStrings(schema sdk.Schema, value any) []string {
+	secrets := map[string]struct{}{}
+	var collect func(sdk.Schema, any)
+	collect = func(current sdk.Schema, item any) {
+		if current.Secret {
+			if secret, ok := item.(string); ok && secret != "" {
+				secrets[secret] = struct{}{}
+			}
+			return
+		}
+		switch object := item.(type) {
+		case map[string]any:
+			for key, nested := range object {
+				if property, ok := current.Properties[key]; ok {
+					collect(property, nested)
+				}
+			}
+		case []any:
+			if current.Items != nil {
+				for _, nested := range object {
+					collect(*current.Items, nested)
+				}
+			}
+		}
+	}
+	collect(schema, value)
+	result := make([]string, 0, len(secrets))
+	for secret := range secrets {
+		result = append(result, secret)
+	}
+	return result
+}
+
+// shortcut: redact exact configured-string values only; transformed credentials require a plugin-owned output schema.
+func redactPluginSecrets(value any, secrets []string) any {
+	switch item := value.(type) {
+	case string:
+		for _, secret := range secrets {
+			if item == secret {
+				return "[REDACTED]"
+			}
+		}
+		return item
+	case map[string]any:
+		redacted := make(map[string]any, len(item))
+		for key, nested := range item {
+			redactedKey := key
+			for _, secret := range secrets {
+				if redactedKey == secret {
+					redactedKey = "[REDACTED]"
+					break
+				}
+			}
+			redacted[redactedKey] = redactPluginSecrets(nested, secrets)
+		}
+		return redacted
+	case []any:
+		redacted := make([]any, len(item))
+		for i, nested := range item {
+			redacted[i] = redactPluginSecrets(nested, secrets)
+		}
+		return redacted
+	default:
+		return value
+	}
+}
+
 func reservedContext(raw json.RawMessage) bool {
 	var input any
 	if len(raw) == 0 {
@@ -594,7 +760,7 @@ func reservedContext(raw json.RawMessage) bool {
 		case map[string]any:
 			for key, nested := range item {
 				switch key {
-				case "serverId", "pluginId", "typeId", "directory", "runtimesPath", "consent", "status":
+				case "serverId", "pluginId", "typeId", "directory", "runtimesPath", "consent", "status", "pluginConfiguration":
 					return true
 				}
 				if walk(nested) {

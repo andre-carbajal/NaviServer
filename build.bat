@@ -21,8 +21,7 @@ if "%VERSION%"=="" (
     set VERSION=dev
 )
 echo "Building version: v%VERSION%"
-set CURSEFORGE_KEY=%NAVISERVER_CURSEFORGE_API_KEY%
-set LDFLAGS=-X "naviserver/internal/updater.CurrentVersion=v%VERSION%" -X "naviserver/internal/addons.BuildCurseForgeAPIKey=%CURSEFORGE_KEY%"
+set LDFLAGS=-X "naviserver/internal/updater.CurrentVersion=v%VERSION%"
 
 echo "Building server..."
 call go build -ldflags "-H=windowsgui %LDFLAGS%" -v -o dist\naviserver-server.exe .\cmd\server
@@ -32,6 +31,7 @@ mkdir dist\plugins\minecraft-java
 call go build -ldflags "%LDFLAGS%" -v -o dist\plugins\minecraft-java\minecraft-java.exe .\cmd\plugins\minecraft-java
 
 call dist\plugins\minecraft-java\minecraft-java.exe --write-ui dist\plugins\minecraft-java
+call dist\plugins\minecraft-java\minecraft-java.exe --write-assets dist\plugins\minecraft-java
 
 echo "Building CLI..."
 call go build -ldflags "%LDFLAGS%" -v -o dist\naviserver-cli.exe .\cmd\cli

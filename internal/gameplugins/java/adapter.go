@@ -17,6 +17,7 @@ import (
 	"github.com/andre-carbajal/go-mcstatus"
 	"naviserver/internal/addons"
 	"naviserver/internal/domain"
+	"naviserver/internal/gameplugins/iconassets"
 	"naviserver/internal/jvm"
 	"naviserver/internal/loader"
 	"naviserver/internal/runner/strategy"
@@ -28,7 +29,20 @@ var PluginVersion = "1.0.0"
 const ID = "minecraft-java"
 
 func Manifest() sdk.Manifest {
-	return sdk.Manifest{SchemaVersion: sdk.SchemaVersion, ID: ID, Name: "Minecraft Java", Version: PluginVersion, NaviServerRange: ">=0.0.0", ProtocolMajor: sdk.ProtocolMajor, EntryPoint: entryPoint(), UI: []sdk.UIContribution{{ID: "create-java", Title: "Minecraft Java", Scope: "create", TypeID: ID, Path: "create.html", Operations: []string{"create.options"}}}, Operations: []sdk.OperationDescriptor{{Method: "create.options", Scope: "create", Permission: "admin"}}, Platforms: []sdk.Platform{{OS: "linux", Arch: "amd64"}, {OS: "linux", Arch: "arm64"}, {OS: "windows", Arch: "amd64"}, {OS: "darwin", Arch: "amd64"}, {OS: "darwin", Arch: "arm64"}}, Types: []sdk.ServerType{{ID: ID, Name: "Minecraft Java", Capabilities: sdk.Capabilities{Console: true, Files: true, Backups: true, Players: true, Addons: true}, Configuration: sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"loader": {Type: "string", Default: "vanilla", Enum: []any{"vanilla", "paper", "fabric", "forge", "neoforge"}}, "version": {Type: "string"}, "port": {Type: "integer", Default: 25565}, "ram": {Type: "integer", Default: 2048}, "javaVersion": {Type: "integer"}, "customArgs": {Type: "string"}, "buildVersion": {Type: "string"}, "loaderVersion": {Type: "string"}, "installerVersion": {Type: "string"}, "includeSnapshots": {Type: "boolean"}, "includeUnstable": {Type: "boolean"}}}}}}
+	return sdk.Manifest{
+		SchemaVersion: sdk.SchemaVersion, ID: ID, Name: "Minecraft Java", Version: PluginVersion,
+		NaviServerRange: ">=0.0.0", ProtocolMajor: sdk.ProtocolMajor, EntryPoint: entryPoint(),
+		Icon: "assets/" + iconassets.Java,
+		PluginConfiguration: &sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"curseforgeKey": {Type: "string", Title: "CurseForge API key", Description: "Used to search and download CurseForge add-ons.", Secret: true}}},
+		UI: []sdk.UIContribution{{ID: "create-java", Title: "Minecraft Java", Scope: "create", TypeID: ID, Path: "create.html", Operations: []string{"create.options"}}},
+		Operations: []sdk.OperationDescriptor{{Method: "create.options", Scope: "create", Permission: "admin"}},
+		Platforms: []sdk.Platform{{OS: "linux", Arch: "amd64"}, {OS: "linux", Arch: "arm64"}, {OS: "windows", Arch: "amd64"}, {OS: "darwin", Arch: "amd64"}, {OS: "darwin", Arch: "arm64"}},
+		Types: []sdk.ServerType{{
+			ID: ID, Name: "Minecraft Java", Capabilities: sdk.Capabilities{Console: true, Files: true, Backups: true, Players: true, Addons: true},
+			PortAllocations: []sdk.PortAllocation{{Name: "game", Protocol: "tcp", ConfigKey: "port", Primary: true}},
+			Configuration: sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"loader": {Type: "string", Default: "vanilla", Enum: []any{"vanilla", "paper", "fabric", "forge", "neoforge"}}, "version": {Type: "string"}, "port": {Type: "integer", Default: 25565}, "ram": {Type: "integer", Default: 2048}, "javaVersion": {Type: "integer"}, "customArgs": {Type: "string"}, "buildVersion": {Type: "string"}, "loaderVersion": {Type: "string"}, "installerVersion": {Type: "string"}, "includeSnapshots": {Type: "boolean"}, "includeUnstable": {Type: "boolean"}}},
+		}},
+	}
 }
 func ConsentRequirements() []sdk.ConsentRequirement {
 	return []sdk.ConsentRequirement{{ID: "minecraft-eula", Title: "Minecraft EULA", URL: "https://www.minecraft.net/en-us/eula", Version: "current"}}
@@ -450,13 +464,13 @@ func handleAddons(ctx context.Context, method string, c sdk.ServerContext, raw j
 		Disabled            bool            `json:"disabled"`
 		IncludeDependencies bool            `json:"includeDependencies"`
 		Request             json.RawMessage `json:"request"`
-		CurseForgeKey       string          `json:"curseforgeKey"`
 		Status              string          `json:"status"`
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, err
 	}
-	mgr := addons.NewAdapterManager(&domain.Server{ID: c.ServerID, Loader: c.Loader, Version: c.Version, Status: c.Status}, c.Directory, p.CurseForgeKey, nil)
+	curseForgeKey, _ := c.PluginConfiguration["curseforgeKey"].(string)
+	mgr := addons.NewAdapterManager(&domain.Server{ID: c.ServerID, Loader: c.Loader, Version: c.Version, Status: c.Status}, c.Directory, curseForgeKey, nil)
 	switch method {
 	case "addons.list":
 		return mgr.ListAddons(ctx, c.ServerID)

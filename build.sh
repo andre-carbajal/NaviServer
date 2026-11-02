@@ -25,8 +25,7 @@ if [[ -z "${VERSION}" ]]; then
 fi
 
 echo "Building Go backend with version: v${VERSION}"
-CURSEFORGE_API_KEY="${NAVISERVER_CURSEFORGE_API_KEY:-}"
-LDFLAGS="-X 'naviserver/internal/updater.CurrentVersion=v${VERSION}' -X 'naviserver/internal/addons.BuildCurseForgeAPIKey=${CURSEFORGE_API_KEY}'"
+LDFLAGS="-X 'naviserver/internal/updater.CurrentVersion=v${VERSION}'"
 
 echo "Building server..."
 if [[ "$OSTYPE" == "darwin"* ]]; then
@@ -50,6 +49,7 @@ else
 fi
 
 dist/plugins/minecraft-java/minecraft-java --write-ui dist/plugins/minecraft-java
+dist/plugins/minecraft-java/minecraft-java --write-assets dist/plugins/minecraft-java
 
 echo "Building CLI..."
 if [[ "$OSTYPE" == "darwin"* ]]; then

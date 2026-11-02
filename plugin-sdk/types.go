@@ -10,18 +10,20 @@ const ProtocolMajor = 1
 const SchemaVersion = 1
 
 type Manifest struct {
-	SchemaVersion    int                   `json:"schemaVersion"`
-	ID               string                `json:"id"`
-	Name             string                `json:"name"`
-	Version          string                `json:"version"`
-	NaviServerRange  string                `json:"naviserverRange"`
-	ProtocolMajor    int                   `json:"protocolMajor"`
-	Platforms        []Platform            `json:"platforms"`
-	EntryPoint       string                `json:"entryPoint"`
-	Types            []ServerType          `json:"types"`
-	ProviderBindings []TypeBinding         `json:"providerBindings,omitempty"`
-	Operations       []OperationDescriptor `json:"operations,omitempty"`
-	UI               []UIContribution      `json:"ui,omitempty"`
+	SchemaVersion       int                   `json:"schemaVersion"`
+	ID                  string                `json:"id"`
+	Name                string                `json:"name"`
+	Version             string                `json:"version"`
+	NaviServerRange     string                `json:"naviserverRange"`
+	ProtocolMajor       int                   `json:"protocolMajor"`
+	Platforms           []Platform            `json:"platforms"`
+	EntryPoint          string                `json:"entryPoint"`
+	Icon                string                `json:"icon,omitempty"`
+	PluginConfiguration *Schema               `json:"pluginConfiguration,omitempty"`
+	Types               []ServerType          `json:"types"`
+	ProviderBindings    []TypeBinding         `json:"providerBindings,omitempty"`
+	Operations          []OperationDescriptor `json:"operations,omitempty"`
+	UI                  []UIContribution      `json:"ui,omitempty"`
 }
 type Platform struct {
 	OS           string `json:"os"`
@@ -30,10 +32,29 @@ type Platform struct {
 	MinVersion   string `json:"minVersion,omitempty"`
 }
 type ServerType struct {
-	ID            string       `json:"id"`
-	Name          string       `json:"name"`
-	Capabilities  Capabilities `json:"capabilities"`
-	Configuration Schema       `json:"configuration"`
+	ID              string           `json:"id"`
+	Name            string           `json:"name"`
+	Icon            string           `json:"icon,omitempty"`
+	Capabilities    Capabilities     `json:"capabilities"`
+	Configuration   Schema           `json:"configuration"`
+	PortAllocations []PortAllocation `json:"portAllocations"`
+}
+
+// PortAllocation declares a plugin-owned configuration mapping for a
+// core-assigned endpoint. A dynamic mapping has ConfigKey; a fixed endpoint
+// has Port and no ConfigKey. A range is contiguous and its configured value is
+// written as "start-end" when the target schema property is a string.
+type PortAllocation struct {
+	Name           string         `json:"name"`
+	Protocol       string         `json:"protocol"`
+	ConfigKey      string         `json:"configKey,omitempty"`
+	CountConfigKey string         `json:"countConfigKey,omitempty"`
+	Host           string         `json:"host,omitempty"`
+	HostConfigKey  string         `json:"hostConfigKey,omitempty"`
+	When           map[string]any `json:"when,omitempty"`
+	Port           int            `json:"port,omitempty"`
+	Count          int            `json:"count,omitempty"`
+	Primary        bool           `json:"primary,omitempty"`
 }
 
 // TypeBinding lets a provider package contribute optional, non-execution behavior
@@ -89,21 +110,22 @@ type Endpoint struct {
 	Port     int    `json:"port"`
 }
 type ServerContext struct {
-	Status        string           `json:"status"`
-	ServerID      string           `json:"serverId"`
-	TypeID        string           `json:"typeId"`
-	Directory     string           `json:"directory"`
-	RuntimesPath  string           `json:"runtimesPath,omitempty"`
-	Version       string           `json:"version,omitempty"`
-	Loader        string           `json:"loader,omitempty"`
-	JavaVersion   int              `json:"javaVersion,omitempty"`
-	RAM           int              `json:"ram,omitempty"`
-	CustomArgs    string           `json:"customArgs,omitempty"`
-	Port          int              `json:"port,omitempty"`
-	Configuration map[string]any   `json:"configuration"`
-	Endpoints     []Endpoint       `json:"endpoints,omitempty"`
-	OperationID   string           `json:"operationId,omitempty"`
-	Consent       []ConsentReceipt `json:"consent,omitempty"`
+	Status              string           `json:"status"`
+	ServerID            string           `json:"serverId"`
+	TypeID              string           `json:"typeId"`
+	Directory           string           `json:"directory"`
+	RuntimesPath        string           `json:"runtimesPath,omitempty"`
+	Version             string           `json:"version,omitempty"`
+	Loader              string           `json:"loader,omitempty"`
+	JavaVersion         int              `json:"javaVersion,omitempty"`
+	RAM                 int              `json:"ram,omitempty"`
+	CustomArgs          string           `json:"customArgs,omitempty"`
+	Port                int              `json:"port,omitempty"`
+	Configuration       map[string]any   `json:"configuration"`
+	PluginConfiguration map[string]any   `json:"pluginConfiguration,omitempty"`
+	Endpoints           []Endpoint       `json:"endpoints,omitempty"`
+	OperationID         string           `json:"operationId,omitempty"`
+	Consent             []ConsentReceipt `json:"consent,omitempty"`
 }
 type ExecutionPlan struct {
 	Preparation  []Action          `json:"preparation,omitempty"`

@@ -25,11 +25,19 @@ export const pluginsApi = {
       auto,
       intervalHours,
     }),
-  credentials: () =>
-    apiInstance.get<{ configured: boolean }>('/plugins/github-credentials'),
-  setCredentials: (token: string) =>
-    apiInstance.put('/plugins/github-credentials', { token }),
-  clearCredentials: () => apiInstance.delete('/plugins/github-credentials'),
+  pluginConfiguration: (id: string) =>
+    apiInstance.get<ConfigurationResult>(
+      `/plugins/${encodeURIComponent(id)}/configuration`,
+    ),
+  savePluginConfiguration: (
+    id: string,
+    configuration: Record<string, unknown>,
+    revision: number,
+  ) =>
+    apiInstance.put(`/plugins/${encodeURIComponent(id)}/configuration`, {
+      configuration,
+      revision,
+    }),
   types: () => apiInstance.get<ServerType[]>('/server-types'),
   recipeTerms: (recipe: RecipeRef) =>
     apiInstance.get<

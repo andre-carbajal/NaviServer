@@ -211,6 +211,14 @@ func ValidateManifest(m Manifest) error {
 	if len(m.Platforms) == 0 || (len(m.Types) == 0 && len(m.ProviderBindings) == 0) {
 		return fmt.Errorf("missing platforms or server types/provider bindings")
 	}
+	if m.PluginConfiguration != nil {
+		if m.PluginConfiguration.Type != "object" {
+			return fmt.Errorf("plugin configuration must be an object schema")
+		}
+		if err := ValidateSchema(*m.PluginConfiguration); err != nil {
+			return fmt.Errorf("plugin configuration: %w", err)
+		}
+	}
 	seen := map[string]bool{}
 	for _, t := range m.Types {
 		if !identifier.MatchString(t.ID) || t.Name == "" || seen[t.ID] {
@@ -330,6 +338,9 @@ func safeRelativePath(p string) bool {
 	return p != "" && p != "." && !filepath.IsAbs(p) && !strings.ContainsAny(p, "\\:") && filepath.Clean(p) == p && p != ".." && !strings.HasPrefix(p, "../")
 }
 func ValidateSchema(s Schema) error {
+	if s.Secret && s.Default != nil {
+		return fmt.Errorf("secret schema values cannot declare defaults")
+	}
 	switch s.Type {
 	case "object":
 		for _, p := range s.Properties {
@@ -498,7 +509,9 @@ func redact(s Schema, v any) any {
 	if obj, ok := v.(map[string]any); ok {
 		out := map[string]any{}
 		for k, x := range obj {
-			out[k] = redact(s.Properties[k], x)
+			if property, known := s.Properties[k]; known {
+				out[k] = redact(property, x)
+			}
 		}
 		return out
 	}

@@ -38,7 +38,7 @@ func addonPluginFixture(t *testing.T) (*AddonsHandler, *domain.Server) {
 	}
 	dir := filepath.Join(root, "adapter")
 	os.MkdirAll(dir, 0700)
-	manifest := sdk.Manifest{SchemaVersion: 1, ID: "fixture", Name: "Fixture", Version: "1.0.0", NaviServerRange: "*", ProtocolMajor: 1, Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, EntryPoint: "plugin", Types: []sdk.ServerType{{ID: "fixture-game", Name: "Fixture", Configuration: sdk.Schema{Type: "object"}, Capabilities: sdk.Capabilities{Addons: true}}}}
+	manifest := sdk.Manifest{SchemaVersion: 1, ID: "fixture", Name: "Fixture", Version: "1.0.0", NaviServerRange: "*", ProtocolMajor: 1, Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, EntryPoint: "plugin", PluginConfiguration: &sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"curseforgeKey": {Type: "string", Secret: true}}}, Types: []sdk.ServerType{{ID: "fixture-game", Name: "Fixture", Configuration: sdk.Schema{Type: "object"}, Capabilities: sdk.Capabilities{Addons: true}}}}
 	b, _ := json.Marshal(manifest)
 	quoted, _ := json.Marshal(string(b))
 	script := "#!" + python + "\n" + `import json,sys
@@ -69,6 +69,9 @@ while True:
 }
 func TestAddonBridgeAuthoritativeContext(t *testing.T) {
 	h, srv := addonPluginFixture(t)
+	if err := h.Store.UpdatePluginGlobalConfiguration("fixture", 0, json.RawMessage(`{"curseforgeKey":"trusted-secret"}`)); err != nil {
+		t.Fatal(err)
+	}
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	w := httptest.NewRecorder()
 	handled := h.pluginAddons(w, r, srv.ID, "addons.search", map[string]any{"query": "fixture", "serverId": "other", "directory": "/etc", "status": "RUNNING", "curseforgeKey": "untrusted"}, http.StatusOK, false)
@@ -79,7 +82,8 @@ func TestAddonBridgeAuthoritativeContext(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got["serverId"] != "owned" || got["status"] != "STOPPED" || got["directory"] == "/etc" || got["curseforgeKey"] != nil {
+	pluginConfiguration, _ := got["pluginConfiguration"].(map[string]any)
+	if got["serverId"] != "owned" || got["status"] != "STOPPED" || got["directory"] == "/etc" || got["curseforgeKey"] != nil || pluginConfiguration["curseforgeKey"] != "trusted-secret" {
 		t.Fatal(got)
 	}
 }

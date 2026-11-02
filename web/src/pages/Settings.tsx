@@ -15,6 +15,8 @@ const Settings: React.FC = () => {
     loading,
     portRange,
     setPortRange,
+    portRangeError,
+    portRangeSaveError,
     portsChanged: hasChanges,
     isSaving,
     publicIP,
@@ -23,21 +25,18 @@ const Settings: React.FC = () => {
     networkInterfaces,
     publicIPWarning,
     isSavingPublicIP,
-    curseForgeKey,
-    setCurseForgeKey,
-    curseForgeKeyStatus,
-    isSavingCurseForgeKey,
-    isClearingCurseForgeKey,
     logBufferSize,
     initialLogBufferSize,
     logBufferError,
     isSavingLogBuffer,
     isRestarting,
   } = settings;
+  const portRangeMessage = portRangeError || portRangeSaveError;
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) =>
     setPortRange({
       ...portRange,
-      [e.target.name]: Number.parseInt(e.target.value, 10),
+      [e.target.name]:
+        e.target.value === '' ? Number.NaN : Number(e.target.value),
     });
   const estimatedBytes = logBufferSize * BYTES_PER_LINE_ESTIMATE;
   const handleLogBufferChange = (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -46,8 +45,6 @@ const Settings: React.FC = () => {
   const handleSaveLogBuffer = settings.saveLogBuffer;
   const handleSavePublicIP = settings.savePublicIP;
   const handleRestart = settings.restart;
-  const handleSaveCurseForgeKey = settings.saveCurseForgeKey;
-  const handleClearCurseForgeKey = settings.clearCurseForgeKey;
 
   if (loading) return <div>Loading settings...</div>;
 
@@ -57,9 +54,10 @@ const Settings: React.FC = () => {
       <h1 className="tw:m-0">Settings</h1>
 
       <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-        <h2>Network Configuration</h2>
+        <h2>Global Port Pool (All Plugins)</h2>
         <p>
-          Define the range of ports that the manager can assign to new servers.
+          NaviServer assigns ports automatically to servers from every plugin
+          using this shared range. Ports must be whole numbers from 1 to 65535.
         </p>
 
         <div>
@@ -72,8 +70,16 @@ const Settings: React.FC = () => {
             </label>
             <input
               id="settings-start-port"
-              type="number"
               name="start"
+              type="number"
+              min={1}
+              max={65535}
+              step={1}
+              required
+              aria-invalid={!!portRangeError}
+              aria-describedby={
+                portRangeMessage ? 'settings-port-range-error' : undefined
+              }
               className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:max-[769px]:px-3 tw:max-[769px]:py-2.5 tw:max-[769px]:text-base"
               value={portRange.start}
               onChange={handleChange}
@@ -88,8 +94,16 @@ const Settings: React.FC = () => {
             </label>
             <input
               id="settings-end-port"
-              type="number"
               name="end"
+              type="number"
+              min={1}
+              max={65535}
+              step={1}
+              required
+              aria-invalid={!!portRangeError}
+              aria-describedby={
+                portRangeMessage ? 'settings-port-range-error' : undefined
+              }
               className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:max-[769px]:px-3 tw:max-[769px]:py-2.5 tw:max-[769px]:text-base"
               value={portRange.end}
               onChange={handleChange}
@@ -97,8 +111,21 @@ const Settings: React.FC = () => {
           </div>
         </div>
 
+        {portRangeMessage && (
+          <p
+            id="settings-port-range-error"
+            role="alert"
+            className="tw:mb-4 tw:text-danger"
+          >
+            {portRangeMessage}
+          </p>
+        )}
+
         <div>
-          <Button onClick={handleSave} disabled={!hasChanges || isSaving}>
+          <Button
+            onClick={handleSave}
+            disabled={!hasChanges || !!portRangeError || isSaving}
+          >
             {isSaving ? 'Saving...' : 'Save Changes'}
           </Button>
         </div>
@@ -150,58 +177,6 @@ const Settings: React.FC = () => {
             disabled={isSavingPublicIP || publicIP === initialPublicIP}
           >
             {isSavingPublicIP ? 'Saving...' : 'Save'}
-          </Button>
-        </div>
-      </div>
-
-      <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-        <h2>CurseForge API</h2>
-        <p>
-          Configure an optional custom CurseForge API key. If set, it overrides
-          the embedded build key. Modrinth remains the default source.
-        </p>
-        <div className="tw:mb-[15px]">
-          <label
-            htmlFor="settings-curseforge-key"
-            className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
-          >
-            Custom CurseForge API Key
-          </label>
-          <input
-            id="settings-curseforge-key"
-            type="password"
-            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:max-[769px]:px-3 tw:max-[769px]:py-2.5 tw:max-[769px]:text-base"
-            value={curseForgeKey}
-            onChange={(e) => setCurseForgeKey(e.target.value)}
-            placeholder={
-              curseForgeKeyStatus.hasCustomKey
-                ? '••••••••••••••••'
-                : 'Enter your CurseForge API key'
-            }
-          />
-        </div>
-        <div className="tw:mb-3 tw:text-[0.9rem] tw:text-gray-400">
-          <div>
-            Embedded key available:{' '}
-            {curseForgeKeyStatus.hasEmbeddedKey ? 'Yes' : 'No'}
-          </div>
-          <div>Effective source: {curseForgeKeyStatus.effectiveSource}</div>
-        </div>
-        <div className="tw:flex tw:flex-wrap tw:gap-2.5">
-          <Button
-            onClick={handleSaveCurseForgeKey}
-            disabled={isSavingCurseForgeKey || !curseForgeKey.trim()}
-          >
-            {isSavingCurseForgeKey ? 'Saving...' : 'Save Custom Key'}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={handleClearCurseForgeKey}
-            disabled={
-              isClearingCurseForgeKey || !curseForgeKeyStatus.hasCustomKey
-            }
-          >
-            {isClearingCurseForgeKey ? 'Clearing...' : 'Clear Custom Key'}
           </Button>
         </div>
       </div>

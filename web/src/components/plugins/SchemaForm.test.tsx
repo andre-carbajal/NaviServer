@@ -30,6 +30,26 @@ describe('plugin declarative configuration', () => {
     fireEvent.click(screen.getByLabelText('enabled'));
     expect(onChange).toHaveBeenCalledWith({ enabled: true });
   });
+  it('hides core-managed port mapping fields from schema forms', () => {
+    const onChange = vi.fn();
+    render(
+      <SchemaForm
+        schema={{
+          type: 'object',
+          properties: {
+            gamePort: { type: 'integer', title: 'Game port' },
+            maxPlayers: { type: 'integer', title: 'Maximum players' },
+          },
+        }}
+        value={{ gamePort: 25565, maxPlayers: 10 }}
+        onChange={onChange}
+        hiddenKeys={['gamePort']}
+      />,
+    );
+
+    expect(screen.queryByLabelText('Game port')).toBeNull();
+    expect(screen.getByLabelText('Maximum players')).toBeTruthy();
+  });
   it('never renders persisted secret values and preserves redacted value until replacement', () => {
     const onChange = vi.fn();
     render(
@@ -48,6 +68,27 @@ describe('plugin declarative configuration', () => {
     expect(input.placeholder).toContain('Unchanged');
     fireEvent.change(input, { target: { value: 'replacement' } });
     expect(onChange).toHaveBeenCalledWith({ password: 'replacement' });
+  });
+  it('clears a saved secret only after an explicit clear action', () => {
+    const onChange = vi.fn();
+    render(
+      <SchemaForm
+        schema={{
+          type: 'object',
+          properties: {
+            token: { type: 'string', title: 'API token', secret: true },
+          },
+        }}
+        value={{ token: '[REDACTED]' }}
+        onChange={onChange}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Clear saved value for API token' }),
+    );
+
+    expect(onChange).toHaveBeenCalledWith({ token: '' });
   });
   it('supports nested schemas and defaults without Java assumptions', () => {
     expect(

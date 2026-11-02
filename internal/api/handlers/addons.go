@@ -457,9 +457,6 @@ func (h *AddonsHandler) callAddonPlugin(r *http.Request, id, method string, extr
 			params[key] = value
 		}
 	}
-	if h.AddonsManager != nil {
-		params["curseforgeKey"] = h.AddonsManager.EffectiveAdapterCurseForgeKey()
-	}
 	var result json.RawMessage
 	if mutation {
 		err = host.CallOperation(r.Context(), method, params, &result)

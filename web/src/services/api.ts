@@ -175,15 +175,6 @@ export const api = {
     apiInstance.get<{ public_ip: string }>('/settings/public-ip'),
   updatePublicIP: (data: { public_ip: string }) =>
     apiInstance.put('/settings/public-ip', data),
-  getCurseForgeKeyStatus: () =>
-    apiInstance.get<{
-      hasCustomKey: boolean;
-      hasEmbeddedKey: boolean;
-      effectiveSource: 'custom' | 'embedded' | 'none';
-    }>('/settings/curseforge-key'),
-  setCurseForgeKey: (apiKey: string) =>
-    apiInstance.put('/settings/curseforge-key', { apiKey }),
-  clearCurseForgeKey: () => apiInstance.delete('/settings/curseforge-key'),
   getNetworkInterfaces: () =>
     apiInstance.get<{ interfaces: string[] }>('/system/interfaces'),
   getSystemResources: () =>

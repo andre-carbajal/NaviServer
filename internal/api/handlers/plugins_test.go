@@ -37,8 +37,8 @@ func pluginHandlerFixture(t *testing.T) (*PluginHandler, *plugins.Host) {
 		t.Fatal(err)
 	}
 	manager.Plugins = pm
-	schema := sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"label": {Type: "string"}, "password": {Type: "string", Secret: true}, "credentials": {Type: "object", Properties: map[string]sdk.Schema{"token": {Type: "string", Secret: true}}}}}
-	manifest := sdk.Manifest{SchemaVersion: 1, ID: "test-plugin", Name: "Test", Version: "1.0.0", NaviServerRange: "*", ProtocolMajor: 1, Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, EntryPoint: "ui/plugin", Types: []sdk.ServerType{{ID: "game", Name: "Game", Configuration: schema}}, Operations: []sdk.OperationDescriptor{{Method: "extension.echo", Scope: "server", Permission: "console"}, {Method: "extension.power", Scope: "server", Permission: "power"}, {Method: "extension.global", Scope: "global", Permission: "admin"}, {Method: "create.options", Scope: "create", Permission: "admin"}}, UI: []sdk.UIContribution{{ID: "creation", Title: "Create", Scope: "create", TypeID: "game", Path: "ui/create.html", Operations: []string{"create.options"}}, {ID: "server", Title: "Server", Scope: "server", TypeID: "game", Path: "ui/index.html", Operations: []string{"extension.echo", "extension.power"}}, {ID: "global", Title: "Global", Scope: "global", Path: "ui/global.html", Operations: []string{"extension.global"}}}}
+	schema := sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"label": {Type: "string"}, "password": {Type: "string", Secret: true}, "credentials": {Type: "object", Properties: map[string]sdk.Schema{"token": {Type: "string", Secret: true}}}, "port": {Type: "integer", Default: 25565}}}
+	manifest := sdk.Manifest{SchemaVersion: 1, ID: "test-plugin", Name: "Test", Version: "1.0.0", NaviServerRange: "*", ProtocolMajor: 1, Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, EntryPoint: "ui/plugin", PluginConfiguration: &sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"apiKey": {Type: "string", Secret: true}}}, Types: []sdk.ServerType{{ID: "game", Name: "Game", Configuration: schema, PortAllocations: []sdk.PortAllocation{{Name: "game", Protocol: "tcp", ConfigKey: "port", Primary: true}}}}, Operations: []sdk.OperationDescriptor{{Method: "extension.echo", Scope: "server", Permission: "console"}, {Method: "extension.power", Scope: "server", Permission: "power"}, {Method: "extension.global", Scope: "global", Permission: "admin"}, {Method: "create.options", Scope: "create", Permission: "admin"}}, UI: []sdk.UIContribution{{ID: "creation", Title: "Create", Scope: "create", TypeID: "game", Path: "ui/create.html", Operations: []string{"create.options"}}, {ID: "server", Title: "Server", Scope: "server", TypeID: "game", Path: "ui/index.html", Operations: []string{"extension.echo", "extension.power"}}, {ID: "global", Title: "Global", Scope: "global", Path: "ui/global.html", Operations: []string{"extension.global"}}}}
 	dir := filepath.Join(root, "package")
 	if err = os.MkdirAll(filepath.Join(dir, "ui"), 0700); err != nil {
 		t.Fatal(err)
@@ -117,7 +117,7 @@ func TestPluginOperationAuthorizationAndContribution(t *testing.T) {
 
 func TestPluginOperationRejectsNestedServerScopeOverride(t *testing.T) {
 	h, _ := pluginHandlerFixture(t)
-	for _, params := range []string{`{"serverId":"denied"}`, `{"nested":{"serverId":"denied"}}`} {
+	for _, params := range []string{`{"serverId":"denied"}`, `{"nested":{"serverId":"denied"}}`, `{"pluginConfiguration":{"apiKey":"spoof"}}`} {
 		r := pluginRequest("POST", "/plugins/test-plugin/operations", `{"pluginVersion":"1.0.0","resourcePath":"ui/index.html","contributionId":"server","serverId":"allowed","method":"extension.echo","params":`+params+`}`, "user")
 		r.SetPathValue("id", "test-plugin")
 		rec := httptest.NewRecorder()
@@ -125,6 +125,20 @@ func TestPluginOperationRejectsNestedServerScopeOverride(t *testing.T) {
 		if rec.Code < 400 {
 			t.Fatalf("accepted scope override: %s", rec.Body.String())
 		}
+	}
+}
+
+func TestPluginOperationRedactsConfiguredSecretsFromUIResults(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	if err := h.Store.UpdatePluginGlobalConfiguration("test-plugin", 0, json.RawMessage(`{"apiKey":"top-secret"}`)); err != nil {
+		t.Fatal(err)
+	}
+	r := pluginRequest("POST", "/plugins/test-plugin/operations", `{"pluginVersion":"1.0.0","resourcePath":"ui/global.html","contributionId":"global","method":"extension.global","params":{"echo":"top-secret"}}`, "admin")
+	r.SetPathValue("id", "test-plugin")
+	rec := httptest.NewRecorder()
+	h.Operations(rec, r)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "top-secret") || !strings.Contains(rec.Body.String(), "[REDACTED]") {
+		t.Fatalf("plugin operation leaked configured secret: %d %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -333,6 +347,58 @@ func TestPluginConfigurationNullDoesNotPanic(t *testing.T) {
 	h.Configuration(rec, r)
 	if rec.Code < 400 {
 		t.Fatal("null configuration accepted")
+	}
+}
+
+func TestPluginWideConfigurationRedactsPreservesAndClearsSecrets(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	if err := h.Store.UpdatePluginGlobalConfiguration("test-plugin", 0, json.RawMessage(`{"apiKey":"top-secret"}`)); err != nil {
+		t.Fatal(err)
+	}
+	r := pluginRequest("GET", "/plugins/test-plugin/configuration", "", "admin")
+	r.SetPathValue("id", "test-plugin")
+	rec := httptest.NewRecorder()
+	h.PluginConfiguration(rec, r)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "top-secret") || !strings.Contains(rec.Body.String(), "[REDACTED]") {
+		t.Fatalf("secret was not redacted: %d %s", rec.Code, rec.Body.String())
+	}
+	r = pluginRequest("PUT", "/plugins/test-plugin/configuration", `{"revision":1,"configuration":{}}`, "admin")
+	r.SetPathValue("id", "test-plugin")
+	rec = httptest.NewRecorder()
+	h.PluginConfiguration(rec, r)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("omitted secret update: %d %s", rec.Code, rec.Body.String())
+	}
+	configuration, revision, err := h.Store.GetPluginConfiguration("test-plugin")
+	if err != nil || revision != 2 || !strings.Contains(string(configuration), "top-secret") {
+		t.Fatalf("omitted secret erased: %s revision=%d err=%v", configuration, revision, err)
+	}
+	r = pluginRequest("PUT", "/plugins/test-plugin/configuration", `{"revision":2,"configuration":{"apiKey":""}}`, "admin")
+	r.SetPathValue("id", "test-plugin")
+	rec = httptest.NewRecorder()
+	h.PluginConfiguration(rec, r)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("explicit secret clear: %d %s", rec.Code, rec.Body.String())
+	}
+	configuration, revision, err = h.Store.GetPluginConfiguration("test-plugin")
+	if err != nil || revision != 3 || string(configuration) != `{"apiKey":""}` {
+		t.Fatalf("explicit clear did not persist: %s revision=%d err=%v", configuration, revision, err)
+	}
+}
+
+func TestPluginWideConfigurationRejectsInvalidAndStaleWrites(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	for _, test := range []struct {
+		body string
+		want int
+	}{{`{"revision":0,"configuration":{"apiKey":42}}`, http.StatusBadRequest}, {`{"revision":1,"configuration":{}}`, http.StatusConflict}} {
+		r := pluginRequest("PUT", "/plugins/test-plugin/configuration", test.body, "admin")
+		r.SetPathValue("id", "test-plugin")
+		rec := httptest.NewRecorder()
+		h.PluginConfiguration(rec, r)
+		if rec.Code != test.want {
+			t.Fatalf("body %s got %d want %d (%s)", test.body, rec.Code, test.want, rec.Body.String())
+		}
 	}
 }
 func TestPluginBackupActiveRejectedBeforeAsyncJob(t *testing.T) {

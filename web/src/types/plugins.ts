@@ -63,6 +63,7 @@ export interface PluginRecord {
       configuration: Schema;
       capabilities: Capabilities;
     }[];
+    pluginConfiguration?: Schema;
     ui?: UIContribution[];
   };
   source: string;

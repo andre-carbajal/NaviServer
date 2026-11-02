@@ -5,12 +5,21 @@ import (
 	"encoding/json"
 	"fmt"
 	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	"naviserver/internal/gameplugins/iconassets"
 	adapter "naviserver/internal/gameplugins/java"
 	"os"
 	"path/filepath"
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--write-assets" {
+		if err := iconassets.WriteJava(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	if len(os.Args) == 3 && os.Args[1] == "--write-ui" {
 		if err := os.MkdirAll(os.Args[2], 0755); err != nil {
 			fmt.Fprintln(os.Stderr, err)

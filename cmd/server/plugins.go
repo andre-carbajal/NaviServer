@@ -83,6 +83,9 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 	} else {
 		log.Printf("Default Java plugin package unavailable at %s: %v. In source development, run scripts/prepare-dev-plugins.sh before starting the daemon.", builtin, err)
 	}
+	if err = store.MigrateSettingToPluginConfiguration("curseforge_api_key", java.ID, "curseforgeKey"); err != nil {
+		return nil, fmt.Errorf("migrate CurseForge plugin configuration: %w", err)
+	}
 	if err = store.MigrateJavaAssociations(); err != nil {
 		return nil, err
 	}

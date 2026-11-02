@@ -85,9 +85,15 @@ func (s *Supervisor) Context(srv *domain.Server) sdk.ServerContext {
 	directory, _ = filepath.Abs(directory)
 	var configuration map[string]any
 	_ = json.Unmarshal(srv.Configuration, &configuration)
+	var pluginConfiguration map[string]any
+	if srv.PluginID != "" && s.Store != nil {
+		if raw, _, err := s.Store.GetPluginConfiguration(srv.PluginID); err == nil {
+			_ = json.Unmarshal(raw, &pluginConfiguration)
+		}
+	}
 	var consent []sdk.ConsentReceipt
 	_ = json.Unmarshal(srv.Consent, &consent)
-	return sdk.ServerContext{Consent: consent, Endpoints: srv.Endpoints, Status: srv.Status, ServerID: srv.ID, TypeID: srv.TypeID, Directory: directory, RuntimesPath: s.RuntimesPath, Version: srv.Version, Loader: srv.Loader, JavaVersion: srv.JavaVersion, RAM: srv.RAM, CustomArgs: srv.CustomArgs, Port: srv.Port, Configuration: configuration}
+	return sdk.ServerContext{Consent: consent, Endpoints: srv.Endpoints, Status: srv.Status, ServerID: srv.ID, TypeID: srv.TypeID, Directory: directory, RuntimesPath: s.RuntimesPath, Version: srv.Version, Loader: srv.Loader, JavaVersion: srv.JavaVersion, RAM: srv.RAM, CustomArgs: srv.CustomArgs, Port: srv.Port, Configuration: configuration, PluginConfiguration: pluginConfiguration}
 }
 
 type pluginExecution struct {

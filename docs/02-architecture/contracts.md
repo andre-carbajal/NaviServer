@@ -85,9 +85,8 @@ Generated from [`router.go`](../../internal/api/router.go). SPA fallback `/` is 
 | `PUT /settings/log-buffer-size` | Admin | [`HandleSetLogBufferSize`](../../internal/api/handlers/settings.go) |
 | `GET /settings/public-ip` | Authenticated | [`HandleGetPublicIP`](../../internal/api/handlers/settings.go) |
 | `PUT /settings/public-ip` | Admin | [`HandleSetPublicIP`](../../internal/api/handlers/settings.go) |
-| `GET /settings/curseforge-key` | Admin | [`HandleGetCurseForgeKeyStatus`](../../internal/api/handlers/settings.go) |
-| `PUT /settings/curseforge-key` | Admin | [`HandleSetCurseForgeKey`](../../internal/api/handlers/settings.go) |
-| `DELETE /settings/curseforge-key` | Admin | [`HandleDeleteCurseForgeKey`](../../internal/api/handlers/settings.go) |
+| `GET /plugins/{id}/configuration` | Admin | Plugin-wide configuration declared by the manifest; secret values are redacted |
+| `PUT /plugins/{id}/configuration` | Admin | Revision-checked plugin-wide configuration update; omitted/redacted secret values are preserved |
 | `GET /system/interfaces` | Admin | [`HandleGetNetworkInterfaces`](../../internal/api/handlers/system.go) |
 | `GET /system/resources` | Admin | [`HandleGetSystemResources`](../../internal/api/handlers/system.go) |
 | `POST /system/restart` | Admin | [`HandleRestartDaemon`](../../internal/api/handlers/system.go) |

@@ -252,7 +252,7 @@ func startDaemonService(ctx context.Context) {
 		}
 	}()
 
-	addonsManager := addons.NewManager(srvMgr, store)
+	addonsManager := addons.NewManager(srvMgr)
 	uploadManager, err := upload.NewManager(srvMgr, backupManager, hubManager)
 	if err != nil {
 		log.Printf("Fatal upload manager error: %v", err)

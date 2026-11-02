@@ -8,6 +8,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { pluginsApi } from '../services/plugins';
+import type { ConfigurationResult, Schema } from '../types/plugins';
 import Plugins from './Plugins';
 
 const auth = vi.hoisted(() => ({ role: 'admin' }));
@@ -17,13 +18,13 @@ vi.mock('../context/AuthContext', () => ({
 vi.mock('../services/plugins', () => ({
   pluginsApi: {
     list: vi.fn(),
-    credentials: vi.fn(),
+    assetResource: vi.fn(),
     install: vi.fn(),
+    pluginConfiguration: vi.fn(),
+    savePluginConfiguration: vi.fn(),
     update: vi.fn(),
     remove: vi.fn(),
     policy: vi.fn(),
-    setCredentials: vi.fn(),
-    clearCredentials: vi.fn(),
   },
 }));
 
@@ -46,13 +47,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   auth.role = 'admin';
   vi.mocked(pluginsApi.list).mockResolvedValue({ data: [plugin] } as never);
-  vi.mocked(pluginsApi.credentials).mockResolvedValue({
-    data: { configured: false },
-  } as never);
   vi.mocked(pluginsApi.policy).mockResolvedValue({} as never);
   vi.mocked(pluginsApi.install).mockResolvedValue({} as never);
   vi.mocked(pluginsApi.update).mockResolvedValue({} as never);
   vi.mocked(pluginsApi.remove).mockResolvedValue({} as never);
+  vi.mocked(pluginsApi.savePluginConfiguration).mockResolvedValue({} as never);
 });
 
 afterEach(() => {
@@ -69,13 +68,14 @@ describe('plugin administrator management', () => {
       'requires an administrator',
     );
     expect(pluginsApi.list).not.toHaveBeenCalled();
-    expect(pluginsApi.credentials).not.toHaveBeenCalled();
+    expect(pluginsApi.pluginConfiguration).not.toHaveBeenCalled();
   });
 
   it('shows trust, source, compatibility and deferred-update state and saves policy', async () => {
     render(<Plugins />);
 
     expect(await screen.findByText(/Example Plugin/)).toBeTruthy();
+    expect(screen.queryByText(/Private GitHub access/)).toBeNull();
     expect(screen.getByText(/daemon’s permissions/)).toBeTruthy();
     expect(
       screen.getByText(/https:\/\/github\.com\/example\/plugin/),
@@ -141,5 +141,62 @@ describe('plugin administrator management', () => {
     expect(
       await screen.findByText('Associated servers must be removed first'),
     ).toBeTruthy();
+  });
+
+  it('renders declared plugin configuration and preserves hidden secrets on save', async () => {
+    const schema: Schema = {
+      type: 'object',
+      title: 'Java settings',
+      properties: {
+        curseforgeKey: {
+          type: 'string',
+          title: 'CurseForge API key',
+          secret: true,
+        },
+        useModrinth: { type: 'boolean', default: true },
+      },
+    };
+    const result: ConfigurationResult = {
+      schema,
+      revision: 5,
+      configuration: { curseforgeKey: '[REDACTED]', useModrinth: true },
+    };
+    vi.mocked(pluginsApi.list).mockResolvedValue({
+      data: [
+        {
+          ...plugin,
+          manifest: { ...plugin.manifest, pluginConfiguration: schema },
+        },
+      ],
+    } as never);
+    vi.mocked(pluginsApi.pluginConfiguration).mockResolvedValue({
+      data: result,
+    } as never);
+
+    render(<Plugins />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Configure plugin' }),
+    );
+    const secret = (await screen.findByLabelText(
+      'CurseForge API key',
+    )) as HTMLInputElement;
+    expect(secret.type).toBe('password');
+    expect(secret.value).toBe('');
+    expect(secret.placeholder).toContain('Unchanged');
+    expect(screen.queryByDisplayValue('[REDACTED]')).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('useModrinth'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
+    await waitFor(() =>
+      expect(pluginsApi.savePluginConfiguration).toHaveBeenCalledWith(
+        'example-plugin',
+        { curseforgeKey: '[REDACTED]', useModrinth: false },
+        5,
+      ),
+    );
+    expect(pluginsApi.pluginConfiguration).toHaveBeenCalledWith(
+      'example-plugin',
+    );
   });
 });

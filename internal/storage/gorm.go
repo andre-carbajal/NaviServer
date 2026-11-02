@@ -53,6 +53,15 @@ type Setting struct {
 	Value string
 }
 
+type PluginConfiguration struct {
+	PluginID              string `gorm:"primaryKey"`
+	Configuration         string `gorm:"not null;default:'{}'"`
+	ConfigurationRevision uint64 `gorm:"not null;default:0"`
+}
+
+var ErrStalePluginConfiguration = errors.New("plugin configuration changed; reload before saving")
+var ErrPluginConfigurationConflict = errors.New("legacy and plugin configuration values conflict")
+
 type User struct {
 	ID       string `gorm:"primaryKey"`
 	Username string `gorm:"uniqueIndex"`
@@ -140,7 +149,7 @@ func NewGormStore(path string) (*GormStore, error) {
 		return nil, err
 	}
 
-	err = db.AutoMigrate(&Server{}, &Setting{}, &User{}, &Permission{}, &PublicLink{}, &Backup{}, &PluginInventory{}, &OperationRecord{}, &OperationIdempotencyRecord{}, &ContainerExecutionRecord{})
+	err = db.AutoMigrate(&Server{}, &Setting{}, &PluginConfiguration{}, &User{}, &Permission{}, &PublicLink{}, &Backup{}, &PluginInventory{}, &OperationRecord{}, &OperationIdempotencyRecord{}, &ContainerExecutionRecord{})
 	if err != nil {
 		return nil, fmt.Errorf("error migrating database: %w", err)
 	}

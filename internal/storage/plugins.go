@@ -2,11 +2,20 @@ package storage
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
+
 	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"naviserver/internal/domain"
 )
+
+func validPluginConfiguration(raw json.RawMessage) bool {
+	var configuration map[string]json.RawMessage
+	return json.Unmarshal(raw, &configuration) == nil && configuration != nil
+}
 
 // MigrateJavaAssociations is additive and idempotent. It never touches game files.
 func (s *GormStore) MigrateJavaAssociations() error {
@@ -33,6 +42,105 @@ func (s *GormStore) UpdatePluginConfiguration(id string, configuration json.RawM
 	}
 	return s.db.Model(&Server{}).Where("id = ?", id).Updates(map[string]any{"configuration": string(configuration), "configuration_revision": gorm.Expr("configuration_revision + 1")}).Error
 }
+
+func (s *GormStore) UpdatePluginConfigurationAndEndpoints(id string, configuration json.RawMessage, endpoints []sdk.Endpoint, primaryPort int) error {
+	if !json.Valid(configuration) || primaryPort < 0 || primaryPort > 65535 {
+		return fmt.Errorf("invalid plugin configuration or primary port")
+	}
+	return s.db.Model(&Server{}).Where("id = ?", id).Updates(map[string]any{
+		"configuration": string(configuration), "configuration_revision": gorm.Expr("configuration_revision + 1"),
+		"endpoints": encodeEndpoints(endpoints), "port": primaryPort,
+	}).Error
+}
+
+func (s *GormStore) GetPluginConfiguration(pluginID string) (json.RawMessage, uint64, error) {
+	if strings.TrimSpace(pluginID) == "" {
+		return nil, 0, fmt.Errorf("plugin id is required")
+	}
+	record := PluginConfiguration{PluginID: pluginID, Configuration: "{}"}
+	if err := s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&record).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := s.db.First(&record, "plugin_id = ?", pluginID).Error; err != nil {
+		return nil, 0, err
+	}
+	if !validPluginConfiguration(json.RawMessage(record.Configuration)) {
+		return nil, 0, fmt.Errorf("invalid stored plugin configuration")
+	}
+	return json.RawMessage(record.Configuration), record.ConfigurationRevision, nil
+}
+
+func (s *GormStore) UpdatePluginGlobalConfiguration(pluginID string, revision uint64, configuration json.RawMessage) error {
+	if strings.TrimSpace(pluginID) == "" || !validPluginConfiguration(configuration) {
+		return fmt.Errorf("invalid plugin configuration")
+	}
+	if _, _, err := s.GetPluginConfiguration(pluginID); err != nil {
+		return err
+	}
+	result := s.db.Model(&PluginConfiguration{}).
+		Where("plugin_id = ? AND configuration_revision = ?", pluginID, revision).
+		Updates(map[string]any{"configuration": string(configuration), "configuration_revision": gorm.Expr("configuration_revision + 1")})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrStalePluginConfiguration
+	}
+	return nil
+}
+
+// MigrateSettingToPluginConfiguration copies a legacy secret before deleting its old global setting.
+// If the destination already has a different non-empty value, both values are retained.
+func (s *GormStore) MigrateSettingToPluginConfiguration(settingKey, pluginID, property string) error {
+	if settingKey == "" || strings.TrimSpace(pluginID) == "" || property == "" {
+		return fmt.Errorf("invalid plugin configuration migration")
+	}
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		var legacy Setting
+		if err := tx.First(&legacy, "key = ?", settingKey).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		value := strings.TrimSpace(legacy.Value)
+		if value == "" {
+			return tx.Delete(&Setting{}, "key = ?", settingKey).Error
+		}
+
+		configuration := PluginConfiguration{PluginID: pluginID, Configuration: "{}"}
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&configuration).Error; err != nil {
+			return err
+		}
+		if err := tx.First(&configuration, "plugin_id = ?", pluginID).Error; err != nil {
+			return err
+		}
+		var settings map[string]any
+		if err := json.Unmarshal([]byte(configuration.Configuration), &settings); err != nil || settings == nil {
+			return fmt.Errorf("invalid stored plugin configuration")
+		}
+		if current, ok := settings[property]; ok {
+			if text, ok := current.(string); !ok || (text != "" && text != value) {
+				return ErrPluginConfigurationConflict
+			}
+			if current == value {
+				return tx.Delete(&Setting{}, "key = ?", settingKey).Error
+			}
+		}
+		settings[property] = value
+		encoded, err := json.Marshal(settings)
+		if err != nil {
+			return err
+		}
+		if err = tx.Model(&PluginConfiguration{}).Where("plugin_id = ?", pluginID).Updates(map[string]any{
+			"configuration": string(encoded), "configuration_revision": gorm.Expr("configuration_revision + 1"),
+		}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&Setting{}, "key = ?", settingKey).Error
+	})
+}
+
 func (s *GormStore) ServersForPlugin(id string) ([]domain.Server, error) {
 	records, err := s.ListServers()
 	if err != nil {

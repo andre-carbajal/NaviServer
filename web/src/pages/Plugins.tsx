@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { SchemaForm } from '../components/plugins/SchemaForm';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
 import { pluginsApi } from '../services/plugins';
-import type { PluginRecord } from '../types/plugins';
+import type { ConfigurationResult, PluginRecord } from '../types/plugins';
 import { getApiErrorMessage } from '../utils/apiError';
 
 const input =
@@ -14,17 +15,11 @@ export default function Plugins() {
   const [repository, setRepository] = useState('');
   const [version, setVersion] = useState('');
   const [trusted, setTrusted] = useState(false);
-  const [token, setToken] = useState('');
-  const [configured, setConfigured] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const load = useCallback(async () => {
-    const [inventory, credential] = await Promise.all([
-      pluginsApi.list(),
-      pluginsApi.credentials(),
-    ]);
+    const inventory = await pluginsApi.list();
     setRecords(inventory.data);
-    setConfigured(credential.data.configured);
   }, []);
   useEffect(() => {
     if (user?.role === 'admin')
@@ -97,41 +92,6 @@ export default function Plugins() {
           Install plugin
         </Button>
       </form>
-      <details>
-        <summary>
-          Private GitHub access —{' '}
-          {configured ? 'credential configured' : 'no credential'}
-        </summary>
-        <form
-          className="tw:flex tw:flex-wrap tw:gap-2 tw:py-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void action(async () => {
-              await pluginsApi.setCredentials(token);
-              setToken('');
-            });
-          }}
-        >
-          <input
-            className={input}
-            aria-label="GitHub access token"
-            type="password"
-            autoComplete="new-password"
-            value={token}
-            onChange={(event) => setToken(event.target.value)}
-          />
-          <Button type="submit" disabled={busy || !token}>
-            Save credential
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={busy || !configured}
-            onClick={() => void action(() => pluginsApi.clearCredentials())}
-          >
-            Clear credential
-          </Button>
-        </form>
-      </details>
       <div className="tw:grid tw:gap-3">
         {records.map((record) => (
           <PluginCard
@@ -158,6 +118,21 @@ function PluginCard({
   const [auto, setAuto] = useState(record.updatePolicy.automatic);
   const [hours, setHours] = useState(record.updatePolicy.intervalHours);
   const [version, setVersion] = useState('');
+  const [configuration, setConfiguration] =
+    useState<ConfigurationResult | null>(null);
+  const [configurationOpen, setConfigurationOpen] = useState(false);
+  const hasConfiguration = !!record.manifest.pluginConfiguration;
+  const toggleConfiguration = () => {
+    if (configuration) {
+      setConfigurationOpen(!configurationOpen);
+      return;
+    }
+    void action(async () => {
+      const response = await pluginsApi.pluginConfiguration(record.manifest.id);
+      setConfiguration(response.data);
+      setConfigurationOpen(true);
+    });
+  };
   return (
     <article className="tw:grid tw:gap-3 tw:rounded-lg tw:border tw:border-border tw:p-4">
       <h2>
@@ -174,6 +149,53 @@ function PluginCard({
       </p>
       {record.deferred && (
         <p role="status">Update deferred: {record.deferred}</p>
+      )}
+      {hasConfiguration && (
+        <div className="tw:grid tw:gap-3">
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={toggleConfiguration}
+          >
+            {configurationOpen ? 'Hide configuration' : 'Configure plugin'}
+          </Button>
+          {configurationOpen && configuration && (
+            <form
+              className="tw:grid tw:gap-3 tw:rounded tw:border tw:border-border tw:p-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void action(async () => {
+                  await pluginsApi.savePluginConfiguration(
+                    record.manifest.id,
+                    configuration.configuration,
+                    configuration.revision,
+                  );
+                  setConfiguration(
+                    (await pluginsApi.pluginConfiguration(record.manifest.id))
+                      .data,
+                  );
+                });
+              }}
+            >
+              <h3>{configuration.schema?.title ?? 'Plugin configuration'}</h3>
+              {configuration.schema?.description && (
+                <p>{configuration.schema.description}</p>
+              )}
+              <SchemaForm
+                schema={
+                  configuration.schema ?? record.manifest.pluginConfiguration!
+                }
+                value={configuration.configuration}
+                onChange={(next) =>
+                  setConfiguration({ ...configuration, configuration: next })
+                }
+              />
+              <Button type="submit" disabled={busy}>
+                Save configuration
+              </Button>
+            </form>
+          )}
+        </div>
       )}
       <form
         className="tw:flex tw:flex-wrap tw:items-center tw:gap-3"

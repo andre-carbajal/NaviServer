@@ -127,6 +127,8 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	for _, route := range []string{"POST /plugins", "DELETE /plugins/{id}", "POST /plugins/{id}/update", "PUT /plugins/{id}/policy", "GET /plugins/github-credentials", "PUT /plugins/github-credentials", "DELETE /plugins/github-credentials"} {
 		mux.Handle(route, protect(pluginHandler.Management, "admin"))
 	}
+	mux.Handle("GET /plugins/{id}/configuration", protect(pluginHandler.PluginConfiguration, "admin"))
+	mux.Handle("PUT /plugins/{id}/configuration", protect(pluginHandler.PluginConfiguration, "admin"))
 	mux.HandleFunc("GET /plugins", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Add("Vary", "Accept")
 		if wantsHTMLDocument(r) {
@@ -226,9 +228,6 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("PUT /settings/log-buffer-size", protect(settingsHandler.HandleSetLogBufferSize, "admin"))
 	mux.Handle("GET /settings/public-ip", protect(settingsHandler.HandleGetPublicIP, ""))
 	mux.Handle("PUT /settings/public-ip", protect(settingsHandler.HandleSetPublicIP, "admin"))
-	mux.Handle("GET /settings/curseforge-key", protect(settingsHandler.HandleGetCurseForgeKeyStatus, "admin"))
-	mux.Handle("PUT /settings/curseforge-key", protect(settingsHandler.HandleSetCurseForgeKey, "admin"))
-	mux.Handle("DELETE /settings/curseforge-key", protect(settingsHandler.HandleDeleteCurseForgeKey, "admin"))
 
 	mux.Handle("GET /system/interfaces", protect(systemHandler.HandleGetNetworkInterfaces, "admin"))
 	mux.Handle("GET /system/resources", protect(systemHandler.HandleGetSystemResources, "admin"))
