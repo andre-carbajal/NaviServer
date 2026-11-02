@@ -100,6 +100,45 @@ func pluginRequest(method, path, body, role string) *http.Request {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	return r.WithContext(context.WithValue(r.Context(), domain.UserContextKey, map[string]string{"id": "user", "role": role}))
 }
+
+func TestPluginConfigurationSaveKeepsAllocatedPortAndScalarInSync(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	if err := h.Store.SetPortRange(45700, 45701); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Store.UpdatePluginConfiguration("allowed", json.RawMessage(`{"label":"current","password":"stored-secret","credentials":{"token":"nested-secret"},"port":45700}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Store.UpdateServerEndpoints("allowed", []sdk.Endpoint{{Name: "game", Protocol: "tcp", Port: 45700}}); err != nil {
+		t.Fatal(err)
+	}
+	get := pluginRequest(http.MethodGet, "/plugin-servers/allowed/configuration", "", "admin")
+	get.SetPathValue("id", "allowed")
+	getResponse := httptest.NewRecorder()
+	h.Configuration(getResponse, get)
+	if getResponse.Code != http.StatusOK || !strings.Contains(getResponse.Body.String(), `"configKey":"port"`) {
+		t.Fatalf("configuration response omitted allocation metadata: %d %s", getResponse.Code, getResponse.Body.String())
+	}
+	r := pluginRequest(http.MethodPut, "/plugin-servers/allowed/configuration", `{"revision":1,"configuration":{"label":"edited","port":1234}}`, "admin")
+	r.SetPathValue("id", "allowed")
+	w := httptest.NewRecorder()
+	h.Configuration(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("configuration update failed: %d %s", w.Code, w.Body.String())
+	}
+	saved, err := h.Store.GetServerByID("allowed")
+	if err != nil || saved == nil {
+		t.Fatalf("load updated server: %v", err)
+	}
+	var configuration map[string]any
+	if err := json.Unmarshal(saved.Configuration, &configuration); err != nil {
+		t.Fatal(err)
+	}
+	if configuration["port"] != float64(45700) || saved.Port != 45700 || len(saved.Endpoints) != 1 || saved.Endpoints[0].Port != 45700 || saved.ConfigurationRevision != 2 {
+		t.Fatalf("configuration, endpoint, and legacy scalar diverged: config=%v server=%+v", configuration, saved)
+	}
+}
+
 func TestPluginOperationAuthorizationAndContribution(t *testing.T) {
 	h, _ := pluginHandlerFixture(t)
 	for _, tt := range []struct {

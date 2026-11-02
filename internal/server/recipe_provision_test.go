@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -123,7 +124,7 @@ func TestRecipeProvisionStagesVerifiedFilesAndPersistsImmutablePin(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if record.Status != "STOPPED" || record.PluginID != recipes.ProviderID || record.RecipeID != revision.Document.ID || record.RecipeVersion != revision.Document.Version || record.RecipeDigest != revision.Digest || record.Port != 25565 {
+	if record.Status != "STOPPED" || record.PluginID != recipes.ProviderID || record.RecipeID != revision.Document.ID || record.RecipeVersion != revision.Document.Version || record.RecipeDigest != revision.Digest || record.Port < 25565 || record.Port > 25600 || len(record.Endpoints) != 1 || record.Endpoints[0].Port != record.Port {
 		t.Fatalf("recipe identity/configuration was not pinned: %#v", record)
 	}
 	stored, err := store.GetServerByID(record.ID)
@@ -135,7 +136,7 @@ func TestRecipeProvisionStagesVerifiedFilesAndPersistsImmutablePin(t *testing.T)
 		t.Fatalf("expected extracted binary and rendered config, got %v, %v", files, err)
 	}
 	config, err := os.ReadFile(filepath.Join(manager.ServersPath, record.FolderName, "config", "server.json"))
-	if err != nil || string(config) != "{\"port\":25565}\n" {
+	if err != nil || string(config) != "{\"port\":"+strconv.Itoa(record.Port)+"}\n" {
 		t.Fatalf("rendered configuration = %q, %v", config, err)
 	}
 	staging, err := filepath.Glob(filepath.Join(manager.ServersPath, ".recipe-stage-*"))

@@ -4,6 +4,8 @@ package pluginsdk
 import (
 	"bytes"
 	"encoding/json"
+	"net"
+	"strings"
 )
 
 const ProtocolMajor = 1
@@ -109,6 +111,49 @@ type Endpoint struct {
 	Host     string `json:"host,omitempty"`
 	Port     int    `json:"port"`
 }
+
+// EndpointsOverlap reports whether two declared host endpoints could claim
+// the same socket. TCP and UDP have independent port spaces; wildcard and
+// dual-stack IP binds conservatively overlap compatible address families.
+func EndpointsOverlap(left, right Endpoint) bool {
+	if left.Protocol != right.Protocol {
+		return false
+	}
+	leftEnd, rightEnd := left.PortEnd, right.PortEnd
+	if leftEnd == 0 {
+		leftEnd = left.Port
+	}
+	if rightEnd == 0 {
+		rightEnd = right.Port
+	}
+	if left.Port > rightEnd || right.Port > leftEnd {
+		return false
+	}
+	return endpointHostsOverlap(left.Host, right.Host)
+}
+
+func endpointHostsOverlap(left, right string) bool {
+	if left == "" || right == "" {
+		return true
+	}
+	leftIP, rightIP := net.ParseIP(left), net.ParseIP(right)
+	if leftIP == nil || rightIP == nil {
+		// Hostnames may resolve to the same address; be safe when the core
+		// cannot prove that two non-literal bindings are disjoint.
+		return leftIP == nil || rightIP == nil || strings.EqualFold(left, right)
+	}
+	leftV4, rightV4 := leftIP.To4(), rightIP.To4()
+	if leftV4 != nil && rightV4 != nil {
+		return leftIP.IsUnspecified() || rightIP.IsUnspecified() || leftV4.Equal(rightV4)
+	}
+	if leftV4 == nil && rightV4 == nil {
+		return leftIP.IsUnspecified() || rightIP.IsUnspecified() || leftIP.Equal(rightIP)
+	}
+	// An unspecified IPv6 bind may be dual-stack, depending on the OS socket
+	// configuration. A specific IPv6 address does not overlap IPv4.
+	return leftV4 == nil && leftIP.IsUnspecified() || rightV4 == nil && rightIP.IsUnspecified()
+}
+
 type ServerContext struct {
 	Status              string           `json:"status"`
 	ServerID            string           `json:"serverId"`
@@ -254,10 +299,9 @@ type CreationContext struct {
 }
 
 // CreationDraft is an untrusted screen proposal, validated by the core before
-// submission. Identity and consent are deliberately absent from this contract.
+// submission. Identity, consent and filesystem paths are deliberately absent.
 type CreationDraft struct {
 	Name          string         `json:"name"`
 	Version       string         `json:"version"`
 	Configuration map[string]any `json:"configuration"`
-	ImportPath    string         `json:"importPath,omitempty"`
 }

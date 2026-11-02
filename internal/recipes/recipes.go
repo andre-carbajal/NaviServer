@@ -142,7 +142,23 @@ func (r Revision) Ref() Ref {
 	return Ref{ID: r.Document.ID, Version: r.Document.Version, Digest: r.Digest}
 }
 func (r Revision) ServerType() sdk.ServerType {
-	return sdk.ServerType{ID: r.Document.TypeID(), Name: r.Document.Name, Capabilities: r.Document.Capabilities, Configuration: r.Document.Configuration}
+	return sdk.ServerType{ID: r.Document.TypeID(), Name: r.Document.Name, Capabilities: r.Document.Capabilities, Configuration: r.Document.Configuration, PortAllocations: r.PortAllocations()}
+}
+
+// PortAllocations maps the immutable recipe endpoint contract onto the schema
+// values the core may allocate. Literal recipe endpoints remain fixed.
+func (r Revision) PortAllocations() []sdk.PortAllocation {
+	allocations := make([]sdk.PortAllocation, 0, len(r.Document.Execution.Endpoints))
+	for i, endpoint := range r.Document.Execution.Endpoints {
+		allocation := sdk.PortAllocation{Name: endpoint.Name, Protocol: endpoint.Protocol, Primary: i == 0}
+		if endpoint.PortVariable != "" {
+			allocation.ConfigKey = endpoint.PortVariable
+		} else {
+			allocation.Port = endpoint.Port
+		}
+		allocations = append(allocations, allocation)
+	}
+	return allocations
 }
 
 func Parse(raw []byte) (Revision, error) {

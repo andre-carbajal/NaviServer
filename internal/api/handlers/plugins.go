@@ -255,9 +255,8 @@ func provisionFingerprint(request server.ProvisionRequest) (string, error) {
 		Version       string           `json:"version"`
 		Configuration map[string]any   `json:"configuration"`
 		Consent       []receipt        `json:"consent"`
-		ImportPath    string           `json:"importPath"`
 		Recipe        *gamerecipes.Ref `json:"recipe,omitempty"`
-	}{request.Name, request.PluginID, request.TypeID, request.Version, request.Configuration, receipts, request.ImportPath, request.Recipe})
+	}{request.Name, request.PluginID, request.TypeID, request.Version, request.Configuration, receipts, request.Recipe})
 	if err != nil {
 		return "", err
 	}
@@ -364,21 +363,31 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "server not found", 404)
 		return
 	}
+	if record.PluginID == gamerecipes.ProviderID {
+		http.Error(w, "recipe configuration is immutable after creation", http.StatusConflict)
+		return
+	}
 	host, err := h.Manager.Plugins.Get(record.PluginID)
 	if err != nil {
 		pluginError(w, err)
 		return
 	}
-	var schema sdk.Schema
+	var serverType *sdk.ServerType
 	for _, item := range host.Manifest.Types {
 		if item.ID == record.TypeID {
-			schema = item.Configuration
+			copy := item
+			serverType = &copy
 		}
 	}
+	if serverType == nil {
+		http.Error(w, "server type unavailable", http.StatusConflict)
+		return
+	}
+	schema := serverType.Configuration
 	var configuration map[string]any
 	_ = json.Unmarshal(record.Configuration, &configuration)
 	if r.Method == "GET" {
-		pluginJSON(w, map[string]any{"schema": schema, "revision": record.ConfigurationRevision, "configuration": sdk.RedactConfiguration(schema, configuration)})
+		pluginJSON(w, map[string]any{"schema": schema, "revision": record.ConfigurationRevision, "configuration": sdk.RedactConfiguration(schema, configuration), "portAllocations": serverType.PortAllocations})
 		return
 	}
 	release, err := h.Supervisor.AcquireStopped(id)
@@ -412,19 +421,40 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 	body.Configuration = preserveSecrets(schema, configuration, body.Configuration)
 
 	configuration = sdk.ApplyDefaults(schema, body.Configuration)
-	if err = sdk.ValidateConfiguration(schema, configuration); err != nil {
-		http.Error(w, err.Error(), 400)
+	assignedEndpoints := latest.Endpoints
+	primaryPort := latest.Port
+	var releasePorts func()
+	if serverType.PortAllocations != nil {
+		configuration, assignedEndpoints, primaryPort, releasePorts, err = server.PortAllocatorFor(h.Store).Prepare(*serverType, configuration, latest.Endpoints, latest.ID)
+		if err != nil {
+			pluginError(w, err)
+			return
+		}
+		defer releasePorts()
+		if err = sdk.ValidateConfiguration(schema, configuration); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	} else if err = sdk.ValidateConfiguration(schema, configuration); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	input := h.Supervisor.Context(record)
+	input := h.Supervisor.Context(latest)
 	input.Configuration = configuration
+	input.Port = primaryPort
+	input.Endpoints = assignedEndpoints
 	var output any
 	if err = host.Call(r.Context(), "configuration.apply", input, &output); err != nil {
 		pluginError(w, err)
 		return
 	}
 	raw, _ := json.Marshal(configuration)
-	if err = h.Store.UpdatePluginConfiguration(id, raw); err != nil {
+	if serverType.PortAllocations != nil {
+		err = h.Store.UpdatePluginConfigurationAndEndpoints(id, raw, assignedEndpoints, primaryPort)
+	} else {
+		err = h.Store.UpdatePluginConfiguration(id, raw)
+	}
+	if err != nil {
 		pluginError(w, err)
 		return
 	}

@@ -11,10 +11,12 @@ import (
 	"naviserver/internal/server"
 	"naviserver/internal/storage"
 	"naviserver/internal/ws"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -105,6 +107,50 @@ while True:
 	})
 	return s, h
 }
+
+func TestServerContextIncludesOwningPluginConfiguration(t *testing.T) {
+	store, err := storage.NewGormStore(filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err = store.UpdatePluginGlobalConfiguration("minecraft-java", 0, json.RawMessage(`{"curseforgeKey":"secret"}`)); err != nil {
+		t.Fatal(err)
+	}
+	supervisor := NewSupervisor(store, nil, ws.NewHubManager(10), t.TempDir())
+	context := supervisor.Context(&domain.Server{ID: "java", PluginID: "minecraft-java", Configuration: json.RawMessage(`{}`)})
+	if context.PluginConfiguration["curseforgeKey"] != "secret" {
+		t.Fatalf("plugin configuration missing from context: %#v", context.PluginConfiguration)
+	}
+}
+
+func TestPluginStartRejectsExecutionPlanThatDisagreesWithSavedAllocation(t *testing.T) {
+	s, host := pluginSupervisorFixture(t)
+	listener, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+	_ = listener.Close()
+	updateFixtureScript(t, filepath.Join(host.Directory, host.Manifest.EntryPoint), func(script string) string {
+		return strings.Replace(script, `"endpoints":[]`, `"endpoints":[{"name":"game","protocol":"tcp","port":`+strconv.Itoa(port)+`}]`, 1)
+	})
+	if err := s.Store.UpdateServerEndpoints("one", []sdk.Endpoint{{Name: "game", Protocol: "tcp", Port: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	record, err := s.Store.GetServerByID("one")
+	if err != nil || record == nil {
+		t.Fatalf("load server: %v", err)
+	}
+	if _, err := s.pluginCommand(record, filepath.Join(s.ServersPath, record.FolderName)); err == nil || !strings.Contains(err.Error(), "persisted allocation") {
+		t.Fatalf("start plan mismatch was accepted: %v", err)
+	}
+	saved, err := s.Store.GetServerByID("one")
+	if err != nil || saved == nil || saved.Port != 1 || len(saved.Endpoints) != 1 || saved.Endpoints[0].Port != 1 {
+		t.Fatalf("failed start silently replaced the allocation: %+v %v", saved, err)
+	}
+}
+
 func waitPluginCondition(t *testing.T, condition func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(6 * time.Second)
@@ -236,17 +282,21 @@ func TestPluginContainerPlanIsValidatedAndNeverFallsBackToHostProcess(t *testing
 }
 
 func TestConfiguredSupervisorRequiresJavaEULABeforePluginExecutionPlan(t *testing.T) {
-	s, _ := pluginSupervisorFixture(t)
+	s, host := pluginSupervisorFixture(t)
 	record, err := s.Store.GetServerByID("one")
 	if err != nil {
 		t.Fatal(err)
 	}
 	record.TypeID = "minecraft-java"
 	record.Loader = "vanilla"
+	record.Consent = json.RawMessage(`[{"id":"minecraft-eula","version":"current","userId":"creator","acceptedAt":"2026-11-02T00:00:00Z"}]`)
 	if err = s.Store.DeleteServer(record.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.Store.SaveServer(record); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(s.ServersPath, record.ID, "eula.txt"), []byte("eula=false\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -256,8 +306,17 @@ func TestConfiguredSupervisorRequiresJavaEULABeforePluginExecutionPlan(t *testin
 	if s.IsRunning(record.ID) {
 		t.Fatal("configured Java process started before EULA acceptance")
 	}
-	if _, err = os.Stat(filepath.Join(s.ServersPath, record.ID, "plans")); !os.IsNotExist(err) {
+	if _, err = os.Stat(filepath.Join(host.Directory, "plans")); !os.IsNotExist(err) {
 		t.Fatalf("plugin execution plan ran before EULA acceptance: stat error=%v", err)
+	}
+	if err = os.WriteFile(filepath.Join(s.ServersPath, record.ID, "eula.txt"), []byte("eula=true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.StartServer(record.ID); err != nil {
+		t.Fatalf("configured Java start rejected accepted EULA: %v", err)
+	}
+	if plans, err := os.ReadFile(filepath.Join(host.Directory, "plans")); err != nil || strings.TrimSpace(string(plans)) != record.ID {
+		t.Fatalf("accepted EULA did not reach the execution plan: %q err=%v", plans, err)
 	}
 }
 func TestPluginSupervisorConcurrentStartsOnlyLaunchOnce(t *testing.T) {

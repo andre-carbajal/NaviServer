@@ -16,7 +16,7 @@ import (
 )
 
 func (m *Manager) provisionRecipe(ctx context.Context, request ProvisionRequest) (*domain.Server, error) {
-	if request.Recipe == nil || strings.TrimSpace(request.Name) == "" || request.ImportPath != "" || request.Version != "" {
+	if request.Recipe == nil || strings.TrimSpace(request.Name) == "" || request.InternalImportPath != "" || request.Version != "" {
 		return nil, errors.New("recipe pin and name are required; recipe provisioning does not accept import paths or mutable versions")
 	}
 	revision, err := m.Plugins.ResolveRecipe(*request.Recipe)
@@ -37,6 +37,14 @@ func (m *Manager) provisionRecipe(ctx context.Context, request ProvisionRequest)
 	configuration := sdk.ApplyDefaults(serverType.Configuration, request.Configuration)
 	if err := sdk.ValidateConfiguration(serverType.Configuration, configuration); err != nil {
 		return nil, err
+	}
+	configuration, endpoints, primaryPort, releasePorts, err := PortAllocatorFor(m.Store).Prepare(serverType, configuration, nil, "")
+	if err != nil {
+		return nil, fmt.Errorf("allocate recipe endpoints: %w", err)
+	}
+	defer releasePorts()
+	if err := sdk.ValidateConfiguration(serverType.Configuration, configuration); err != nil {
+		return nil, fmt.Errorf("allocated recipe configuration is invalid: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -153,13 +161,7 @@ func (m *Manager) provisionRecipe(ctx context.Context, request ProvisionRequest)
 		RecipeVersion: revision.Document.Version, RecipeDigest: revision.Digest,
 		Configuration: rawConfiguration, Version: revision.Document.Version, Status: "STOPPED",
 		CreatedAt: time.Now(), Capabilities: &serverType.Capabilities, PluginAvailable: true,
-	}
-	for _, endpoint := range revision.Document.Execution.Endpoints {
-		serverRecord.Port = endpoint.Port
-		if endpoint.PortVariable != "" {
-			serverRecord.Port = configInt(configuration, endpoint.PortVariable)
-		}
-		break
+		Endpoints: endpoints, Port: primaryPort,
 	}
 	serverRecord.RAM = configInt(configuration, "ram")
 	if err := ctx.Err(); err != nil {

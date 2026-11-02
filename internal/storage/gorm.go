@@ -451,7 +451,7 @@ func (s *GormStore) GetPortRange() (int, int, error) {
 }
 
 func (s *GormStore) SetPortRange(start, end int) error {
-	if start <= 0 || end <= 0 || start > end {
+	if start < 1 || end > 65535 || end < 1 || start > end {
 		return fmt.Errorf("invalid port range: %d-%d", start, end)
 	}
 

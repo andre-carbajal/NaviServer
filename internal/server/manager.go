@@ -279,10 +279,11 @@ func (m *Manager) CreateServer(name string, loaderType string, options loader.Lo
 	if progressChan != nil {
 		progressChan <- domain.ProgressEvent{Message: "Allocating port..."}
 	}
-	assignedPort, err := AllocatePort(m.Store)
+	assignedPort, releasePorts, err := PortAllocatorFor(m.Store).ReserveTCPPort("")
 	if err != nil {
 		return nil, fmt.Errorf("error allocating port: %w", err)
 	}
+	defer releasePorts()
 	fmt.Printf("Port allocated for '%s': %d\n", name, assignedPort)
 
 	downloader, err := loader.GetLoader(loaderType)
@@ -329,6 +330,7 @@ func (m *Manager) CreateServer(name string, loaderType string, options loader.Lo
 		Version:    version,
 		Loader:     loaderType,
 		Port:       assignedPort,
+		Endpoints:  []pluginsdk.Endpoint{{Name: "game", Protocol: "tcp", Port: assignedPort}},
 		RAM:        ram,
 		Status:     "STOPPED",
 		CreatedAt:  time.Now(),

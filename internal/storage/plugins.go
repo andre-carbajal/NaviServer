@@ -178,7 +178,9 @@ func decodeEndpoints(raw string) []sdk.Endpoint {
 func (s *GormStore) UpdateServerEndpoints(id string, endpoints []sdk.Endpoint) error {
 	updates := map[string]any{"endpoints": encodeEndpoints(endpoints)}
 	if len(endpoints) > 0 {
-		updates["port"] = endpoints[0].Port
+		// New allocations set the declared primary legacy port at create/save.
+		// Preserve it on start; only backfill old records with no endpoint JSON.
+		updates["port"] = gorm.Expr("CASE WHEN endpoints IS NULL OR endpoints = '' OR endpoints = 'null' THEN ? ELSE port END", endpoints[0].Port)
 	}
 	return s.db.Model(&Server{}).Where("id = ?", id).Updates(updates).Error
 }

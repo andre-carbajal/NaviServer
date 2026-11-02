@@ -202,6 +202,15 @@ describe('plugin server common controls', () => {
           'allow-list': true,
         },
         revision: 0,
+        portAllocations: [
+          { name: 'signaling', protocol: 'tcp', configKey: 'server-port' },
+          {
+            name: 'gameplay',
+            protocol: 'udp',
+            configKey: 'server-udp-ports',
+            countConfigKey: 'max-players',
+          },
+        ],
       },
     } as never);
 
@@ -220,12 +229,11 @@ describe('plugin server common controls', () => {
     expect(
       ((await screen.findByLabelText('transport')) as HTMLSelectElement).value,
     ).toBe('"nethernet"');
+    expect(screen.queryByLabelText('server-port')).toBeNull();
+    expect(screen.queryByLabelText('server-udp-ports')).toBeNull();
     expect(
-      (screen.getByLabelText('server-port') as HTMLInputElement).value,
-    ).toBe('19132');
-    expect(
-      (screen.getByLabelText('server-udp-ports') as HTMLInputElement).value,
-    ).toBe('19132');
+      screen.getByText(/NaviServer manages this server type's declared ports/),
+    ).toBeTruthy();
     expect(
       (screen.getByLabelText('allow-list') as HTMLInputElement).checked,
     ).toBe(true);
@@ -268,5 +276,4 @@ describe('plugin server common controls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Console' }));
     expect(screen.getByText(/Common console/)).toBeTruthy();
   });
-
 });

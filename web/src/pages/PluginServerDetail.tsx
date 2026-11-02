@@ -34,17 +34,19 @@ export default function PluginServerDetail({
   const [config, setConfig] = useState<ConfigurationResult | null>(null);
   const [schema, setSchema] = useState<Schema | null>(null);
   const { user } = useAuth();
-  const consoleState = useConsole(server.capabilities?.console ? server.id : '');
+  const consoleState = useConsole(
+    server.capabilities?.console ? server.id : '',
+  );
   const groups = useContributions();
   const group = groups.find(
     (group) => group.pluginId === (server.providerId ?? server.pluginId),
   );
   const extensions = (group?.ui ?? []).filter(
-        (ui) =>
-          ui.scope === 'server' &&
-          (!ui.typeId || ui.typeId === server.typeId) &&
-          supportsCapabilities(server.capabilities, ui.requiresCapabilities),
-      );
+    (ui) =>
+      ui.scope === 'server' &&
+      (!ui.typeId || ui.typeId === server.typeId) &&
+      supportsCapabilities(server.capabilities, ui.requiresCapabilities),
+  );
   const recipe =
     server.recipeId && server.recipeVersion && server.recipeDigest
       ? {
@@ -57,6 +59,10 @@ export default function PluginServerDetail({
   const admin = user?.role === 'admin';
   const canPower = admin || server.permissions?.canControlPower;
   const canConsole = admin || server.permissions?.canViewConsole;
+  const allocatedPortKeys =
+    config?.portAllocations
+      ?.map((allocation) => allocation.configKey)
+      .filter((key): key is string => Boolean(key)) ?? [];
   useEffect(() => {
     let active = true;
     const load = async () => {
@@ -259,12 +265,20 @@ export default function PluginServerDetail({
             });
           }}
         >
+          {!!config.portAllocations?.length && (
+            <p className="tw:m-0 tw:text-sm tw:text-text-muted">
+              NaviServer manages this server type&apos;s declared ports and
+              overwrites mapped values. Dynamic ports are assigned automatically
+              from the shared Settings range.
+            </p>
+          )}
           <SchemaForm
             schema={schema}
             value={config.configuration}
             onChange={(configuration) =>
               setConfig({ ...config, configuration })
             }
+            hiddenKeys={allocatedPortKeys}
           />
           <Button type="submit" disabled={busy || server.status !== 'STOPPED'}>
             Save configuration

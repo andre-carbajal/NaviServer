@@ -130,12 +130,7 @@ func (h *ServerHandler) HandleCreateServer(w http.ResponseWriter, r *http.Reques
 		}
 		go func() {
 			defer close(progressChan)
-			port, err := server.AllocatePort(h.Store)
-			if err != nil {
-				progressChan <- domain.ProgressEvent{ServerID: "error", Message: err.Error()}
-				return
-			}
-			record, err := h.Manager.Provision(context.Background(), server.ProvisionRequest{Name: req.Name, PluginID: "minecraft-java", TypeID: "minecraft-java", Version: req.Version, Consent: req.Consent, Configuration: map[string]any{"loader": req.Loader, "version": req.Version, "ram": req.RAM, "port": port, "buildVersion": req.LoaderOptions.BuildVersion, "loaderVersion": req.LoaderOptions.LoaderVersion, "installerVersion": req.LoaderOptions.InstallerVersion, "includeSnapshots": req.LoaderOptions.IncludeSnapshots, "includeUnstable": req.LoaderOptions.IncludeUnstable}})
+			record, err := h.Manager.Provision(context.Background(), server.ProvisionRequest{Name: req.Name, PluginID: "minecraft-java", TypeID: "minecraft-java", Version: req.Version, Consent: req.Consent, Configuration: map[string]any{"loader": req.Loader, "version": req.Version, "ram": req.RAM, "buildVersion": req.LoaderOptions.BuildVersion, "loaderVersion": req.LoaderOptions.LoaderVersion, "installerVersion": req.LoaderOptions.InstallerVersion, "includeSnapshots": req.LoaderOptions.IncludeSnapshots, "includeUnstable": req.LoaderOptions.IncludeUnstable}})
 			if err != nil {
 				progressChan <- domain.ProgressEvent{ServerID: "error", Message: "Server preparation failed: " + err.Error()}
 				return

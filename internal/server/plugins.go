@@ -25,7 +25,8 @@ type ProvisionRequest struct {
 	Recipe        *gamerecipes.Ref     `json:"recipe,omitempty"`
 	Configuration map[string]any       `json:"configuration"`
 	Consent       []sdk.ConsentReceipt `json:"consent"`
-	ImportPath    string               `json:"importPath"`
+	// InternalImportPath is reserved for trusted internal import operations; the HTTP creation API rejects importPath.
+	InternalImportPath string `json:"-"`
 }
 
 func (m *Manager) Provision(ctx context.Context, request ProvisionRequest) (record *domain.Server, resultErr error) {
@@ -53,8 +54,16 @@ func (m *Manager) Provision(ctx context.Context, request ProvisionRequest) (reco
 		return nil, fmt.Errorf("server type not found")
 	}
 	config := sdk.ApplyDefaults(serverType.Configuration, request.Configuration)
+	if serverType.PortAllocations == nil {
+		return nil, fmt.Errorf("server type %q has no core port-allocation declaration; update the plugin before creating instances", serverType.ID)
+	}
+	config, endpoints, primaryPort, releasePorts, err := PortAllocatorFor(m.Store).Prepare(*serverType, config, nil, "")
+	if err != nil {
+		return nil, fmt.Errorf("allocate server endpoints: %w", err)
+	}
+	defer releasePorts()
 	if err = sdk.ValidateConfiguration(serverType.Configuration, config); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("allocated configuration is invalid: %w", err)
 	}
 	configuration := config
 	var cleanupPath string
@@ -77,8 +86,8 @@ func (m *Manager) Provision(ctx context.Context, request ProvisionRequest) (reco
 	folder := sanitizeFolderName(request.Name) + "-" + id[:8]
 	directory := filepath.Join(m.ServersPath, folder)
 	method := "provision.install"
-	if request.ImportPath != "" {
-		imported, err := filepath.Abs(request.ImportPath)
+	if request.InternalImportPath != "" {
+		imported, err := filepath.Abs(request.InternalImportPath)
 		if err != nil {
 			return nil, err
 		}
@@ -120,7 +129,13 @@ func (m *Manager) Provision(ctx context.Context, request ProvisionRequest) (reco
 	if cleanupPath != "" {
 		cleanupPath = directory
 	}
-	serverContext := sdk.ServerContext{ServerID: id, TypeID: request.TypeID, Directory: directory, RuntimesPath: m.RuntimesPath, Version: request.Version, Configuration: configuration, Consent: request.Consent, OperationID: request.OperationID}
+	pluginConfiguration := map[string]any{}
+	if raw, _, readErr := m.Store.GetPluginConfiguration(request.PluginID); readErr != nil {
+		return nil, readErr
+	} else if err = json.Unmarshal(raw, &pluginConfiguration); err != nil {
+		return nil, fmt.Errorf("invalid plugin configuration: %w", err)
+	}
+	serverContext := sdk.ServerContext{ServerID: id, TypeID: request.TypeID, Directory: directory, RuntimesPath: m.RuntimesPath, Version: request.Version, Port: primaryPort, Endpoints: endpoints, Configuration: configuration, PluginConfiguration: pluginConfiguration, Consent: request.Consent, OperationID: request.OperationID}
 	if serverContext.OperationID == "" {
 		serverContext.OperationID = uuid.NewString()
 	}
@@ -137,11 +152,27 @@ func (m *Manager) Provision(ctx context.Context, request ProvisionRequest) (reco
 		}
 		return nil, err
 	}
+	providerConfiguration := result.Configuration
 	if result.Configuration != nil {
 		configuration = result.Configuration
 	}
+	allocationChanged := allocatedConfigurationChanged(*serverType, config, providerConfiguration)
+	if err = preserveAllocatedConfiguration(*serverType, config, configuration); err != nil {
+		return nil, err
+	}
 	if err = sdk.ValidateConfiguration(serverType.Configuration, configuration); err != nil {
 		return nil, err
+	}
+	if method == "provision.import" && allocationChanged {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		applyContext := serverContext
+		applyContext.Configuration = configuration
+		var applied any
+		if err = host.Call(ctx, "configuration.apply", applyContext, &applied); err != nil {
+			return nil, fmt.Errorf("apply allocated endpoints to imported configuration: %w", err)
+		}
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -151,8 +182,8 @@ func (m *Manager) Provision(ctx context.Context, request ProvisionRequest) (reco
 		return nil, err
 	}
 	consent, _ := json.Marshal(request.Consent)
-	record = &domain.Server{Consent: consent, ID: id, Name: request.Name, FolderName: folder, PluginID: request.PluginID, TypeID: request.TypeID, Configuration: raw, Version: result.Version, Status: "STOPPED", CreatedAt: time.Now(), Capabilities: &serverType.Capabilities, PluginAvailable: host.Available()}
-	record.Port = configInt(configuration, "port")
+	record = &domain.Server{Consent: consent, ID: id, Name: request.Name, FolderName: folder, PluginID: request.PluginID, TypeID: request.TypeID, Configuration: raw, Endpoints: endpoints, Version: result.Version, Status: "STOPPED", CreatedAt: time.Now(), Capabilities: &serverType.Capabilities, PluginAvailable: host.Available()}
+	record.Port = primaryPort
 	record.RAM = configInt(configuration, "ram")
 	if value, ok := configuration["loader"].(string); ok {
 		record.Loader = value
@@ -177,6 +208,41 @@ func (m *Manager) Provision(ctx context.Context, request ProvisionRequest) (reco
 	}
 	keepFiles = true
 	return record, nil
+}
+
+func allocatedConfigurationChanged(typ sdk.ServerType, allocated, provider map[string]any) bool {
+	if provider == nil {
+		return false
+	}
+	for _, allocation := range typ.PortAllocations {
+		if allocation.ConfigKey != "" && !sameConfigValue(allocated[allocation.ConfigKey], provider[allocation.ConfigKey]) {
+			return true
+		}
+	}
+	return false
+}
+
+func preserveAllocatedConfiguration(typ sdk.ServerType, allocated, returned map[string]any) error {
+	if returned == nil {
+		return nil
+	}
+	for _, allocation := range typ.PortAllocations {
+		if allocation.ConfigKey != "" {
+			returned[allocation.ConfigKey] = allocated[allocation.ConfigKey]
+		}
+		if allocation.CountConfigKey != "" && !sameConfigValue(allocated[allocation.CountConfigKey], returned[allocation.CountConfigKey]) {
+			return fmt.Errorf("provider changed core-owned port allocation count %q", allocation.CountConfigKey)
+		}
+		if allocation.HostConfigKey != "" && !sameConfigValue(allocated[allocation.HostConfigKey], returned[allocation.HostConfigKey]) {
+			return fmt.Errorf("provider changed core-owned endpoint host %q", allocation.HostConfigKey)
+		}
+		for key := range allocation.When {
+			if !sameConfigValue(allocated[key], returned[key]) {
+				return fmt.Errorf("provider changed endpoint allocation selector %q", key)
+			}
+		}
+	}
+	return nil
 }
 
 func (m *Manager) decorate(record *domain.Server) {

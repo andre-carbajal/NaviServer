@@ -207,7 +207,7 @@ func TestBedrockPackageRuntimeAcceptance(t *testing.T) {
 	}
 	imported, err := manager.Provision(context.Background(), serverapi.ProvisionRequest{
 		Name: "Bedrock import acceptance", PluginID: bedrock.ID, TypeID: bedrock.ID,
-		Version: gameVersion, Configuration: importConfig, ImportPath: importDir,
+		Version: gameVersion, Configuration: importConfig, InternalImportPath: importDir,
 	})
 	if err != nil {
 		t.Fatalf("import existing BDS through the installed Bedrock package: %v", err)

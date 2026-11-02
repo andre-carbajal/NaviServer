@@ -31,7 +31,7 @@ func TestPluginProvisionLongCallOperationIdentityAndDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	manifest := sdk.Manifest{SchemaVersion: 1, ID: "fixture", Name: "Fixture", Version: "1.0.0", NaviServerRange: "*", ProtocolMajor: 1, Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, EntryPoint: "plugin", Types: []sdk.ServerType{{ID: "native", Name: "Native", Configuration: sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"port": {Type: "integer", Default: 19132}}}}}}
+	manifest := sdk.Manifest{SchemaVersion: 1, ID: "fixture", Name: "Fixture", Version: "1.0.0", NaviServerRange: "*", ProtocolMajor: 1, Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, EntryPoint: "plugin", Types: []sdk.ServerType{{ID: "native", Name: "Native", Configuration: sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"port": {Type: "integer", Default: 19132}}}, PortAllocations: []sdk.PortAllocation{{Name: "game", Protocol: "tcp", ConfigKey: "port", Primary: true}}}}}
 	raw, _ := json.Marshal(manifest)
 	quoted, _ := json.Marshal(string(raw))
 	dir := filepath.Join(root, "package")
@@ -68,18 +68,19 @@ while True:
 		t.Fatal(err)
 	}
 	operation, err := os.ReadFile(filepath.Join(manager.ServersPath, record.FolderName, "operation"))
-	if err != nil || string(operation) != "job-identity" || record.Port != 19132 || record.Version != "native1" {
+	if err != nil || string(operation) != "job-identity" || record.Port < 25565 || record.Port > 25600 || record.Version != "native1" || len(record.Endpoints) != 1 || record.Endpoints[0].Port != record.Port {
 		t.Fatalf("%s %#v %v", operation, record, err)
 	}
-	if _, err = manager.Provision(ctx, ProvisionRequest{
+	override, err := manager.Provision(ctx, ProvisionRequest{
 		Name: "Invalid", PluginID: "fixture", TypeID: "native",
 		Configuration: map[string]any{"port": "not-a-port"},
-	}); err == nil || !strings.Contains(err.Error(), "configuration") {
-		t.Fatalf("invalid declared configuration was accepted: %v", err)
+	})
+	if err != nil || override.Port < 25565 || override.Port > 25600 || len(override.Endpoints) != 1 || override.Endpoints[0].Port != override.Port {
+		t.Fatalf("manual core-owned port was not replaced by a consistent allocation: %+v %v", override, err)
 	}
 	entries, err := os.ReadDir(manager.ServersPath)
-	if err != nil || len(entries) != 1 {
-		t.Fatalf("invalid configuration created a server directory: %d entries, %v", len(entries), err)
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("expected exactly two successful server directories: %d entries, %v", len(entries), err)
 	}
 }
 
@@ -98,7 +99,7 @@ func TestPluginProvisionFailureCleansNewStageButPreservesFailedImport(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	manifest := sdk.Manifest{SchemaVersion: 1, ID: "fixture", Name: "Fixture", Version: "1.0.0", NaviServerRange: "*", ProtocolMajor: 1, Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, EntryPoint: "plugin", Types: []sdk.ServerType{{ID: "native", Name: "Native", Configuration: sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"mode": {Type: "string"}}}}}}
+	manifest := sdk.Manifest{SchemaVersion: 1, ID: "fixture", Name: "Fixture", Version: "1.0.0", NaviServerRange: "*", ProtocolMajor: 1, Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, EntryPoint: "plugin", Types: []sdk.ServerType{{ID: "native", Name: "Native", Configuration: sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"mode": {Type: "string"}}}, PortAllocations: []sdk.PortAllocation{}}}}
 	manifestJSON, _ := json.Marshal(manifest)
 	quotedManifest, _ := json.Marshal(string(manifestJSON))
 	dir := filepath.Join(root, "package")
@@ -170,7 +171,7 @@ while True:
 	if err = os.WriteFile(original, []byte("original"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = manager.Provision(context.Background(), ProvisionRequest{Name: "Imported", PluginID: manifest.ID, TypeID: "native", ImportPath: importDir}); err == nil || !strings.Contains(err.Error(), "fixture import failure") {
+	if _, err = manager.Provision(context.Background(), ProvisionRequest{Name: "Imported", PluginID: manifest.ID, TypeID: "native", InternalImportPath: importDir}); err == nil || !strings.Contains(err.Error(), "fixture import failure") {
 		t.Fatalf("expected provider import failure, got %v", err)
 	}
 	if got, err := os.ReadFile(original); err != nil || string(got) != "original" {
@@ -191,7 +192,7 @@ while True:
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error, 1)
 		go func(tc struct{ id, importPath string }) {
-			_, err := manager.Provision(ctx, ProvisionRequest{Name: "Cancelled", PluginID: manifest.ID, TypeID: "native", Configuration: map[string]any{"mode": "cancel"}, ImportPath: tc.importPath, OperationID: tc.id})
+			_, err := manager.Provision(ctx, ProvisionRequest{Name: "Cancelled", PluginID: manifest.ID, TypeID: "native", Configuration: map[string]any{"mode": "cancel"}, InternalImportPath: tc.importPath, OperationID: tc.id})
 			done <- err
 		}(tc)
 		select {

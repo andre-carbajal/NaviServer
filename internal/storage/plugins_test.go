@@ -183,3 +183,35 @@ func TestPluginServerConfigurationAndProtocolEndpointsPersist(t *testing.T) {
 		t.Fatalf("plugin contract did not round-trip: %#v", got)
 	}
 }
+
+func TestServerEndpointRefreshPreservesPrimaryScalarAndBackfillsLegacyRows(t *testing.T) {
+	s, err := NewGormStore(filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	assigned := []sdk.Endpoint{
+		{Name: "gameplay", Protocol: "udp", Port: 19143},
+		{Name: "signaling", Protocol: "tcp", Port: 19132},
+	}
+	if err = s.SaveServer(&domain.Server{ID: "allocated", Name: "Allocated", Port: 19132, Endpoints: assigned, Status: "STOPPED"}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.UpdateServerEndpoints("allocated", assigned); err != nil {
+		t.Fatal(err)
+	}
+	allocated, err := s.GetServerByID("allocated")
+	if err != nil || allocated == nil || allocated.Port != 19132 {
+		t.Fatalf("primary scalar was replaced by the first endpoint: %+v %v", allocated, err)
+	}
+	if err = s.SaveServer(&domain.Server{ID: "legacy", Name: "Legacy", Status: "STOPPED"}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.UpdateServerEndpoints("legacy", []sdk.Endpoint{{Name: "game", Protocol: "tcp", Port: 19150}}); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := s.GetServerByID("legacy")
+	if err != nil || legacy == nil || legacy.Port != 19150 {
+		t.Fatalf("legacy scalar was not backfilled from its first endpoint: %+v %v", legacy, err)
+	}
+}

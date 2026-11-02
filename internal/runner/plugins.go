@@ -146,6 +146,9 @@ func (s *Supervisor) pluginCommand(srv *domain.Server, directory string) (plugin
 		if err := validateExecutionEndpoints(endpoints); err != nil {
 			return pluginExecution{}, err
 		}
+		if srv.Endpoints != nil && !sameEndpoints(srv.Endpoints, endpoints) {
+			return pluginExecution{}, fmt.Errorf("execution endpoints do not match the server's persisted allocation")
+		}
 		if err := s.Store.UpdateServerEndpoints(srv.ID, endpoints); err != nil {
 			return pluginExecution{}, err
 		}
@@ -157,6 +160,9 @@ func (s *Supervisor) pluginCommand(srv *domain.Server, directory string) (plugin
 	}
 	if err := validateExecutionEndpoints(plan.Endpoints); err != nil {
 		return pluginExecution{}, err
+	}
+	if srv.Endpoints != nil && !sameEndpoints(srv.Endpoints, plan.Endpoints) {
+		return pluginExecution{}, fmt.Errorf("execution endpoints do not match the server's persisted allocation")
 	}
 	if runPreparation != nil {
 		if err := runPreparation(); err != nil {
@@ -180,13 +186,18 @@ func (s *Supervisor) pluginCommand(srv *domain.Server, directory string) (plugin
 }
 
 func validateExecutionEndpoints(endpoints []sdk.Endpoint) error {
-	for _, endpoint := range endpoints {
+	for i, endpoint := range endpoints {
 		end := endpoint.PortEnd
 		if end == 0 {
 			end = endpoint.Port
 		}
 		if endpoint.Port < 1 || end < endpoint.Port || end > 65535 {
 			return fmt.Errorf("invalid endpoint port range")
+		}
+		for _, prior := range endpoints[:i] {
+			if sdk.EndpointsOverlap(endpoint, prior) {
+				return fmt.Errorf("endpoint %s overlaps endpoint %s", endpoint.Name, prior.Name)
+			}
 		}
 		for port := endpoint.Port; port <= end; port++ {
 			address := net.JoinHostPort(endpoint.Host, strconv.Itoa(port))
@@ -209,6 +220,38 @@ func validateExecutionEndpoints(endpoints []sdk.Endpoint) error {
 		}
 	}
 	return nil
+}
+
+func sameEndpoints(left, right []sdk.Endpoint) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	matched := make([]bool, len(right))
+	for _, a := range left {
+		aEnd := a.PortEnd
+		if aEnd == 0 {
+			aEnd = a.Port
+		}
+		found := false
+		for i, b := range right {
+			if matched[i] {
+				continue
+			}
+			bEnd := b.PortEnd
+			if bEnd == 0 {
+				bEnd = b.Port
+			}
+			if a.Name == b.Name && a.Protocol == b.Protocol && a.Host == b.Host && a.Port == b.Port && aEnd == bEnd {
+				matched[i] = true
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Supervisor) recipePlan(srv *domain.Server, directory string) (sdk.ExecutionPlan, int, error) {
@@ -321,16 +364,8 @@ func (s *Supervisor) reserveEndpoints(id string, endpoints []sdk.Endpoint) (func
 			continue
 		}
 		for _, endpoint := range endpoints {
-			end := endpoint.PortEnd
-			if end == 0 {
-				end = endpoint.Port
-			}
 			for _, prior := range reserved {
-				priorEnd := prior.PortEnd
-				if priorEnd == 0 {
-					priorEnd = prior.Port
-				}
-				if endpoint.Protocol == prior.Protocol && endpoint.Port <= priorEnd && prior.Port <= end {
+				if sdk.EndpointsOverlap(endpoint, prior) {
 					return nil, fmt.Errorf("endpoint %s overlaps running server %s", endpoint.Name, other)
 				}
 			}
