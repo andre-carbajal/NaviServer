@@ -16,6 +16,11 @@ import (
 
 const MaxMessageBytes = 16 << 20
 
+// RPCCodeUnsupportedHost identifies a plugin operation that cannot run on the
+// current host platform. The daemon replaces the plugin-provided message with
+// core-authored compatibility guidance.
+const RPCCodeUnsupportedHost = -32001
+
 var (
 	ErrDisconnected           = errors.New("plugin disconnected; interrupted mutations must be reconciled, not replayed")
 	ErrCancelUnacknowledged   = errors.New("plugin did not acknowledge operation cancellation")

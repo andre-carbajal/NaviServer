@@ -75,17 +75,17 @@ func accepted(c sdk.ServerContext) bool {
 }
 func (a *Adapter) host() error {
 	if a.Arch != "amd64" {
-		return errors.New("BDS requires an x86_64 host")
+		return &sdk.RPCError{Code: sdk.RPCCodeUnsupportedHost, Message: "BDS requires an x86_64 host"}
 	}
 	if a.OS == "windows" {
 		return nil
 	}
 	if a.OS != "linux" || a.Distribution != "ubuntu" {
-		return errors.New("BDS requires Windows or Ubuntu 22.04+; this host is unsupported")
+		return &sdk.RPCError{Code: sdk.RPCCodeUnsupportedHost, Message: "BDS requires Windows or Ubuntu 22.04+; this host is unsupported"}
 	}
 	v, err := strconv.ParseFloat(a.DistributionVersion, 64)
 	if err != nil || v < 22.04 {
-		return errors.New("BDS requires Ubuntu 22.04 or newer")
+		return &sdk.RPCError{Code: sdk.RPCCodeUnsupportedHost, Message: "BDS requires Ubuntu 22.04 or newer"}
 	}
 	return nil
 }

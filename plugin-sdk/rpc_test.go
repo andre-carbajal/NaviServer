@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -184,6 +185,9 @@ func TestSchemaDefaultsValidationRedaction(t *testing.T) {
 	if RedactConfiguration(s, v)["password"] != "[REDACTED]" {
 		t.Fatal("secret leaked")
 	}
+	if got := RedactConfiguration(s, map[string]any{"undeclared": "hidden"}); len(got) != 0 {
+		t.Fatalf("undeclared value leaked: %#v", got)
+	}
 	v["port"] = "bad"
 	if ValidateConfiguration(s, v) == nil {
 		t.Fatal("invalid integer accepted")
@@ -238,6 +242,31 @@ func TestBidirectionalReverseCallsAndTypedErrors(t *testing.T) {
 		t.Fatalf("typed core error lost: %v", err)
 	}
 }
+
+func TestWrappedRPCErrorCodeSurvivesTransport(t *testing.T) {
+	if RPCCodeUnsupportedHost != -32001 {
+		t.Fatalf("unsupported-host wire code changed: %d", RPCCodeUnsupportedHost)
+	}
+	cr, sw := io.Pipe()
+	sr, cw := io.Pipe()
+	defer cr.Close()
+	defer sw.Close()
+	defer sr.Close()
+	defer cw.Close()
+	host := NewClient(cr, cw)
+	defer host.Close()
+	go Serve(context.Background(), sr, sw, func(context.Context, string, json.RawMessage) (any, error) {
+		return nil, fmt.Errorf("adapter context: %w", &RPCError{Code: RPCCodeUnsupportedHost, Message: "host unsupported"})
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	err := host.Call(ctx, "provision.install", nil, nil)
+	var typed *RPCError
+	if !errors.As(err, &typed) || typed.Code != RPCCodeUnsupportedHost {
+		t.Fatalf("wrapped typed RPC code did not survive transport: %v", err)
+	}
+}
+
 func TestServeContextCancellationReturns(t *testing.T) {
 	r, w := io.Pipe()
 	defer r.Close()
@@ -281,5 +310,20 @@ func TestManifestRejectsPrivateResourcesAndUndeclaredOperations(t *testing.T) {
 	m.Operations = append(append([]OperationDescriptor{}, base.Operations...), base.Operations[0])
 	if ValidateManifest(m) == nil {
 		t.Fatal("duplicate operation accepted")
+	}
+}
+
+func TestManifestAcceptsPluginConfigurationSchemaAndRejectsNonObject(t *testing.T) {
+	manifest := Manifest{SchemaVersion: 1, ProtocolMajor: 1, ID: "test", Name: "Test", Version: "1.0.0", NaviServerRange: "*", EntryPoint: "plugin", Platforms: []Platform{{OS: "linux", Arch: "amd64"}}, Types: []ServerType{{ID: "game", Name: "Game", Configuration: Schema{Type: "object"}}}, PluginConfiguration: &Schema{Type: "object", Properties: map[string]Schema{"apiKey": {Type: "string", Secret: true}}}}
+	if err := ValidateManifest(manifest); err != nil {
+		t.Fatal(err)
+	}
+	manifest.PluginConfiguration.Type = "string"
+	if err := ValidateManifest(manifest); err == nil {
+		t.Fatal("non-object plugin configuration accepted")
+	}
+	manifest.PluginConfiguration = &Schema{Type: "object", Properties: map[string]Schema{"apiKey": {Type: "string", Secret: true, Default: "must-not-leak"}}}
+	if err := ValidateManifest(manifest); err == nil {
+		t.Fatal("secret schema default accepted")
 	}
 }

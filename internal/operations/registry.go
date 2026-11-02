@@ -4,16 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
-	"github.com/google/uuid"
 	"math"
 	"sync"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	"github.com/google/uuid"
 )
 
 var (
 	ErrIdempotencyConflict    = errors.New("idempotency key was already used with a different request")
 	ErrReconciliationRequired = errors.New("operation requires data reconciliation")
 )
+
+const unsupportedHostJobError = "This plugin cannot install or run servers on the current operating system or architecture. Check the plugin supported platforms. No automatic retry."
 
 type Job struct {
 	ID        string  `json:"id"`
@@ -190,12 +193,21 @@ func (r *Registry) run(job *Job, ctx context.Context, run func(context.Context, 
 		case errors.Is(err, context.Canceled):
 			job.State = "cancelled"
 			job.ErrorCode = "cancelled"
+		case isUnsupportedHost(err):
+			job.State = "failed"
+			job.ErrorCode = "unsupported_host"
+			job.Error = unsupportedHostJobError
 		default:
 			job.State = "failed"
 			job.ErrorCode = "operation_failed"
 		}
 		r.persistTerminalLocked(job)
 	}()
+}
+
+func isUnsupportedHost(err error) bool {
+	var rpcError *sdk.RPCError
+	return errors.As(err, &rpcError) && rpcError != nil && rpcError.Code == sdk.RPCCodeUnsupportedHost
 }
 
 func (r *Registry) persistTerminalLocked(job *Job) {

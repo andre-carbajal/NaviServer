@@ -72,6 +72,10 @@ func TestUnsupportedHostBeforeNetwork(t *testing.T) {
 	if e == nil || *n != 0 {
 		t.Fatalf("e=%v requests=%d", e, *n)
 	}
+	var rpcError *sdk.RPCError
+	if !errors.As(e, &rpcError) || rpcError.Code != sdk.RPCCodeUnsupportedHost || rpcError.Message != "BDS requires Windows or Ubuntu 22.04+; this host is unsupported" {
+		t.Fatalf("unsupported host did not return its stable safe RPC code: %v", e)
+	}
 }
 func TestInstallPlanAndUpdatePreserveData(t *testing.T) {
 	a, _ := fixture(t, map[string]string{"bedrock_server": "#!/bin/sh\necho Server started\n", "server.properties": "provider-default"})

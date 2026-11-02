@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 )
 
 type failingPersistence struct{}
@@ -183,18 +185,37 @@ func TestProgressAndCancellationStayScopedAcrossConcurrentProvisionAndUpdateJobs
 
 func TestInterruptionFailureAndDaemonCancellation(t *testing.T) {
 	r := New(context.Background())
+	defer r.Close()
+	unsupportedHost := &sdk.RPCError{Code: sdk.RPCCodeUnsupportedHost, Message: "unsupported host; PLUGIN_RAW_SECRET"}
 	for _, tc := range []struct {
+		name        string
 		err         error
 		state, code string
-	}{{sdk.ErrDisconnected, "interrupted", "plugin_disconnected"}, {errors.New("token=secret"), "failed", "operation_failed"}} {
-		j, err := r.Start("install", "plugin", "owner", func(context.Context, string) (any, error) { return nil, tc.err })
-		if err != nil {
-			t.Fatal(err)
-		}
-		done := awaitJob(t, r, j.ID, tc.state)
-		if done.ErrorCode != tc.code || strings.Contains(done.Error, "secret") {
-			t.Fatal(done)
-		}
+		wantError   string
+	}{
+		{name: "disconnect", err: sdk.ErrDisconnected, state: "interrupted", code: "plugin_disconnected"},
+		{name: "generic failure", err: errors.New("token=secret"), state: "failed", code: "operation_failed"},
+		{name: "wrapped unsupported host", err: fmt.Errorf("provider context: %w", unsupportedHost), state: "failed", code: "unsupported_host", wantError: unsupportedHostJobError},
+		{name: "reconciliation takes precedence", err: errors.Join(ErrReconciliationRequired, unsupportedHost), state: "failed", code: "reconciliation_required"},
+		{name: "disconnect takes precedence", err: errors.Join(sdk.ErrDisconnected, unsupportedHost), state: "interrupted", code: "plugin_disconnected"},
+		{name: "cancel takes precedence", err: errors.Join(context.Canceled, unsupportedHost), state: "cancelled", code: "cancelled"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			j, err := r.Start("install", "plugin", "owner", func(context.Context, string) (any, error) { return nil, tc.err })
+			if err != nil {
+				t.Fatal(err)
+			}
+			done := awaitJob(t, r, j.ID, tc.state)
+			if done.ErrorCode != tc.code || strings.Contains(done.Error, "secret") || strings.Contains(done.Error, "PLUGIN_RAW_SECRET") {
+				t.Fatalf("unexpected job failure detail: %+v", done)
+			}
+			if tc.wantError != "" && done.Error != tc.wantError {
+				t.Fatalf("unsupported-host guidance was not core-authored: %+v", done)
+			}
+			if tc.wantError == "" && done.Error == unsupportedHostJobError {
+				t.Fatalf("unsupported-host error overrode higher-priority outcome %s: %+v", tc.code, done)
+			}
+		})
 	}
 	j, err := r.Start("install", "plugin", "owner", func(ctx context.Context, _ string) (any, error) { <-ctx.Done(); return nil, ctx.Err() })
 	if err != nil {
