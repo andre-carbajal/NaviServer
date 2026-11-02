@@ -9,9 +9,12 @@ import (
 	"errors"
 	"fmt"
 	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -39,6 +42,79 @@ func packageFixtureManifest(t *testing.T, m sdk.Manifest, extra string) []byte {
 	z.Close()
 	return b.Bytes()
 }
+
+func packageFixtureWithIcon(t *testing.T, m sdk.Manifest, icon []byte) []byte {
+	t.Helper()
+	b := bytes.Buffer{}
+	z := zip.NewWriter(&b)
+	raw, _ := json.Marshal(m)
+	for name, data := range map[string][]byte{"manifest.json": raw, "plugin": []byte("fixture"), m.Icon: icon} {
+		w, err := z.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestPackageExtractionValidatesBundledPNGIcons(t *testing.T) {
+	manifest := sdk.Manifest{SchemaVersion: sdk.SchemaVersion, ProtocolMajor: sdk.ProtocolMajor, ID: "test", Name: "Test", Version: "1.0.0", NaviServerRange: "*", EntryPoint: "plugin", Icon: "assets/icon.png", Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, Types: []sdk.ServerType{{ID: "test", Name: "Test", Configuration: sdk.Schema{Type: "object"}}}}
+	if _, err := extractPackage(packageFixtureManifest(t, manifest, ""), t.TempDir()); err == nil {
+		t.Fatal("accepted package with missing declared icon")
+	}
+	if _, err := extractPackage(packageFixtureWithIcon(t, manifest, []byte("not a PNG")), t.TempDir()); err == nil {
+		t.Fatal("accepted invalid PNG icon")
+	}
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := extractPackage(packageFixtureWithIcon(t, manifest, encoded.Bytes()), t.TempDir()); err != nil {
+		t.Fatalf("valid bundled PNG rejected: %v", err)
+	}
+}
+
+func TestServerTypeRegistryIncludesEffectiveIconAndPluginVersion(t *testing.T) {
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for name := range map[string]bool{"plugin.png": true, "custom.png": true} {
+		if err := os.WriteFile(filepath.Join(dir, name), encoded.Bytes(), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manager, err := NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := sdk.Manifest{ID: "icon-plugin", Version: "1.2.3", Icon: "plugin.png", Types: []sdk.ServerType{
+		{ID: "default", Name: "Default", Configuration: sdk.Schema{Type: "object"}},
+		{ID: "custom", Name: "Custom", Icon: "custom.png", Configuration: sdk.Schema{Type: "object"}},
+	}}
+	if err := manager.RegisterBuiltin(manifest, dir); err != nil {
+		t.Fatal(err)
+	}
+	types, err := manager.ServerTypes()
+	if err != nil || len(types) != 2 {
+		t.Fatalf("type registry unavailable: %#v, %v", types, err)
+	}
+	byType := map[string]TypeRegistration{}
+	for _, serverType := range types {
+		byType[serverType.TypeID] = serverType
+	}
+	if byType["default"].PluginVersion != "1.2.3" || byType["default"].Icon != "plugin.png" || byType["custom"].PluginVersion != "1.2.3" || byType["custom"].Icon != "custom.png" {
+		t.Fatalf("registry did not carry version/effective icon metadata: %#v", types)
+	}
+}
+
 func TestPackageExtraction(t *testing.T) {
 	m, e := extractPackage(packageFixture(t, ""), t.TempDir())
 	if e != nil || m.ID != "test" {

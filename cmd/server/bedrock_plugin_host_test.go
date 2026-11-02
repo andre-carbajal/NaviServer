@@ -30,6 +30,7 @@ func TestBedrockPluginProcessContractAndUnsupportedHostGate(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build the actual Bedrock adapter process: %v %s", err, output)
 	}
+	writeBuiltinIconAssets(t, bedrock.ID, packageDir)
 	platform, err := plugins.NewManager(filepath.Join(root, "plugins"))
 	if err != nil {
 		t.Fatal(err)

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { PluginIcon } from '../components/plugins/PluginIcon';
 import { SchemaForm } from '../components/plugins/SchemaForm';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
@@ -135,8 +136,17 @@ function PluginCard({
   };
   return (
     <article className="tw:grid tw:gap-3 tw:rounded-lg tw:border tw:border-border tw:p-4">
-      <h2>
-        {record.manifest.name} <small>{record.version}</small>
+      <h2 className="tw:flex tw:items-center tw:gap-3">
+        <PluginIcon
+          key={`${record.manifest.id}/${record.manifest.version}/${record.manifest.icon}`}
+          pluginId={record.manifest.id}
+          version={record.manifest.version}
+          icon={record.manifest.icon}
+          name={record.manifest.name}
+        />
+        <span>
+          {record.manifest.name} <small>{record.version}</small>
+        </span>
       </h2>
       <p>
         {record.source || 'Bundled plugin'} · {record.status}

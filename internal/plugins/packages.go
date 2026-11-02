@@ -41,13 +41,16 @@ type Record struct {
 	Deferred        string               `json:"deferred,omitempty"`
 }
 type TypeRegistration struct {
-	PluginID      string           `json:"pluginId"`
-	ProviderID    string           `json:"providerId,omitempty"`
-	TypeID        string           `json:"typeId"`
-	Name          string           `json:"name"`
-	Configuration sdk.Schema       `json:"configuration"`
-	Capabilities  sdk.Capabilities `json:"capabilities"`
-	Recipe        *gamerecipes.Ref `json:"recipe,omitempty"`
+	PluginID        string               `json:"pluginId"`
+	PluginVersion   string               `json:"pluginVersion,omitempty"`
+	ProviderID      string               `json:"providerId,omitempty"`
+	TypeID          string               `json:"typeId"`
+	Name            string               `json:"name"`
+	Icon            string               `json:"icon,omitempty"`
+	Configuration   sdk.Schema           `json:"configuration"`
+	Capabilities    sdk.Capabilities     `json:"capabilities"`
+	PortAllocations []sdk.PortAllocation `json:"portAllocations"`
+	Recipe          *gamerecipes.Ref     `json:"recipe,omitempty"`
 }
 type RecipeProvider struct {
 	Record  Record
@@ -138,7 +141,11 @@ func (m *Manager) ServerTypes() ([]TypeRegistration, error) {
 	result := make([]TypeRegistration, 0)
 	for _, record := range m.state.Records {
 		for _, item := range record.Manifest.Types {
-			result = append(result, TypeRegistration{PluginID: record.Manifest.ID, TypeID: item.ID, Name: item.Name, Configuration: item.Configuration, Capabilities: item.Capabilities})
+			icon := item.Icon
+			if icon == "" {
+				icon = record.Manifest.Icon
+			}
+			result = append(result, TypeRegistration{PluginID: record.Manifest.ID, PluginVersion: record.Manifest.Version, TypeID: item.ID, Name: item.Name, Icon: icon, Configuration: item.Configuration, Capabilities: item.Capabilities, PortAllocations: item.PortAllocations})
 		}
 	}
 	m.mu.Unlock()
@@ -158,7 +165,7 @@ func (m *Manager) ServerTypes() ([]TypeRegistration, error) {
 			item := revision.ServerType()
 			provider := m.resolveRecipeProvider(revision)
 			item.Capabilities = recipeCapabilities(revision.Document.Capabilities, provider)
-			registration := TypeRegistration{PluginID: gamerecipes.ProviderID, TypeID: item.ID, Name: item.Name, Configuration: item.Configuration, Capabilities: item.Capabilities, Recipe: ptrRecipeRef(revision.Ref())}
+			registration := TypeRegistration{PluginID: gamerecipes.ProviderID, TypeID: item.ID, Name: item.Name, Configuration: item.Configuration, Capabilities: item.Capabilities, PortAllocations: item.PortAllocations, Recipe: ptrRecipeRef(revision.Ref())}
 			if provider != nil {
 				registration.ProviderID = provider.Record.Manifest.ID
 			}
@@ -534,6 +541,9 @@ func (m *Manager) RegisterBuiltin(manifest sdk.Manifest, dir string) error {
 	m.typeMu.Lock()
 	defer m.typeMu.Unlock()
 	if err := m.validateManifestTypeIDs(manifest); err != nil {
+		return err
+	}
+	if err := validateManifestIcons(manifest, dir); err != nil {
 		return err
 	}
 	m.mu.Lock()
@@ -1044,6 +1054,9 @@ func extractPackage(b []byte, dir string) (sdk.Manifest, error) {
 		if e != nil || !info.Mode().IsRegular() {
 			return m, errors.New("missing manifest resource")
 		}
+	}
+	if e = validateManifestIcons(m, dir); e != nil {
+		return m, e
 	}
 	return m, nil
 }

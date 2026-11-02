@@ -27,6 +27,18 @@ export interface Capabilities {
   addons: boolean;
   metrics?: MetricDescriptor[];
 }
+export interface PortAllocation {
+  name: string;
+  protocol: 'tcp' | 'udp';
+  configKey?: string;
+  countConfigKey?: string;
+  host?: string;
+  hostConfigKey?: string;
+  when?: Record<string, unknown>;
+  port?: number;
+  count?: number;
+  primary?: boolean;
+}
 export interface UIContribution {
   id: string;
   title: string;
@@ -39,11 +51,14 @@ export interface UIContribution {
 }
 export interface ServerType {
   pluginId: string;
+  pluginVersion?: string;
   providerId?: string;
   typeId: string;
   name: string;
+  icon?: string;
   configuration: Schema;
   capabilities: Capabilities;
+  portAllocations?: PortAllocation[];
   recipe?: RecipeRef;
 }
 export interface RecipeRef {
@@ -56,10 +71,12 @@ export interface PluginRecord {
     id: string;
     name: string;
     version: string;
+    icon?: string;
     platforms: { os: string; arch: string }[];
     types: {
       id: string;
       name: string;
+      icon?: string;
       configuration: Schema;
       capabilities: Capabilities;
     }[];
@@ -82,6 +99,7 @@ export interface ConfigurationResult {
   configuration: Record<string, unknown>;
   revision: number;
   schema?: Schema;
+  portAllocations?: PortAllocation[];
 }
 
 export interface PluginJob {
@@ -106,5 +124,4 @@ export interface CreationDraft {
   name: string;
   version: string;
   configuration: Record<string, unknown>;
-  importPath?: string;
 }

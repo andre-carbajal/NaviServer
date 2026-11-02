@@ -1,9 +1,12 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	"image"
+	"image/png"
 	"naviserver/internal/backup"
 	"naviserver/internal/domain"
 	"naviserver/internal/plugins"
@@ -266,6 +269,59 @@ func TestPluginAssetsExcludeExecutableAndUndeclaredSecrets(t *testing.T) {
 		h.Assets(rec, r)
 		if rec.Code != tt.code {
 			t.Fatalf("%s got %d: %s", tt.path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestPluginIconsServeOnlyDeclaredValidatedPNGs(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	var icon bytes.Buffer
+	if err := png.Encode(&icon, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"plugin.png", "type.png", "other.png"} {
+		if err := os.WriteFile(filepath.Join(dir, "assets", name), icon.Bytes(), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest := sdk.Manifest{SchemaVersion: sdk.SchemaVersion, ProtocolMajor: sdk.ProtocolMajor, ID: "icon-plugin", Name: "Icon Plugin", Version: "1.2.3", EntryPoint: "plugin", Icon: "assets/plugin.png", Types: []sdk.ServerType{{ID: "icon-game", Name: "Icon Game", Icon: "assets/type.png", Configuration: sdk.Schema{Type: "object"}}}}
+	if err := h.Manager.Plugins.RegisterBuiltin(manifest, dir); err != nil {
+		t.Fatal(err)
+	}
+	typesResponse := httptest.NewRecorder()
+	h.Types(typesResponse, httptest.NewRequest(http.MethodGet, "/server-types", nil))
+	var types []plugins.TypeRegistration
+	if typesResponse.Code != http.StatusOK || json.Unmarshal(typesResponse.Body.Bytes(), &types) != nil {
+		t.Fatalf("server type registry failed: %d %s", typesResponse.Code, typesResponse.Body.String())
+	}
+	var found *plugins.TypeRegistration
+	for i := range types {
+		if types[i].TypeID == "icon-game" {
+			found = &types[i]
+		}
+	}
+	if found == nil || found.PluginVersion != "1.2.3" || found.Icon != "assets/type.png" {
+		t.Fatalf("type icon metadata missing or wrong: %#v", found)
+	}
+	for _, tc := range []struct {
+		path string
+		code int
+	}{{"assets/plugin.png", http.StatusOK}, {"assets/type.png", http.StatusOK}, {"assets/other.png", http.StatusNotFound}} {
+		r := httptest.NewRequest(http.MethodGet, "/plugin-assets/icon-plugin/1.2.3/"+tc.path, nil)
+		r.SetPathValue("id", "icon-plugin")
+		r.SetPathValue("version", "1.2.3")
+		r.SetPathValue("path", tc.path)
+		response := httptest.NewRecorder()
+		h.Assets(response, r)
+		if response.Code != tc.code {
+			t.Fatalf("%s returned %d, want %d", tc.path, response.Code, tc.code)
+		}
+		if tc.code == http.StatusOK && (response.Header().Get("Content-Type") != "image/png" || response.Header().Get("X-Content-Type-Options") != "nosniff" || !bytes.Equal(response.Body.Bytes(), icon.Bytes())) {
+			t.Fatalf("unsafe or transformed icon response: headers=%v", response.Header())
 		}
 	}
 }

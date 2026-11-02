@@ -65,6 +65,7 @@ func TestJavaRuntimeAcceptance(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build default Java adapter: %v %s", err, output)
 	}
+	writeBuiltinIconAssets(t, java.ID, builtin)
 
 	root, manager, supervisor, backups, store := startupFixture(t)
 	runtimes := filepath.Join(root, "runtimes")

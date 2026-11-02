@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -208,6 +209,9 @@ func ValidateManifest(m Manifest) error {
 	if m.EntryPoint == "" || filepath.IsAbs(m.EntryPoint) || strings.Contains(m.EntryPoint, "\\") || strings.Contains(m.EntryPoint, ":") || filepath.Clean(m.EntryPoint) == ".." || strings.HasPrefix(filepath.Clean(m.EntryPoint), "../") {
 		return fmt.Errorf("invalid entrypoint")
 	}
+	if m.Icon != "" && (!safeIconPath(m.Icon) || m.Icon == m.EntryPoint) {
+		return fmt.Errorf("invalid manifest icon path")
+	}
 	if len(m.Platforms) == 0 || (len(m.Types) == 0 && len(m.ProviderBindings) == 0) {
 		return fmt.Errorf("missing platforms or server types/provider bindings")
 	}
@@ -224,8 +228,14 @@ func ValidateManifest(m Manifest) error {
 		if !identifier.MatchString(t.ID) || t.Name == "" || seen[t.ID] {
 			return fmt.Errorf("invalid/duplicate server type")
 		}
+		if t.Icon != "" && (!safeIconPath(t.Icon) || t.Icon == m.EntryPoint) {
+			return fmt.Errorf("invalid server type icon path")
+		}
 		seen[t.ID] = true
 		if err := ValidateSchema(t.Configuration); err != nil {
+			return fmt.Errorf("type %s: %w", t.ID, err)
+		}
+		if err := ValidatePortAllocations(t); err != nil {
 			return fmt.Errorf("type %s: %w", t.ID, err)
 		}
 		if err := ValidateMetricDescriptors(t.Capabilities.Metrics); err != nil {
@@ -334,8 +344,135 @@ func ValidateManifest(m Manifest) error {
 	}
 	return nil
 }
+
+// ValidatePortAllocations checks the manifest-owned mapping from core-allocated
+// endpoints to server configuration. A nil declaration remains valid for
+// legacy manifests; new server creation rejects it at the core boundary.
+func ValidatePortAllocations(t ServerType) error {
+	seen := map[string]bool{}
+	mappedKeys := map[string]bool{}
+	allocationsByConfigKey := map[string][]PortAllocation{}
+	controlKeys := map[string]bool{}
+	for _, allocation := range t.PortAllocations {
+		if !identifier.MatchString(allocation.Name) || seen[allocation.Name] || (allocation.Protocol != "tcp" && allocation.Protocol != "udp") {
+			return fmt.Errorf("invalid or duplicate port allocation")
+		}
+		seen[allocation.Name] = true
+		dynamic := allocation.ConfigKey != ""
+		if dynamic == (allocation.Port != 0) || (!dynamic && (allocation.Count != 0 || allocation.CountConfigKey != "")) {
+			return fmt.Errorf("port allocation must map one config key or one fixed port")
+		}
+		if !dynamic {
+			if allocation.Port < 1 || allocation.Port > 65535 {
+				return fmt.Errorf("fixed endpoint port must be 1..65535")
+			}
+		} else {
+			property, ok := t.Configuration.Properties[allocation.ConfigKey]
+			if !ok || (property.Type != "integer" && property.Type != "string") {
+				return fmt.Errorf("port allocation config key must be a declared integer or string")
+			}
+			if property.Secret || len(property.Enum) != 0 {
+				return fmt.Errorf("port allocation config key must be a non-secret, non-enum property")
+			}
+			mappedKeys[allocation.ConfigKey] = true
+			allocationsByConfigKey[allocation.ConfigKey] = append(allocationsByConfigKey[allocation.ConfigKey], allocation)
+			if allocation.CountConfigKey != "" {
+				countProperty, ok := t.Configuration.Properties[allocation.CountConfigKey]
+				if allocation.Count != 0 || !ok || countProperty.Type != "integer" || countProperty.Secret || allocation.CountConfigKey == allocation.ConfigKey {
+					return fmt.Errorf("port allocation count key must be a declared integer")
+				}
+				controlKeys[allocation.CountConfigKey] = true
+			} else if allocation.Count < 0 || allocation.Count > 65535 {
+				return fmt.Errorf("port allocation count must be 1..65535")
+			}
+			if property.Type == "integer" && (allocation.Count > 1 || allocation.CountConfigKey != "") {
+				return fmt.Errorf("integer port config keys can only allocate one port")
+			}
+		}
+		if allocation.Host != "" && allocation.HostConfigKey != "" {
+			return fmt.Errorf("port allocation cannot specify both host and host config key")
+		}
+		if allocation.HostConfigKey != "" {
+			if hostProperty, ok := t.Configuration.Properties[allocation.HostConfigKey]; !ok || hostProperty.Type != "string" || hostProperty.Secret || allocation.HostConfigKey == allocation.ConfigKey {
+				return fmt.Errorf("port allocation host key must be a declared string")
+			}
+			controlKeys[allocation.HostConfigKey] = true
+		}
+		for key, value := range allocation.When {
+			property, ok := t.Configuration.Properties[key]
+			if !ok || !conditionMatchesSchema(property, value) || key == allocation.ConfigKey {
+				return fmt.Errorf("port allocation condition must match a declared config property")
+			}
+			controlKeys[key] = true
+		}
+	}
+	for key := range mappedKeys {
+		if controlKeys[key] {
+			return fmt.Errorf("port allocation config key %q cannot also control another allocation", key)
+		}
+		allocations := allocationsByConfigKey[key]
+		for i := range allocations {
+			for j := 0; j < i; j++ {
+				if !portAllocationConditionsDisjoint(allocations[i].When, allocations[j].When) {
+					return fmt.Errorf("port allocation config key %q is mapped by simultaneously active endpoints", key)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func portAllocationConditionsDisjoint(left, right map[string]any) bool {
+	for key, expected := range left {
+		if other, ok := right[key]; ok && fmt.Sprint(expected) != fmt.Sprint(other) {
+			return true
+		}
+	}
+	return false
+}
+
+func conditionMatchesSchema(schema Schema, value any) bool {
+	valid := false
+	switch schema.Type {
+	case "string":
+		_, valid = value.(string)
+	case "boolean":
+		_, valid = value.(bool)
+	case "integer":
+		switch number := value.(type) {
+		case int:
+			valid = true
+		case float64:
+			valid = number == float64(int(number))
+		}
+	}
+	if !valid {
+		return false
+	}
+	if len(schema.Enum) == 0 {
+		return true
+	}
+	for _, allowed := range schema.Enum {
+		if fmt.Sprint(allowed) == fmt.Sprint(value) {
+			return true
+		}
+	}
+	return false
+}
 func safeRelativePath(p string) bool {
 	return p != "" && p != "." && !filepath.IsAbs(p) && !strings.ContainsAny(p, "\\:") && filepath.Clean(p) == p && p != ".." && !strings.HasPrefix(p, "../")
+}
+
+func safeIconPath(p string) bool {
+	if p == "" || p == "." || path.IsAbs(p) || strings.ContainsAny(p, "\\:") || path.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") || !strings.HasSuffix(p, ".png") || p == "manifest.json" {
+		return false
+	}
+	for _, part := range strings.Split(p, "/") {
+		if strings.HasPrefix(part, ".") {
+			return false
+		}
+	}
+	return true
 }
 func ValidateSchema(s Schema) error {
 	if s.Secret && s.Default != nil {

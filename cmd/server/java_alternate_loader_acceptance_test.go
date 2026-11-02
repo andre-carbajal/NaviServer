@@ -53,6 +53,7 @@ func TestJavaAlternateLoaderRuntimeAcceptance(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build default Java adapter: %v %s", err, output)
 	}
+	writeBuiltinIconAssets(t, java.ID, builtin)
 
 	for _, loaderID := range []string{"fabric", "forge", "neoforge"} {
 		t.Run(loaderID, func(t *testing.T) {

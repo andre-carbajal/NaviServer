@@ -60,6 +60,31 @@ afterEach(() => {
 });
 
 describe('plugin administrator management', () => {
+  it('loads the declared plugin icon for the management card', async () => {
+    vi.mocked(pluginsApi.list).mockResolvedValue({
+      data: [
+        {
+          ...plugin,
+          manifest: { ...plugin.manifest, icon: 'assets/plugin.png' },
+        },
+      ],
+    } as never);
+    vi.mocked(pluginsApi.assetResource).mockRejectedValueOnce(
+      new Error('missing fixture icon'),
+    );
+
+    render(<Plugins />);
+
+    expect(await screen.findByText(/Example Plugin/)).toBeTruthy();
+    await waitFor(() =>
+      expect(pluginsApi.assetResource).toHaveBeenCalledWith(
+        'example-plugin',
+        '1.2.3',
+        'assets/plugin.png',
+      ),
+    );
+  });
+
   it('denies non-admin UI access without fetching inventory or credentials', () => {
     auth.role = 'user';
     render(<Plugins />);

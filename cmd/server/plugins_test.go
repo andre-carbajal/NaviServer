@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"naviserver/internal/backup"
 	"naviserver/internal/domain"
+	bedrock "naviserver/internal/gameplugins/bedrock"
+	"naviserver/internal/gameplugins/iconassets"
 	java "naviserver/internal/gameplugins/java"
 	"naviserver/internal/plugins"
 	"naviserver/internal/runner"
@@ -42,22 +44,51 @@ func closeStartupPlatform(platform *plugins.Manager) {
 		}
 	}
 }
+
+func writeBuiltinIconAssets(t *testing.T, id, directory string) {
+	t.Helper()
+	var err error
+	switch id {
+	case java.ID:
+		err = iconassets.WriteJava(directory)
+	case bedrock.ID:
+		err = iconassets.WriteBedrock(directory)
+	default:
+		t.Fatalf("unknown built-in plugin %q", id)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPluginStartupDefaultPackageHandshakeAndRemovalPersistence(t *testing.T) {
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	builtin := filepath.Join(filepath.Dir(executable), "plugins", "minecraft-java")
-	if _, err = os.Stat(builtin); !os.IsNotExist(err) {
-		t.Skip("do not modify an existing executable-adjacent package")
-	}
-	if err = os.MkdirAll(builtin, 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(builtin) })
-	build := exec.Command("go", "build", "-o", filepath.Join(builtin, java.Manifest().EntryPoint), "../plugins/minecraft-java")
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build default adapter: %v %s", err, output)
+	builtins := []struct {
+		manifestID, command string
+	}{{java.ID, "../plugins/" + java.ID}, {bedrock.ID, "../plugins/" + bedrock.ID}}
+	for _, builtin := range builtins {
+		packageDir := filepath.Join(filepath.Dir(executable), "plugins", builtin.manifestID)
+		if _, err = os.Stat(packageDir); !os.IsNotExist(err) {
+			t.Skip("do not modify an existing executable-adjacent package")
+		}
+		if err = os.MkdirAll(packageDir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(packageDir) })
+		var entry string
+		if builtin.manifestID == java.ID {
+			entry = java.Manifest().EntryPoint
+		} else {
+			entry = bedrock.Manifest().EntryPoint
+		}
+		build := exec.Command("go", "build", "-o", filepath.Join(packageDir, entry), builtin.command)
+		if output, buildErr := build.CombinedOutput(); buildErr != nil {
+			t.Fatalf("build default %s adapter: %v %s", builtin.manifestID, buildErr, output)
+		}
+		writeBuiltinIconAssets(t, builtin.manifestID, packageDir)
 	}
 	root, manager, supervisor, backups, store := startupFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -73,16 +104,18 @@ func TestPluginStartupDefaultPackageHandshakeAndRemovalPersistence(t *testing.T)
 		closeStartupPlatform(platform)
 	}()
 	records := platform.List()
-	if len(records) != 1 || records[0].Manifest.ID != java.ID || platform.Snapshot == nil || manager.Plugins != platform || supervisor.Plugins != platform {
+	if len(records) != 2 || records[0].Manifest.ID != bedrock.ID || records[1].Manifest.ID != java.ID || platform.Snapshot == nil || manager.Plugins != platform || supervisor.Plugins != platform {
 		t.Fatal("default package/core wiring missing")
 	}
-	host, err := platform.Get(java.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var manifest any
-	if err = host.Call(context.Background(), "handshake", nil, &manifest); err != nil {
-		t.Fatalf("default adapter handshake failed: %v", err)
+	for _, id := range []string{java.ID, bedrock.ID} {
+		host, hostErr := platform.Get(id)
+		if hostErr != nil {
+			t.Fatal(hostErr)
+		}
+		var manifest any
+		if hostErr = host.Call(context.Background(), "handshake", nil, &manifest); hostErr != nil {
+			t.Fatalf("default %s adapter handshake failed: %v", id, hostErr)
+		}
 	}
 	assertJavaAdapterLaunchUsesCoreSupervisor(t, root, supervisor, store)
 	for _, status := range []string{"STOPPED", "RUNNING"} {
@@ -110,8 +143,8 @@ func TestPluginStartupDefaultPackageHandshakeAndRemovalPersistence(t *testing.T)
 		t.Fatal(err)
 	}
 	defer closeStartupPlatform(restarted)
-	if len(restarted.List()) != 0 {
-		t.Fatal("ordinary startup reinstalled intentionally removed Java")
+	if records := restarted.List(); len(records) != 1 || records[0].Manifest.ID != bedrock.ID {
+		t.Fatal("ordinary startup changed removed Java or lost default Bedrock")
 	}
 	payload, err := store.LoadPluginInventory()
 	if err != nil || len(payload) == 0 {
@@ -269,6 +302,41 @@ func TestBuiltinJavaDirectoryDevelopmentOnlyFallback(t *testing.T) {
 	os.MkdirAll(adjacent, 0700)
 	os.WriteFile(filepath.Join(adjacent, java.Manifest().EntryPoint), []byte("fixture"), 0700)
 	if got := builtinJavaDirectory(executable, root, true); got != adjacent {
+		t.Fatal("adjacent package must win", got)
+	}
+}
+
+func TestBuiltinBedrockDirectoryDevelopmentOnlyFallback(t *testing.T) {
+	root := t.TempDir()
+	executable := filepath.Join(root, "ide", "temporary-daemon")
+	adjacent := filepath.Join(filepath.Dir(executable), "plugins", bedrock.ID)
+	if got := builtinBedrockDirectory(executable, root, false); got != adjacent {
+		t.Fatal(got)
+	}
+	if got := builtinBedrockDirectory(executable, root, true); got != adjacent {
+		t.Fatal("non-checkout fallback", got)
+	}
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module naviserver\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(root, "cmd", "plugins", bedrock.ID)
+	if err := os.MkdirAll(source, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(source, "main.go"), []byte("package main\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	expected := filepath.Join(root, "dist", "dev", "plugins", bedrock.ID)
+	if got := builtinBedrockDirectory(executable, root, true); got != expected {
+		t.Fatal(got)
+	}
+	if err := os.MkdirAll(adjacent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(adjacent, bedrock.Manifest().EntryPoint), []byte("fixture"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if got := builtinBedrockDirectory(executable, root, true); got != adjacent {
 		t.Fatal("adjacent package must win", got)
 	}
 }

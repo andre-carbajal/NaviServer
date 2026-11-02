@@ -38,6 +38,7 @@ func restorePlatformFixture(t *testing.T) (*server.Manager, *backup.Manager, *st
 		if output, e := build.CombinedOutput(); e != nil {
 			t.Fatalf("build actual adapter %s: %v %s", manifest.ID, e, output)
 		}
+		writeBuiltinIconAssets(t, manifest.ID, dir)
 		if e = pm.RegisterBuiltin(manifest, dir); e != nil {
 			t.Fatal(e)
 		}

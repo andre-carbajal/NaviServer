@@ -11,6 +11,7 @@ import (
 	"io"
 	"naviserver/internal/domain"
 	"naviserver/internal/operations"
+	"naviserver/internal/plugins"
 	gamerecipes "naviserver/internal/recipes"
 	"naviserver/internal/server"
 	"naviserver/internal/storage"
@@ -441,6 +442,7 @@ func (h *PluginHandler) Assets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	clean := filepath.Clean(relative)
+	manifestPath := filepath.ToSlash(clean)
 	if clean == ".." || strings.HasPrefix(clean, "../") {
 		http.NotFound(w, r)
 		return
@@ -451,13 +453,17 @@ func (h *PluginHandler) Assets(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	allowed := false
+	icon := manifestPath == host.Manifest.Icon
+	for _, serverType := range host.Manifest.Types {
+		icon = icon || manifestPath == serverType.Icon
+	}
+	allowed := icon
 	for _, item := range host.Manifest.UI {
-		if clean == item.Path {
+		if manifestPath == item.Path {
 			allowed = true
 		}
 		for _, resource := range item.Resources {
-			if clean == resource {
+			if manifestPath == resource {
 				allowed = true
 			}
 		}
@@ -471,6 +477,9 @@ func (h *PluginHandler) Assets(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if icon {
+		w.Header().Set("Content-Type", "image/png")
+	}
 	handle, err := os.Open(file)
 	if err != nil {
 		http.NotFound(w, r)
@@ -479,6 +488,10 @@ func (h *PluginHandler) Assets(w http.ResponseWriter, r *http.Request) {
 	defer handle.Close()
 	info, err := handle.Stat()
 	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	if icon && plugins.ValidateIconFile(handle) != nil {
 		http.NotFound(w, r)
 		return
 	}
