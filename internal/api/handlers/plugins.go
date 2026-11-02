@@ -183,17 +183,47 @@ func (h *PluginHandler) Contributions(w http.ResponseWriter, r *http.Request) {
 	pluginJSON(w, result)
 }
 func (h *PluginHandler) Provision(w http.ResponseWriter, r *http.Request) {
-	var request server.ProvisionRequest
-	if json.NewDecoder(r.Body).Decode(&request) != nil {
+	var payload struct {
+		server.ProvisionRequest
+		ImportPath json.RawMessage `json:"importPath"`
+	}
+	if json.NewDecoder(r.Body).Decode(&payload) != nil {
 		http.Error(w, "invalid request", 400)
 		return
 	}
+	if payload.ImportPath != nil {
+		http.Error(w, "importPath is not supported for server creation", http.StatusBadRequest)
+		return
+	}
+	request := payload.ProvisionRequest
 	claims, _ := r.Context().Value(domain.UserContextKey).(map[string]string)
 	request.ActorID = claims["id"]
 	request.RequestID = strings.TrimSpace(request.RequestID)
 	for i := range request.Consent {
 		request.Consent[i].UserID = claims["id"]
 		request.Consent[i].AcceptedAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	if request.PluginID != gamerecipes.ProviderID {
+		if h.Manager == nil || h.Manager.Plugins == nil {
+			http.Error(w, "plugin registry unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		host, err := h.Manager.Plugins.Get(request.PluginID)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		creationAvailable := false
+		for _, contribution := range host.Manifest.UI {
+			if contribution.Scope == "create" && contribution.TypeID == request.TypeID {
+				creationAvailable = true
+				break
+			}
+		}
+		if !creationAvailable {
+			http.Error(w, "server type is not available for plugin-based creation", http.StatusBadRequest)
+			return
+		}
 	}
 	if h.Manager.Jobs == nil {
 		http.Error(w, "operation registry unavailable", 503)

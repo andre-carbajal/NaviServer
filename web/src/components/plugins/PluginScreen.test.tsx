@@ -44,6 +44,39 @@ describe('packaged extension screens', () => {
     expect(iframe.getAttribute('srcdoc')).toContain('<h1>Screen</h1>');
     expect(iframe.getAttribute('srcdoc')).toContain("connect-src 'none'");
   });
+  it('injects native defaults before plugin CSS without relaxing iframe policy', async () => {
+    vi.mocked(pluginsApi.asset).mockResolvedValueOnce({
+      data: '<style id="plugin-overrides">button { padding: 2rem; }</style>',
+    } as never);
+    render(
+      <PluginScreen
+        pluginId="test"
+        version="1.0.0"
+        contribution={{
+          id: 'screen',
+          title: 'Plugin screen',
+          scope: 'global',
+          path: 'screen.html',
+        }}
+      />,
+    );
+
+    const iframe = await screen.findByTitle('Plugin screen');
+    const srcDoc = iframe.getAttribute('srcdoc') ?? '';
+    expect(srcDoc.indexOf('id="naviserver-native-theme"')).toBeLessThan(
+      srcDoc.indexOf('id="plugin-overrides"'),
+    );
+    expect(srcDoc).toContain('font: 400 1rem/1.5 Inter');
+    expect(srcDoc).toContain('background: var(--bg-dark)');
+    expect(srcDoc).toContain('padding: 0.5rem 0.75rem');
+    expect(srcDoc).toContain('select, textarea):hover:not(:disabled)');
+    expect(srcDoc).toContain('button:hover:not(:disabled)');
+    expect(srcDoc).toContain('button:disabled');
+    expect(srcDoc).toContain(':focus-visible');
+    expect(srcDoc).toContain('outline: 3px solid var(--primary)');
+    expect(srcDoc).toContain("default-src 'none'");
+    expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
+  });
   it('embeds declared static resources in the opaque iframe document', async () => {
     vi.mocked(pluginsApi.asset).mockResolvedValueOnce({
       data: '<img src="./logo.png">',
@@ -211,7 +244,6 @@ describe('creation message bridge', () => {
         name: 'Game',
         version: '1',
         configuration: { port: 19132 },
-        importPath: '/managed/import',
       },
       true,
     );
@@ -219,7 +251,30 @@ describe('creation message bridge', () => {
     expect(onDraft.mock.calls[1][1]).toBe(false);
     await send({ ...draft, data: { ...draft.data, configuration: [] } });
     await send({ ...draft, valid: 'true' });
-    expect(onDraft).toHaveBeenCalledTimes(2);
+    expect(onDraft).toHaveBeenCalledTimes(4);
+    expect(
+      onDraft.mock.calls.slice(2).every(([, valid]) => valid === false),
+    ).toBe(true);
+  });
+  it('invalidates a previously valid draft on screen error and retries the screen', async () => {
+    const { send, onDraft } = await setup();
+    await send(draft);
+    await send({ ...draft, data: { ...draft.data, configuration: [] } });
+
+    expect(onDraft.mock.calls.at(-1)).toEqual([
+      { name: '', version: '', configuration: {} },
+      false,
+    ]);
+    expect(screen.getByRole('alert').textContent).toContain(
+      'This creation screen is required.',
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Retry plugin screen' }),
+    );
+
+    expect(screen.queryByTitle('Creation')).toBeNull();
+    expect(await screen.findByTitle('Creation')).toBeTruthy();
+    expect(pluginsApi.asset).toHaveBeenCalledTimes(2);
   });
   it.each([
     ['global', false],

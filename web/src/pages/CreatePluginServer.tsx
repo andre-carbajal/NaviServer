@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { PluginIcon } from '../components/plugins/PluginIcon';
 import { PluginScreen } from '../components/plugins/PluginScreen';
 import { SchemaForm } from '../components/plugins/SchemaForm';
 import { Button } from '../components/ui/Button';
@@ -25,6 +26,8 @@ export default function CreatePluginServer({
   const [contributions, setContributions] = useState<ContributionGroup[]>([]);
   const [contributionsLoading, setContributionsLoading] = useState(true);
   const [contributionsError, setContributionsError] = useState(false);
+  const [contributionRetry, setContributionRetry] = useState(0);
+  const [draftValid, setDraftValid] = useState(false);
   useEffect(() => {
     let active = true;
     void pluginsApi
@@ -33,7 +36,10 @@ export default function CreatePluginServer({
         if (active) setContributions(response.data ?? []);
       })
       .catch(() => {
-        if (active) setContributionsError(true);
+        if (active) {
+          setContributionsError(true);
+          setDraftValid(false);
+        }
       })
       .finally(() => {
         if (active) setContributionsLoading(false);
@@ -41,15 +47,12 @@ export default function CreatePluginServer({
     return () => {
       active = false;
     };
-  }, []);
-  const [fallback, setFallback] = useState(false);
-  const [draftValid, setDraftValid] = useState(false);
+  }, [contributionRetry]);
   const [typesLoading, setTypesLoading] = useState(true);
   const [types, setTypes] = useState<ServerType[]>([]);
   const [selection, setSelection] = useState('');
   const [name, setName] = useState('');
   const [version, setVersion] = useState('');
-  const [path, setPath] = useState('');
   const [configuration, setConfiguration] = useState<Record<string, unknown>>(
     {},
   );
@@ -82,7 +85,7 @@ export default function CreatePluginServer({
   );
   const isRecipe = selected?.pluginId === 'game-recipes';
   const creationReady =
-    isRecipe || (!contributionsLoading && (!contributionsError || fallback));
+    isRecipe || (!contributionsLoading && !contributionsError);
   const customGroup = contributions.find(
     (group) => group.pluginId === (selected?.providerId ?? selected?.pluginId),
   );
@@ -92,7 +95,12 @@ export default function CreatePluginServer({
       item.typeId === selected?.typeId &&
       supportsCapabilities(selected?.capabilities, item.requiresCapabilities),
   );
-  const custom = Boolean(customScreen && !fallback);
+  const custom = Boolean(customScreen);
+  const creationCompatible = isRecipe || custom;
+  const allocatedPortKeys =
+    selected?.portAllocations
+      ?.map((allocation) => allocation.configKey)
+      .filter((key): key is string => Boolean(key)) ?? [];
   useEffect(() => {
     void pluginsApi
       .types()
@@ -138,11 +146,7 @@ export default function CreatePluginServer({
     };
   }, [selected]);
   if (user?.role !== 'admin')
-    return (
-      <p role="alert">
-        Creating or importing servers requires an administrator.
-      </p>
-    );
+    return <p role="alert">Creating servers requires an administrator.</p>;
   return (
     <section
       className={
@@ -151,9 +155,9 @@ export default function CreatePluginServer({
           : 'tw:mx-auto tw:max-w-3xl tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-6'
       }
     >
-      {!embedded && <h1>Create or import server</h1>}
+      {!embedded && <h1>Create server</h1>}
       <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-        Choose an installed game type or an administrator-reviewed recipe, then
+        Choose an available game type or an administrator-reviewed recipe, then
         configure its server.
       </p>
       {typesLoading && <p role="status">Loading available games…</p>}
@@ -175,8 +179,10 @@ export default function CreatePluginServer({
           className="tw:grid tw:gap-2 tw:rounded-lg tw:border tw:border-border tw:p-4"
         >
           <p role="status">
-            Operation {jobId}: {job?.state ?? 'checking'}
-            {job?.message ? ` — ${job.message}` : ''}
+            Preparation {job?.state ?? 'checking'}
+            {job?.state === 'running' && job.message
+              ? ` — ${job.message}`
+              : ''}
           </p>
           {(!job || job.state === 'running') && (
             <>
@@ -216,11 +222,17 @@ export default function CreatePluginServer({
             </p>
           )}
           {job?.state === 'failed' && (
-            <p role="alert">
-              Preparation failed{job.errorCode ? ` (${job.errorCode})` : ''}:{' '}
-              {job.error ?? 'Review the operation before trying again.'} No
-              automatic retry.
-            </p>
+            <div role="alert">
+              <h2>
+                {job.errorCode === 'unsupported_host'
+                  ? 'This game server cannot run on this system'
+                  : 'Server preparation failed'}
+              </h2>
+              <p>
+                {job.error ??
+                  'Operation failed; inspect plugin availability and existing data before retrying.'}
+              </p>
+            </div>
           )}
           {job?.state === 'cancelled' && (
             <p>Preparation cancelled. No automatic retry.</p>
@@ -231,22 +243,41 @@ export default function CreatePluginServer({
               starting another operation; no automatic retry.
             </p>
           )}
+          <details>
+            <summary>Operation details</summary>
+            <p>Operation ID: {jobId}</p>
+          </details>
         </section>
       )}
       {selected && !isRecipe && contributionsLoading && (
         <p role="status">Checking available creation screens…</p>
       )}
-      {selected && !isRecipe && contributionsError && !fallback && (
+      {selected && !isRecipe && contributionsError && (
         <div role="alert">
-          <p>Could not check plugin creation screens.</p>
+          <p>
+            Could not check plugin creation screens. Creation is blocked until
+            they can be checked.
+          </p>
           <Button
             type="button"
             variant="secondary"
-            onClick={() => setFallback(true)}
+            onClick={() => {
+              setDraftValid(false);
+              setContributionsError(false);
+              setContributionsLoading(true);
+              setContributionRetry((attempt) => attempt + 1);
+            }}
           >
-            Use standard configuration form
+            Retry
           </Button>
         </div>
+      )}
+      {selected && !isRecipe && creationReady && !custom && (
+        <p role="alert">
+          Compatibility error: this plugin does not declare a creation screen
+          for the selected server type. Update the plugin to a compatible
+          version.
+        </p>
       )}
       <form
         className="tw:grid tw:gap-4"
@@ -258,19 +289,22 @@ export default function CreatePluginServer({
             !consentSatisfied ||
             busy ||
             !creationReady ||
+            !creationCompatible ||
             (custom && !draftValid)
           )
             return;
           setSubmitting(true);
           setError('');
           try {
+            const creationConfiguration = { ...configuration };
+            for (const key of allocatedPortKeys)
+              delete creationConfiguration[key];
             const payload = {
               name,
               pluginId: selected.pluginId,
               typeId: selected.typeId,
               version: isRecipe ? '' : version,
-              configuration,
-              importPath: isRecipe ? undefined : path || undefined,
+              configuration: creationConfiguration,
               recipe: selected.recipe,
               consent: requirements
                 .filter((requirement) => accepted.includes(requirement.id))
@@ -307,7 +341,6 @@ export default function CreatePluginServer({
                   type="button"
                   aria-pressed={selection === `${type.pluginId}/${type.typeId}`}
                   onClick={() => {
-                    setFallback(false);
                     setDraftValid(false);
                     setSelection(`${type.pluginId}/${type.typeId}`);
                     setConfiguration(schemaDefaults(type.configuration));
@@ -318,7 +351,17 @@ export default function CreatePluginServer({
                   }}
                   className={`tw:flex tw:items-center tw:justify-between tw:rounded-lg tw:border tw:px-4 tw:py-3 tw:text-left tw:text-text-main tw:transition-colors ${selection === `${type.pluginId}/${type.typeId}` ? 'tw:border-blue-500 tw:bg-blue-500/10' : 'tw:border-border tw:bg-bg-dark tw:hover:border-blue-400'}`}
                 >
-                  <span className="tw:font-semibold">{type.name}</span>
+                  <span className="tw:flex tw:min-w-0 tw:items-center tw:gap-3">
+                    <PluginIcon
+                      key={`${type.pluginId}/${type.pluginVersion}/${type.icon}`}
+                      pluginId={type.pluginId}
+                      version={type.pluginVersion}
+                      icon={type.icon}
+                      name={type.name}
+                      className="tw:h-10 tw:w-10"
+                    />
+                    <span className="tw:font-semibold">{type.name}</span>
+                  </span>
                   <span className="tw:text-xs tw:text-text-muted">
                     {selection === `${type.pluginId}/${type.typeId}`
                       ? 'Selected'
@@ -337,7 +380,6 @@ export default function CreatePluginServer({
                   required
                   value={selection}
                   onChange={(event) => {
-                    setFallback(false);
                     setDraftValid(false);
                     setSelection(event.target.value);
                     const type = types.find(
@@ -374,6 +416,13 @@ export default function CreatePluginServer({
                   {selected.recipe.digest.slice(0, 12)}
                 </p>
               )}
+              {!!selected?.portAllocations?.length && (
+                <p className="tw:m-0 tw:text-sm tw:text-text-muted">
+                  NaviServer manages this server type&apos;s declared ports and
+                  overwrites mapped values. Dynamic ports are assigned
+                  automatically from the shared Settings range.
+                </p>
+              )}
               {custom && customScreen && customGroup ? (
                 <PluginScreen
                   key={`${selection}/${customGroup.version}/${customScreen.id}`}
@@ -386,11 +435,10 @@ export default function CreatePluginServer({
                     setName(draft.name);
                     setVersion(draft.version);
                     setConfiguration(draft.configuration);
-                    setPath(draft.importPath ?? '');
                     setDraftValid(valid);
                   }}
                 />
-              ) : (
+              ) : isRecipe && selected ? (
                 <>
                   <label>
                     Name{' '}
@@ -401,47 +449,14 @@ export default function CreatePluginServer({
                       onChange={(event) => setName(event.target.value)}
                     />
                   </label>
-                  {!isRecipe && (
-                    <>
-                      <label>
-                        Game version (plugin default if blank){' '}
-                        <input
-                          className="tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:p-2 tw:text-text-main"
-                          value={version}
-                          onChange={(event) => setVersion(event.target.value)}
-                        />
-                      </label>
-                      <label>
-                        Existing installation path (blank for download/install){' '}
-                        <input
-                          className="tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:p-2 tw:text-text-main"
-                          value={path}
-                          onChange={(event) => setPath(event.target.value)}
-                        />
-                      </label>
-                    </>
-                  )}
-                  {selected && (
-                    <SchemaForm
-                      schema={selected.configuration}
-                      value={configuration}
-                      onChange={setConfiguration}
-                    />
-                  )}{' '}
+                  <SchemaForm
+                    schema={selected.configuration}
+                    value={configuration}
+                    onChange={setConfiguration}
+                    hiddenKeys={allocatedPortKeys}
+                  />
                 </>
-              )}
-              {custom && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    setFallback(true);
-                    setDraftValid(false);
-                  }}
-                >
-                  Use standard configuration form
-                </Button>
-              )}
+              ) : null}
               {requirements.map((requirement) => (
                 <label key={requirement.id}>
                   <input
@@ -478,6 +493,7 @@ export default function CreatePluginServer({
               !consentReady ||
               !consentSatisfied ||
               !creationReady ||
+              !creationCompatible ||
               (custom && !draftValid)
             }
           >
@@ -485,9 +501,7 @@ export default function CreatePluginServer({
               ? 'Preparing server…'
               : isRecipe
                 ? 'Prepare from recipe'
-                : path
-                  ? 'Import server'
-                  : 'Install server'}
+                : 'Install server'}
           </Button>
         )}
       </form>

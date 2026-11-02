@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { pluginsApi } from '../../services/plugins';
 import type {
@@ -7,6 +7,8 @@ import type {
   UIContribution,
 } from '../../types/plugins';
 import { inlinePluginScreenAssets } from '../../utils/pluginScreenAssets';
+import { Button } from '../ui/Button';
+import { pluginScreenTheme } from './pluginScreenTheme';
 
 export function PluginScreen({
   pluginId,
@@ -29,6 +31,7 @@ export function PluginScreen({
   const port = useRef<MessagePort | null>(null);
   const readyTimer = useRef<number | null>(null);
   const [error, setError] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
   const assetKey = JSON.stringify([
     pluginId,
     version,
@@ -38,6 +41,7 @@ export function PluginScreen({
     recipe?.id,
     recipe?.version,
     recipe?.digest,
+    retryCount,
   ]);
   const [loadedHtml, setLoadedHtml] = useState<{
     key: string;
@@ -51,6 +55,17 @@ export function PluginScreen({
     disabledRef.current = disabled;
     port.current?.postMessage({ type: 'naviserver:busy', busy: disabled });
   }, [onDraft, disabled]);
+  const fail = useCallback(
+    (message: string) => {
+      setError(message);
+      if (contribution.scope === 'create')
+        draftCallback.current?.(
+          { name: '', version: '', configuration: {} },
+          false,
+        );
+    },
+    [contribution.scope],
+  );
   useEffect(() => {
     let active = true;
     setError('');
@@ -73,12 +88,12 @@ export function PluginScreen({
         if (active) setLoadedHtml({ key: assetKey, value: html });
       })
       .catch(() => {
-        if (active) setError('Plugin screen could not be loaded.');
+        if (active) fail('Plugin screen could not be loaded.');
       });
     return () => {
       active = false;
     };
-  }, [pluginId, version, contribution.path, assetKey]);
+  }, [pluginId, version, contribution.path, assetKey, fail]);
   useEffect(
     () => () => {
       port.current?.close();
@@ -99,7 +114,7 @@ export function PluginScreen({
     port.current?.close();
     if (readyTimer.current !== null) window.clearTimeout(readyTimer.current);
     readyTimer.current = window.setTimeout(
-      () => setError('Plugin screen did not acknowledge its bridge.'),
+      () => fail('Plugin screen did not acknowledge its bridge.'),
       10000,
     );
     const channel = new MessageChannel();
@@ -129,17 +144,16 @@ export function PluginScreen({
           !data.configuration ||
           typeof data.configuration !== 'object' ||
           Array.isArray(data.configuration) ||
-          (data.importPath !== undefined &&
-            typeof data.importPath !== 'string') ||
           typeof message.valid !== 'boolean'
-        )
+        ) {
+          fail('Plugin screen sent an invalid creation draft.');
           return;
+        }
         draftCallback.current(
           {
             name: data.name,
             version: data.version,
             configuration: data.configuration,
-            importPath: data.importPath,
           },
           message.valid,
         );
@@ -207,19 +221,41 @@ export function PluginScreen({
   return (
     <div className="tw:grid tw:gap-2">
       {error && (
-        <p role="alert">{error} Common server controls remain available.</p>
+        <div role="alert">
+          <p>
+            {error}{' '}
+            {contribution.scope === 'create'
+              ? 'This creation screen is required.'
+              : 'Common server controls remain available.'}
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              port.current?.close();
+              port.current = null;
+              if (readyTimer.current !== null)
+                window.clearTimeout(readyTimer.current);
+              readyTimer.current = null;
+              setError('');
+              setRetryCount((attempt) => attempt + 1);
+            }}
+          >
+            Retry plugin screen
+          </Button>
+        </div>
       )}
       {html !== null && (
         <iframe
           key={assetKey}
           ref={frame}
           title={contribution.title}
-          srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'">${html}`}
+          srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'"><style id="naviserver-native-theme">${pluginScreenTheme}</style>${html}`}
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"
           className="tw:min-h-[500px] tw:w-full tw:rounded tw:border tw:border-border"
           onLoad={connect}
-          onError={() => setError('Plugin screen could not be loaded.')}
+          onError={() => fail('Plugin screen could not be loaded.')}
         />
       )}
       {html === null && !error && <p role="status">Loading plugin screen…</p>}

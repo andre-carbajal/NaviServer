@@ -1,6 +1,7 @@
 @layer theme, base, components, utilities;
 @import 'tailwindcss/theme.css' layer(theme) prefix(tw);
 @import 'tailwindcss/utilities.css' layer(utilities) prefix(tw);
+@import './theme.css';
 
 @theme inline {
   --color-primary: var(--primary);
@@ -12,18 +13,6 @@
   --color-text-muted: var(--text-muted);
   --color-border: var(--border-color);
   --color-danger: var(--danger-color);
-}
-
-:root {
-  --primary: #646cff;
-  --primary-hover: #535bf2;
-  --bg-dark: #1a1a1a;
-  --bg-sidebar: #242424;
-  --bg-card: #2a2a2a;
-  --text-main: rgba(255, 255, 255, 0.87);
-  --text-muted: #888;
-  --border-color: #333;
-  --danger-color: #f44336;
 }
 
 body {

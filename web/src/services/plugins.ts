@@ -55,7 +55,6 @@ export const pluginsApi = {
     version: string;
     configuration: Record<string, unknown>;
     consent?: unknown[];
-    importPath?: string;
     recipe?: RecipeRef;
     requestId: string;
   }) =>

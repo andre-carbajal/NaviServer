@@ -83,6 +83,52 @@ func TestPluginProvisionReturnsJobDetachedFromHTTPRequest(t *testing.T) {
 	t.Fatal("async provision did not complete")
 }
 
+func TestPluginProvisionRejectsLegacyImportPathPayload(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	for _, importPath := range []string{`"/servers/existing"`, `""`, `null`} {
+		r := httptest.NewRequest("POST", "/plugin-servers", strings.NewReader(`{"name":"N","pluginId":"test-plugin","typeId":"game","configuration":{"label":"value"},"importPath":`+importPath+`}`))
+		r = r.WithContext(context.WithValue(r.Context(), domain.UserContextKey, map[string]string{"id": "owner", "role": "admin"}))
+		w := httptest.NewRecorder()
+		h.Provision(w, r)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "importPath") {
+			t.Fatalf("legacy importPath payload was not explicitly rejected: %d %s", w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestPluginProvisionRequiresCreationContributionButLegacyPluginRemainsUsable(t *testing.T) {
+	h, host := pluginHandlerFixture(t)
+	h.Manager.Jobs = operations.New(context.Background())
+	defer h.Manager.Jobs.Close()
+	newOperationRequest := func() *http.Request {
+		request := pluginRequest("POST", "/plugins/test-plugin/operations", `{"pluginVersion":"1.0.0","resourcePath":"ui/index.html","contributionId":"server","serverId":"allowed","method":"extension.echo","params":{"message":"still available"}}`, "user")
+		request.SetPathValue("id", "test-plugin")
+		return request
+	}
+	request := newOperationRequest()
+	warmup := httptest.NewRecorder()
+	h.Operations(warmup, request)
+	if warmup.Code != http.StatusOK {
+		t.Fatalf("legacy plugin fixture did not initialize: %d %s", warmup.Code, warmup.Body.String())
+	}
+	host.Manifest.UI = host.Manifest.UI[1:]
+
+	provision := httptest.NewRequest("POST", "/plugin-servers", strings.NewReader(`{"name":"N","pluginId":"test-plugin","typeId":"game","configuration":{"label":"value"}}`))
+	provision = provision.WithContext(context.WithValue(provision.Context(), domain.UserContextKey, map[string]string{"id": "owner", "role": "admin"}))
+	response := httptest.NewRecorder()
+	h.Provision(response, provision)
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "creation") {
+		t.Fatalf("legacy plugin creation was not rejected: %d %s", response.Code, response.Body.String())
+	}
+
+	request = newOperationRequest()
+	response = httptest.NewRecorder()
+	h.Operations(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("legacy plugin could no longer manage its existing server UI: %d %s", response.Code, response.Body.String())
+	}
+}
+
 func TestPluginProvisionReusesIdempotentRequestAndRejectsChangedPayload(t *testing.T) {
 	h, _ := pluginHandlerFixture(t)
 	h.Manager.Jobs = operations.New(context.Background())

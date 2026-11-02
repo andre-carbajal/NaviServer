@@ -2,6 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const html=fs.readFileSync(process.argv[2],'utf8');
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+assert.doesNotMatch(html,/id="port"|Game port/);
 class Element {
  constructor(id){this.id=id;this.value='';this.hidden=false;this.checked=false;this.disabled=false;this.handlers={};this.options=[];}
  addEventListener(name,fn){(this.handlers[name]??=[]).push(fn);}
@@ -10,7 +11,7 @@ class Element {
 }
 const ids=[...html.matchAll(/id="([^"]+)"/g)].map(m=>m[1]);
 const elements=Object.fromEntries(ids.map(id=>[id,new Element(id)]));
-for(const [id,value]of Object.entries({loader:'vanilla',name:'Fixture',ram:'2048',port:'25565',javaVersion:'0'}))elements[id].value=value;
+for(const [id,value]of Object.entries({loader:'vanilla',name:'Fixture',ram:'2048',javaVersion:'0'}))elements[id].value=value;
 for(const [id,label]of [['build','buildLabel'],['loaderVersion','loaderVersionLabel'],['installer','installerLabel']])elements[id].parentElement=elements[label];
 elements.form.elements=Object.values(elements);
 const sent=[],parent={},listeners={};
@@ -39,6 +40,9 @@ async function settle(loader){
   assert.equal(elements.installerLabel.hidden,loader!=='fabric',loader+' installer');
   assert.equal(latestDraft().valid,true,loader+' valid');
   assert.equal(latestDraft().data.configuration.loader,loader);
+  assert.equal(Object.prototype.hasOwnProperty.call(latestDraft().data.configuration,'port'),false);
+  assert.equal(Object.prototype.hasOwnProperty.call(latestDraft().data,'importPath'),false);
+  assert.equal(elements.status.textContent,'');
  }
  // Request A finishes after a later selection B. Its options must not overwrite B.
  elements.loader.value='paper';await event('loader');const a=requests().at(-1);
