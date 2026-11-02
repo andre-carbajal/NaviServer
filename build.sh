@@ -51,6 +51,14 @@ fi
 dist/plugins/minecraft-java/minecraft-java --write-ui dist/plugins/minecraft-java
 dist/plugins/minecraft-java/minecraft-java --write-assets dist/plugins/minecraft-java
 
+if [[ "$(go env GOOS)" == linux && "$(go env GOARCH)" == amd64 ]]; then
+    echo "Building default Bedrock plugin (Ubuntu 22.04+ / Linux amd64)..."
+    mkdir -p dist/plugins/minecraft-bedrock
+    go build -ldflags "${LDFLAGS}" -o dist/plugins/minecraft-bedrock/minecraft-bedrock ./cmd/plugins/minecraft-bedrock
+    dist/plugins/minecraft-bedrock/minecraft-bedrock --write-ui dist/plugins/minecraft-bedrock
+    dist/plugins/minecraft-bedrock/minecraft-bedrock --write-assets dist/plugins/minecraft-bedrock
+fi
+
 echo "Building CLI..."
 if [[ "$OSTYPE" == "darwin"* ]]; then
     GOOS=darwin GOARCH=amd64 go build -ldflags "${LDFLAGS}" -v -o dist/naviserver-cli-amd64 ./cmd/cli

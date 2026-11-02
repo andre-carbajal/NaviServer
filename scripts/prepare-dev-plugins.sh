@@ -4,11 +4,19 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
-entry=minecraft-java
-if [[ "$(go env GOOS)" == windows ]]; then entry="$entry.exe"; fi
-out="$root/dist/dev/plugins/minecraft-java"
-mkdir -p "$out"
-go build -o "$out/$entry" ./cmd/plugins/minecraft-java
-"$out/$entry" --write-ui "$out"
-"$out/$entry" --manifest > "$out/manifest.json"
-printf 'Prepared default Java adapter: %s\n' "$out"
+for game in java bedrock; do
+  id="minecraft-$game"
+  if [[ "$game" == bedrock && ( "$(go env GOOS)" != linux || "$(go env GOARCH)" != amd64 ) ]]; then
+    printf 'Skipped Bedrock adapter: current build host is not linux/amd64.\n'
+    continue
+  fi
+  entry="$id"
+  if [[ "$(go env GOOS)" == windows ]]; then entry="$entry.exe"; fi
+  out="$root/dist/dev/plugins/$id"
+  mkdir -p "$out"
+  go build -o "$out/$entry" "./cmd/plugins/$id"
+  "$out/$entry" --write-ui "$out"
+  "$out/$entry" --write-assets "$out"
+  "$out/$entry" --manifest > "$out/manifest.json"
+  printf 'Prepared default %s adapter: %s\n' "$game" "$out"
+done

@@ -9,6 +9,7 @@ import (
 	"naviserver/internal/backup"
 	"naviserver/internal/config"
 	"naviserver/internal/domain"
+	bedrock "naviserver/internal/gameplugins/bedrock"
 	java "naviserver/internal/gameplugins/java"
 	"naviserver/internal/operations"
 	"naviserver/internal/plugins"
@@ -82,6 +83,15 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 		}
 	} else {
 		log.Printf("Default Java plugin package unavailable at %s: %v. In source development, run scripts/prepare-dev-plugins.sh before starting the daemon.", builtin, err)
+	}
+	bedrockBuiltin := builtinBedrockDirectory(executable, cwd, config.IsDev())
+	bedrockManifest := bedrock.Manifest()
+	if _, err = os.Stat(filepath.Join(bedrockBuiltin, bedrockManifest.EntryPoint)); err == nil {
+		if err = platform.RegisterBuiltin(bedrockManifest, bedrockBuiltin); err != nil {
+			return nil, err
+		}
+	} else {
+		log.Printf("Default Bedrock plugin package unavailable at %s: %v. In source development, run scripts/prepare-dev-plugins.sh before starting the daemon.", bedrockBuiltin, err)
 	}
 	if err = store.MigrateSettingToPluginConfiguration("curseforge_api_key", java.ID, "curseforgeKey"); err != nil {
 		return nil, fmt.Errorf("migrate CurseForge plugin configuration: %w", err)
@@ -273,4 +283,19 @@ func builtinJavaDirectory(executable, cwd string, development bool) string {
 		return adjacent
 	}
 	return filepath.Join(cwd, "dist", "dev", "plugins", "minecraft-java")
+}
+
+func builtinBedrockDirectory(executable, cwd string, development bool) string {
+	adjacent := filepath.Join(filepath.Dir(executable), "plugins", "minecraft-bedrock")
+	entry := bedrock.Manifest().EntryPoint
+	if _, err := os.Stat(filepath.Join(adjacent, entry)); err == nil || !development {
+		return adjacent
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "go.mod")); err != nil {
+		return adjacent
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "cmd", "plugins", "minecraft-bedrock", "main.go")); err != nil {
+		return adjacent
+	}
+	return filepath.Join(cwd, "dist", "dev", "plugins", "minecraft-bedrock")
 }

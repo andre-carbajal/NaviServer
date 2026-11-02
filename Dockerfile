@@ -21,10 +21,14 @@ COPY . .
 COPY --from=frontend /src/web/dist ./web/dist
 RUN CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o /out/naviserver-server ./cmd/server
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/plugins/minecraft-java/minecraft-java ./cmd/plugins/minecraft-java
+RUN mkdir -p /out/plugins/minecraft-bedrock && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/plugins/minecraft-bedrock/minecraft-bedrock ./cmd/plugins/minecraft-bedrock
 
 RUN /out/plugins/minecraft-java/minecraft-java --write-ui /out/plugins/minecraft-java
+RUN /out/plugins/minecraft-java/minecraft-java --write-assets /out/plugins/minecraft-java
+RUN /out/plugins/minecraft-bedrock/minecraft-bedrock --write-ui /out/plugins/minecraft-bedrock
+RUN /out/plugins/minecraft-bedrock/minecraft-bedrock --write-assets /out/plugins/minecraft-bedrock
 
-FROM debian:bookworm-slim AS runtime
+FROM ubuntu:22.04 AS runtime
 ARG UID=10001
 ARG GID=10001
 RUN apt-get update && apt-get install -y --no-install-recommends \

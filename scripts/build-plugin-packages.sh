@@ -19,7 +19,8 @@ targets="${TARGETS:-linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/ar
 for game in java bedrock; do
   id="minecraft-$game"
   go run "./cmd/plugins/$id" --manifest > "$stage/$id.json"
-  if [[ "$game" == java ]]; then go run "./cmd/plugins/$id" --write-ui "$stage/ui-$id"; fi
+  go run "./cmd/plugins/$id" --write-ui "$stage/ui-$id"
+  go run "./cmd/plugins/$id" --write-assets "$stage/assets-$id"
   for target in $targets; do
     os="${target%/*}"; arch="${target#*/}"
     if [[ "$game" == bedrock && "$target" != linux/amd64 ]]; then continue; fi
@@ -34,7 +35,8 @@ m['platforms']=[p for p in m['platforms'] if p['os']==osname and p['arch']==arch
 if not m['platforms']: raise SystemExit('No declared platform for target')
 with open(dst,'w') as f: json.dump(m,f,indent=2);f.write('\n')
 PYTHON
-    if [[ "$game" == java ]]; then cp "$stage/ui-$id/create.html" "$dir/create.html"; fi
+    cp "$stage/ui-$id/create.html" "$dir/create.html"
+    cp -R "$stage/assets-$id/assets" "$dir/assets"
     archive="$out/${id}_${version}_${os}_${arch}.zip"
     python3 - "$dir" "$archive" <<'PYTHON'
 import pathlib, sys, zipfile, hashlib
