@@ -4,12 +4,14 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +19,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 )
 
 func call(t *testing.T, a *Adapter, m string, c sdk.ServerContext) (any, error) {
@@ -33,7 +37,7 @@ func approved(c sdk.ServerContext) sdk.ServerContext {
 	}
 	return c
 }
-func fixture(t *testing.T, entries map[string]string) (*Adapter, *int) {
+func archiveFixture(t *testing.T, entries map[string]string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
@@ -45,18 +49,28 @@ func fixture(t *testing.T, entries map[string]string) (*Adapter, *int) {
 		w.Write([]byte(v))
 	}
 	z.Close()
+	return buf.Bytes()
+}
+func fixture(t *testing.T, entries map[string]string) (*Adapter, *int) {
+	t.Helper()
+	archive := archiveFixture(t, entries)
+	digest := sha256.Sum256(archive)
 	requests := 0
 	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
-		if r.URL.Path == "/metadata" {
-			json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"links": []map[string]string{{"downloadType": "serverBedrockLinux", "downloadUrl": server.URL + "/bedrock-server-1.0.0.zip"}}}})
+		if r.URL.Path == "/versions.json" {
+			json.NewEncoder(w).Encode(map[string]any{"release": map[string]any{"latest": "1.0.0", "versions": []string{"1.0.0"}}, "preview": map[string]any{"latest": "", "versions": []string{}}})
 			return
 		}
-		w.Write(buf.Bytes())
+		if r.URL.Path == "/release/1.0.0/metadata.json" {
+			json.NewEncoder(w).Encode(map[string]any{"version": "1.0.0", "binary": map[string]any{"linux": map[string]string{"url": server.URL + "/bedrock-server-1.0.0.zip", "sha256": hex.EncodeToString(digest[:])}}})
+			return
+		}
+		w.Write(archive)
 	}))
 	t.Cleanup(server.Close)
-	return &Adapter{Client: server.Client(), MetadataURL: server.URL + "/metadata", AllowTestHTTP: true, OS: "linux", Arch: "amd64", Distribution: "ubuntu", DistributionVersion: "22.04"}, &requests
+	return &Adapter{Client: server.Client(), MetadataURL: server.URL + "/versions.json", AllowTestHTTP: true, OS: "linux", Arch: "amd64", Distribution: "ubuntu", DistributionVersion: "22.04"}, &requests
 }
 func TestConsentBeforeNetwork(t *testing.T) {
 	a, n := fixture(t, map[string]string{"bedrock_server": "fixture"})
@@ -177,6 +191,139 @@ func TestManifestDeclaresOnlyVerifiedProviderHost(t *testing.T) {
 	if len(platforms) != 1 || platforms[0] != want {
 		t.Fatalf("unverified Bedrock hosts must not be advertised: %+v", platforms)
 	}
+	if Manifest().Icon != "assets/minecraft-bedrock.png" {
+		t.Fatalf("Bedrock icon metadata missing: %+v", Manifest())
+	}
+	if schema := Manifest().Types[0].Configuration.Properties["includeSnapshots"]; schema.Type != "boolean" || schema.Default != false {
+		t.Fatalf("preview opt-in must default off: %+v", schema)
+	}
+	if len(Manifest().UI) != 1 || Manifest().UI[0].Scope != "create" || Manifest().UI[0].TypeID != ID || Manifest().UI[0].Path != "create.html" || len(Manifest().Operations) != 1 || Manifest().Operations[0].Permission != "admin" {
+		t.Fatalf("Bedrock creation contribution missing: %+v", Manifest())
+	}
+}
+
+func TestProvisionResolvesHistoricalReleaseAndOptInPreviewMetadata(t *testing.T) {
+	archive := archiveFixture(t, map[string]string{"bedrock_server": "fixture"})
+	digest := sha256.Sum256(archive)
+	checksum := hex.EncodeToString(digest[:])
+	metadataPaths := make(chan string, 2)
+	var provider *httptest.Server
+	provider = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/versions.json":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"release": map[string]any{"latest": "1.2.3", "versions": []string{"1.2.3", "1.2.2"}},
+				"preview": map[string]any{"latest": "1.3.0-preview.1", "versions": []string{"1.3.0-preview.1"}},
+			})
+		case "/release/1.2.2/metadata.json", "/preview/1.3.0-preview.1/metadata.json":
+			metadataPaths <- r.URL.Path
+			version := "1.2.2"
+			if strings.HasPrefix(r.URL.Path, "/preview/") {
+				version = "1.3.0-preview.1"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"version": version, "binary": map[string]any{"linux": map[string]string{"url": provider.URL + "/bedrock-server-fixture.zip", "sha256": checksum}}})
+		case "/bedrock-server-fixture.zip":
+			_, _ = w.Write(archive)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer provider.Close()
+	a := &Adapter{Client: provider.Client(), MetadataURL: provider.URL + "/versions.json", AllowTestHTTP: true, OS: "linux", Arch: "amd64", Distribution: "ubuntu", DistributionVersion: "22.04"}
+	for _, tc := range []struct {
+		version, wantPath string
+		includeSnapshots  bool
+	}{
+		{version: "1.2.2", wantPath: "/release/1.2.2/metadata.json"},
+		{version: "1.3.0-preview.1", wantPath: "/preview/1.3.0-preview.1/metadata.json", includeSnapshots: true},
+	} {
+		dir := filepath.Join(t.TempDir(), "server")
+		configuration := map[string]any{}
+		if tc.includeSnapshots {
+			configuration["includeSnapshots"] = true
+		}
+		result, err := call(t, a, "provision.install", approved(sdk.ServerContext{Directory: dir, Version: tc.version, Configuration: configuration}))
+		if err != nil {
+			t.Fatalf("install %s: %v", tc.version, err)
+		}
+		if got := result.(sdk.ProvisionResult).Version; got != tc.version {
+			t.Fatalf("installed %s as %s", tc.version, got)
+		}
+		if got := <-metadataPaths; got != tc.wantPath {
+			t.Fatalf("selected metadata %s for %s", got, tc.version)
+		}
+	}
+	if _, _, _, err := a.artifact(context.Background(), "1.3.0-preview.1", false); err == nil || !strings.Contains(err.Error(), "includeSnapshots") {
+		t.Fatalf("preview provision without explicit opt-in was accepted: %v", err)
+	}
+}
+
+func TestProvisionRejectsChecksumMismatchBeforePublishing(t *testing.T) {
+	archive := archiveFixture(t, map[string]string{"bedrock_server": "fixture"})
+	var provider *httptest.Server
+	provider = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/versions.json":
+			_ = json.NewEncoder(w).Encode(map[string]any{"release": map[string]any{"latest": "1.0.0", "versions": []string{"1.0.0"}}})
+		case "/release/1.0.0/metadata.json":
+			_ = json.NewEncoder(w).Encode(map[string]any{"version": "1.0.0", "binary": map[string]any{"linux": map[string]string{"url": provider.URL + "/bedrock-server-fixture.zip", "sha256": strings.Repeat("0", 64)}}})
+		case "/bedrock-server-fixture.zip":
+			_, _ = w.Write(archive)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer provider.Close()
+	a := &Adapter{Client: provider.Client(), MetadataURL: provider.URL + "/versions.json", AllowTestHTTP: true, OS: "linux", Arch: "amd64", Distribution: "ubuntu", DistributionVersion: "22.04"}
+	dir := filepath.Join(t.TempDir(), "server")
+	if _, err := call(t, a, "provision.install", approved(sdk.ServerContext{Directory: dir})); err == nil || !strings.Contains(err.Error(), "SHA-256 mismatch") {
+		t.Fatalf("modified artifact checksum was accepted: %v", err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("checksum failure published server files: %v", err)
+	}
+}
+
+func TestOfficialArtifactURLAndRedirectAllowlist(t *testing.T) {
+	if err := officialArtifactURL("https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.26.61.1.zip", "linux", false); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{
+		"http://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.26.61.1.zip",
+		"https://attacker.example/bedrockdedicatedserver/bin-linux/bedrock-server-1.26.61.1.zip",
+		"https://www.minecraft.net/attacker/bin-linux/bedrock-server-1.26.61.1.zip",
+		"https://www.minecraft.net/bedrockdedicatedserver/bin-linux/../bin-win/bedrock-server-1.26.61.1.zip",
+	} {
+		if err := officialArtifactURL(raw, "linux", false); err == nil {
+			t.Fatalf("untrusted artifact URL accepted: %s", raw)
+		}
+	}
+	if err := officialArtifactURL("https://www.minecraft.net/bedrockdedicatedserver/bin-linux-preview/bedrock-server-1.27.0.1.zip", "linux", false); err == nil {
+		t.Fatal("preview artifact path accepted for a release")
+	}
+	if err := officialArtifactURL("https://www.minecraft.net/bedrockdedicatedserver/bin-linux-preview/bedrock-server-1.27.0.1.zip", "linux", true); err != nil {
+		t.Fatal(err)
+	}
+	attacker, _ := url.Parse("https://attacker.example/archive.zip")
+	if (&Adapter{}).allowedURL(attacker, artifactHosts()) {
+		t.Fatal("artifact redirect to arbitrary host was allowed")
+	}
+}
+
+func TestRequestedVersionAndProviderResponseBounds(t *testing.T) {
+	a, requests := fixture(t, nil)
+	if _, _, _, err := a.artifact(context.Background(), "1.0.0/../../other", false); err == nil || !strings.Contains(err.Error(), "invalid Bedrock version") {
+		t.Fatalf("malformed requested version was accepted: %v", err)
+	}
+	if *requests != 1 {
+		t.Fatalf("malformed version should not trigger per-version metadata or artifact fetches: %d requests", *requests)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("oversized")) }))
+	defer server.Close()
+	bounded := &Adapter{Client: server.Client(), AllowTestHTTP: true}
+	if _, err := bounded.get(context.Background(), server.URL, 4, "unused.invalid"); err == nil || !strings.Contains(err.Error(), "size limit") {
+		t.Fatalf("oversized provider response was accepted: %v", err)
+	}
 }
 func TestUnsupportedOptionalQueriesAreNotAdvertisedOrServed(t *testing.T) {
 	a, _ := fixture(t, nil)
@@ -226,22 +373,28 @@ func TestProviderFailureLeavesFreshInstallUnpublished(t *testing.T) {
 	var provider *httptest.Server
 	provider = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		if r.URL.Path == "/metadata" {
-			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"links": []map[string]string{{"downloadType": "serverBedrockLinux", "downloadUrl": provider.URL + "/bedrock-server-1.0.0.zip"}}}})
+		switch r.URL.Path {
+		case "/versions.json":
+			_ = json.NewEncoder(w).Encode(map[string]any{"release": map[string]any{"latest": "1.0.0", "versions": []string{"1.0.0"}}})
+		case "/release/1.0.0/metadata.json":
+			_ = json.NewEncoder(w).Encode(map[string]any{"version": "1.0.0", "binary": map[string]any{"linux": map[string]string{"url": provider.URL + "/bedrock-server-1.0.0.zip", "sha256": strings.Repeat("0", 64)}}})
+		default:
+			http.Error(w, "fixture unavailable", http.StatusServiceUnavailable)
+		}
+		if r.URL.Path == "/versions.json" || r.URL.Path == "/release/1.0.0/metadata.json" {
 			return
 		}
-		http.Error(w, "fixture unavailable", http.StatusServiceUnavailable)
 	}))
 	defer provider.Close()
-	a := &Adapter{Client: provider.Client(), MetadataURL: provider.URL + "/metadata", AllowTestHTTP: true, OS: "linux", Arch: "amd64", Distribution: "ubuntu", DistributionVersion: "22.04"}
+	a := &Adapter{Client: provider.Client(), MetadataURL: provider.URL + "/versions.json", AllowTestHTTP: true, OS: "linux", Arch: "amd64", Distribution: "ubuntu", DistributionVersion: "22.04"}
 	parent := t.TempDir()
 	dir := filepath.Join(parent, "server")
 	_, err := call(t, a, "provision.install", approved(sdk.ServerContext{Directory: dir}))
 	if err == nil || !strings.Contains(err.Error(), "provider HTTP 503") {
 		t.Fatalf("expected provider failure, got %v", err)
 	}
-	if got := requests.Load(); got != 2 {
-		t.Fatalf("expected metadata and artifact requests, got %d", got)
+	if got := requests.Load(); got != 3 {
+		t.Fatalf("expected catalog, version metadata and artifact requests, got %d", got)
 	}
 	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("failed provider install published a directory: %v", err)
@@ -265,8 +418,8 @@ func TestProviderFailureLeavesFreshInstallUnpublished(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "provider HTTP 503") {
 		t.Fatalf("expected provider update failure, got %v", err)
 	}
-	if got := requests.Load(); got != 4 {
-		t.Fatalf("expected two metadata/artifact request pairs, got %d", got)
+	if got := requests.Load(); got != 6 {
+		t.Fatalf("expected two catalog/metadata/artifact request groups, got %d", got)
 	}
 	entries, err = os.ReadDir(parent)
 	if err != nil || len(entries) != 1 || entries[0].Name() != "existing" {
@@ -285,16 +438,19 @@ func TestProviderCancellationReportsCorrelatedProgressAndLeavesNoStage(t *testin
 	artifactCanceled := make(chan struct{})
 	var provider *httptest.Server
 	provider = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/metadata" {
-			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"links": []map[string]string{{"downloadType": "serverBedrockLinux", "downloadUrl": provider.URL + "/bedrock-server-1.0.0.zip"}}}})
-			return
+		switch r.URL.Path {
+		case "/versions.json":
+			_ = json.NewEncoder(w).Encode(map[string]any{"release": map[string]any{"latest": "1.0.0", "versions": []string{"1.0.0"}}})
+		case "/release/1.0.0/metadata.json":
+			_ = json.NewEncoder(w).Encode(map[string]any{"version": "1.0.0", "binary": map[string]any{"linux": map[string]string{"url": provider.URL + "/bedrock-server-1.0.0.zip", "sha256": strings.Repeat("0", 64)}}})
+		default:
+			close(artifactStarted)
+			<-r.Context().Done()
+			close(artifactCanceled)
 		}
-		close(artifactStarted)
-		<-r.Context().Done()
-		close(artifactCanceled)
 	}))
 	defer provider.Close()
-	a := &Adapter{Client: provider.Client(), MetadataURL: provider.URL + "/metadata", AllowTestHTTP: true, OS: "linux", Arch: "amd64", Distribution: "ubuntu", DistributionVersion: "22.04"}
+	a := &Adapter{Client: provider.Client(), MetadataURL: provider.URL + "/versions.json", AllowTestHTTP: true, OS: "linux", Arch: "amd64", Distribution: "ubuntu", DistributionVersion: "22.04"}
 	serverRead, clientWrite := io.Pipe()
 	clientRead, serverWrite := io.Pipe()
 	defer serverRead.Close()
@@ -324,7 +480,7 @@ func TestProviderCancellationReportsCorrelatedProgressAndLeavesNoStage(t *testin
 	}()
 	select {
 	case p := <-progress:
-		if p.OperationID != operationID || p.Message != "Loading provider metadata" {
+		if p.OperationID != operationID || p.Message != "Loading Bedrock version catalog" {
 			t.Fatalf("unexpected correlated progress: %+v", p)
 		}
 	case <-time.After(time.Second):

@@ -5,26 +5,43 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	"naviserver/internal/gameplugins/iconassets"
 )
 
 var PluginVersion = "1.0.0"
 
 const ID = "minecraft-bedrock"
-const ProviderURL = "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links"
+const CatalogURL = "https://raw.githubusercontent.com/EndstoneMC/bedrock-server-data/v2/versions.json"
+
+const (
+	maxCatalogBytes    = 1 << 20
+	maxMetadataBytes   = 32 << 10
+	maxArtifactBytes   = 1 << 30
+	maxCatalogVersions = 2048
+)
+
+var releaseVersionPattern = regexp.MustCompile(`^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$`)
+var previewVersionPattern = regexp.MustCompile(`^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}-preview\.[0-9]{1,3}$`)
 
 // Adapter permits provider-free tests without exposing artifact URL overrides to users.
 type Adapter struct {
@@ -35,7 +52,7 @@ type Adapter struct {
 }
 
 func New() *Adapter {
-	a := &Adapter{Client: &http.Client{Timeout: 5 * time.Minute}, MetadataURL: ProviderURL, OS: runtime.GOOS, Arch: runtime.GOARCH}
+	a := &Adapter{Client: &http.Client{Timeout: 5 * time.Minute}, MetadataURL: CatalogURL, OS: runtime.GOOS, Arch: runtime.GOARCH}
 	if b, e := os.ReadFile("/etc/os-release"); e == nil {
 		for _, l := range strings.Split(string(b), "\n") {
 			kv := strings.SplitN(l, "=", 2)
@@ -54,7 +71,44 @@ func New() *Adapter {
 	return a
 }
 func Manifest() sdk.Manifest {
-	return sdk.Manifest{SchemaVersion: 1, ID: ID, Name: "Minecraft Bedrock", Version: PluginVersion, NaviServerRange: ">=0.0.0", ProtocolMajor: 1, EntryPoint: entryPoint(), Platforms: []sdk.Platform{{OS: "linux", Arch: "amd64", Distribution: "ubuntu", MinVersion: "22.04"}}, Types: []sdk.ServerType{{ID: ID, Name: "Minecraft Bedrock", Capabilities: sdk.Capabilities{Console: true, Files: true, Backups: true}, Configuration: sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"transport": {Type: "string", Default: "nethernet", Enum: []any{"nethernet", "raknet"}}, "server-ip": {Type: "string", Default: ""}, "server-udp-ports": {Type: "string", Default: "19133-19142", Description: "Pinned local UDP port/range, or provider NAT mapping; NetherNet gameplay uses these ports separately from TCP signaling."}, "server-name": {Type: "string", Default: "Dedicated Server"}, "gamemode": {Type: "string", Default: "survival", Enum: []any{"survival", "creative", "adventure"}}, "difficulty": {Type: "string", Default: "easy", Enum: []any{"peaceful", "easy", "normal", "hard"}}, "server-port": {Type: "integer", Default: 19132}, "server-portv6": {Type: "integer", Default: 19133}, "enable-lan-visibility": {Type: "boolean", Default: false}, "level-name": {Type: "string", Default: "Bedrock level"}, "max-players": {Type: "integer", Default: 10}, "online-mode": {Type: "boolean", Default: true}, "allow-list": {Type: "boolean", Default: false}, "allow-cheats": {Type: "boolean", Default: false}}}}}}
+	return sdk.Manifest{
+		SchemaVersion: 1, ID: ID, Name: "Minecraft Bedrock", Version: PluginVersion,
+		NaviServerRange: ">=0.0.0", ProtocolMajor: 1, EntryPoint: entryPoint(),
+		Icon:       "assets/" + iconassets.Bedrock,
+		UI:         []sdk.UIContribution{{ID: "create-bedrock", Title: "Minecraft Bedrock", Scope: "create", TypeID: ID, Path: "create.html", Operations: []string{"create.options"}}},
+		Operations: []sdk.OperationDescriptor{{Method: "create.options", Scope: "create", Permission: "admin"}},
+		Platforms:  []sdk.Platform{{OS: "linux", Arch: "amd64", Distribution: "ubuntu", MinVersion: "22.04"}},
+		Types: []sdk.ServerType{{
+			ID: ID, Name: "Minecraft Bedrock", Capabilities: sdk.Capabilities{Console: true, Files: true, Backups: true},
+			// NetherNet opens one UDP gameplay port per player slot; this
+			// contiguous allocation deliberately tracks max-players.
+			PortAllocations: []sdk.PortAllocation{
+				{Name: "signaling", Protocol: "tcp", ConfigKey: "server-port", HostConfigKey: "server-ip", When: map[string]any{"transport": "nethernet"}, Primary: true},
+				{Name: "gameplay-0", Protocol: "udp", ConfigKey: "server-udp-ports", CountConfigKey: "max-players", HostConfigKey: "server-ip", When: map[string]any{"transport": "nethernet"}},
+				{Name: "game-ipv4", Protocol: "udp", ConfigKey: "server-port", Host: "0.0.0.0", When: map[string]any{"transport": "raknet"}, Primary: true},
+				{Name: "game-ipv6", Protocol: "udp", ConfigKey: "server-portv6", Host: "::", When: map[string]any{"transport": "raknet"}},
+				{Name: "lan-ipv4", Protocol: "udp", Host: "0.0.0.0", Port: 19132, When: map[string]any{"transport": "raknet", "enable-lan-visibility": true}},
+				{Name: "lan-ipv6", Protocol: "udp", Host: "::", Port: 19133, When: map[string]any{"transport": "raknet", "enable-lan-visibility": true}},
+			},
+			Configuration: sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{
+				"transport":             {Type: "string", Default: "nethernet", Enum: []any{"nethernet", "raknet"}},
+				"server-ip":             {Type: "string", Default: ""},
+				"server-udp-ports":      {Type: "string", Default: "19133-19142", Description: "Automatically allocated local UDP gameplay range for NetherNet (one port per max-player slot); NAT providers may translate it."},
+				"server-name":           {Type: "string", Default: "Dedicated Server"},
+				"gamemode":              {Type: "string", Default: "survival", Enum: []any{"survival", "creative", "adventure"}},
+				"difficulty":            {Type: "string", Default: "easy", Enum: []any{"peaceful", "easy", "normal", "hard"}},
+				"server-port":           {Type: "integer", Default: 19132},
+				"server-portv6":         {Type: "integer", Default: 19133},
+				"enable-lan-visibility": {Type: "boolean", Default: false},
+				"level-name":            {Type: "string", Default: "Bedrock level"},
+				"max-players":           {Type: "integer", Default: 10},
+				"online-mode":           {Type: "boolean", Default: true},
+				"allow-list":            {Type: "boolean", Default: false},
+				"allow-cheats":          {Type: "boolean", Default: false},
+				"includeSnapshots":      {Type: "boolean", Default: false},
+			}},
+		}},
+	}
 }
 func requirements() []sdk.ConsentRequirement {
 	return []sdk.ConsentRequirement{{ID: "minecraft-eula", Title: "Minecraft EULA", URL: "https://www.minecraft.net/en-us/eula", Version: "current"}, {ID: "minecraft-privacy", Title: "Minecraft Privacy Policy", URL: "https://privacy.microsoft.com/privacystatement", Version: "current"}}
@@ -207,6 +261,29 @@ func (a *Adapter) Handle(ctx context.Context, m string, p json.RawMessage) (any,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if m == "create.options" {
+		var request struct {
+			TypeID string `json:"typeId"`
+			Params struct {
+				IncludeSnapshots bool `json:"includeSnapshots"`
+			} `json:"params"`
+		}
+		if err := json.Unmarshal(p, &request); err != nil {
+			return nil, err
+		}
+		if request.TypeID != ID {
+			return nil, errors.New("invalid creation type")
+		}
+		catalog, err := a.catalog(ctx)
+		if err != nil {
+			return nil, err
+		}
+		versions := append([]string(nil), catalog.Release.Versions...)
+		if request.Params.IncludeSnapshots {
+			versions = append(versions, catalog.Preview.Versions...)
+		}
+		return map[string]any{"versions": versions}, nil
+	}
 	switch m {
 	case "restore.prepare":
 		var restore sdk.RestoreContext
@@ -289,30 +366,266 @@ func (a *Adapter) Handle(ctx context.Context, m string, p json.RawMessage) (any,
 		return nil, fmt.Errorf("unsupported method %q", m)
 	}
 }
-func (a *Adapter) get(ctx context.Context, u string) ([]byte, error) {
-	parsed, err := url.Parse(u)
+
+type versionCatalog struct {
+	Release versionChannel `json:"release"`
+	Preview versionChannel `json:"preview"`
+}
+
+type versionChannel struct {
+	Latest   string   `json:"latest"`
+	Versions []string `json:"versions"`
+}
+
+type versionMetadata struct {
+	Version string `json:"version"`
+	Binary  struct {
+		Linux struct {
+			URL    string `json:"url"`
+			SHA256 string `json:"sha256"`
+		} `json:"linux"`
+		Windows struct {
+			URL    string `json:"url"`
+			SHA256 string `json:"sha256"`
+		} `json:"windows"`
+	} `json:"binary"`
+}
+
+func validVersionID(version string, preview bool) bool {
+	if preview {
+		return previewVersionPattern.MatchString(version)
+	}
+	return releaseVersionPattern.MatchString(version)
+}
+
+func validateVersionChannel(channel versionChannel, preview bool) error {
+	if len(channel.Versions) == 0 || len(channel.Versions) > maxCatalogVersions || !validVersionID(channel.Latest, preview) {
+		return errors.New("invalid Bedrock version catalog")
+	}
+	seen := make(map[string]struct{}, len(channel.Versions))
+	latestFound := false
+	for _, version := range channel.Versions {
+		if len(version) > 64 || !validVersionID(version, preview) {
+			return errors.New("invalid Bedrock version catalog")
+		}
+		if _, exists := seen[version]; exists {
+			return errors.New("invalid Bedrock version catalog")
+		}
+		seen[version] = struct{}{}
+		latestFound = latestFound || version == channel.Latest
+	}
+	if !latestFound {
+		return errors.New("invalid Bedrock version catalog")
+	}
+	return nil
+}
+
+func (a *Adapter) catalog(ctx context.Context) (versionCatalog, error) {
+	var catalog versionCatalog
+	data, err := a.get(ctx, a.MetadataURL, maxCatalogBytes, "raw.githubusercontent.com")
 	if err != nil {
-		return nil, err
+		return catalog, err
 	}
-	if parsed.Scheme != "https" && !(a.AllowTestHTTP && parsed.Scheme == "http" && (parsed.Hostname() == "127.0.0.1" || parsed.Hostname() == "localhost")) {
-		return nil, errors.New("provider URL must use HTTPS")
+	if err = json.Unmarshal(data, &catalog); err != nil {
+		return catalog, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err = validateVersionChannel(catalog.Release, false); err != nil {
+		return catalog, err
+	}
+	if len(catalog.Preview.Versions) > 0 {
+		if err = validateVersionChannel(catalog.Preview, true); err != nil {
+			return catalog, err
+		}
+	}
+	for _, preview := range catalog.Preview.Versions {
+		for _, release := range catalog.Release.Versions {
+			if preview == release {
+				return catalog, errors.New("invalid Bedrock version catalog")
+			}
+		}
+	}
+	return catalog, nil
+}
+
+func (a *Adapter) metadataURL(channel, version string) (string, error) {
+	base, err := url.Parse(a.MetadataURL)
+	if err != nil || base.Scheme == "" || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" || !strings.HasSuffix(base.Path, "/versions.json") {
+		return "", errors.New("invalid Bedrock catalog URL")
+	}
+	base.Path = strings.TrimSuffix(base.Path, "/versions.json")
+	base.Path += "/" + channel + "/" + version + "/metadata.json"
+	base.RawPath = ""
+	return base.String(), nil
+}
+
+func officialArtifactURL(raw string, osName string, preview bool) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" && u.Port() != "443" || u.RawQuery != "" || u.Fragment != "" || u.RawPath != "" || path.Clean(u.Path) != u.Path {
+		return errors.New("invalid official game artifact URL")
+	}
+	if u.Hostname() != "www.minecraft.net" && u.Hostname() != "minecraft.net" {
+		return errors.New("unexpected game artifact provider")
+	}
+	name := path.Base(u.Path)
+	if path.Dir(path.Dir(u.Path)) != "/bedrockdedicatedserver" || !strings.HasPrefix(name, "bedrock-server-") || !strings.HasSuffix(name, ".zip") || strings.ContainsAny(name, "\\\x00") || len(name) > 128 {
+		return errors.New("invalid official game artifact URL")
+	}
+	wantDirectory := "bin-linux"
+	if osName == "windows" {
+		wantDirectory = "bin-win"
+	}
+	if preview {
+		wantDirectory += "-preview"
+	}
+	dir := path.Base(path.Dir(u.Path))
+	if dir != wantDirectory {
+		return errors.New("invalid official game artifact URL")
+	}
+	return nil
+}
+
+func artifactHosts() []string {
+	return []string{"www.minecraft.net", "minecraft.net", "minecraft.azureedge.net"}
+}
+
+func (a *Adapter) get(ctx context.Context, rawURL string, maxBytes int64, allowedHosts ...string) ([]byte, error) {
+	parsed, err := url.Parse(rawURL)
+	if err != nil || parsed.User != nil {
+		return nil, errors.New("invalid provider URL")
+	}
+	if !a.allowedURL(parsed, allowedHosts) {
+		return nil, errors.New("unexpected provider URL")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 NaviServer-Bedrock/"+PluginVersion)
-	res, err := a.Client.Do(req)
+	client := a.Client
+	if client == nil {
+		client = http.DefaultClient
+	}
+	clientCopy := *client
+	clientCopy.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if !a.allowedURL(req.URL, allowedHosts) {
+			return errors.New("unexpected provider redirect")
+		}
+		if len(via) >= 10 {
+			return errors.New("too many provider redirects")
+		}
+		return nil
+	}
+	res, err := clientCopy.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer res.Body.Close()
-	if res.StatusCode != 200 {
+	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("provider HTTP %d", res.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, 1<<30))
-	return data, err
+	if res.ContentLength > maxBytes {
+		return nil, errors.New("provider response exceeds size limit")
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, errors.New("provider response exceeds size limit")
+	}
+	return data, nil
 }
+
+func (a *Adapter) allowedURL(u *url.URL, allowedHosts []string) bool {
+	if a.AllowTestHTTP && isLoopbackHTTP(u.String()) {
+		return u.User == nil
+	}
+	if u.Scheme != "https" || u.User != nil || u.Port() != "" && u.Port() != "443" {
+		return false
+	}
+	for _, host := range allowedHosts {
+		if u.Hostname() == host {
+			return true
+		}
+	}
+	return false
+}
+
+func isLoopbackHTTP(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1")
+}
+
+func (a *Adapter) artifact(ctx context.Context, requested string, includeSnapshots bool) (string, string, string, error) {
+	catalog, err := a.catalog(ctx)
+	if err != nil {
+		return "", "", "", err
+	}
+	version := requested
+	if version == "" || version == "latest" {
+		version = catalog.Release.Latest
+	}
+	channel, preview := "release", false
+	if validVersionID(version, true) {
+		if !includeSnapshots {
+			return "", "", "", errors.New("Bedrock previews require includeSnapshots")
+		}
+		channel, preview = "preview", true
+	} else if !validVersionID(version, false) {
+		return "", "", "", errors.New("invalid Bedrock version")
+	}
+	versions := catalog.Release.Versions
+	if preview {
+		versions = catalog.Preview.Versions
+	}
+	found := false
+	for _, candidate := range versions {
+		if candidate == version {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return "", "", "", errors.New("requested Bedrock version is unavailable")
+	}
+	metaURL, err := a.metadataURL(channel, version)
+	if err != nil {
+		return "", "", "", err
+	}
+	data, err := a.get(ctx, metaURL, maxMetadataBytes, "raw.githubusercontent.com")
+	if err != nil {
+		return "", "", "", err
+	}
+	var metadata versionMetadata
+	if err = json.Unmarshal(data, &metadata); err != nil {
+		return "", "", "", err
+	}
+	if metadata.Version != version {
+		return "", "", "", errors.New("Bedrock metadata version mismatch")
+	}
+	var artifactURL, checksum string
+	if a.OS == "windows" {
+		artifactURL, checksum = metadata.Binary.Windows.URL, metadata.Binary.Windows.SHA256
+	} else if a.OS == "linux" {
+		artifactURL, checksum = metadata.Binary.Linux.URL, metadata.Binary.Linux.SHA256
+	} else {
+		return "", "", "", errors.New("unsupported Bedrock artifact operating system")
+	}
+	if !(a.AllowTestHTTP && isLoopbackHTTP(artifactURL)) {
+		if err = officialArtifactURL(artifactURL, a.OS, preview); err != nil {
+			return "", "", "", err
+		}
+	}
+	checksum = strings.ToLower(checksum)
+	if len(checksum) != sha256.Size*2 {
+		return "", "", "", errors.New("invalid Bedrock artifact SHA-256")
+	}
+	if _, err = hex.DecodeString(checksum); err != nil {
+		return "", "", "", errors.New("invalid Bedrock artifact SHA-256")
+	}
+	return version, artifactURL, checksum, nil
+}
+
 func (a *Adapter) install(ctx context.Context, c sdk.ServerContext, update bool, conf map[string]any) (string, error) {
 	progress := func(percent float64, message string) {
 		if update {
@@ -320,54 +633,20 @@ func (a *Adapter) install(ctx context.Context, c sdk.ServerContext, update bool,
 		}
 		reportProgress(ctx, c, percent, message)
 	}
-	progress(5, "Loading provider metadata")
-	data, err := a.get(ctx, a.MetadataURL)
+	progress(5, "Loading Bedrock version catalog")
+	includeSnapshots, _ := conf["includeSnapshots"].(bool)
+	version, artifact, checksum, err := a.artifact(ctx, c.Version, includeSnapshots)
 	if err != nil {
 		return "", err
-	}
-	var meta struct {
-		Result struct {
-			Links []struct {
-				DownloadType string `json:"downloadType"`
-				DownloadURL  string `json:"downloadUrl"`
-			} `json:"links"`
-		} `json:"result"`
-	}
-	if err = json.Unmarshal(data, &meta); err != nil {
-		return "", err
-	}
-	kind := "serverBedrockLinux"
-	if a.OS == "windows" {
-		kind = "serverBedrockWindows"
-	}
-	artifact := ""
-	for _, l := range meta.Result.Links {
-		if l.DownloadType == kind {
-			artifact = l.DownloadURL
-		}
-	}
-	if artifact == "" {
-		return "", errors.New("provider has no compatible stable artifact")
 	}
 	progress(15, "Selecting compatible game artifact")
-	u, err := url.Parse(artifact)
+	archive, err := a.get(ctx, artifact, maxArtifactBytes, artifactHosts()...)
 	if err != nil {
 		return "", err
 	}
-	if !a.AllowTestHTTP && u.Hostname() != "www.minecraft.net" && u.Hostname() != "minecraft.net" {
-		return "", errors.New("unexpected game artifact provider")
-	}
-	base := filepath.Base(u.Path)
-	version := strings.TrimSuffix(strings.TrimPrefix(base, "bedrock-server-"), ".zip")
-	if version == base || version == "" {
-		return "", errors.New("unrecognized artifact version")
-	}
-	if c.Version != "" && c.Version != "latest" && c.Version != version {
-		return "", errors.New("requested version is not currently offered by the official provider")
-	}
-	archive, err := a.get(ctx, artifact)
-	if err != nil {
-		return "", err
+	digest := sha256.Sum256(archive)
+	if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(digest[:])), []byte(checksum)) != 1 {
+		return "", errors.New("Bedrock artifact SHA-256 mismatch")
 	}
 	progress(40, "Downloading game artifact")
 	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))

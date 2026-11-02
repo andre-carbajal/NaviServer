@@ -58,11 +58,31 @@ def verify(directory, version):
                 fail(f"manifest identity/version mismatch: {name}")
             if manifest.get("entryPoint") != binary or binary not in names:
                 fail(f"entrypoint mismatch: {name}")
+            icon = manifest.get("icon")
+            icon_path = PurePosixPath(icon or "")
+            if (
+                not icon
+                or icon_path.is_absolute()
+                or ".." in icon_path.parts
+                or icon_path.suffix != ".png"
+                or icon not in names
+                or not package.read(icon).startswith(b"\x89PNG\r\n\x1a\n")
+            ):
+                fail(f"manifest PNG icon is missing or invalid: {name}")
             declared = {(item.get("os"), item.get("arch")) for item in manifest.get("platforms", [])}
             if declared != {(os_name, arch)}:
                 fail(f"platform declaration mismatch: {name}")
-            if plugin == "minecraft-java" and ("create.html" not in names or not package.read("create.html").strip()):
-                fail(f"Java UI asset is missing or empty: {name}")
+            creation = next((item for item in manifest.get("ui", []) if item.get("scope") == "create" and item.get("typeId") == plugin), None)
+            operations = {item.get("method"): item for item in manifest.get("operations", [])}
+            if (
+                creation is None
+                or "create.options" not in creation.get("operations", [])
+                or operations.get("create.options", {}).get("scope") != "create"
+                or operations.get("create.options", {}).get("permission") != "admin"
+                or "create.html" not in names
+                or not package.read("create.html").strip()
+            ):
+                fail(f"creation UI contract is missing or invalid: {name}")
             if plugin == "minecraft-bedrock" and any(PurePosixPath(path).name == "bedrock_server" for path in names):
                 fail(f"proprietary Bedrock server binary must not be bundled: {name}")
 

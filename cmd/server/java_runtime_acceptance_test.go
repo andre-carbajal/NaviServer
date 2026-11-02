@@ -124,7 +124,7 @@ func TestJavaRuntimeAcceptance(t *testing.T) {
 		Configuration: map[string]any{
 			"loader": "vanilla", "version": "26.3", "port": port, "ram": 2048, "javaVersion": 25,
 		},
-		Consent:    []sdk.ConsentReceipt{{ID: "minecraft-eula", Version: "current", UserID: "runtime-acceptance", AcceptedAt: time.Now().UTC().Format(time.RFC3339)}},
+		Consent:            []sdk.ConsentReceipt{{ID: "minecraft-eula", Version: "current", UserID: "runtime-acceptance", AcceptedAt: time.Now().UTC().Format(time.RFC3339)}},
 		InternalImportPath: serverDir,
 	})
 	provisionCancel()

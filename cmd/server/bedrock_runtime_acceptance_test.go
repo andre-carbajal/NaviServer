@@ -87,7 +87,7 @@ func TestBedrockPackageRuntimeAcceptance(t *testing.T) {
 	packageVersion := strings.TrimPrefix(manifest.Version, "v")
 
 	providerURL, gameVersion := bedrockRuntimeProviderVersion(t)
-	t.Logf("official provider metadata=%s artifact=%s BDS=%s host=Ubuntu 22.04 amd64 java=absent", bedrock.ProviderURL, providerURL, gameVersion)
+	t.Logf("official Bedrock catalog=%s artifact=%s BDS=%s host=Ubuntu 22.04 amd64 java=absent", bedrock.CatalogURL, providerURL, gameVersion)
 
 	releaseServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := fmt.Sprintf("%s_%s_linux_amd64.zip", bedrock.ID, packageVersion)
@@ -344,46 +344,60 @@ func bedrockRuntimeProviderVersion(t *testing.T) (string, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, bedrock.ProviderURL, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, bedrock.CatalogURL, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
-		t.Fatalf("query the explicitly authorized official Bedrock provider metadata: %v", err)
+		t.Fatalf("query the Bedrock version catalog: %v", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		t.Fatalf("official Bedrock provider metadata returned HTTP %d", response.StatusCode)
+		t.Fatalf("Bedrock version catalog returned HTTP %d", response.StatusCode)
+	}
+	var catalog struct {
+		Release struct {
+			Latest string `json:"latest"`
+		} `json:"release"`
+	}
+	if err = json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&catalog); err != nil || catalog.Release.Latest == "" || strings.ContainsAny(catalog.Release.Latest, `/\\`) {
+		t.Fatalf("decode Bedrock version catalog: version=%q err=%v", catalog.Release.Latest, err)
+	}
+	metadataURL := strings.TrimSuffix(bedrock.CatalogURL, "/versions.json") + "/release/" + url.PathEscape(catalog.Release.Latest) + "/metadata.json"
+	request, err = http.NewRequestWithContext(ctx, http.MethodGet, metadataURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err = http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatalf("query selected Bedrock release metadata: %v", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("Bedrock release metadata returned HTTP %d", response.StatusCode)
 	}
 	var metadata struct {
-		Result struct {
-			Links []struct {
-				DownloadType string `json:"downloadType"`
-				DownloadURL  string `json:"downloadUrl"`
-			} `json:"links"`
-		} `json:"result"`
+		Version string `json:"version"`
+		Binary  struct {
+			Linux struct {
+				URL    string `json:"url"`
+				SHA256 string `json:"sha256"`
+			} `json:"linux"`
+		} `json:"binary"`
 	}
-	if err = json.NewDecoder(io.LimitReader(response.Body, 2<<20)).Decode(&metadata); err != nil {
-		t.Fatalf("decode official Bedrock metadata: %v", err)
+	if err = json.NewDecoder(io.LimitReader(response.Body, 32<<10)).Decode(&metadata); err != nil {
+		t.Fatalf("decode selected Bedrock release metadata: %v", err)
 	}
-	for _, link := range metadata.Result.Links {
-		if link.DownloadType != "serverBedrockLinux" {
-			continue
-		}
-		parsed, parseErr := url.Parse(link.DownloadURL)
-		if parseErr != nil || (parsed.Hostname() != "www.minecraft.net" && parsed.Hostname() != "minecraft.net") {
-			t.Fatalf("official Bedrock provider returned an unexpected artifact host: %q", link.DownloadURL)
-		}
-		base := filepath.Base(parsed.Path)
-		version := strings.TrimSuffix(strings.TrimPrefix(base, "bedrock-server-"), ".zip")
-		if version == base || version == "" {
-			t.Fatalf("official Bedrock provider returned an unrecognized version URL: %q", link.DownloadURL)
-		}
-		return link.DownloadURL, version
+	parsed, parseErr := url.Parse(metadata.Binary.Linux.URL)
+	if parseErr != nil || metadata.Version != catalog.Release.Latest || parsed.Scheme != "https" || (parsed.Hostname() != "www.minecraft.net" && parsed.Hostname() != "minecraft.net") {
+		t.Fatalf("Bedrock metadata returned unexpected version or artifact URL: %+v", metadata)
 	}
-	t.Fatal("official Bedrock provider has no stable Linux server artifact")
-	return "", ""
+	checksum, checksumErr := hex.DecodeString(metadata.Binary.Linux.SHA256)
+	if checksumErr != nil || len(checksum) != sha256.Size {
+		t.Fatalf("Bedrock metadata returned invalid SHA-256: %q", metadata.Binary.Linux.SHA256)
+	}
+	return metadata.Binary.Linux.URL, metadata.Version
 }
 
 func releaseServerURL(request *http.Request, path string) string {
