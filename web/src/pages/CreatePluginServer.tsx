@@ -180,9 +180,7 @@ export default function CreatePluginServer({
         >
           <p role="status">
             Preparation {job?.state ?? 'checking'}
-            {job?.state === 'running' && job.message
-              ? ` — ${job.message}`
-              : ''}
+            {job?.state === 'running' && job.message ? ` — ${job.message}` : ''}
           </p>
           {(!job || job.state === 'running') && (
             <>
