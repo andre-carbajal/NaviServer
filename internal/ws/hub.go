@@ -17,7 +17,6 @@ var upgrader = websocket.Upgrader{
 type Hub struct {
 	clients    map[*Client]bool
 	broadcast  chan []byte
-	Commands   chan []byte
 	register   chan *Client
 	unregister chan *Client
 	stop       chan bool
@@ -30,6 +29,10 @@ type Hub struct {
 	snapshotRequests chan *Client
 
 	mu sync.RWMutex
+
+	commandMu      sync.RWMutex
+	commandChannel chan []byte
+	commandDone    chan struct{}
 }
 
 func NewHubWithHistorySize(maxHistory int) *Hub {
@@ -38,7 +41,6 @@ func NewHubWithHistorySize(maxHistory int) *Hub {
 	}
 	h := &Hub{
 		broadcast:        make(chan []byte, 4096),
-		Commands:         make(chan []byte),
 		register:         make(chan *Client),
 		unregister:       make(chan *Client),
 		clients:          make(map[*Client]bool),
@@ -65,6 +67,44 @@ func (h *Hub) GetHistorySnapshot() [][]byte {
 	copyHist := make([][]byte, len(h.history))
 	copy(copyHist, h.history)
 	return copyHist
+}
+
+// StartCommandSession gives each process an unbuffered command channel so input cannot leak into a later run.
+func (h *Hub) StartCommandSession() <-chan []byte {
+	h.commandMu.Lock()
+	defer h.commandMu.Unlock()
+	if h.commandDone != nil {
+		close(h.commandDone)
+	}
+	h.commandChannel = make(chan []byte)
+	h.commandDone = make(chan struct{})
+	return h.commandChannel
+}
+
+func (h *Hub) StopCommandSession(commands <-chan []byte) {
+	h.commandMu.Lock()
+	defer h.commandMu.Unlock()
+	if h.commandChannel != commands {
+		return
+	}
+	close(h.commandDone)
+	h.commandChannel = nil
+	h.commandDone = nil
+}
+
+func (h *Hub) SendCommand(command []byte) bool {
+	h.commandMu.RLock()
+	commands, done := h.commandChannel, h.commandDone
+	h.commandMu.RUnlock()
+	if commands == nil {
+		return false
+	}
+	select {
+	case commands <- command:
+		return true
+	case <-done:
+		return false
+	}
 }
 
 func (h *Hub) Run() {
@@ -168,6 +208,13 @@ func (h *Hub) Run() {
 }
 
 func (h *Hub) Stop() {
+	h.commandMu.Lock()
+	if h.commandDone != nil {
+		close(h.commandDone)
+		h.commandChannel = nil
+		h.commandDone = nil
+	}
+	h.commandMu.Unlock()
 	close(h.stop)
 }
 
@@ -199,7 +246,13 @@ func (h *Hub) ServeWs(w http.ResponseWriter, r *http.Request) {
 		log.Println(err)
 		return
 	}
-	client := &Client{hub: h, conn: conn, send: make(chan []byte, 256), replay: nil}
+	client := &Client{
+		hub:     h,
+		conn:    conn,
+		send:    make(chan []byte, 256),
+		control: make(chan []byte, 4),
+		replay:  nil,
+	}
 
 	go client.writePump()
 	go client.readPump()

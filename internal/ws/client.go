@@ -18,7 +18,9 @@ const (
 )
 
 var (
-	newline = []byte{'\n'}
+	newline                = []byte{'\n'}
+	consoleControlPrefix   = []byte("\x00NAVI_CONSOLE_CONTROL:")
+	commandRejectedControl = []byte(`{"type":"command_rejected","message":"Console command not sent: no server process is accepting console input."}`)
 )
 
 type Client struct {
@@ -28,7 +30,8 @@ type Client struct {
 
 	replay chan []byte
 
-	send chan []byte
+	send    chan []byte
+	control chan []byte
 }
 
 func (c *Client) readPump() {
@@ -48,7 +51,13 @@ func (c *Client) readPump() {
 			}
 			break
 		}
-		c.hub.Commands <- message
+		if !c.hub.SendCommand(message) {
+			control := append(append([]byte(nil), consoleControlPrefix...), commandRejectedControl...)
+			select {
+			case c.control <- control:
+			default:
+			}
+		}
 	}
 }
 
@@ -117,6 +126,11 @@ func (c *Client) writePump() {
 			}
 
 			if err := w.Close(); err != nil {
+				return
+			}
+		case message := <-c.control:
+			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
+			if err := c.conn.WriteMessage(websocket.TextMessage, message); err != nil {
 				return
 			}
 		case <-ticker.C:

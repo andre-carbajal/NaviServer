@@ -6,9 +6,10 @@ import React, { useEffect, useRef, useState } from 'react';
 
 interface ConsoleViewProps {
   logs: string[];
+  emptyMessage: string;
 }
 
-const ConsoleView: React.FC<ConsoleViewProps> = ({ logs }) => {
+const ConsoleView: React.FC<ConsoleViewProps> = ({ logs, emptyMessage }) => {
   const terminalRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
@@ -100,11 +101,19 @@ const ConsoleView: React.FC<ConsoleViewProps> = ({ logs }) => {
   }, [logs, terminalReady]);
 
   return (
-    <div className="tw:h-full tw:min-h-[300px] tw:w-full tw:min-w-0 tw:overflow-hidden tw:rounded-lg tw:bg-[#1e1e1e] tw:p-2.5 tw:max-[1025px]:h-[50vh] tw:max-[1025px]:min-h-[400px]">
+    <div className="tw:relative tw:h-full tw:min-h-[300px] tw:w-full tw:min-w-0 tw:overflow-hidden tw:rounded-lg tw:bg-[#1e1e1e] tw:p-2.5 tw:max-[1025px]:h-[50vh] tw:max-[1025px]:min-h-[400px]">
       <div
         ref={terminalRef}
         className="console-view-terminal tw:h-full tw:max-w-full tw:min-w-0 tw:overflow-hidden"
       />
+      {logs.length === 0 && (
+        <div
+          role="status"
+          className="tw:pointer-events-none tw:absolute tw:inset-2.5 tw:flex tw:items-center tw:justify-center tw:px-4 tw:text-center tw:text-sm tw:text-gray-400"
+        >
+          {emptyMessage}
+        </div>
+      )}
     </div>
   );
 };

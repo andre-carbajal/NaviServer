@@ -170,6 +170,36 @@ func logContains(s *Supervisor, id, text string) bool {
 	}
 	return false
 }
+
+func TestConsoleHistorySurvivesStopAndReconnectWithinConfiguredLimit(t *testing.T) {
+	s, _ := pluginSupervisorFixture(t)
+	s.HubManager.SetDefaultHistorySize(2)
+	if err := s.StartServer("one"); err != nil {
+		t.Fatal(err)
+	}
+	waitPluginCondition(t, func() bool { return logContains(s, "one", "ready:") })
+	if err := s.SendCommand("one", "before-stop"); err != nil {
+		t.Fatal(err)
+	}
+	waitPluginCondition(t, func() bool { return logContains(s, "one", "echo:before-stop") })
+	if err := s.StopServer("one"); err != nil {
+		t.Fatal(err)
+	}
+	waitPluginCondition(t, func() bool {
+		serverRecord, err := s.Store.GetServerByID("one")
+		return err == nil && serverRecord.Status == "STOPPED" && !s.IsRunning("one") && logContains(s, "one", "echo:stop")
+	})
+
+	// The hub snapshot is exactly what a later WebSocket connection replays.
+	history := s.HubManager.GetHub("one").GetHistorySnapshot()
+	if len(history) != 2 {
+		t.Fatalf("stopped history has %d entries, want the configured limit of 2", len(history))
+	}
+	if !logContains(s, "one", "echo:before-stop") || !logContains(s, "one", "echo:stop") {
+		t.Fatalf("stopped/reconnect history lost the final run output: %q", history)
+	}
+}
+
 func TestPluginSupervisorTwoGamesSurviveCrashAndReconcile(t *testing.T) {
 	s, h := pluginSupervisorFixture(t)
 	for _, id := range []string{"one", "two"} {

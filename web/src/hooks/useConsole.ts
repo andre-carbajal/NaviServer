@@ -3,10 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { WS_BASE_URL } from '../services/api';
 
+const CONSOLE_CONTROL_PREFIX = '\u0000NAVI_CONSOLE_CONTROL:';
+
 export const useConsole = (serverId: string) => {
   const { token } = useAuth();
   const ws = useRef<WebSocket | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
+  const [commandError, setCommandError] = useState('');
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
@@ -21,6 +24,7 @@ export const useConsole = (serverId: string) => {
     const resetLogsTimer = window.setTimeout(() => {
       if (isActive) {
         setLogs([]);
+        setCommandError('');
       }
     }, 0);
 
@@ -82,6 +86,22 @@ export const useConsole = (serverId: string) => {
 
         const data = event.data;
         if (typeof data === 'string') {
+          if (data.startsWith(CONSOLE_CONTROL_PREFIX)) {
+            try {
+              const control = JSON.parse(
+                data.slice(CONSOLE_CONTROL_PREFIX.length),
+              );
+              if (
+                control.type === 'command_rejected' &&
+                typeof control.message === 'string'
+              ) {
+                setCommandError(control.message);
+              }
+            } catch {
+              // Ignore malformed control frames instead of displaying them as game output.
+            }
+            return;
+          }
           const lines = data.split(/\r?\n/).filter((line) => line.length > 0);
           setLogs((prev) => [...prev, ...lines]);
         }
@@ -134,6 +154,7 @@ export const useConsole = (serverId: string) => {
 
   const sendCommand = (cmd: string) => {
     if (ws.current?.readyState === WebSocket.OPEN) {
+      setCommandError('');
       ws.current.send(cmd + '\n');
     } else {
       console.warn('WebSocket not connected, cannot send command');
@@ -144,5 +165,5 @@ export const useConsole = (serverId: string) => {
     setLogs([]);
   };
 
-  return { logs, sendCommand, isConnected, clearLogs };
+  return { logs, sendCommand, isConnected, commandError, clearLogs };
 };

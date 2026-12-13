@@ -371,23 +371,6 @@ func (s *Supervisor) StartServer(serverID string) error {
 		}
 	}()
 
-	go func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case command, ok := <-hub.Commands:
-				if !ok {
-					return
-				}
-				_, err := stdin.Write(command)
-				if err != nil {
-					return
-				}
-			}
-		}
-	}()
-
 	if err := cmd.Start(); err != nil {
 		cancel()
 		s.stopContainerAfterAttach(managedContainer, err)
@@ -432,6 +415,20 @@ func (s *Supervisor) StartServer(serverID string) error {
 		s.stopContainerAfterAttach(managedContainer, waitErr)
 		return fmt.Errorf("could not update status to RUNNING: %w", err)
 	}
+	commands := hub.StartCommandSession()
+	go func() {
+		defer hub.StopCommandSession(commands)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case command := <-commands:
+				if _, err := stdin.Write(command); err != nil {
+					return
+				}
+			}
+		}
+	}()
 
 	done := make(chan struct{})
 	s.mu.Lock()
@@ -450,6 +447,7 @@ func (s *Supervisor) StartServer(serverID string) error {
 	launched = true
 	go func(id string, c *exec.Cmd, cancelFunc context.CancelFunc, container *containerSession) {
 		err := c.Wait()
+		hub.StopCommandSession(commands)
 		s.stopContainerAfterAttach(container, err)
 		cancelFunc()
 
@@ -457,9 +455,6 @@ func (s *Supervisor) StartServer(serverID string) error {
 		delete(s.processes, id)
 		delete(s.endpointReservations, id)
 		s.mu.Unlock()
-
-		hub := s.HubManager.GetHub(id)
-		hub.ClearLogs()
 
 		if err != nil {
 			if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {

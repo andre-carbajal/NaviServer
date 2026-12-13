@@ -128,12 +128,30 @@ describe('useConsole', () => {
       'same line',
     ]);
     expect(result.current.isConnected).toBe(true);
+    expect(result.current.commandError).toBe('');
 
     act(() => {
       staleSocket?.emitClose();
     });
 
     expect(result.current.isConnected).toBe(true);
+  });
+
+  it('keeps command rejection notices out of the server log history', () => {
+    const { result } = renderHook(() => useConsole('server-1'));
+    const activeSocket = FakeWebSocket.instances[0];
+
+    act(() => {
+      activeSocket?.open();
+      activeSocket?.emitMessage(
+        '\u0000NAVI_CONSOLE_CONTROL:{"type":"command_rejected","message":"Console command not sent: server stopped."}',
+      );
+    });
+
+    expect(result.current.logs).toEqual([]);
+    expect(result.current.commandError).toBe(
+      'Console command not sent: server stopped.',
+    );
   });
 
   it('reconnects once after the active socket closes', () => {
