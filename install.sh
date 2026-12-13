@@ -133,6 +133,9 @@ if [[ "$INSTALL_MODE" = "1" ]]; then
          if [[ -d "${TMP_DIR}/extracted/NaviServer.app/Contents/MacOS/web_dist" ]]; then
              run_sudo cp -r "${TMP_DIR}/extracted/NaviServer.app/Contents/MacOS/web_dist" "${INSTALL_DIR}/"
          fi
+         if [[ -d "${TMP_DIR}/extracted/NaviServer.app/Contents/MacOS/plugins" ]]; then
+             run_sudo cp -r "${TMP_DIR}/extracted/NaviServer.app/Contents/MacOS/plugins" "${INSTALL_DIR}/"
+         fi
     else
          run_sudo cp -r "${TMP_DIR}/extracted/"* "${INSTALL_DIR}/"
     fi

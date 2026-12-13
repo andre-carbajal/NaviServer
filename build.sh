@@ -50,6 +50,7 @@ fi
 
 dist/plugins/minecraft-java/minecraft-java --write-ui dist/plugins/minecraft-java
 dist/plugins/minecraft-java/minecraft-java --write-assets dist/plugins/minecraft-java
+dist/plugins/minecraft-java/minecraft-java --manifest > dist/plugins/minecraft-java/manifest.json
 
 if [[ "$(go env GOOS)" == linux && "$(go env GOARCH)" == amd64 ]]; then
     echo "Building default Bedrock plugin (Ubuntu 22.04+ / Linux amd64)..."
@@ -57,6 +58,7 @@ if [[ "$(go env GOOS)" == linux && "$(go env GOARCH)" == amd64 ]]; then
     go build -ldflags "${LDFLAGS}" -o dist/plugins/minecraft-bedrock/minecraft-bedrock ./cmd/plugins/minecraft-bedrock
     dist/plugins/minecraft-bedrock/minecraft-bedrock --write-ui dist/plugins/minecraft-bedrock
     dist/plugins/minecraft-bedrock/minecraft-bedrock --write-assets dist/plugins/minecraft-bedrock
+    dist/plugins/minecraft-bedrock/minecraft-bedrock --manifest > dist/plugins/minecraft-bedrock/manifest.json
 fi
 
 echo "Building CLI..."
@@ -200,6 +202,7 @@ EOF
         chmod +x "${DEB_ROOT}/usr/local/bin/naviserver-cli"
 
         cp -r "dist/web_dist" "${DEB_ROOT}/opt/naviserver/web_dist"
+        cp -r "dist/plugins" "${DEB_ROOT}/opt/naviserver/plugins"
 
         cp "dist/naviserver.png" "${DEB_ROOT}/usr/share/pixmaps/naviserver.png"
         cp "dist/naviserver.desktop" "${DEB_ROOT}/usr/share/applications/naviserver.desktop"
@@ -215,7 +218,7 @@ Installed-Size: ${INSTALLED_SIZE}
 Description: Modern Minecraft Server Manager
  NaviServer is a lightweight, cross-platform Minecraft server manager
  with Web UI, CLI, and native integration.
-Depends: libc6
+Depends: libc6, libgtk-3-0, libayatana-appindicator3-1, ca-certificates
 Section: utils
 Priority: optional
 Homepage: https://github.com/andre-carbajal/NaviServer
@@ -238,6 +241,7 @@ EOF
         DEB_NAME="NaviServer-${VERSION}-linux.deb"
         echo "Creating DEB ${DEB_NAME}..."
         dpkg-deb --build "${DEB_ROOT}" "dist/${DEB_NAME}"
+        scripts/verify-deb-package.sh "dist/${DEB_NAME}"
 
         rm -rf "${DEB_ROOT}"
         echo "DEB created at dist/${DEB_NAME}"

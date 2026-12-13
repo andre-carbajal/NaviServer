@@ -32,6 +32,7 @@ call go build -ldflags "%LDFLAGS%" -v -o dist\plugins\minecraft-java\minecraft-j
 
 call dist\plugins\minecraft-java\minecraft-java.exe --write-ui dist\plugins\minecraft-java
 call dist\plugins\minecraft-java\minecraft-java.exe --write-assets dist\plugins\minecraft-java
+call dist\plugins\minecraft-java\minecraft-java.exe --manifest > dist\plugins\minecraft-java\manifest.json
 
 echo "Building CLI..."
 call go build -ldflags "%LDFLAGS%" -v -o dist\naviserver-cli.exe .\cmd\cli

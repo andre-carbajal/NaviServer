@@ -35,6 +35,10 @@ jobs:
         working-directory: web
         run: npm run test
 
+      - name: Run frontend lint
+        working-directory: web
+        run: npm run lint
+
       - name: Build frontend
         working-directory: web
         run: npm run build
@@ -51,6 +55,10 @@ jobs:
         env:
           CGO_ENABLED: 1
         run: go vet ./...
+
+      - name: Test and vet plugin SDK
+        working-directory: plugin-sdk
+        run: go test -count=1 ./... && go vet ./...
 
   build-binaries:
     name: Build on ${{ matrix.os }}
@@ -153,6 +161,7 @@ jobs:
             cp dist/naviserver-cli "build/binaries/" 2>/dev/null || true
             cp dist/naviserver-server "build/binaries/" 2>/dev/null || true
             cp -R dist/web_dist "build/binaries/" 2>/dev/null || true
+            cp -R dist/plugins "build/binaries/" 2>/dev/null || true
           elif [ "${{ matrix.name }}" = "linux" ]; then
             if ls dist/*.deb >/dev/null 2>&1; then
               cp dist/*.deb build/

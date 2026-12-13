@@ -32,6 +32,7 @@ Source: "dist\naviserver-server.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\naviserver-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "cmd\server\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\web_dist\*"; DestDir: "{app}\web_dist"; Flags: ignoreversion recursesubdirs
+Source: "dist\plugins\*"; DestDir: "{app}\plugins"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\naviserver-server.exe"; IconFilename: "{app}\icon.ico"
@@ -51,6 +52,7 @@ Filename: "taskkill"; Parameters: "/IM naviserver-server.exe /F"; Flags: runhidd
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\web_dist"
+Type: filesandordirs; Name: "{app}\plugins"
 Type: files; Name: "{app}\*"
 Type: dirifempty; Name: "{app}"
 
