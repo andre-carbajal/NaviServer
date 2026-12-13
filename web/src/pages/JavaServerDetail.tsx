@@ -1,6 +1,5 @@
 import axios from 'axios';
 import {
-  ArrowLeft,
   Ban,
   CircleHelp,
   Clock3,
@@ -16,7 +15,6 @@ import {
   Play,
   PowerOff,
   RotateCcw,
-  Server as ServerIcon,
   Settings2,
   Share2,
   Shield,
@@ -58,14 +56,15 @@ import {
   type DetailTab,
   ServerDetailNav,
 } from '../components/server-detail/ServerDetailNav';
+import { ServerDetailHeader } from '../components/server-detail/ServerDetailHeader';
+import { ServerDetailShell } from '../components/server-detail/ServerDetailShell';
+import { ServerMetricCard } from '../components/server-detail/ServerMetricCard';
 import ShareModal from '../components/server-detail/ShareModal';
 import { Button } from '../components/ui/Button';
-import { CopyButton } from '../components/ui/CopyButton';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useUploads } from '../context/UploadContext';
 import { useConsole } from '../hooks/useConsole';
-import { useCopy } from '../hooks/useCopy';
 import { useModalDialog } from '../hooks/useModalDialog';
 import {
   type BannedIPEntry,
@@ -217,9 +216,6 @@ const ServerDetail: React.FC = () => {
     useState<SelectedPlayerAction | null>(null);
   const [isPlayerActionsOpen, setIsPlayerActionsOpen] = useState(false);
   const [isPlayerActionLoading, setIsPlayerActionLoading] = useState(false);
-  const [publicIP, setPublicIP] = useState<string>(
-    typeof window !== 'undefined' ? window.location.hostname : 'localhost',
-  );
   const powerMenuRef = useRef<HTMLDivElement>(null);
   const settingsIconInputRef = useRef<HTMLInputElement>(null);
   const chartShellRef = useRef<HTMLDivElement>(null);
@@ -232,27 +228,11 @@ const ServerDetail: React.FC = () => {
   const hasLoggedServerOfflineRef = useRef(false);
   const [chartSize, setChartSize] = useState({ width: 0, height: 0 });
 
-  const { logs, sendCommand, isConnected } = useConsole(id || '');
+  const { logs, sendCommand, isConnected, commandError } = useConsole(id || '');
   const { stats, isOffline: isStatsOffline } = useServerStats(
     id || '',
     server?.status === 'RUNNING',
   );
-  const { copy } = useCopy(1500);
-  useEffect(() => {
-    const fetchPublicIP = async () => {
-      try {
-        const response = await api.getPublicIP();
-        if (response.data?.public_ip) {
-          setPublicIP(response.data.public_ip);
-        }
-      } catch (err) {
-        console.error('Failed to fetch public IP:', err);
-      }
-    };
-
-    void fetchPublicIP();
-  }, []);
-
   const fetchServer = useCallback(async (): Promise<boolean> => {
     if (!id) return false;
     try {
@@ -1149,112 +1129,42 @@ const ServerDetail: React.FC = () => {
   if (loading) return <div>Loading...</div>;
   if (!server) return <div>Server not found</div>;
 
-  const address = `${publicIP}:${server.port}`;
   const powerControlState = getPowerControlState(server.status, powerAction);
   const isStoppedLike = server.status === 'STOPPED';
 
   return (
-    <div className="tw:flex tw:h-full tw:min-w-0 tw:flex-col tw:gap-4">
+    <>
       {modalDialog}
-      <header className="tw:flex tw:min-w-0 tw:items-center tw:gap-3.5 tw:overflow-hidden tw:rounded-2xl tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:max-[1024px]:!flex-col tw:max-[1024px]:!items-stretch tw:max-[1024px]:!gap-2.5 tw:max-[1024px]:!p-3">
-        <div className="tw:flex tw:min-w-0 tw:flex-1 tw:items-center tw:gap-3.5 tw:max-[1024px]:!w-full tw:max-[480px]:!gap-2">
-          <button
-            type="button"
-            className="tw:flex tw:h-[42px] tw:w-[42px] tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-border tw:bg-white/[0.02] tw:p-0 tw:text-text-muted tw:hover:bg-white/[0.06] tw:hover:text-text-main tw:max-[640px]:h-12 tw:max-[640px]:w-12"
-            onClick={() => navigate('/')}
-            title="Back to dashboard"
-          >
-            <ArrowLeft size={22} />
-          </button>
-
-          <div className="tw:flex tw:min-w-0 tw:flex-1 tw:items-center tw:gap-3 tw:max-[640px]:!gap-2.5">
-            <div className="tw:h-9 tw:w-9 tw:shrink-0 tw:overflow-hidden tw:rounded tw:max-[640px]:h-11 tw:max-[640px]:w-11">
-              {!iconError ? (
-                <img
-                  src={`${api.getServerIconUrl(server.id)}?v=${serverIconVersion}`}
-                  alt="Server Icon"
-                  onError={() => setIconError(true)}
-                  className="tw:h-full tw:w-full tw:rounded tw:bg-black/20 tw:object-contain [image-rendering:pixelated]"
-                />
-              ) : (
-                <div className="tw:flex tw:h-full tw:w-full tw:items-center tw:justify-center tw:rounded tw:bg-white/10 tw:text-base tw:font-semibold tw:text-text-muted">
-                  {server.name.charAt(0).toUpperCase()}
-                </div>
-              )}
-            </div>
-
-            <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-1.5">
-              <div className="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-2.5">
-                <h1 className="tw:m-0 tw:min-w-0 tw:overflow-hidden tw:text-ellipsis tw:whitespace-nowrap tw:text-[1.8rem] tw:leading-[1.1] tw:max-[1024px]:text-2xl tw:max-[640px]:text-2xl">
-                  {server.name}
-                </h1>
-                <span
-                  className={`tw:rounded-full tw:px-3 tw:py-1 tw:text-[0.75rem] tw:font-bold tw:tracking-[0.04em] tw:text-white tw:max-[640px]:px-3.5 tw:max-[640px]:py-1.5 tw:max-[640px]:text-[0.8rem] ${server.status === 'RUNNING' ? 'tw:bg-emerald-500' : server.status === 'STOPPED' ? 'tw:bg-red-500' : server.status === 'CREATING' ? 'tw:bg-blue-500' : 'tw:bg-orange-500'}`}
-                >
-                  {server.status}
-                </span>
-              </div>
-              <div className="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-2 tw:text-[0.9rem] tw:text-text-muted tw:max-[640px]:text-[0.82rem]">
+      <ServerDetailShell
+        header={
+          <ServerDetailHeader
+            server={server}
+            subtitle={
+              <>
                 <span className="tw:font-semibold tw:text-text-main">
                   {server.loader}
                 </span>
                 <span>•</span>
                 <span>{server.version}</span>
-                <span className="tw:max-[1024px]:!hidden">•</span>
-                <div className="tw:inline-flex tw:h-6 tw:max-w-[180px] tw:min-w-0 tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-[7px] tw:border tw:border-white/10 tw:bg-white/4 tw:px-2 tw:max-[1024px]:!hidden">
-                  <ServerIcon
-                    size={14}
-                    aria-hidden="true"
-                    className="tw:shrink-0 tw:text-text-muted"
+              </>
+            }
+            icon={
+              <div className="tw:h-full tw:w-full tw:overflow-hidden tw:rounded">
+                {!iconError ? (
+                  <img
+                    src={`${api.getServerIconUrl(server.id)}?v=${serverIconVersion}`}
+                    alt="Server Icon"
+                    onError={() => setIconError(true)}
+                    className="tw:h-full tw:w-full tw:rounded tw:bg-black/20 tw:object-contain [image-rendering:pixelated]"
                   />
-                  <button
-                    type="button"
-                    aria-label="Copiar dirección"
-                    className="tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-[0.78rem] tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-text-muted tw:transition-all tw:duration-150 tw:hover:text-text-main tw:focus-visible:outline-2 tw:focus-visible:outline-indigo-500/70 tw:focus-visible:outline-offset-2"
-                    onClick={() => copy(address)}
-                    title="Click to copy"
-                  >
-                    {address}
-                  </button>
-                </div>
-                <CopyButton
-                  text={address}
-                  variant="secondary"
-                  title="Copy address"
-                  className="tw:h-6 tw:w-6 tw:min-h-6 tw:min-w-6 tw:shrink-0 tw:p-0 tw:max-[1024px]:!hidden"
-                />
+                ) : (
+                  <div className="tw:flex tw:h-full tw:w-full tw:items-center tw:justify-center tw:rounded tw:bg-white/10 tw:text-base tw:font-semibold tw:text-text-muted">
+                    {server.name.charAt(0).toUpperCase()}
+                  </div>
+                )}
               </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="tw:hidden tw:w-full tw:min-w-0 tw:items-center tw:gap-2 tw:max-[1024px]:!flex">
-          <div className="tw:flex tw:h-8 tw:min-w-0 tw:flex-1 tw:items-center tw:gap-2 tw:overflow-hidden tw:rounded-lg tw:border tw:border-white/10 tw:bg-white/4 tw:px-2.5">
-            <ServerIcon
-              size={18}
-              aria-hidden="true"
-              className="tw:shrink-0 tw:text-text-muted"
-            />
-            <button
-              type="button"
-              aria-label="Copiar dirección"
-              className="tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-[0.82rem] tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-text-muted tw:transition-all tw:duration-150 tw:hover:text-text-main tw:focus-visible:outline-2 tw:focus-visible:outline-indigo-500/70 tw:focus-visible:outline-offset-2"
-              onClick={() => copy(address)}
-              title="Click to copy"
-            >
-              {address}
-            </button>
-          </div>
-          <CopyButton
-            text={address}
-            variant="secondary"
-            title="Copy address"
-            iconSize={16}
-            className="tw:!h-8 tw:!w-8 tw:!min-h-8 tw:!min-w-8 tw:shrink-0 tw:rounded-lg tw:p-0 tw:text-text-main"
-          />
-        </div>
-
-        <div className="tw:flex tw:items-center tw:gap-2 tw:max-[1024px]:!w-full tw:max-[1024px]:!justify-between">
+            }
+          >
           {(server.permissions?.canControlPower ||
             server.permissions?.canViewConsole) &&
             (isStoppedLike ? (
@@ -1328,51 +1238,39 @@ const ServerDetail: React.FC = () => {
               <Share2 size={16} />
             </Button>
           )}
-        </div>
-      </header>
+          </ServerDetailHeader>
+        }
+        navigation={
+          <ServerDetailNav
+            activeTab={activeTab}
+            addonsLabel={addonsLabel}
+            supportsAddons={supportsAddons}
+            onSelect={setActiveTab}
+          />
+        }
+      >
 
-      <div className="tw:grid tw:min-h-0 tw:flex-1 tw:grid-cols-[minmax(0,1fr)_240px] tw:gap-4 tw:max-[1024px]:flex tw:max-[1024px]:flex-col tw:max-[1024px]:gap-2.5">
-        <section className="server-v2-content tw:min-h-0 tw:overflow-x-hidden tw:overflow-y-auto tw:pr-3 tw:max-[1024px]:flex tw:max-[1024px]:min-h-0 tw:max-[1024px]:flex-1 tw:max-[1024px]:flex-col tw:max-[1024px]:overflow-visible tw:max-[1024px]:pr-0">
+
           {activeTab === 'performance' && (
             <div className="tw:grid tw:grid-cols-4 tw:content-start tw:gap-3 tw:max-[1024px]:grid-cols-2 tw:max-[640px]:grid-cols-1">
-              <div className="tw:box-border tw:flex tw:min-h-0 tw:min-w-0 tw:flex-col tw:gap-1 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3">
-                <div className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-[0.95rem] tw:font-semibold tw:leading-[1.2] tw:text-text-muted">
-                  <Cpu size={16} /> CPU Usage
-                </div>
-                <div className="tw:text-[1.05rem] tw:font-bold tw:leading-[1.15] tw:tracking-[-0.01em]">
-                  {server.status === 'RUNNING'
-                    ? `${stats.cpu.toFixed(1)}%`
-                    : 'Offline'}
-                </div>
-              </div>
-              <div className="tw:box-border tw:flex tw:min-h-0 tw:min-w-0 tw:flex-col tw:gap-1 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3">
-                <div className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-[0.95rem] tw:font-semibold tw:leading-[1.2] tw:text-text-muted">
-                  <MemoryStick size={16} /> RAM Usage
-                </div>
-                <div className="tw:text-[1.05rem] tw:font-bold tw:leading-[1.15] tw:tracking-[-0.01em]">
-                  {server.status === 'RUNNING'
-                    ? `${(stats.ram / 1024 / 1024).toFixed(0)} MB / ${server.ram} MB`
-                    : 'Offline'}
-                </div>
-              </div>
-              <div className="tw:box-border tw:flex tw:min-h-0 tw:min-w-0 tw:flex-col tw:gap-1 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3">
-                <div className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-[0.95rem] tw:font-semibold tw:leading-[1.2] tw:text-text-muted">
-                  <Clock3 size={16} /> Uptime
-                </div>
-                <div className="tw:text-[1.05rem] tw:font-bold tw:leading-[1.15] tw:tracking-[-0.01em]">
-                  {server.status === 'RUNNING'
-                    ? formatDuration(stats.uptimeSeconds)
-                    : 'Offline'}
-                </div>
-              </div>
-              <div className="tw:box-border tw:flex tw:min-h-0 tw:min-w-0 tw:flex-col tw:gap-1 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3">
-                <div className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-[0.95rem] tw:font-semibold tw:leading-[1.2] tw:text-text-muted">
-                  <HardDrive size={16} /> Disk
-                </div>
-                <div className="tw:text-[1.05rem] tw:font-bold tw:leading-[1.15] tw:tracking-[-0.01em]">
-                  {formatBytes(stats.disk)}
-                </div>
-              </div>
+              <ServerMetricCard icon={<Cpu size={16} />} title="CPU Usage">
+                {server.status === 'RUNNING'
+                  ? `${stats.cpu.toFixed(1)}%`
+                  : 'Offline'}
+              </ServerMetricCard>
+              <ServerMetricCard icon={<MemoryStick size={16} />} title="RAM Usage">
+                {server.status === 'RUNNING'
+                  ? `${(stats.ram / 1024 / 1024).toFixed(0)} MB / ${server.ram} MB`
+                  : 'Offline'}
+              </ServerMetricCard>
+              <ServerMetricCard icon={<Clock3 size={16} />} title="Uptime">
+                {server.status === 'RUNNING'
+                  ? formatDuration(stats.uptimeSeconds)
+                  : 'Offline'}
+              </ServerMetricCard>
+              <ServerMetricCard icon={<HardDrive size={16} />} title="Disk">
+                {formatBytes(stats.disk)}
+              </ServerMetricCard>
 
               <div className="tw:col-span-full tw:flex tw:min-w-0 tw:flex-col tw:gap-3 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5">
                 <div className="tw:flex tw:items-center tw:justify-between tw:gap-2.5">
@@ -1584,7 +1482,9 @@ const ServerDetail: React.FC = () => {
             <ConsolePanel
               command={commandInput}
               connected={isConnected}
+              commandError={commandError}
               logs={logs}
+              serverStatus={server.status}
               onCommandChange={setCommandInput}
               onKeyDown={handleKeyDown}
               onSubmit={handleCommandSubmit}
@@ -2198,15 +2098,7 @@ const ServerDetail: React.FC = () => {
               )}
             </div>
           )}
-        </section>
-
-        <ServerDetailNav
-          activeTab={activeTab}
-          addonsLabel={addonsLabel}
-          supportsAddons={supportsAddons}
-          onSelect={setActiveTab}
-        />
-      </div>
+      </ServerDetailShell>
 
       <Modal
         isOpen={isPlayerActionsOpen}
@@ -2442,7 +2334,7 @@ const ServerDetail: React.FC = () => {
         onClose={() => setIsShareModalOpen(false)}
         serverId={server.id}
       />
-    </div>
+    </>
   );
 };
 

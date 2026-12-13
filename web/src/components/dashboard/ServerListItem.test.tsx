@@ -82,4 +82,52 @@ describe('dashboard plugin capabilities and metrics', () => {
     expect(screen.getByText(/Unavailable \/ /)).toBeTruthy();
     expect(screen.getByText('Ticks: Unavailable')).toBeTruthy();
   });
+
+  it('shows primary endpoint address and extra endpoint badge for multi-endpoint servers', async () => {
+    render(
+      <MemoryRouter>
+        <ServerListItem
+          server={{
+            ...server,
+            port: 19132,
+            endpoints: [
+              { name: 'signaling', protocol: 'tcp', port: 7551 },
+              {
+                name: 'gameplay',
+                protocol: 'udp',
+                port: 19132,
+                portEnd: 19135,
+              },
+            ],
+          }}
+          stats={stats}
+          onStart={vi.fn()}
+          onStop={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('lan:7551')).toBeTruthy();
+    expect(screen.getByText('+1')).toBeTruthy();
+  });
+
+  it('shows No public endpoints for networkless servers instead of port 0', async () => {
+    render(
+      <MemoryRouter>
+        <ServerListItem
+          server={{
+            ...server,
+            port: 0,
+            endpoints: [],
+          }}
+          stats={stats}
+          onStart={vi.fn()}
+          onStop={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('No public endpoints')).toBeTruthy();
+    expect(screen.queryByText(/:0$/)).toBeNull();
+  });
 });

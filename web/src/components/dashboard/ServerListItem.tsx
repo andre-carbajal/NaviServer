@@ -16,6 +16,7 @@ import { useCopy } from '../../hooks/useCopy';
 import { api } from '../../services/api';
 import type { Server, ServerStats } from '../../types';
 import { formatBytes } from '../../utils/format';
+import { getDisplayServerEndpoints } from '../../utils/serverEndpoints';
 import { Button } from '../ui/Button';
 import { CopyButton } from '../ui/CopyButton';
 
@@ -53,9 +54,17 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
     fetchPublicIP();
   }, []);
 
-  const address = `${publicIP}:${server.port}`;
+  const endpoints = getDisplayServerEndpoints(server, publicIP);
+  const primaryEndpoint = endpoints[0];
+  const address = primaryEndpoint?.address ?? '';
+  const extraEndpointsTitle = endpoints
+    .map(
+      (endpoint) =>
+        `${endpoint.label} (${endpoint.protocol.toUpperCase()}): ${endpoint.address}`,
+    )
+    .join('\n');
   const handleCopyAddress = () => {
-    copy(address);
+    if (address) copy(address);
   };
 
   if (server.status === 'CREATING') {
@@ -127,30 +136,50 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
             </div>
             <div className="tw:h-1 tw:w-1 tw:rounded-full tw:bg-text-muted tw:max-[481px]:hidden"></div>
             <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-1.5 tw:whitespace-nowrap tw:max-[481px]:w-full">
-              <div className="tw:inline-flex tw:h-6 tw:min-w-0 tw:max-w-[180px] tw:flex-1 tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-[7px] tw:border tw:border-white/10 tw:bg-white/4 tw:px-2 tw:max-[481px]:max-w-none">
-                <ServerIcon
-                  size={15}
-                  aria-hidden="true"
-                  className="tw:shrink-0 tw:text-text-muted"
-                />
-                <button
-                  type="button"
-                  onClick={handleCopyAddress}
-                  aria-label="Copiar dirección"
-                  className="tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-[0.78rem] tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-text-muted tw:transition-colors tw:duration-150 tw:hover:text-text-main tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-indigo-500/70"
-                  title="Click to copy"
-                >
-                  {address}
-                </button>
-              </div>
+              {primaryEndpoint ? (
+                <>
+                  <div className="tw:inline-flex tw:h-6 tw:min-w-0 tw:max-w-[180px] tw:flex-1 tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-[7px] tw:border tw:border-white/10 tw:bg-white/4 tw:px-2 tw:max-[481px]:max-w-none">
+                    <ServerIcon
+                      size={15}
+                      aria-hidden="true"
+                      className="tw:shrink-0 tw:text-text-muted"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCopyAddress}
+                      aria-label="Copiar dirección"
+                      className="tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-[0.78rem] tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-text-muted tw:transition-colors tw:duration-150 tw:hover:text-text-main tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-indigo-500/70"
+                      title={
+                        endpoints.length > 1
+                          ? extraEndpointsTitle
+                          : 'Click to copy'
+                      }
+                    >
+                      {address}
+                    </button>
+                  </div>
+                  {endpoints.length > 1 && (
+                    <span
+                      title={extraEndpointsTitle}
+                      className="tw:rounded-md tw:border tw:border-white/10 tw:bg-white/4 tw:px-1.5 tw:py-0.5 tw:font-mono tw:text-[0.7rem] tw:text-text-muted"
+                    >
+                      +{endpoints.length - 1}
+                    </span>
+                  )}
 
-              <CopyButton
-                text={address}
-                aria-label="Copiar dirección"
-                variant="secondary"
-                title="Copy to clipboard"
-                className="tw:inline-flex tw:!h-6 tw:!min-h-6 tw:!w-6 tw:!min-w-0 tw:!p-0 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-visible tw:rounded-md tw:border tw:border-white/4 tw:bg-white/2 tw:text-text-muted tw:transition-none tw:hover:border-white/8 tw:hover:bg-white/6 tw:hover:text-white tw:focus:outline-2 tw:focus:outline-offset-2 tw:focus:outline-primary/20"
-              />
+                  <CopyButton
+                    text={address}
+                    aria-label="Copiar dirección"
+                    variant="secondary"
+                    title="Copy to clipboard"
+                    className="tw:inline-flex tw:!h-6 tw:!min-h-6 tw:!w-6 tw:!min-w-0 tw:!p-0 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-visible tw:rounded-md tw:border tw:border-white/4 tw:bg-white/2 tw:text-text-muted tw:transition-none tw:hover:border-white/8 tw:hover:bg-white/6 tw:hover:text-white tw:focus:outline-2 tw:focus:outline-offset-2 tw:focus:outline-primary/20"
+                  />
+                </>
+              ) : (
+                <span className="tw:text-xs tw:text-text-muted">
+                  No public endpoints
+                </span>
+              )}
             </div>
           </div>
         </div>

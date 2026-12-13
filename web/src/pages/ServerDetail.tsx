@@ -26,8 +26,24 @@ export default function ServerDetail() {
       active = false;
     };
   }, [id]);
-  if (error) return <p role="alert">{error}</p>;
-  if (!server) return <p role="status">Loading server…</p>;
+  if (error)
+    return (
+      <p
+        role="alert"
+        className="tw:m-0 tw:rounded-xl tw:border tw:border-danger/40 tw:bg-danger/10 tw:p-4 tw:text-sm tw:text-red-200"
+      >
+        {error}
+      </p>
+    );
+  if (!server)
+    return (
+      <p
+        role="status"
+        className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4 tw:text-sm tw:text-text-muted"
+      >
+        Loading server…
+      </p>
+    );
   return server.pluginId && server.pluginId !== 'minecraft-java' ? (
     <PluginServerDetail initialServer={server} />
   ) : (

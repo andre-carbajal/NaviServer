@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,8 +13,9 @@ import { pluginsApi } from '../services/plugins';
 import type { Server } from '../types';
 import PluginServerDetail from './PluginServerDetail';
 
+const auth = vi.hoisted(() => ({ role: 'admin' }));
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'admin', role: 'admin' } }),
+  useAuth: () => ({ user: { id: 'admin', role: auth.role } }),
 }));
 vi.mock('../hooks/useConsole', () => ({
   useConsole: () => ({ isConnected: true, logs: [], sendCommand: vi.fn() }),
@@ -44,6 +51,8 @@ vi.mock('../services/api', () => ({
     getServerIconUrl: vi.fn(() => '/icon'),
     stopServer: vi.fn(),
     startServer: vi.fn(),
+    restartServer: vi.fn(),
+    killServer: vi.fn(),
     deleteServer: vi.fn(),
   },
 }));
@@ -51,6 +60,7 @@ vi.mock('../services/plugins', () => ({
   pluginsApi: {
     configuration: vi.fn(),
     types: vi.fn(),
+    assetResource: vi.fn(),
     saveConfiguration: vi.fn(),
   },
 }));
@@ -82,7 +92,11 @@ const server: Server = {
 };
 
 beforeEach(() => {
+  auth.role = 'admin';
   vi.mocked(api.getServer).mockResolvedValue({ data: server } as never);
+  vi.mocked(api.getPublicIP).mockResolvedValue({
+    data: { public_ip: 'join.example' },
+  } as never);
   vi.mocked(api.getServerStats).mockResolvedValue({
     data: {
       cpu: 0,
@@ -102,6 +116,9 @@ beforeEach(() => {
     },
   } as never);
   vi.mocked(pluginsApi.types).mockResolvedValue({ data: [] } as never);
+  vi.mocked(api.restartServer).mockResolvedValue({} as never);
+  vi.mocked(api.killServer).mockResolvedValue({} as never);
+  vi.mocked(api.deleteServer).mockResolvedValue({} as never);
 });
 
 afterEach(() => {
@@ -139,7 +156,8 @@ describe('plugin server common controls', () => {
       </MemoryRouter>,
     );
 
-    expect((await screen.findByText(/Ticks:/)).textContent).toBe('Ticks: 0 /s');
+    expect(await screen.findByText('Ticks')).toBeTruthy();
+    expect(screen.getByText('0 /s')).toBeTruthy();
     expect(screen.queryByText(/Players:/)).toBeNull();
     expect(screen.queryByRole('button', { name: /add-ons|mods/i })).toBeNull();
   });
@@ -160,9 +178,59 @@ describe('plugin server common controls', () => {
       </MemoryRouter>,
     );
 
-    expect((await screen.findByText(/Ticks:/)).textContent).toContain(
-      'Ticks: Unavailable',
+    const metric = await screen.findByText('Ticks');
+    expect(metric.parentElement?.parentElement?.textContent).toContain(
+      'Unavailable',
     );
+  });
+
+  it('uses friendly type metadata and loads its plugin icon', async () => {
+    const previous = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:game-icon'),
+    });
+    vi.mocked(pluginsApi.types).mockResolvedValue({
+      data: [
+        {
+          pluginId: 'example-plugin',
+          pluginVersion: '1.2.0',
+          typeId: 'example.game',
+          name: 'Example Game',
+          icon: 'assets/game.png',
+          configuration: { type: 'object' },
+          capabilities: server.capabilities!,
+        },
+      ],
+    } as never);
+    vi.mocked(pluginsApi.assetResource).mockResolvedValue({
+      data: new Blob(['icon'], { type: 'image/png' }),
+    } as never);
+
+    try {
+      const { container } = render(
+        <MemoryRouter>
+          <PluginServerDetail initialServer={server} />
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByText('Example Game')).toBeTruthy();
+      await waitFor(() =>
+        expect(pluginsApi.assetResource).toHaveBeenCalledWith(
+          'example-plugin',
+          '1.2.0',
+          'assets/game.png',
+        ),
+      );
+      await waitFor(() =>
+        expect(container.querySelector('img')?.getAttribute('src')).toBe(
+          'blob:game-icon',
+        ),
+      );
+    } finally {
+      if (previous) Object.defineProperty(URL, 'createObjectURL', previous);
+      else Reflect.deleteProperty(URL, 'createObjectURL');
+    }
   });
 
   it('renders Bedrock transport settings and omits unsupported players/add-ons', async () => {
@@ -183,6 +251,20 @@ describe('plugin server common controls', () => {
     };
     vi.mocked(api.getServer).mockResolvedValue({
       data: bedrockServer,
+    } as never);
+    vi.mocked(api.getServerStats).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(pluginsApi.types).mockResolvedValue({
+      data: [
+        {
+          pluginId: 'minecraft-bedrock',
+          pluginVersion: '1.0.0',
+          typeId: 'minecraft-bedrock',
+          name: 'Minecraft Bedrock',
+          icon: 'assets/bedrock.png',
+          configuration: { type: 'object', properties: {} },
+          capabilities: bedrockServer.capabilities!,
+        },
+      ],
     } as never);
     vi.mocked(pluginsApi.configuration).mockResolvedValue({
       data: {
@@ -220,9 +302,9 @@ describe('plugin server common controls', () => {
       </MemoryRouter>,
     );
 
-    expect(
-      await screen.findByText(/minecraft-bedrock · 1\.0 · STOPPED/),
-    ).toBeTruthy();
+    expect(await screen.findByText('Minecraft Bedrock')).toBeTruthy();
+    expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0);
+    expect(screen.getByText('join.example:19132')).toBeTruthy();
     expect(screen.queryByText(/Players:/)).toBeNull();
     expect(screen.queryByRole('button', { name: /add-ons|mods/i })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Configuration' }));
@@ -231,9 +313,6 @@ describe('plugin server common controls', () => {
     ).toBe('"nethernet"');
     expect(screen.queryByLabelText('server-port')).toBeNull();
     expect(screen.queryByLabelText('server-udp-ports')).toBeNull();
-    expect(
-      screen.getByText(/NaviServer manages this server type's declared ports/),
-    ).toBeTruthy();
     expect(
       (screen.getByLabelText('allow-list') as HTMLInputElement).checked,
     ).toBe(true);
@@ -247,9 +326,7 @@ describe('plugin server common controls', () => {
       </MemoryRouter>,
     );
 
-    expect(
-      await screen.findByText(/example\.game · 1\.0 · RUNNING/),
-    ).toBeTruthy();
+    expect(await screen.findByText('Example Game')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain(
       'Plugin unavailable',
     );
@@ -275,5 +352,98 @@ describe('plugin server common controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Console' }));
     expect(screen.getByText(/Common console/)).toBeTruthy();
+  });
+
+  it('keeps power and console controls permission-gated in the responsive shell', async () => {
+    auth.role = 'user';
+    const restricted: Server = {
+      ...server,
+      permissions: {
+        userId: 'user',
+        serverId: server.id,
+        canControlPower: false,
+        canViewConsole: false,
+      },
+    };
+    vi.mocked(api.getServer).mockResolvedValue({ data: restricted } as never);
+
+    const { container } = render(
+      <MemoryRouter>
+        <PluginServerDetail initialServer={restricted} />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole('button', { name: 'Overview' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Restart' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Kill' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Console' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Files' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Backups' })).toBeTruthy();
+    expect(container.querySelector('header')?.className).toContain(
+      'max-[1024px]:!flex-col',
+    );
+    expect(container.querySelector('nav')?.className).toContain(
+      'max-[640px]:grid-cols-2',
+    );
+  });
+
+  it('invokes restart and kill controls when running and shows share for console operators', async () => {
+    render(
+      <MemoryRouter>
+        <PluginServerDetail initialServer={server} />
+      </MemoryRouter>,
+    );
+
+    const restartBtn = await screen.findByRole('button', { name: 'Restart' });
+    const killBtn = screen.getByRole('button', { name: 'Kill' });
+    expect(screen.getByRole('button', { name: 'Share' })).toBeTruthy();
+    expect((restartBtn as HTMLButtonElement).disabled).toBe(false);
+    expect((killBtn as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(restartBtn);
+    await waitFor(() =>
+      expect(api.restartServer).toHaveBeenCalledWith('server-1'),
+    );
+
+    fireEvent.click(killBtn);
+    await waitFor(() =>
+      expect(api.killServer).toHaveBeenCalledWith('server-1'),
+    );
+  });
+
+  it('confirms server deletion via modal dialog instead of window.confirm', async () => {
+    const stoppedServer: Server = { ...server, status: 'STOPPED' };
+    vi.mocked(api.getServer).mockResolvedValue({ data: stoppedServer } as never);
+    const confirmSpy = vi.spyOn(window, 'confirm');
+
+    render(
+      <MemoryRouter>
+        <PluginServerDetail initialServer={stoppedServer} />
+      </MemoryRouter>,
+    );
+
+    const deleteButtons = await screen.findAllByRole('button', {
+      name: 'Delete',
+    });
+    fireEvent.click(deleteButtons[0]);
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(await screen.findByText('Delete Server')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(api.deleteServer).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('Delete Server')).toBeTruthy();
+    const buttons = screen.getAllByRole('button', { name: 'Delete' });
+    fireEvent.click(buttons[buttons.length - 1]);
+    await waitFor(() =>
+      expect(api.deleteServer).toHaveBeenCalledWith('server-1'),
+    );
   });
 });

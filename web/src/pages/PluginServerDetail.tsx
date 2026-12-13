@@ -1,24 +1,47 @@
-import { Link } from 'react-router-dom';
+import {
+  BarChart3,
+  Gauge,
+  HardDrive,
+  MemoryStick,
+  Puzzle,
+  RotateCcw,
+  Settings2,
+  Share2,
+  Skull,
+  Terminal,
+} from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { type KeyboardEvent, Suspense, lazy, useEffect, useState } from 'react';
 
+import { PluginIcon } from '../components/plugins/PluginIcon';
 import { PluginScreen } from '../components/plugins/PluginScreen';
 import { SchemaForm } from '../components/plugins/SchemaForm';
 import { ConsolePanel } from '../components/server-detail/ConsolePanel';
+import { ServerDetailHeader } from '../components/server-detail/ServerDetailHeader';
+import { ServerDetailNavigation } from '../components/server-detail/ServerDetailNavigation';
+import { ServerDetailShell } from '../components/server-detail/ServerDetailShell';
+import { ServerMetricCard } from '../components/server-detail/ServerMetricCard';
+import ShareModal from '../components/server-detail/ShareModal';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
 import { useConsole } from '../hooks/useConsole';
+import { useModalDialog } from '../hooks/useModalDialog';
 import { useContributions } from '../hooks/usePluginContributions';
 import { api } from '../services/api';
 import { pluginsApi } from '../services/plugins';
 import type { Server, ServerStats } from '../types';
-import type { ConfigurationResult, Schema } from '../types/plugins';
+import type { ConfigurationResult, ServerType } from '../types/plugins';
 import { getApiErrorMessage } from '../utils/apiError';
 import { supportsCapabilities } from '../utils/pluginCapabilities';
 
 const FileExplorer = lazy(
   () => import('../components/server-detail/FileExplorer'),
 );
+
+const humanizeType = (typeId?: string) =>
+  typeId?.replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) ||
+  'Server';
 
 export default function PluginServerDetail({
   initialServer,
@@ -29,10 +52,15 @@ export default function PluginServerDetail({
   const [stats, setStats] = useState<ServerStats | null>(null);
   const [tab, setTab] = useState('overview');
   const [command, setCommand] = useState('');
+  const [commandHistory, setCommandHistory] = useState<string[]>([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [config, setConfig] = useState<ConfigurationResult | null>(null);
-  const [schema, setSchema] = useState<Schema | null>(null);
+  const [serverType, setServerType] = useState<ServerType | null>(null);
+  const navigate = useNavigate();
+  const { showConfirm, modalDialog } = useModalDialog();
   const { user } = useAuth();
   const consoleState = useConsole(
     server.capabilities?.console ? server.id : '',
@@ -59,6 +87,11 @@ export default function PluginServerDetail({
   const admin = user?.role === 'admin';
   const canPower = admin || server.permissions?.canControlPower;
   const canConsole = admin || server.permissions?.canViewConsole;
+  const schema = config?.schema ?? serverType?.configuration ?? null;
+  const typeName = serverType?.name ?? humanizeType(server.typeId);
+  const iconPluginId =
+    serverType?.pluginId ?? server.providerId ?? server.pluginId ?? '';
+  const iconVersion = serverType?.pluginVersion ?? server.pluginVersion;
   const allocatedPortKeys =
     config?.portAllocations
       ?.map((allocation) => allocation.configKey)
@@ -88,20 +121,18 @@ export default function PluginServerDetail({
     };
   }, [initialServer.id]);
   useEffect(() => {
-    if (!admin) return;
     let active = true;
-    void Promise.all([pluginsApi.configuration(server.id), pluginsApi.types()])
-      .then(([config, types]) => {
+    void pluginsApi
+      .types()
+      .then(({ data }) => {
         if (active) {
-          setConfig(config.data);
-          setSchema(
-            config.data.schema ??
-              types.data.find(
-                (type) =>
-                  type.pluginId === server.pluginId &&
-                  type.typeId === server.typeId,
-              )?.configuration ??
-              null,
+          setServerType(
+            data.find(
+              (type) =>
+                type.typeId === server.typeId &&
+                (type.pluginId === server.pluginId ||
+                  type.providerId === server.providerId),
+            ) ?? null,
           );
         }
       })
@@ -109,7 +140,20 @@ export default function PluginServerDetail({
     return () => {
       active = false;
     };
-  }, [admin, server.id, server.pluginId, server.typeId]);
+  }, [server.pluginId, server.providerId, server.typeId]);
+  useEffect(() => {
+    if (!admin) return;
+    let active = true;
+    void pluginsApi
+      .configuration(server.id)
+      .then(({ data }) => {
+        if (active) setConfig(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [admin, server.id]);
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
     setError('');
@@ -121,112 +165,207 @@ export default function PluginServerDetail({
       setBusy(false);
     }
   }
+  const handleConsoleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowUp') {
+      if (commandHistory.length === 0) return;
+      event.preventDefault();
+      const nextIndex = Math.min(historyIndex + 1, commandHistory.length - 1);
+      setHistoryIndex(nextIndex);
+      setCommand(commandHistory[commandHistory.length - 1 - nextIndex]);
+    } else if (event.key === 'ArrowDown') {
+      if (historyIndex === -1) return;
+      event.preventDefault();
+      const nextIndex = historyIndex - 1;
+      setHistoryIndex(nextIndex);
+      setCommand(
+        nextIndex === -1
+          ? ''
+          : commandHistory[commandHistory.length - 1 - nextIndex],
+      );
+    }
+  };
+  const navigation = [
+    { value: 'overview', label: 'Overview', icon: <BarChart3 size={16} /> },
+    ...(caps?.console && canConsole
+      ? [{ value: 'console', label: 'Console', icon: <Terminal size={16} /> }]
+      : []),
+    ...(caps?.files && admin
+      ? [{ value: 'files', label: 'Files', icon: <HardDrive size={16} /> }]
+      : []),
+    ...(admin && schema
+      ? [
+          {
+            value: 'configuration',
+            label: 'Configuration',
+            icon: <Settings2 size={16} />,
+          },
+        ]
+      : []),
+    ...extensions.map((ui) => ({
+      value: `extension:${ui.id}`,
+      label: ui.title,
+      icon: <Puzzle size={16} />,
+    })),
+  ];
+
   return (
-    <section className="tw:grid tw:gap-4 tw:p-5">
-      <Link to="/">← Dashboard</Link>
-      <h1>{server.name}</h1>
-      <p>
-        {server.typeId} · {server.version} · {server.status}
-      </p>
+    <ServerDetailShell
+      header={
+        <ServerDetailHeader
+          server={server}
+          subtitle={
+            <>
+              <span className="tw:font-semibold tw:text-text-main">
+                {typeName}
+              </span>
+              <span>•</span>
+              <span>{server.version}</span>
+            </>
+          }
+          icon={
+            <PluginIcon
+              pluginId={iconPluginId}
+              version={iconVersion}
+              icon={serverType?.icon}
+              name={typeName}
+              className="tw:h-10 tw:w-10"
+            />
+          }
+        >
+          {canPower && (
+            <>
+              <Button
+                disabled={busy || server.status !== 'STOPPED'}
+                onClick={() => void run(() => api.startServer(server.id))}
+              >
+                Start
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={busy || server.status !== 'RUNNING'}
+                onClick={() => void run(() => api.stopServer(server.id))}
+              >
+                Stop
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={busy || server.status !== 'RUNNING'}
+                onClick={() => void run(() => api.restartServer(server.id))}
+              >
+                <RotateCcw size={16} />
+                Restart
+              </Button>
+              <Button
+                variant="danger"
+                disabled={
+                  busy ||
+                  server.status === 'STOPPED' ||
+                  server.status === 'CREATING'
+                }
+                onClick={() => void run(() => api.killServer(server.id))}
+              >
+                <Skull size={16} />
+                Kill
+              </Button>
+            </>
+          )}
+          {canConsole && (
+            <Button variant="secondary" onClick={() => setShareOpen(true)}>
+              <Share2 size={16} />
+              Share
+            </Button>
+          )}
+          {caps?.backups && (
+            <Link
+              className="tw:inline-flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:border tw:border-white/20 tw:bg-white/[0.02] tw:px-4 tw:py-2 tw:text-[0.9rem] tw:leading-[1.5] tw:font-semibold tw:text-text-main tw:no-underline tw:transition-all tw:duration-200 tw:hover:border-text-muted tw:hover:bg-white/5"
+              to={`/servers/${server.id}/backups`}
+            >
+              Backups
+            </Link>
+          )}
+          {admin && (
+            <Button
+              variant="danger"
+              disabled={busy || server.status !== 'STOPPED'}
+              onClick={() => {
+                void showConfirm({
+                  title: 'Delete Server',
+                  message:
+                    'Delete this server and its files? This action cannot be undone.',
+                  confirmText: 'Delete',
+                  variant: 'danger',
+                }).then((confirmed) => {
+                  if (!confirmed) return;
+                  void run(async () => {
+                    await api.deleteServer(server.id);
+                    void navigate('/');
+                  });
+                });
+              }}
+            >
+              Delete
+            </Button>
+          )}
+        </ServerDetailHeader>
+      }
+      navigation={
+        <ServerDetailNavigation
+          active={tab}
+          items={navigation}
+          onSelect={setTab}
+        />
+      }
+      contentClassName="tw:grid tw:content-start tw:gap-4"
+    >
       {server.pluginAvailable === false && (
-        <p role="status">
+        <p
+          role="status"
+          className="tw:m-0 tw:rounded-xl tw:border tw:border-amber-400/35 tw:bg-amber-400/10 tw:px-4 tw:py-3 tw:text-sm tw:text-amber-200"
+        >
           Plugin unavailable. The game’s process state is independent; common
           controls remain available.
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
-      <div className="tw:flex tw:flex-wrap tw:gap-2">
-        {canPower && (
-          <>
-            <Button
-              disabled={busy || server.status !== 'STOPPED'}
-              onClick={() => void run(() => api.startServer(server.id))}
-            >
-              Start
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={busy || server.status !== 'RUNNING'}
-              onClick={() => void run(() => api.stopServer(server.id))}
-            >
-              Stop
-            </Button>
-          </>
-        )}
-        {caps?.backups && (
-          <Link to={`/servers/${server.id}/backups`}>Backups</Link>
-        )}
-        {admin && (
-          <Button
-            variant="danger"
-            disabled={busy || server.status !== 'STOPPED'}
-            onClick={() => {
-              if (window.confirm('Delete this server and its files?'))
-                void run(async () => {
-                  await api.deleteServer(server.id);
-                  window.location.assign('/');
-                });
-            }}
-          >
-            Delete
-          </Button>
-        )}
-      </div>
-      <nav className="tw:flex tw:flex-wrap tw:gap-2" aria-label="Server tabs">
-        <Button variant="secondary" onClick={() => setTab('overview')}>
-          Overview
-        </Button>
-        {caps?.console && canConsole && (
-          <Button variant="secondary" onClick={() => setTab('console')}>
-            Console
-          </Button>
-        )}
-        {caps?.files && admin && (
-          <Button variant="secondary" onClick={() => setTab('files')}>
-            Files
-          </Button>
-        )}
-        {admin && schema && (
-          <Button variant="secondary" onClick={() => setTab('configuration')}>
-            Configuration
-          </Button>
-        )}
-        {extensions.map((ui) => (
-          <Button
-            key={ui.id}
-            variant="secondary"
-            onClick={() => setTab(`extension:${ui.id}`)}
-          >
-            {ui.title}
-          </Button>
-        ))}
-      </nav>
+      {error && (
+        <p
+          role="alert"
+          className="tw:m-0 tw:rounded-xl tw:border tw:border-danger/40 tw:bg-danger/10 tw:px-4 tw:py-3 tw:text-sm tw:text-red-200"
+        >
+          {error}
+        </p>
+      )}
       {tab === 'overview' && (
-        <div className="tw:grid tw:gap-3">
-          <p>
-            CPU: {stats ? `${stats.cpu.toFixed(1)}%` : 'Unavailable'} · RAM:{' '}
+        <div className="tw:grid tw:grid-cols-4 tw:gap-3 tw:max-[1024px]:grid-cols-2 tw:max-[640px]:grid-cols-1">
+          <ServerMetricCard icon={<Gauge size={16} />} title="CPU Usage">
+            {stats ? `${stats.cpu.toFixed(1)}%` : 'Unavailable'}
+          </ServerMetricCard>
+          <ServerMetricCard icon={<MemoryStick size={16} />} title="RAM Usage">
             {stats
               ? `${Math.round(stats.ram / 1024 / 1024)} MiB`
-              : 'Unavailable'}{' '}
-            · Disk:{' '}
+              : 'Unavailable'}
+          </ServerMetricCard>
+          <ServerMetricCard icon={<HardDrive size={16} />} title="Disk">
             {stats
               ? `${Math.round(stats.disk / 1024 / 1024)} MiB`
               : 'Unavailable'}
-          </p>
+          </ServerMetricCard>
           {caps?.players && (
-            <p>
-              Players: {stats?.onlinePlayers ?? 'Unavailable'} /{' '}
-              {stats?.maxPlayers ?? 'Unavailable'}
-            </p>
+            <ServerMetricCard icon={<Puzzle size={16} />} title="Players">
+              {stats
+                ? `${stats.onlinePlayers} / ${stats.maxPlayers}`
+                : 'Unavailable'}
+            </ServerMetricCard>
           )}
           {caps?.metrics?.map((metric) => (
-            <p key={metric.id}>
-              {metric.name}:{' '}
+            <ServerMetricCard
+              key={metric.id}
+              icon={<Gauge size={16} />}
+              title={metric.name}
+            >
               {stats?.additional?.[metric.id] === undefined
                 ? 'Unavailable'
-                : String(stats.additional[metric.id])}{' '}
-              {metric.unit}
-            </p>
+                : `${String(stats.additional[metric.id])}${metric.unit ? ` ${metric.unit}` : ''}`}
+            </ServerMetricCard>
           ))}
         </div>
       )}
@@ -234,24 +373,40 @@ export default function PluginServerDetail({
         <ConsolePanel
           command={command}
           connected={consoleState.isConnected}
+          commandError={consoleState.commandError}
           logs={consoleState.logs}
+          serverStatus={server.status}
           onCommandChange={setCommand}
-          onKeyDown={() => {}}
+          onKeyDown={handleConsoleKeyDown}
           onSubmit={(event) => {
             event.preventDefault();
-            consoleState.sendCommand(command);
+            const trimmed = command.trim();
+            if (!trimmed) return;
+            consoleState.sendCommand(trimmed);
+            setCommandHistory((previous) =>
+              previous[previous.length - 1] === trimmed
+                ? previous
+                : [...previous, trimmed],
+            );
+            setHistoryIndex(-1);
             setCommand('');
           }}
         />
       )}
       {tab === 'files' && caps?.files && admin && (
-        <Suspense fallback={<p>Loading files…</p>}>
+        <Suspense
+          fallback={
+            <p className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4 tw:text-sm tw:text-text-muted">
+              Loading files…
+            </p>
+          }
+        >
           <FileExplorer serverId={server.id} />
         </Suspense>
       )}
       {tab === 'configuration' && admin && schema && config && (
         <form
-          className="tw:grid tw:gap-3"
+          className="tw:grid tw:gap-4 tw:rounded-2xl tw:border tw:border-border tw:bg-bg-card tw:p-5"
           onSubmit={(event) => {
             event.preventDefault();
             void run(async () => {
@@ -265,13 +420,7 @@ export default function PluginServerDetail({
             });
           }}
         >
-          {!!config.portAllocations?.length && (
-            <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-              NaviServer manages this server type&apos;s declared ports and
-              overwrites mapped values. Dynamic ports are assigned automatically
-              from the shared Settings range.
-            </p>
-          )}
+          <h2 className="tw:m-0 tw:text-lg tw:font-semibold">Configuration</h2>
           <SchemaForm
             schema={schema}
             value={config.configuration}
@@ -280,10 +429,22 @@ export default function PluginServerDetail({
             }
             hiddenKeys={allocatedPortKeys}
           />
-          <Button type="submit" disabled={busy || server.status !== 'STOPPED'}>
+          <Button
+            type="submit"
+            className="tw:justify-self-start"
+            disabled={busy || server.status !== 'STOPPED'}
+          >
             Save configuration
           </Button>
         </form>
+      )}
+      {modalDialog}
+      {shareOpen && (
+        <ShareModal
+          isOpen={shareOpen}
+          onClose={() => setShareOpen(false)}
+          serverId={server.id}
+        />
       )}
       {extensions
         .filter((ui) => tab === `extension:${ui.id}`)
@@ -300,6 +461,6 @@ export default function PluginServerDetail({
               />
             ),
         )}
-    </section>
+    </ServerDetailShell>
   );
 }
