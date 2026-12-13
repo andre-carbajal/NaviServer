@@ -137,7 +137,7 @@ func TestProgressAndCancellationStayScopedAcrossConcurrentProvisionAndUpdateJobs
 		}
 		var err error
 		if op.serverID != "" {
-			op.job, err = r.StartForServer("server-version-update", "plugin", op.serverID, "owner", run)
+			op.job, err = r.start("server-version-update", "plugin", op.serverID, "owner", run)
 		} else {
 			op.job, err = r.Start("provision", "plugin", "owner", run)
 		}
@@ -228,7 +228,7 @@ func TestInterruptionFailureAndDaemonCancellation(t *testing.T) {
 func TestServerJobsRetainAssociationAndFlagReconciliationFailure(t *testing.T) {
 	r := New(context.Background())
 	defer r.Close()
-	j, err := r.StartForServer("server-version-update", "minecraft-java", "server-1", "admin", func(context.Context, string) (any, error) {
+	j, err := r.start("server-version-update", "minecraft-java", "server-1", "admin", func(context.Context, string) (any, error) {
 		return map[string]bool{"restored": false}, ErrReconciliationRequired
 	})
 	if err != nil {

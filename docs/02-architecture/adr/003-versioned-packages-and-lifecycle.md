@@ -28,4 +28,4 @@ GitHub distribution becomes insufficient, an accepted trust authority is introdu
 
 ## Related
 
-[Package-management change](../../../openspec/changes/plugin-package-management/design.md), [requirements](../../01-functional/plugins.md), [ADR-001](001-microkernel-process-ownership.md).
+[Package-management change](../../../openspec/changes/archive/2026-12-13-plugin-package-management/design.md), [requirements](../../01-functional/plugins.md), [ADR-001](001-microkernel-process-ownership.md).

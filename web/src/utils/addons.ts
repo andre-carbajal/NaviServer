@@ -1,6 +1,6 @@
 import type { AddonSearchResult } from '../types';
 
-export const addonProjectKey = (
+const addonProjectKey = (
   addon: Pick<AddonSearchResult, 'source' | 'projectId'>,
 ) => `${addon.source}-${addon.projectId}`;
 

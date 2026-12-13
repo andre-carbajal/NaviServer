@@ -4,16 +4,12 @@ This section centralizes documentation to install, configure, and operate NaviSe
 
 # Quick navigation
 
-- [Installation](Installation)
-- [Configuration](Configuration)
-- [CLI](CLI)
-- [Migration from 1.x.x](Migration-from-1.x.x)
+- [Installation](installation.md)
+- [Configuration](configuration.md)
+- [CLI](cli.md)
 
 # Recommended starting path
 
-1. Review [Installation](Installation).
-2. Configure settings in [Configuration](Configuration).
-3. If you are upgrading, run [Migration from 1.x.x](Migration-from-1.x.x) before first launch.
-4. Run command-line operations from [CLI](CLI); use the browser dashboard for interactive administration.
-
-
+1. Review [Installation](installation.md).
+2. Configure settings in [Configuration](configuration.md).
+3. Run command-line operations from [CLI](cli.md); use the browser dashboard for interactive administration.

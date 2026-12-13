@@ -67,14 +67,14 @@ The table describes semantic boundaries. Current wire/type names are implemented
 
 | Contract | Minimum meaning | Implementation design |
 |---|---|---|
-| Manifest and package | Stable plugin identity/version, daemon/protocol compatibility, OS/architecture tuples, entrypoint, capabilities, configuration description, UI assets. Reject unsupported hosts before activation. | [Kernel](../../openspec/changes/plugin-kernel-contract/design.md), [packages](../../openspec/changes/plugin-package-management/design.md) |
+| Manifest and package | Stable plugin identity/version, daemon/protocol compatibility, OS/architecture tuples, entrypoint, capabilities, configuration description, UI assets. Reject unsupported hosts before activation. | [Kernel](../../openspec/changes/archive/2026-12-13-plugin-kernel-contract/design.md), [packages](../../openspec/changes/archive/2026-12-13-plugin-package-management/design.md) |
 | Handshake and recovery | Negotiate protocol/identity/version, report health, correlate errors and operations, recover server context without replaying game launches. | Kernel design |
-| Provisioning | Download/install dependencies and game binaries or import existing files; report progress, cancellation, errors and provider-specific requirements. | Kernel and [Bedrock](../../openspec/changes/minecraft-bedrock-plugin/design.md) |
+| Provisioning | Download/install dependencies and game binaries or import existing files; report progress, cancellation, errors and provider-specific requirements. | Kernel and [Bedrock](../../openspec/changes/archive/2026-12-13-minecraft-bedrock-plugin/design.md) |
 | Execution plan | Executable, argv, working directory, environment/runtime requirements, network endpoints with protocol, stop action and readiness information. Core retains supervision. | Kernel design |
-| Configuration | Declared settings with types, validation and secrets annotation; plugin performs game-specific validation and file mapping. | [Web](../../openspec/changes/plugin-web-extensions/design.md) |
+| Configuration | Declared settings with types, validation and secrets annotation; plugin performs game-specific validation and file mapping. | [Web](../../openspec/changes/archive/2026-12-13-plugin-web-extensions/design.md) |
 | Common service adapters | Console/files, optional metric descriptors, backup selection/hooks and safe restore behavior. | Kernel design |
 | Plugin integrations | Discoverable optional methods/events and UI extensions, routed through existing authorization boundaries. | Kernel and web designs |
-| Data/API | Installed-plugin inventory and update policy; stable server/plugin/type association and plugin-specific configuration. Admin management APIs plus scoped server operations. | Packages and [Java migration](../../openspec/changes/minecraft-java-plugin-migration/design.md) |
+| Data/API | Installed-plugin inventory and update policy; stable server/plugin/type association and plugin-specific configuration. Admin management APIs plus scoped server operations. | Packages and [Java migration](../../openspec/changes/archive/2026-12-13-minecraft-java-plugin-migration/design.md) |
 | Author contract | Official Go SDK, independent protocol documentation, conformance fixtures and package publication guide. | Kernel and packages designs |
 
 Runtime choice stays plugin-specific. Network endpoints cannot assume TCP or one Java port. Docker/external-process adapters must supply a core-owned control model; they are not implemented by these documentation artifacts.

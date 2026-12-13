@@ -192,22 +192,6 @@ func (m *Manager) DeleteFile(serverID, requestPath string) error {
 	return root.RemoveAll(relative)
 }
 
-func (m *Manager) RenameFile(serverID, oldPath, newPath string) error {
-	root, oldRelative, err := m.fileRoot(serverID, oldPath)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	newRelative, err := serverRelativePath(newPath)
-	if err != nil {
-		return err
-	}
-	if oldRelative == "." || newRelative == "." {
-		return fmt.Errorf("cannot rename the server root")
-	}
-	return root.Rename(oldRelative, newRelative)
-}
-
 func (m *Manager) DownloadFile(serverID, requestPath string) (io.ReadCloser, error) {
 	root, relative, err := m.fileRoot(serverID, requestPath)
 	if err != nil {

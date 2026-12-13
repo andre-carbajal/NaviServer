@@ -1,6 +1,7 @@
 import axios from 'axios';
 import {
   Ban,
+  BarChart3,
   CircleHelp,
   Clock3,
   Cpu,
@@ -12,6 +13,7 @@ import {
   LoaderCircle,
   MemoryStick,
   MoreVertical,
+  Package,
   Play,
   PowerOff,
   RotateCcw,
@@ -20,8 +22,10 @@ import {
   Shield,
   Skull,
   Square,
+  Terminal,
   Trash2,
   Upload,
+  Users,
   UserX,
 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -52,10 +56,7 @@ import {
   type PlayerFilter,
   PlayersPanel,
 } from '../components/server-detail/PlayersPanel';
-import {
-  type DetailTab,
-  ServerDetailNav,
-} from '../components/server-detail/ServerDetailNav';
+import { ServerDetailNavigation } from '../components/server-detail/ServerDetailNavigation';
 import { ServerDetailHeader } from '../components/server-detail/ServerDetailHeader';
 import { ServerDetailShell } from '../components/server-detail/ServerDetailShell';
 import { ServerMetricCard } from '../components/server-detail/ServerMetricCard';
@@ -146,6 +147,21 @@ const formatDuration = (seconds: number) => {
   if (mins > 0) return `${mins}m ${secs}s`;
   return `${secs}s`;
 };
+
+type DetailTab =
+  | 'performance'
+  | 'console'
+  | 'players'
+  | 'files'
+  | 'addons'
+  | 'settings';
+
+const JAVA_DETAIL_TABS = [
+  ['performance', 'Performance', BarChart3],
+  ['console', 'Console', Terminal],
+  ['players', 'Players', Users],
+  ['files', 'Files', HardDrive],
+] as const;
 
 const ServerDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -1241,11 +1257,30 @@ const ServerDetail: React.FC = () => {
           </ServerDetailHeader>
         }
         navigation={
-          <ServerDetailNav
-            activeTab={activeTab}
-            addonsLabel={addonsLabel}
-            supportsAddons={supportsAddons}
-            onSelect={setActiveTab}
+          <ServerDetailNavigation
+            active={activeTab}
+            items={[
+              ...JAVA_DETAIL_TABS.map(([value, label, Icon]) => ({
+                value,
+                label,
+                icon: <Icon size={16} />,
+              })),
+              ...(supportsAddons
+                ? [
+                    {
+                      value: 'addons',
+                      label: addonsLabel,
+                      icon: <Package size={16} />,
+                    },
+                  ]
+                : []),
+              {
+                value: 'settings',
+                label: 'Settings',
+                icon: <Settings2 size={16} />,
+              },
+            ]}
+            onSelect={(value) => setActiveTab(value as DetailTab)}
           />
         }
       >

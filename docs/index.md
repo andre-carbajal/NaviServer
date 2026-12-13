@@ -19,7 +19,7 @@ This baseline complements rather than replaces the end-user documentation:
 
 - [README](../README.md) — product overview and quick start.
 - [Wiki home](../wiki/home.md) — user documentation navigation.
-- [Installation](../wiki/installation.md), [configuration](../wiki/configuration.md), [CLI](../wiki/cli.md), and [migration](../wiki/migration-from-1x.md).
+- [Installation](../wiki/installation.md), [configuration](../wiki/configuration.md), and [CLI](../wiki/cli.md).
 - [Changelog](../CHANGELOG.md) — release and change history.
 
 ## Evidence and authority

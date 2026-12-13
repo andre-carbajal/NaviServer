@@ -112,8 +112,7 @@ installation directory and optional shortcuts.
 Download `NaviServer-<version>-windows.zip`, extract it to a directory, and run the included server or CLI executable.
 Create your own shortcut or scheduled task if you need NaviServer to start automatically.
 
-Windows does not use `install.sh`; use the `.exe` installer or the ZIP archive instead. The migration helper is
-`migration\migrate.bat` and can be run from Command Prompt.
+Windows does not use `install.sh`; use the `.exe` installer or the ZIP archive instead.
 
 Windows user data, servers, backups and secrets are stored under `%AppData%\naviserver`.
 
@@ -176,13 +175,3 @@ On Windows:
 
 Deleting the data directory removes server instances, backups, configuration and secrets. This cannot be undone without
 a backup.
-
-## Upgrade from NaviServer 1.x
-
-If your installation still uses the legacy `naviger` layout, migrate before starting NaviServer for the first time:
-
-- Linux/macOS: `bash migration/migrate.sh`
-- Windows: `migration\migrate.bat`
-
-The migration creates a backup, moves legacy data to the new `naviserver` location when the destination does not already
-exist, and renames the legacy secret file. Run it only once before the new installation or first launch.

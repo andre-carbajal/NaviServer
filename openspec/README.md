@@ -1,52 +1,56 @@
-# Plugin platform preparation — OpenSpec
+# Plugin and game platform — OpenSpec
 
 ## Status and sources of truth
 
-These seven **spec-driven changes describe the plugin and recipe platform architecture**. Six completed changes (10 capabilities: `plugin-author-contract`, `plugin-protocol`, `server-service-adapters`, `plugin-packages`, `plugin-web-ui`, `minecraft-java-adapter`, `minecraft-bedrock-adapter`, `game-recipes`, `recipe-execution`, `recipe-extension-composition`) have been synced to `openspec/specs/`, while `openspec/changes/` directories remain in place for DocTrail traceability until final archive. `container-game-execution` (tasks `3.1` / `3.2`) remains in progress pending live `TC-105` container runtime and stopped-rollback acceptance.
+Six completed spec-driven changes (covering 10 canonical capabilities synced under [`specs/`](specs/)) have been archived under `changes/archive/2026-12-13-*` on branch `v3`. One change remains active pending live runtime acceptance: [`container-game-execution`](changes/container-game-execution/proposal.md) (tasks `3.1` / `3.2` for live `TC-105` container runtime and stopped-rollback acceptance).
 
-- [DocTrail index](../docs/index.md) — existing project documentation, preserved current-state views.
+- [DocTrail index](../docs/index.md) — project documentation baseline.
 - [Plugin context](../docs/00-context/plugins.md) — owner scope and source dispositions.
-- [Requirements and traceability](../docs/01-functional/plugins.md) — canonical IDs, source, priority and acceptance links.
-- [Architecture and ADRs](../docs/02-architecture/plugins.md) — boundaries and explicit decision gates.
-- [Quality/operations](../docs/04-quality-operations/plugins.md) — planned tests, recovery and author/admin workflows.
+- [Plugin requirements and traceability](../docs/01-functional/plugins.md) — canonical IDs, source, priority and acceptance links.
+- [Plugin architecture and ADRs](../docs/02-architecture/plugins.md) — boundaries and decision gates.
+- [Plugin quality and operations](../docs/04-quality-operations/plugins.md) — tests, recovery and author/admin workflows.
+- [Game platform docs](../docs/02-architecture/game-platform.md) — recipe and container execution boundaries.
 
-OpenSpec scenarios own acceptance criteria; DocTrail owns product context/traceability and ADR rationale. `tasks.md` is the sole implementation checklist, not a second roadmap. Dependencies below are explicit human/agent gates; creating all artifacts does not enforce cross-change execution ordering automatically.
+OpenSpec scenarios own acceptance criteria; DocTrail owns product context/traceability and ADR rationale.
 
-## Dependency sequence
+## Canonical specs (`specs/`)
 
-| Change | Required predecessor changes | Deliverable |
+- [`plugin-author-contract`](specs/plugin-author-contract/spec.md)
+- [`plugin-protocol`](specs/plugin-protocol/spec.md)
+- [`server-service-adapters`](specs/server-service-adapters/spec.md)
+- [`plugin-packages`](specs/plugin-packages/spec.md)
+- [`plugin-web-ui`](specs/plugin-web-ui/spec.md)
+- [`minecraft-java-adapter`](specs/minecraft-java-adapter/spec.md)
+- [`minecraft-bedrock-adapter`](specs/minecraft-bedrock-adapter/spec.md)
+- [`game-recipes`](specs/game-recipes/spec.md)
+- [`recipe-execution`](specs/recipe-execution/spec.md)
+- [`recipe-extension-composition`](specs/recipe-extension-composition/spec.md)
+
+## Active change
+
+| Change | Gate / status | Scope |
 |---|---|---|
-| [plugin-kernel-contract](changes/plugin-kernel-contract/proposal.md) | None; resolve kernel decision gates first. | Plugin kernel contract. |
-| [plugin-package-management](changes/plugin-package-management/proposal.md) | [plugin-kernel-contract](changes/plugin-kernel-contract/proposal.md) | Versioned plugin package management. |
-| [plugin-web-extensions](changes/plugin-web-extensions/proposal.md) | [plugin-kernel-contract](changes/plugin-kernel-contract/proposal.md), [plugin-package-management](changes/plugin-package-management/proposal.md) | Plugin-aware web configuration and extensions. |
-| [minecraft-java-plugin-migration](changes/minecraft-java-plugin-migration/proposal.md) | [plugin-kernel-contract](changes/plugin-kernel-contract/proposal.md), [plugin-package-management](changes/plugin-package-management/proposal.md), [plugin-web-extensions](changes/plugin-web-extensions/proposal.md) | Default Java plugin and existing-server migration. |
-| [minecraft-bedrock-plugin](changes/minecraft-bedrock-plugin/proposal.md) | [plugin-kernel-contract](changes/plugin-kernel-contract/proposal.md), [plugin-package-management](changes/plugin-package-management/proposal.md), [plugin-web-extensions](changes/plugin-web-extensions/proposal.md), [minecraft-java-plugin-migration](changes/minecraft-java-plugin-migration/proposal.md) | First non-Java integration: Minecraft Bedrock. |
+| [`container-game-execution`](changes/container-game-execution/proposal.md) | Local code slice and G-03 policy approved; `TC-105` runtime and stopped-rollback gates remain open | Optional per-game rootless containers; native execution remains available. |
 
-Package management and web work use the kernel contract; Java becomes the first production integration, then Bedrock demonstrates it does not assume Java. Dependent work can be explored earlier but must not freeze incompatible public contracts before predecessor acceptance. Terraria/Hytale remain future adapters, not extra active changes.
+## Archived changes (`changes/archive/`)
+
+| Change | Deliverable |
+|---|---|
+| [`plugin-kernel-contract`](changes/archive/2026-12-13-plugin-kernel-contract/proposal.md) | Plugin kernel contract (`plugin-author-contract`, `plugin-protocol`, `server-service-adapters`). |
+| [`plugin-package-management`](changes/archive/2026-12-13-plugin-package-management/proposal.md) | Versioned plugin package management (`plugin-packages`). |
+| [`plugin-web-extensions`](changes/archive/2026-12-13-plugin-web-extensions/proposal.md) | Plugin-aware web configuration and extensions (`plugin-web-ui`). |
+| [`minecraft-java-plugin-migration`](changes/archive/2026-12-13-minecraft-java-plugin-migration/proposal.md) | Default Java plugin and existing-server migration (`minecraft-java-adapter`). |
+| [`minecraft-bedrock-plugin`](changes/archive/2026-12-13-minecraft-bedrock-plugin/proposal.md) | First non-Java integration: Minecraft Bedrock (`minecraft-bedrock-adapter`). |
+| [`recipe-based-game-platform`](changes/archive/2026-12-13-recipe-based-game-platform/proposal.md) | Versioned recipe registry, local execution plan, migration and UI/CLI integration (`game-recipes`, `recipe-execution`, `recipe-extension-composition`). |
 
 ## Working with the installed CLI
 
-Initialized with OpenSpec **1.14.0**, `spec-driven`, English artifacts and Codex core skills under `.agents/skills/`. The existing executable was used; no global tool upgrade/install was performed.
+Initialized with `spec-driven` schema, English artifacts and skills under `.agents/skills/` (currently running OpenSpec CLI `2.4.0`).
 
 ```bash
-rtk proxy openspec list --json
-rtk proxy openspec status --change plugin-kernel-contract
-rtk proxy openspec validate --all --strict --no-interactive
+openspec list --json
+openspec status --change container-game-execution
+openspec validate --all --strict --no-interactive
 ```
 
-Artifacts being structurally complete means planning files exist, not that the stage is implemented or all design decisions are approved. The owner has authorized local implementation on `feature/game-recipes-platform`; G-01 integration is complete locally, G-02 selected Bedrock for the representative recipe, and G-03 authorizes local rootless-container code/tests only. Recipe task 2.6 is complete on owner-reported client reconnect/world persistence through the recipe executor; this does not establish container TC-105. G-03 runtime support still requires TC-105. Do not run sync/archive to promote target specs as implemented behavior until their tasks and required evidence are complete.
-
-## Provenance
-
-Owner plugin decisions and approved documentation plan: 2026-10-04. Current-source reconnaissance: revision `0989123`, static and feature-bounded. CLI syntax/templates checked against the installed CLI and [official OpenSpec documentation](https://github.com/Fission-AI/OpenSpec/blob/main/docs/existing-projects.md), including [spec-driven concepts](https://github.com/Fission-AI/OpenSpec/blob/main/docs/concepts.md). Current game binaries/providers and custom-screen runtime are not validated by this documentation delivery.
-
-
-## Recipe-based game architecture — current implementation track
-
-The owner has authorized local implementation on `feature/game-recipes-platform`. The worktree contains a conflict-reconciled no-commit merge of `feat/plugin-platform` to reuse its existing type registry, SDK, adapters and UI bridge; recipe-path client reconnect/world persistence is owner-reported as accepted, while Java/Bedrock plugin-package and container-executor runtime acceptance remain pending. No commit, push, deploy, publish, OpenSpec sync/archive or private remote is authorized by this request.
-
-| Change | Dependency / gate | Scope |
-|---|---|---|
-| [recipe-based-game-platform](changes/recipe-based-game-platform/proposal.md) | G-01 reconciled locally; G-02 selected Bedrock and its bounded recipe-path client/persistence acceptance is owner-reported complete | Versioned recipe registry, local execution plan, migration and existing UI/CLI integration. |
-| [container-game-execution](changes/container-game-execution/proposal.md) | Local code slice and G-03 policy approved; TC-105 remains open and is separate from recipe task 2.6 acceptance | Optional per-game containers; native execution remains available. |
-The DocTrail source of truth is [game context](../docs/00-context/game-platform.md), [requirements](../docs/01-functional/game-platform.md), [architecture](../docs/02-architecture/game-platform.md) and [verification](../docs/04-quality-operations/game-platform.md). The two new change directories are the implementation checklists; they do not supersede the five existing plugin changes or their histories.
+Do not run sync/archive on `container-game-execution` until its remaining tasks (`3.1` / `3.2`) and required `TC-105` evidence are complete.

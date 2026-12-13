@@ -80,7 +80,6 @@ func TestFileManagerKeepsOperationsInsideServerRoot(t *testing.T) {
 		}},
 		{"symlink directory list", func() error { _, err := manager.ListFiles("server-one", "escape-dir"); return err }},
 		{"symlink directory create", func() error { return manager.CreateDirectory("server-one", "escape-dir/new-dir") }},
-		{"symlink rename destination", func() error { return manager.RenameFile("server-one", "world/level.dat", "escape-dir/level.dat") }},
 	} {
 		t.Run(operation.name, func(t *testing.T) {
 			if err := operation.run(); err == nil {
@@ -123,12 +122,9 @@ func TestFileManagerSupportsNormalFileOperations(t *testing.T) {
 	if err != nil || len(entries) != 3 {
 		t.Fatalf("root listing = %#v, %v", entries, err)
 	}
-	if err := manager.RenameFile("server-one", "config/server.txt", "config/renamed.txt"); err != nil {
-		t.Fatal(err)
-	}
-	contents, err := manager.ReadFile("server-one", "config/renamed.txt")
+	contents, err := manager.ReadFile("server-one", "config/server.txt")
 	if err != nil || string(contents) != "before" {
-		t.Fatalf("renamed file = %q, %v", contents, err)
+		t.Fatalf("written file = %q, %v", contents, err)
 	}
 	file, err := manager.DownloadFile("server-one", "uploads/new.txt")
 	if err != nil {

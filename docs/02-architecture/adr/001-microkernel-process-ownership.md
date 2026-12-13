@@ -28,4 +28,4 @@ An integration cannot express execution with core-owned supervision, protocol ov
 
 ## Related
 
-[Architecture and decision gates](../plugins.md), [kernel change](../../../openspec/changes/plugin-kernel-contract/design.md), [ADR-002](002-trusted-plugin-boundary.md).
+[Architecture and decision gates](../plugins.md), [kernel change](../../../openspec/changes/archive/2026-12-13-plugin-kernel-contract/design.md), [ADR-002](002-trusted-plugin-boundary.md).

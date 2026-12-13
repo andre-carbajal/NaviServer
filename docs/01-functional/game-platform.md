@@ -17,11 +17,11 @@ Acceptance scenarios live in the linked OpenSpec files; TC cases define verifica
 
 | ID | Observable requirement | Source; status | Priority | Acceptance and verification |
 |---|---|---|---|---|
-| RF-100 | Import, validate and pin versioned game recipes without a game-specific core code change. | S1; PROPOSED | P0 | [Recipe scenarios](../../openspec/changes/recipe-based-game-platform/specs/game-recipes/spec.md); TC-100 |
-| RF-101 | Provision and supervise a validated execution plan independent of Java, including endpoints, readiness and graceful stop. | S1/S2; PROPOSED | P0 | [Execution scenarios](../../openspec/changes/recipe-based-game-platform/specs/recipe-execution/spec.md); TC-101 |
-| RF-102 | Compose optional provider/UI extensions with recipes while preserving common services and game-native addon separation. | S1/S2; PROPOSED | P1 | [Composition scenarios](../../openspec/changes/recipe-based-game-platform/specs/recipe-extension-composition/spec.md); TC-102 |
-| RF-103 | Preserve existing Java instances and supported Web/CLI/API flows during migration. | S1/S2; PROPOSED | P0 | [Preservation scenarios](../../openspec/changes/recipe-based-game-platform/specs/recipe-execution/spec.md); TC-103 |
-| RF-104 | Apply recipe changes explicitly to stopped instances, with preflight, operation identity and recoverable staging. | S1/S2; PROPOSED | P1 | [Revision scenarios](../../openspec/changes/recipe-based-game-platform/specs/game-recipes/spec.md); TC-104 |
+| RF-100 | Import, validate and pin versioned game recipes without a game-specific core code change. | S1; PROPOSED | P0 | [Recipe scenarios](../../openspec/changes/archive/2026-12-13-recipe-based-game-platform/specs/game-recipes/spec.md); TC-100 |
+| RF-101 | Provision and supervise a validated execution plan independent of Java, including endpoints, readiness and graceful stop. | S1/S2; PROPOSED | P0 | [Execution scenarios](../../openspec/changes/archive/2026-12-13-recipe-based-game-platform/specs/recipe-execution/spec.md); TC-101 |
+| RF-102 | Compose optional provider/UI extensions with recipes while preserving common services and game-native addon separation. | S1/S2; PROPOSED | P1 | [Composition scenarios](../../openspec/changes/archive/2026-12-13-recipe-based-game-platform/specs/recipe-extension-composition/spec.md); TC-102 |
+| RF-103 | Preserve existing Java instances and supported Web/CLI/API flows during migration. | S1/S2; PROPOSED | P0 | [Preservation scenarios](../../openspec/changes/archive/2026-12-13-recipe-based-game-platform/specs/recipe-execution/spec.md); TC-103 |
+| RF-104 | Apply recipe changes explicitly to stopped instances, with preflight, operation identity and recoverable staging. | S1/S2; PROPOSED | P1 | [Revision scenarios](../../openspec/changes/archive/2026-12-13-recipe-based-game-platform/specs/game-recipes/spec.md); TC-104 |
 | RF-105 | Run a game in an individually managed container, with verified limits, endpoint mappings and persistent files. | S1; PROPOSED; G-03 code-only approved, runtime gate open | P2 | [Container scenarios](../../openspec/changes/container-game-execution/specs/container-executor/spec.md); TC-105; candidate preflight tuple is rootless Podman Linux/amd64 >=5.8.9, not yet runtime-certified |
 
 ## Non-functional register

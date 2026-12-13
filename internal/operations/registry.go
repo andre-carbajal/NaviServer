@@ -96,9 +96,6 @@ func (r *Registry) Close() { r.cancel() }
 func (r *Registry) Start(kind, plugin, owner string, run func(context.Context, string) (any, error)) (*Job, error) {
 	return r.start(kind, plugin, "", owner, run)
 }
-func (r *Registry) StartForServer(kind, plugin, serverID, owner string, run func(context.Context, string) (any, error)) (*Job, error) {
-	return r.start(kind, plugin, serverID, owner, run)
-}
 func (r *Registry) start(kind, plugin, serverID, owner string, run func(context.Context, string) (any, error)) (*Job, error) {
 	r.mu.Lock()
 	job, jobContext := r.startLocked(kind, plugin, serverID, owner)
