@@ -34,7 +34,7 @@ func Manifest() sdk.Manifest {
 		NaviServerRange: ">=0.0.0", ProtocolMajor: sdk.ProtocolMajor, EntryPoint: entryPoint(),
 		Icon: "assets/" + iconassets.Java,
 		PluginConfiguration: &sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"curseforgeKey": {Type: "string", Title: "CurseForge API key", Description: "Used to search and download CurseForge add-ons.", Secret: true}}},
-		UI: []sdk.UIContribution{{ID: "create-java", Title: "Minecraft Java", Scope: "create", TypeID: ID, Path: "create.html", Operations: []string{"create.options"}}},
+		UI: []sdk.UIContribution{{ID: "create-java", Title: "Minecraft Java", Scope: "create", TypeID: ID, Path: "create.html", Resources: iconassets.JavaLoaderResourcePaths(), Operations: []string{"create.options"}}},
 		Operations: []sdk.OperationDescriptor{{Method: "create.options", Scope: "create", Permission: "admin"}},
 		Platforms: []sdk.Platform{{OS: "linux", Arch: "amd64"}, {OS: "linux", Arch: "arm64"}, {OS: "windows", Arch: "amd64"}, {OS: "darwin", Arch: "amd64"}, {OS: "darwin", Arch: "arm64"}},
 		Types: []sdk.ServerType{{

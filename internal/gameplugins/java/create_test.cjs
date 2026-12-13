@@ -11,8 +11,8 @@ class Element {
 }
 const ids=[...html.matchAll(/id="([^"]+)"/g)].map(m=>m[1]);
 const elements=Object.fromEntries(ids.map(id=>[id,new Element(id)]));
-for(const [id,value]of Object.entries({loader:'vanilla',name:'Fixture',ram:'2048',javaVersion:'0'}))elements[id].value=value;
-for(const [id,label]of [['build','buildLabel'],['loaderVersion','loaderVersionLabel'],['installer','installerLabel']])elements[id].parentElement=elements[label];
+for(const [id,value]of Object.entries({loader:'vanilla',name:'Fixture',ram:'2048'}))elements[id].value=value;
+for(const [id,label]of [['build','buildLabel'],['loaderVersion','loaderVersionLabel']])elements[id].parentElement=elements[label];
 elements.form.elements=Object.values(elements);
 const sent=[],parent={},listeners={};
 const port={postMessage:message=>sent.push(message),start(){}};
@@ -33,11 +33,13 @@ async function settle(loader){
  await settle('vanilla');
  for(const loader of ['vanilla','paper','fabric','forge','neoforge']){
   elements.loader.value=loader;await event('loader');await settle(loader);
+  for(const iconLoader of ['vanilla','paper','fabric','forge','neoforge']){
+   assert.equal(elements['icon-'+iconLoader].hidden,iconLoader!==loader,loader+' icon '+iconLoader);
+  }
   assert.equal(elements.snapshotLabel.hidden,loader!=='vanilla',loader+' snapshots');
-  assert.equal(elements.unstableLabel.hidden,!['fabric','forge','neoforge'].includes(loader),loader+' unstable');
+  assert.equal(elements.unstableLabel.hidden,!['paper','fabric','forge','neoforge'].includes(loader),loader+' unstable');
   assert.equal(elements.buildLabel.hidden,loader!=='paper',loader+' build');
   assert.equal(elements.loaderVersionLabel.hidden,!['fabric','forge','neoforge'].includes(loader),loader+' loader version');
-  assert.equal(elements.installerLabel.hidden,loader!=='fabric',loader+' installer');
   assert.equal(latestDraft().valid,true,loader+' valid');
   assert.equal(latestDraft().data.configuration.loader,loader);
   assert.equal(Object.prototype.hasOwnProperty.call(latestDraft().data.configuration,'port'),false);

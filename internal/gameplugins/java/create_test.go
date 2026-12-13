@@ -13,7 +13,26 @@ func TestCreationContributionAndEmbeddedAsset(t *testing.T) {
 	if len(m.UI) != 1 || m.UI[0].Scope != "create" || m.UI[0].TypeID != ID || m.UI[0].Path != "create.html" || len(m.Operations) != 1 || m.Operations[0].Permission != "admin" {
 		t.Fatalf("creation contract missing: %+v", m)
 	}
-	for _, token := range []string{"naviserver:init", "naviserver:ready", "naviserver:draft", "create.options", "ticket!==generation", "No supported versions", "[hidden]{display:none}", "snapshotLabel", "unstableLabel", "Retry provider options", "naviserver:busy", "<summary>Advanced</summary>"} {
+	if len(m.UI[0].Resources) != 5 {
+		t.Fatalf("expected 5 loader icon resources, got %#v", m.UI[0].Resources)
+	}
+	for _, loaderName := range []string{"vanilla", "paper", "fabric", "forge", "neoforge"} {
+		expectedPath := "assets/loaders/" + loaderName + ".webp"
+		found := false
+		for _, res := range m.UI[0].Resources {
+			if res == expectedPath {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("manifest missing loader icon resource %s", expectedPath)
+		}
+		if !strings.Contains(string(CreationHTML), expectedPath) {
+			t.Fatalf("create.html missing loader icon reference %s", expectedPath)
+		}
+	}
+	for _, token := range []string{"naviserver:init", "naviserver:ready", "naviserver:draft", "create.options", "ticket!==generation", "No supported versions", "[hidden]{display:none}", "snapshotLabel", "unstableLabel", "Retry provider options", "naviserver:busy"} {
 		if !strings.Contains(string(CreationHTML), token) {
 			t.Fatalf("missing HTML safeguard %s", token)
 		}
@@ -21,7 +40,7 @@ func TestCreationContributionAndEmbeddedAsset(t *testing.T) {
 	if strings.Contains(string(CreationHTML), "#111827") || strings.Contains(string(CreationHTML), "background:") {
 		t.Fatal("creation UI must inherit NaviServer theme colors")
 	}
-	for _, removed := range []string{"Ready. Review consent and create in NaviServer.", "Existing installation path", "importPath", "import existing installation"} {
+	for _, removed := range []string{"Ready. Review consent and create in NaviServer.", "Existing installation path", "importPath", "import existing installation", "<summary>Advanced</summary>"} {
 		if strings.Contains(string(CreationHTML), removed) {
 			t.Fatalf("removed creation UI still contains %q", removed)
 		}

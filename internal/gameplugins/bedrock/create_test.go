@@ -113,6 +113,11 @@ func TestCreationHTMLUsesInjectedThemeAndExercisesDraftLifecycle(t *testing.T) {
 	if strings.Contains(string(CreationHTML), "Retry provider options") || strings.Contains(string(CreationHTML), `id="retry"`) {
 		t.Fatal("creation UI must retry transient provider failures automatically, without a retry button")
 	}
+	for _, removed := range []string{`id="transport"`, `id="gamemode"`, `id="difficulty"`, `id="serverName"`, `id="levelName"`, `id="maxPlayers"`, `<summary>Advanced</summary>`} {
+		if strings.Contains(string(CreationHTML), removed) {
+			t.Fatalf("creation UI should leave server settings out of creation flow: found %s", removed)
+		}
+	}
 	for _, color := range []string{"#111", "#fff", "#000", "background:"} {
 		if strings.Contains(strings.ToLower(string(CreationHTML)), color) {
 			t.Fatalf("creation UI hardcodes base styling %q", color)

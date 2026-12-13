@@ -33,4 +33,18 @@ func TestEmbeddedIconsExportAsPNGAssets(t *testing.T) {
 			t.Fatalf("%s exceeds 1024 px: %dx%d", item.name, config.Width, config.Height)
 		}
 	}
+
+	dir := t.TempDir()
+	if err := WriteJava(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range JavaLoaderResourcePaths() {
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatalf("missing loader icon %s: %v", rel, err)
+		}
+		if len(data) < 12 || string(data[0:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
+			t.Fatalf("%s is not a valid WebP image", rel)
+		}
+	}
 }

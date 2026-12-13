@@ -9,7 +9,7 @@ class Element {
  checkValidity(){return this.elements.filter(element=>element.required&&!element.disabled).every(element=>!!element.value);}
 }
 const elements=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(match=>[match[1],new Element(match[1])]));
-for(const [id,value]of Object.entries({name:'Fixture',serverName:'Dedicated Server',levelName:'Bedrock level',maxPlayers:'10',transport:'nethernet'}))elements[id].value=value;
+for(const [id,value]of Object.entries({name:'Fixture'}))elements[id].value=value;
 elements.name.required=elements.version.required=true;elements.form.elements=Object.values(elements);
 const sent=[],parent={},listeners={},timers=[],port={postMessage:message=>sent.push(message),start(){}};
 vm.runInNewContext(script,{document:{getElementById:id=>elements[id],createElement:()=>new Element('option')},parent,window:{addEventListener:(name,fn)=>listeners[name]=fn},setTimeout:(fn,delay)=>{timers.push({fn,delay});return timers.length;}});
@@ -32,8 +32,6 @@ async function retry(){const index=timers.findIndex(timer=>timer.delay<30000);as
  assert.equal(latestDraft().data.configuration.includeSnapshots,false);
  assert.equal(latestDraft().data.configuration.transport,'nethernet');
  for(const key of ['port','server-port','server-portv6','server-udp-ports'])assert.equal(Object.prototype.hasOwnProperty.call(latestDraft().data.configuration,key),false);
- elements.transport.value='raknet';await event('transport');
- assert.equal(latestDraft().data.configuration.transport,'raknet');
 
  // A selected version remains valid only if it is in the latest successful option response.
  elements.version.value='1.26.52.2';await event('version');
