@@ -16,6 +16,8 @@ import (
 
 const PaperAPIURL = "https://fill.papermc.io/v3/projects/paper"
 
+var paperAPIURL = PaperAPIURL
+
 type PaperVersionsResponse struct {
 	Versions map[string][]string `json:"versions"`
 }
@@ -57,38 +59,51 @@ func (l *PaperLoader) GetMetadata(options LoaderOptions) (*LoaderMetadata, error
 		LatestVersion:     latest,
 		MinecraftVersions: versions,
 	}
-	targetVersion := options.MCVersion
-	if targetVersion == "" && latest != "" {
-		targetVersion = latest
-	}
-	if targetVersion != "" {
-		builds, err := l.getBuilds(targetVersion)
+	if options.MCVersion != "" {
+		builds, err := l.getBuilds(options.MCVersion, options.IncludeUnstable)
 		if err == nil {
 			md.BuildVersions = builds
+		}
+		return md, nil
+	}
+	for i := 0; i < len(versions) && i < 10; i++ {
+		builds, err := l.getBuilds(versions[i], options.IncludeUnstable)
+		if err == nil && len(builds) > 0 {
+			md.LatestVersion = versions[i]
+			md.BuildVersions = builds
+			if !options.IncludeUnstable {
+				md.MinecraftVersions = versions[i:]
+			}
+			return md, nil
 		}
 	}
 	return md, nil
 }
 
 func (l *PaperLoader) Load(options LoaderOptions, destDir string, progressChan chan<- domain.ProgressEvent) (string, error) {
-	versionID := options.MCVersion
-	if versionID == "" {
-		versions, err := l.getVersions()
-		if err != nil {
-			return "", fmt.Errorf("error getting Paper versions: %w", err)
-		}
-		if len(versions) == 0 {
-			return "", fmt.Errorf("no Paper versions found")
-		}
-		versionID = versions[0]
-	}
-	if progressChan != nil {
-		progressChan <- domain.ProgressEvent{Message: fmt.Sprintf("Searching for version %s...", versionID)}
-	}
-
 	versions, err := l.getVersions()
 	if err != nil {
 		return "", fmt.Errorf("error getting Paper versions: %w", err)
+	}
+	if len(versions) == 0 {
+		return "", fmt.Errorf("no Paper versions found")
+	}
+
+	versionID := options.MCVersion
+	if versionID == "" {
+		for i := 0; i < len(versions) && i < 10; i++ {
+			builds, buildErr := l.getBuildDetails(versions[i])
+			if buildErr == nil && len(paperBuildsForOptions(builds, options.IncludeUnstable)) > 0 {
+				versionID = versions[i]
+				break
+			}
+		}
+		if versionID == "" {
+			versionID = versions[0]
+		}
+	}
+	if progressChan != nil {
+		progressChan <- domain.ProgressEvent{Message: fmt.Sprintf("Searching for version %s...", versionID)}
 	}
 
 	versionExists := false
@@ -107,9 +122,9 @@ func (l *PaperLoader) Load(options LoaderOptions, destDir string, progressChan c
 	if err != nil {
 		return "", fmt.Errorf("error getting Paper builds: %w", err)
 	}
-	builds = stablePaperBuilds(builds)
+	builds = paperBuildsForOptions(builds, options.IncludeUnstable)
 	if len(builds) == 0 {
-		return "", fmt.Errorf("no stable builds found for version %s", versionID)
+		return "", fmt.Errorf("no compatible builds found for version %s", versionID)
 	}
 
 	selectedBuild := options.BuildVersion
@@ -156,7 +171,7 @@ func (l *PaperLoader) Load(options LoaderOptions, destDir string, progressChan c
 }
 
 func (l *PaperLoader) getVersions() ([]string, error) {
-	resp, err := requestGet(l.Context, PaperAPIURL)
+	resp, err := requestGet(l.Context, paperAPIURL)
 	if err != nil {
 		return nil, err
 	}
@@ -190,20 +205,27 @@ func stablePaperVersions(groups map[string][]string) []string {
 	return versions
 }
 
-func (l *PaperLoader) getBuilds(version string) ([]string, error) {
+func (l *PaperLoader) getBuilds(version string, includeUnstable bool) ([]string, error) {
 	builds, err := l.getBuildDetails(version)
 	if err != nil {
 		return nil, err
 	}
-	builds = stablePaperBuilds(builds)
+	builds = paperBuildsForOptions(builds, includeUnstable)
 	if len(builds) == 0 {
-		return nil, fmt.Errorf("no stable builds found for version %s", version)
+		return nil, fmt.Errorf("no compatible builds found for version %s", version)
 	}
 	buildVersions := make([]string, 0, len(builds))
 	for _, build := range builds {
 		buildVersions = append(buildVersions, fmt.Sprintf("%d", build.ID))
 	}
 	return buildVersions, nil
+}
+
+func paperBuildsForOptions(builds []paperBuild, includeUnstable bool) []paperBuild {
+	if includeUnstable {
+		return builds
+	}
+	return stablePaperBuilds(builds)
 }
 
 func stablePaperBuilds(builds []paperBuild) []paperBuild {
@@ -225,7 +247,7 @@ func validSHA256(value string) bool {
 }
 
 func (l *PaperLoader) getBuildDetails(version string) ([]paperBuild, error) {
-	url := fmt.Sprintf("%s/versions/%s/builds", PaperAPIURL, version)
+	url := fmt.Sprintf("%s/versions/%s/builds", paperAPIURL, version)
 	resp, err := requestGet(l.Context, url)
 	if err != nil {
 		return nil, err

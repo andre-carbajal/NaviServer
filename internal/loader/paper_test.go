@@ -67,3 +67,54 @@ func TestPaperDownloadVerifiesSHA256BeforeKeepingFile(t *testing.T) {
 		t.Fatalf("unverified Paper artifact remained on disk: %v", statErr)
 	}
 }
+
+func TestPaperMetadataSkipsAlphaOnlyLeadingVersionsUnlessUnstableEnabled(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/projects/paper":
+			_, _ = w.Write([]byte(`{"versions":{"26":["26.4","26.3"]}}`))
+		case "/projects/paper/versions/26.4/builds":
+			_, _ = w.Write([]byte(`[{"id":18,"channel":"ALPHA"}]`))
+		case "/projects/paper/versions/26.3/builds":
+			_, _ = w.Write([]byte(`[{"id":224,"channel":"STABLE"},{"id":225,"channel":"BETA"}]`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	previous := paperAPIURL
+	paperAPIURL = server.URL + "/projects/paper"
+	t.Cleanup(func() { paperAPIURL = previous })
+
+	p := &PaperLoader{Context: context.Background()}
+
+	stableMeta, err := p.GetMetadata(LoaderOptions{})
+	if err != nil {
+		t.Fatalf("stable GetMetadata failed: %v", err)
+	}
+	if stableMeta.LatestVersion != "26.3" {
+		t.Fatalf("expected LatestVersion 26.3, got %q", stableMeta.LatestVersion)
+	}
+	if len(stableMeta.MinecraftVersions) != 1 || stableMeta.MinecraftVersions[0] != "26.3" {
+		t.Fatalf("expected stable MinecraftVersions [26.3], got %#v", stableMeta.MinecraftVersions)
+	}
+	if len(stableMeta.BuildVersions) != 1 || stableMeta.BuildVersions[0] != "224" {
+		t.Fatalf("expected stable BuildVersions [224], got %#v", stableMeta.BuildVersions)
+	}
+
+	unstableMeta, err := p.GetMetadata(LoaderOptions{IncludeUnstable: true})
+	if err != nil {
+		t.Fatalf("unstable GetMetadata failed: %v", err)
+	}
+	if unstableMeta.LatestVersion != "26.4" {
+		t.Fatalf("expected unstable LatestVersion 26.4, got %q", unstableMeta.LatestVersion)
+	}
+	if len(unstableMeta.MinecraftVersions) != 2 || unstableMeta.MinecraftVersions[0] != "26.4" {
+		t.Fatalf("expected unstable MinecraftVersions [26.4, 26.3], got %#v", unstableMeta.MinecraftVersions)
+	}
+	if len(unstableMeta.BuildVersions) != 1 || unstableMeta.BuildVersions[0] != "18" {
+		t.Fatalf("expected unstable BuildVersions [18], got %#v", unstableMeta.BuildVersions)
+	}
+}
