@@ -146,39 +146,62 @@ export default function CreatePluginServer({
     };
   }, [selected]);
   if (user?.role !== 'admin')
-    return <p role="alert">Creating servers requires an administrator.</p>;
+    return (
+      <p
+        role="alert"
+        className="tw:m-0 tw:rounded-lg tw:border tw:border-danger/40 tw:bg-danger/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-red-200"
+      >
+        Creating servers requires an administrator.
+      </p>
+    );
   return (
     <section
       className={
         embedded
           ? 'tw:grid tw:gap-4'
-          : 'tw:mx-auto tw:max-w-3xl tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-6'
+          : 'tw:mx-auto tw:grid tw:max-w-3xl tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-6'
       }
     >
-      {!embedded && <h1>Create server</h1>}
-      <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-        Choose an available game type or an administrator-reviewed recipe, then
-        configure its server.
-      </p>
-      {typesLoading && <p role="status">Loading available games…</p>}
+      {!embedded && <h1 className="tw:m-0">Create server</h1>}
+      {typesLoading && (
+        <p
+          role="status"
+          className="tw:m-0 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/60 tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-text-muted"
+        >
+          Loading available games…
+        </p>
+      )}
       {!typesLoading && types.length === 0 && (
-        <div className="tw:rounded-lg tw:border tw:border-border tw:p-4">
-          <p>
+        <div className="tw:grid tw:gap-2 tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark/60 tw:p-4 tw:text-sm tw:text-text-muted">
+          <p className="tw:m-0">
             No server types are available. Install or repair a game plugin to
             continue.
           </p>
-          <Link to="/plugins" className="tw:text-blue-400">
+          <Link
+            to="/plugins"
+            className="tw:justify-self-start tw:font-medium tw:text-primary tw:underline tw:hover:text-primary-hover"
+          >
             Manage plugins
           </Link>
         </div>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p
+          role="alert"
+          className="tw:m-0 tw:rounded-lg tw:border tw:border-danger/40 tw:bg-danger/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-red-200"
+        >
+          {error}
+        </p>
+      )}
       {jobId && (
         <section
           aria-label="Server preparation progress"
-          className="tw:grid tw:gap-2 tw:rounded-lg tw:border tw:border-border tw:p-4"
+          className="tw:grid tw:gap-3 tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark/60 tw:p-4"
         >
-          <p role="status">
+          <p
+            role="status"
+            className="tw:m-0 tw:text-sm tw:font-medium tw:text-text-main"
+          >
             Preparation {job?.state ?? 'checking'}
             {job?.state === 'running' && job.message ? ` — ${job.message}` : ''}
           </p>
@@ -186,6 +209,7 @@ export default function CreatePluginServer({
             <>
               <progress
                 aria-label="Preparation progress"
+                className="tw:h-2 tw:w-full tw:accent-primary"
                 max={100}
                 value={
                   job?.progress === undefined
@@ -195,6 +219,7 @@ export default function CreatePluginServer({
               />
               <Button
                 variant="secondary"
+                className="tw:justify-self-start"
                 disabled={cancelRequested}
                 onClick={async () => {
                   setCancelRequested(true);
@@ -215,50 +240,72 @@ export default function CreatePluginServer({
             </>
           )}
           {pollError && (
-            <p role="alert">
+            <p
+              role="alert"
+              className="tw:m-0 tw:rounded-lg tw:border tw:border-danger/40 tw:bg-danger/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-red-200"
+            >
               {pollError} No provisioning request will be replayed.
             </p>
           )}
           {job?.state === 'failed' && (
-            <div role="alert">
-              <h2>
+            <div
+              role="alert"
+              className="tw:grid tw:gap-1.5 tw:rounded-lg tw:border tw:border-danger/40 tw:bg-danger/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-red-200"
+            >
+              <h2 className="tw:m-0 tw:text-base tw:font-semibold">
                 {job.errorCode === 'unsupported_host'
                   ? 'This game server cannot run on this system'
                   : 'Server preparation failed'}
               </h2>
-              <p>
+              <p className="tw:m-0">
                 {job.error ??
                   'Operation failed; inspect plugin availability and existing data before retrying.'}
               </p>
             </div>
           )}
           {job?.state === 'cancelled' && (
-            <p>Preparation cancelled. No automatic retry.</p>
+            <p className="tw:m-0 tw:text-sm tw:text-text-muted">
+              Preparation cancelled. No automatic retry.
+            </p>
           )}
           {job?.state === 'interrupted' && (
-            <p role="alert">
+            <p
+              role="alert"
+              className="tw:m-0 tw:rounded-lg tw:border tw:border-danger/40 tw:bg-danger/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-red-200"
+            >
               Preparation interrupted. Review the server and files before
               starting another operation; no automatic retry.
             </p>
           )}
-          <details>
-            <summary>Operation details</summary>
-            <p>Operation ID: {jobId}</p>
+          <details className="tw:text-xs tw:text-text-muted">
+            <summary className="tw:cursor-pointer tw:font-medium tw:text-text-main">
+              Operation details
+            </summary>
+            <p className="tw:m-0 tw:mt-1.5">Operation ID: {jobId}</p>
           </details>
         </section>
       )}
       {selected && !isRecipe && contributionsLoading && (
-        <p role="status">Checking available creation screens…</p>
+        <p
+          role="status"
+          className="tw:m-0 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/60 tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-text-muted"
+        >
+          Checking available creation screens…
+        </p>
       )}
       {selected && !isRecipe && contributionsError && (
-        <div role="alert">
-          <p>
+        <div
+          role="alert"
+          className="tw:grid tw:gap-2 tw:rounded-lg tw:border tw:border-danger/40 tw:bg-danger/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-red-200"
+        >
+          <p className="tw:m-0">
             Could not check plugin creation screens. Creation is blocked until
             they can be checked.
           </p>
           <Button
             type="button"
             variant="secondary"
+            className="tw:justify-self-start"
             onClick={() => {
               setDraftValid(false);
               setContributionsError(false);
@@ -271,7 +318,10 @@ export default function CreatePluginServer({
         </div>
       )}
       {selected && !isRecipe && creationReady && !custom && (
-        <p role="alert">
+        <p
+          role="alert"
+          className="tw:m-0 tw:rounded-lg tw:border tw:border-danger/40 tw:bg-danger/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-red-200"
+        >
           Compatibility error: this plugin does not declare a creation screen
           for the selected server type. Update the plugin to a compatible
           version.
@@ -347,7 +397,7 @@ export default function CreatePluginServer({
                     setConsentReady(false);
                     setError('');
                   }}
-                  className={`tw:flex tw:items-center tw:justify-between tw:rounded-lg tw:border tw:px-4 tw:py-3 tw:text-left tw:text-text-main tw:transition-colors ${selection === `${type.pluginId}/${type.typeId}` ? 'tw:border-blue-500 tw:bg-blue-500/10' : 'tw:border-border tw:bg-bg-dark tw:hover:border-blue-400'}`}
+                  className={`tw:flex tw:cursor-pointer tw:items-center tw:justify-between tw:rounded-lg tw:border tw:px-4 tw:py-3 tw:text-left tw:text-text-main tw:transition-colors ${selection === `${type.pluginId}/${type.typeId}` ? 'tw:border-primary tw:bg-primary/15' : 'tw:border-border tw:bg-bg-dark tw:hover:border-primary/60'}`}
                 >
                   <span className="tw:flex tw:min-w-0 tw:items-center tw:gap-3">
                     <PluginIcon
@@ -371,10 +421,10 @@ export default function CreatePluginServer({
           ) : (
             <>
               {' '}
-              <label>
-                Server type{' '}
+              <label className="tw:grid tw:gap-1.5 tw:text-[0.9rem] tw:font-medium tw:text-text-muted">
+                Server type
                 <select
-                  className="tw:rounded tw:border tw:border-border tw:bg-bg-dark tw:p-2 tw:text-text-main"
+                  className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-[0.95rem] tw:text-text-main tw:outline-none tw:transition-colors tw:focus:border-primary"
                   required
                   value={selection}
                   onChange={(event) => {
@@ -414,13 +464,6 @@ export default function CreatePluginServer({
                   {selected.recipe.digest.slice(0, 12)}
                 </p>
               )}
-              {!!selected?.portAllocations?.length && (
-                <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-                  NaviServer manages this server type&apos;s declared ports and
-                  overwrites mapped values. Dynamic ports are assigned
-                  automatically from the shared Settings range.
-                </p>
-              )}
               {custom && customScreen && customGroup ? (
                 <PluginScreen
                   key={`${selection}/${customGroup.version}/${customScreen.id}`}
@@ -438,11 +481,11 @@ export default function CreatePluginServer({
                 />
               ) : isRecipe && selected ? (
                 <>
-                  <label>
-                    Name{' '}
+                  <label className="tw:grid tw:gap-1.5 tw:text-[0.9rem] tw:font-medium tw:text-text-muted">
+                    Name
                     <input
                       required
-                      className="tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:p-2 tw:text-text-main"
+                      className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-[0.95rem] tw:text-text-main tw:outline-none tw:transition-colors tw:focus:border-primary"
                       value={name}
                       onChange={(event) => setName(event.target.value)}
                     />
@@ -456,10 +499,14 @@ export default function CreatePluginServer({
                 </>
               ) : null}
               {requirements.map((requirement) => (
-                <label key={requirement.id}>
+                <label
+                  key={requirement.id}
+                  className="tw:flex tw:cursor-pointer tw:items-start tw:gap-2.5 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/60 tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-text-main"
+                >
                   <input
                     type="checkbox"
                     required
+                    className="tw:mt-0.5 tw:h-4 tw:w-4 tw:shrink-0 tw:cursor-pointer tw:accent-primary"
                     checked={accepted.includes(requirement.id)}
                     onChange={(event) =>
                       setAccepted((previous) =>
@@ -469,14 +516,17 @@ export default function CreatePluginServer({
                       )
                     }
                   />
-                  {requirement.title}{' '}
-                  <a
-                    href={requirement.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Read terms ({requirement.version})
-                  </a>
+                  <span>
+                    {requirement.title}{' '}
+                    <a
+                      href={requirement.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="tw:font-medium tw:text-primary tw:underline tw:hover:text-primary-hover"
+                    >
+                      Read terms ({requirement.version})
+                    </a>
+                  </span>
                 </label>
               ))}
             </>

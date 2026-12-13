@@ -46,8 +46,17 @@ export function PluginScreen({
   const [loadedHtml, setLoadedHtml] = useState<{
     key: string;
     value: string;
+    resizeToken: string;
   } | null>(null);
-  const html = loadedHtml?.key === assetKey ? loadedHtml.value : null;
+  const activeHtml = loadedHtml?.key === assetKey ? loadedHtml : null;
+  const html = activeHtml?.value ?? null;
+  const resizeToken = activeHtml?.resizeToken ?? '';
+  const [measuredHeight, setMeasuredHeight] = useState<{
+    key: string;
+    height: number;
+  } | null>(null);
+  const frameHeight =
+    measuredHeight?.key === assetKey ? measuredHeight.height : null;
   const draftCallback = useRef(onDraft);
   const disabledRef = useRef(disabled);
   useEffect(() => {
@@ -85,7 +94,14 @@ export function PluginScreen({
             return resource.data;
           },
         );
-        if (active) setLoadedHtml({ key: assetKey, value: html });
+        if (active) {
+          const resizeToken =
+            typeof crypto !== 'undefined' &&
+            typeof crypto.randomUUID === 'function'
+              ? crypto.randomUUID()
+              : `${Date.now()}-${Math.random()}`;
+          setLoadedHtml({ key: assetKey, value: html, resizeToken });
+        }
       })
       .catch(() => {
         if (active) fail('Plugin screen could not be loaded.');
@@ -94,6 +110,40 @@ export function PluginScreen({
       active = false;
     };
   }, [pluginId, version, contribution.path, assetKey, fail]);
+  useEffect(() => {
+    if (!resizeToken) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frame.current?.contentWindow) return;
+      const payload = event.data as {
+        type?: unknown;
+        token?: unknown;
+        height?: unknown;
+      } | null;
+      if (
+        !payload ||
+        payload.type !== 'naviserver:resize' ||
+        payload.token !== resizeToken ||
+        typeof payload.height !== 'number' ||
+        !Number.isFinite(payload.height) ||
+        payload.height <= 0
+      ) {
+        return;
+      }
+      const min = contribution.scope === 'create' ? 120 : 300;
+      const max = contribution.scope === 'create' ? 900 : 2000;
+      const clamped = Math.min(
+        max,
+        Math.max(min, Math.ceil(payload.height) + 2),
+      );
+      setMeasuredHeight((previous) =>
+        previous?.key === assetKey && previous.height === clamped
+          ? previous
+          : { key: assetKey, height: clamped },
+      );
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [assetKey, contribution.scope, resizeToken]);
   useEffect(
     () => () => {
       port.current?.close();
@@ -221,8 +271,11 @@ export function PluginScreen({
   return (
     <div className="tw:grid tw:gap-2">
       {error && (
-        <div role="alert">
-          <p>
+        <div
+          role="alert"
+          className="tw:grid tw:gap-3 tw:rounded-xl tw:border tw:border-danger/40 tw:bg-danger/10 tw:p-4 tw:text-sm tw:text-red-200"
+        >
+          <p className="tw:m-0">
             {error}{' '}
             {contribution.scope === 'create'
               ? 'This creation screen is required.'
@@ -231,6 +284,7 @@ export function PluginScreen({
           <Button
             type="button"
             variant="secondary"
+            className="tw:justify-self-start"
             onClick={() => {
               port.current?.close();
               port.current = null;
@@ -250,15 +304,29 @@ export function PluginScreen({
           key={assetKey}
           ref={frame}
           title={contribution.title}
-          srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'"><style id="naviserver-native-theme">${pluginScreenTheme}</style>${html}`}
+          srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'"><style id="naviserver-native-theme">${pluginScreenTheme}</style><script>(function(){var t=${JSON.stringify(resizeToken)},o=0;function s(){var b=document.body;if(!b)return;if(!o&&typeof ResizeObserver==='function'){o=1;new ResizeObserver(s).observe(b);}var h=Math.ceil(b.getBoundingClientRect().height);if(h>0)parent.postMessage({type:'naviserver:resize',token:t,height:h},'*');}window.addEventListener('DOMContentLoaded',s);window.addEventListener('load',s);s();})();</script>${html}`}
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"
-          className="tw:min-h-[500px] tw:w-full tw:rounded tw:border tw:border-border"
+          className={`tw:w-full tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark ${contribution.scope !== 'create' && frameHeight === null ? 'tw:min-h-[500px]' : ''}`.trim()}
+          style={
+            frameHeight !== null
+              ? { height: `${frameHeight}px` }
+              : contribution.scope === 'create'
+                ? { height: '280px' }
+                : undefined
+          }
           onLoad={connect}
           onError={() => fail('Plugin screen could not be loaded.')}
         />
       )}
-      {html === null && !error && <p role="status">Loading plugin screen…</p>}
+      {html === null && !error && (
+        <p
+          role="status"
+          className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark/60 tw:p-4 tw:text-sm tw:text-text-muted"
+        >
+          Loading plugin screen…
+        </p>
+      )}
     </div>
   );
 }

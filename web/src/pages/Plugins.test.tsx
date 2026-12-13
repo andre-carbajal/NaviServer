@@ -96,12 +96,11 @@ describe('plugin administrator management', () => {
     expect(pluginsApi.pluginConfiguration).not.toHaveBeenCalled();
   });
 
-  it('shows trust, source, compatibility and deferred-update state and saves policy', async () => {
+  it('shows source, compatibility and deferred-update state and saves policy', async () => {
     render(<Plugins />);
 
     expect(await screen.findByText(/Example Plugin/)).toBeTruthy();
     expect(screen.queryByText(/Private GitHub access/)).toBeNull();
-    expect(screen.getByText(/daemon’s permissions/)).toBeTruthy();
     expect(
       screen.getByText(/https:\/\/github\.com\/example\/plugin/),
     ).toBeTruthy();
@@ -134,7 +133,7 @@ describe('plugin administrator management', () => {
     );
   });
 
-  it('requires explicit trust before install and reports a blocked removal', async () => {
+  it('installs a plugin from GitHub and reports a blocked removal', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const blockedRemoval = Object.assign(new Error('request failed'), {
       isAxiosError: true,
@@ -146,10 +145,6 @@ describe('plugin administrator management', () => {
     fireEvent.change(screen.getByLabelText('Repository URL'), {
       target: { value: 'https://github.com/example/plugin' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Install plugin' }));
-    expect(pluginsApi.install).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByLabelText(/I trust this plugin’s author/));
     fireEvent.click(screen.getByRole('button', { name: 'Install plugin' }));
     await waitFor(() =>
       expect(pluginsApi.install).toHaveBeenCalledWith(

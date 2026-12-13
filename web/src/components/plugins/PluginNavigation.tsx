@@ -1,3 +1,4 @@
+import { Puzzle } from 'lucide-react';
 import { NavLink, useParams } from 'react-router-dom';
 
 import { useContributions } from '../../hooks/usePluginContributions';
@@ -12,12 +13,19 @@ export function PluginNavigation({ onNavigate }: { onNavigate: () => void }) {
           .filter((ui) => ui.scope === 'global')
           .map((ui) => (
             <NavLink
-              className="tw:flex tw:items-center tw:rounded-lg tw:px-4 tw:py-3 tw:text-text-muted tw:no-underline tw:hover:bg-primary/10"
+              className={({ isActive }) =>
+                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
+                  isActive
+                    ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                }`
+              }
               key={`${group.pluginId}/${ui.id}`}
               to={`/extensions/${encodeURIComponent(group.pluginId)}/${encodeURIComponent(ui.id)}`}
               onClick={onNavigate}
             >
-              {ui.title}
+              <Puzzle size={20} />
+              <span>{ui.title}</span>
             </NavLink>
           )),
       )}
@@ -32,10 +40,10 @@ export function GlobalPluginScreen() {
     (item) => item.id === contributionId && item.scope === 'global',
   );
   return (
-    <section className="tw:p-5">
+    <section className="tw:flex tw:flex-col tw:gap-5">
       {group && contribution ? (
         <>
-          <h1>{contribution.title}</h1>
+          <h1 className="tw:m-0">{contribution.title}</h1>
           <PluginScreen
             pluginId={group.pluginId}
             version={group.version}
@@ -43,7 +51,12 @@ export function GlobalPluginScreen() {
           />
         </>
       ) : (
-        <p role="status">Plugin screen unavailable or not authorized.</p>
+        <p
+          role="status"
+          className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5 tw:text-sm tw:text-text-muted"
+        >
+          Plugin screen unavailable or not authorized.
+        </p>
       )}
     </section>
   );

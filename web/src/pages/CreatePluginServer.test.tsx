@@ -241,9 +241,6 @@ describe('asynchronous plugin server preparation', () => {
       target: { value: 'fixture/native' },
     });
     await screen.findByTitle('Fixture creation');
-    expect(
-      screen.getByText(/NaviServer manages this server type's declared ports/),
-    ).toBeTruthy();
     fireEvent.click(
       screen.getByRole('button', { name: 'Provide plugin draft' }),
     );
@@ -601,9 +598,6 @@ describe('embedded game selection', () => {
     );
     await screen.findByText(/Recipe revision 1.0.0/);
     expect(screen.queryByLabelText('Game port')).toBeNull();
-    expect(
-      screen.getByText(/NaviServer manages this server type's declared ports/),
-    ).toBeTruthy();
     expect(await screen.findByText('Publisher terms')).toBeTruthy();
     expect(
       screen.queryByText(/Could not check plugin creation screens/),

@@ -74,6 +74,9 @@ describe('packaged extension screens', () => {
     expect(srcDoc).toContain('button:disabled');
     expect(srcDoc).toContain(':focus-visible');
     expect(srcDoc).toContain('outline: 3px solid var(--primary)');
+    expect(srcDoc).toContain('--scrollbar-track');
+    expect(srcDoc).toContain('scrollbar-width: thin');
+    expect(srcDoc).toContain(':where(a)');
     expect(srcDoc).toContain("default-src 'none'");
     expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
   });
@@ -391,4 +394,58 @@ it('never loads a previous plugin document under a new bridge identity', async (
   const frame = await screen.findByTitle('B');
   expect(frame.getAttribute('srcdoc')).toContain('Plugin B screen');
   expect(frame.getAttribute('srcdoc')).not.toContain('Plugin A');
+});
+
+it('auto-resizes create-scope iframes from tokenized resize messages without forcing 500px height', async () => {
+  vi.mocked(pluginsApi.asset).mockResolvedValueOnce({
+    data: '<form>Compact form</form>',
+  } as never);
+  render(
+    <PluginScreen
+      pluginId="java"
+      version="1.0.0"
+      contribution={{
+        id: 'create-java',
+        title: 'Minecraft Java',
+        scope: 'create',
+        typeId: 'minecraft-java',
+        path: 'create.html',
+      }}
+    />,
+  );
+
+  const iframe = (await screen.findByTitle(
+    'Minecraft Java',
+  )) as HTMLIFrameElement;
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(iframe.className).not.toContain('tw:min-h-[500px]');
+  expect(iframe.style.height).toBe('280px');
+  expect(iframe.contentWindow).toBeTruthy();
+
+  const srcDoc = iframe.getAttribute('srcdoc') ?? '';
+  const tokenMatch = srcDoc.match(/var t=("[^"]+")/);
+  expect(tokenMatch).toBeTruthy();
+  const token = JSON.parse(tokenMatch![1]) as string;
+
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: iframe.contentWindow,
+        data: { type: 'naviserver:resize', token: 'wrong-token', height: 420 },
+      }),
+    );
+  });
+  expect(iframe.style.height).toBe('280px');
+
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: iframe.contentWindow,
+        data: { type: 'naviserver:resize', token, height: 340 },
+      }),
+    );
+  });
+  expect(iframe.style.height).toBe('342px');
 });

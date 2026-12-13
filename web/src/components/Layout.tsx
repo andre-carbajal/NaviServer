@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Puzzle,
   Settings,
   Users,
   X,
@@ -128,7 +129,11 @@ const Layout: React.FC = () => {
             to="/"
             onClick={closeMobileMenu}
             className={({ isActive }) =>
-              `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:text-text-muted tw:no-underline tw:transition-all tw:duration-200 tw:hover:bg-primary/10 tw:hover:text-white ${isActive ? 'tw:bg-primary tw:text-white' : ''}`
+              `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
+                isActive
+                  ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                  : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+              }`
             }
           >
             <LayoutDashboard size={20} />
@@ -138,7 +143,11 @@ const Layout: React.FC = () => {
             to="/servers/backups/all"
             onClick={closeMobileMenu}
             className={({ isActive }) =>
-              `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:text-text-muted tw:no-underline tw:transition-all tw:duration-200 tw:hover:bg-primary/10 tw:hover:text-white ${isActive ? 'tw:bg-primary tw:text-white' : ''}`
+              `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
+                isActive
+                  ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                  : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+              }`
             }
           >
             <DatabaseBackup size={20} />
@@ -149,7 +158,11 @@ const Layout: React.FC = () => {
               to="/users"
               onClick={closeMobileMenu}
               className={({ isActive }) =>
-                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:text-text-muted tw:no-underline tw:transition-all tw:duration-200 tw:hover:bg-primary/10 tw:hover:text-white ${isActive ? 'tw:bg-primary tw:text-white' : ''}`
+                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
+                  isActive
+                    ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                }`
               }
             >
               <Users size={20} />
@@ -161,7 +174,11 @@ const Layout: React.FC = () => {
               to="/settings"
               onClick={closeMobileMenu}
               className={({ isActive }) =>
-                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:text-text-muted tw:no-underline tw:transition-all tw:duration-200 tw:hover:bg-primary/10 tw:hover:text-white ${isActive ? 'tw:bg-primary tw:text-white' : ''}`
+                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
+                  isActive
+                    ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                }`
               }
             >
               <Settings size={20} />
@@ -172,9 +189,16 @@ const Layout: React.FC = () => {
             <NavLink
               to="/plugins"
               onClick={closeMobileMenu}
-              className="tw:flex tw:items-center tw:rounded-lg tw:px-4 tw:py-3 tw:text-text-muted tw:no-underline tw:hover:bg-primary/10"
+              className={({ isActive }) =>
+                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
+                  isActive
+                    ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                }`
+              }
             >
-              Plugins
+              <Puzzle size={20} />
+              <span>Plugins</span>
             </NavLink>
           )}
           <PluginNavigation onNavigate={closeMobileMenu} />

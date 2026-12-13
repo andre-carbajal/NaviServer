@@ -1,7 +1,7 @@
 import type { Schema } from '../../types/plugins';
 
 const inputClass =
-  'tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:p-2 tw:text-text-main';
+  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-[0.95rem] tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary';
 export function SchemaForm({
   schema,
   value,
@@ -28,9 +28,11 @@ export function SchemaForm({
             return (
               <fieldset
                 key={key}
-                className="tw:rounded tw:border tw:border-border tw:p-3"
+                className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark/40 tw:p-4"
               >
-                <legend>{field.title ?? key}</legend>
+                <legend className="tw:px-1.5 tw:text-sm tw:font-semibold tw:text-text-main">
+                  {field.title ?? key}
+                </legend>
                 <SchemaForm
                   schema={field}
                   value={(current as Record<string, unknown>) ?? {}}
@@ -39,9 +41,41 @@ export function SchemaForm({
                 />
               </fieldset>
             );
+          if (field.type === 'boolean') {
+            return (
+              <div key={key} className="tw:grid tw:gap-1">
+                <label
+                  htmlFor={id}
+                  className="tw:flex tw:cursor-pointer tw:items-center tw:gap-2.5 tw:text-sm tw:font-medium tw:text-text-main"
+                >
+                  <input
+                    id={id}
+                    type="checkbox"
+                    className="tw:h-4 tw:w-4 tw:shrink-0 tw:cursor-pointer tw:accent-primary"
+                    checked={current === true}
+                    onChange={(event) => set(event.target.checked)}
+                    aria-describedby={`${id}-help`}
+                  />
+                  <span>
+                    {field.title ?? key}
+                    {required ? ' *' : ''}
+                  </span>
+                </label>
+                <small
+                  id={`${id}-help`}
+                  className="tw:text-xs tw:text-text-muted"
+                >
+                  {field.description}
+                </small>
+              </div>
+            );
+          }
           return (
-            <div key={key} className="tw:grid tw:gap-1">
-              <label htmlFor={id} className="tw:grid tw:gap-1">
+            <div key={key} className="tw:grid tw:gap-1.5">
+              <label
+                htmlFor={id}
+                className="tw:grid tw:gap-1.5 tw:text-[0.9rem] tw:font-medium tw:text-text-muted"
+              >
                 <span>
                   {field.title ?? key}
                   {required ? ' *' : ''}
@@ -70,13 +104,6 @@ export function SchemaForm({
                       </option>
                     ))}
                   </select>
-                ) : field.type === 'boolean' ? (
-                  <input
-                    id={id}
-                    type="checkbox"
-                    checked={current === true}
-                    onChange={(event) => set(event.target.checked)}
-                  />
                 ) : field.type === 'array' ? (
                   <textarea
                     id={id}
@@ -138,7 +165,7 @@ export function SchemaForm({
                   />
                 )}
               </label>
-              <small id={`${id}-help`} className="tw:text-text-muted">
+              <small id={`${id}-help`} className="tw:text-xs tw:text-text-muted">
                 {field.description}
                 {field.type === 'array' ? ' Enter a JSON array.' : ''}
                 {field.secret && current === '[REDACTED]'
@@ -148,7 +175,7 @@ export function SchemaForm({
               {field.secret && current === '[REDACTED]' && (
                 <button
                   type="button"
-                  className="tw:justify-self-start tw:text-sm tw:text-text-muted tw:underline"
+                  className="tw:cursor-pointer tw:justify-self-start tw:border-0 tw:bg-transparent tw:p-0 tw:text-sm tw:font-medium tw:text-primary tw:underline tw:hover:text-primary-hover"
                   aria-label={`Clear saved value for ${field.title ?? key}`}
                   onClick={() => set('')}
                 >

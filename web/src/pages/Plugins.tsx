@@ -9,13 +9,12 @@ import type { ConfigurationResult, PluginRecord } from '../types/plugins';
 import { getApiErrorMessage } from '../utils/apiError';
 
 const input =
-  'tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:p-2 tw:text-text-main';
+  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-[0.95rem] tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary';
 export default function Plugins() {
   const { user } = useAuth();
   const [records, setRecords] = useState<PluginRecord[]>([]);
   const [repository, setRepository] = useState('');
   const [version, setVersion] = useState('');
-  const [trusted, setTrusted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const load = useCallback(async () => {
@@ -44,56 +43,61 @@ export default function Plugins() {
     }
   }
   if (user?.role !== 'admin')
-    return <p role="alert">Plugin management requires an administrator.</p>;
-  return (
-    <section className="tw:grid tw:gap-5 tw:p-5">
-      <h1>Plugins</h1>
-      <p role="alert" className="tw:rounded tw:border tw:border-danger tw:p-3">
-        Plugins execute code with the daemon’s permissions. They can access
-        files, credentials and commands. Install only repositories and authors
-        you trust. Checksums are not author verification.
+    return (
+      <p
+        role="alert"
+        className="tw:m-0 tw:rounded-xl tw:border tw:border-danger/40 tw:bg-danger/10 tw:p-4 tw:text-sm tw:text-red-200"
+      >
+        Plugin management requires an administrator.
       </p>
-      {message && <p role="status">{message}</p>}
+    );
+  return (
+    <section className="tw:flex tw:flex-col tw:gap-5">
+      <h1 className="tw:m-0">Plugins</h1>
+      {message && (
+        <p
+          role="status"
+          className="tw:m-0 tw:rounded-xl tw:border tw:border-primary/35 tw:bg-primary/10 tw:px-4 tw:py-3 tw:text-sm tw:text-text-main"
+        >
+          {message}
+        </p>
+      )}
       <form
-        className="tw:grid tw:gap-3"
+        className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5"
         onSubmit={(event) => {
           event.preventDefault();
           void action(() => pluginsApi.install(repository, version));
         }}
       >
-        <h2>Install from GitHub Releases</h2>
-        <label>
-          Repository URL{' '}
-          <input
-            className={input}
-            type="url"
-            required
-            placeholder="https://github.com/owner/plugin"
-            value={repository}
-            onChange={(event) => setRepository(event.target.value)}
-          />
-        </label>
-        <label>
-          Release tag (blank for latest stable){' '}
-          <input
-            className={input}
-            value={version}
-            onChange={(event) => setVersion(event.target.value)}
-          />
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={trusted}
-            onChange={(event) => setTrusted(event.target.checked)}
-          />{' '}
-          I trust this plugin’s author and understand these permissions.
-        </label>
-        <Button type="submit" disabled={busy || !trusted}>
+        <h2 className="tw:m-0 tw:text-lg tw:font-semibold">
+          Install from GitHub Releases
+        </h2>
+        <div className="tw:grid tw:grid-cols-2 tw:gap-4 tw:max-[769px]:grid-cols-1">
+          <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-[0.9rem] tw:text-text-muted">
+            Repository URL
+            <input
+              className={input}
+              type="url"
+              required
+              placeholder="https://github.com/owner/plugin"
+              value={repository}
+              onChange={(event) => setRepository(event.target.value)}
+            />
+          </label>
+          <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-[0.9rem] tw:text-text-muted">
+            Release tag (blank for latest stable)
+            <input
+              className={input}
+              value={version}
+              onChange={(event) => setVersion(event.target.value)}
+            />
+          </label>
+        </div>
+        <Button type="submit" className="tw:self-start" disabled={busy}>
           Install plugin
         </Button>
       </form>
-      <div className="tw:grid tw:gap-3">
+      <div className="tw:grid tw:gap-4">
         {records.map((record) => (
           <PluginCard
             key={record.manifest.id}
@@ -102,7 +106,11 @@ export default function Plugins() {
             action={action}
           />
         ))}
-        {!records.length && <p>No plugins installed.</p>}
+        {!records.length && (
+          <p className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5 tw:text-sm tw:text-text-muted">
+            No plugins installed.
+          </p>
+        )}
       </div>
     </section>
   );
@@ -135,8 +143,8 @@ function PluginCard({
     });
   };
   return (
-    <article className="tw:grid tw:gap-3 tw:rounded-lg tw:border tw:border-border tw:p-4">
-      <h2 className="tw:flex tw:items-center tw:gap-3">
+    <article className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
+      <h2 className="tw:m-0 tw:flex tw:items-center tw:gap-3 tw:text-lg tw:font-semibold">
         <PluginIcon
           key={`${record.manifest.id}/${record.manifest.version}/${record.manifest.icon}`}
           pluginId={record.manifest.id}
@@ -145,25 +153,34 @@ function PluginCard({
           name={record.manifest.name}
         />
         <span>
-          {record.manifest.name} <small>{record.version}</small>
+          {record.manifest.name}{' '}
+          <small className="tw:ml-2 tw:rounded-md tw:bg-primary/15 tw:px-2 tw:py-0.5 tw:text-xs tw:font-semibold tw:text-primary">
+            {record.version}
+          </small>
         </span>
       </h2>
-      <p>
+      <p className="tw:m-0 tw:text-sm tw:text-text-muted">
         {record.source || 'Bundled plugin'} · {record.status}
       </p>
-      <p>
+      <p className="tw:m-0 tw:text-sm tw:text-text-muted">
         Supported hosts:{' '}
         {record.manifest.platforms
           .map((platform) => `${platform.os}/${platform.arch}`)
           .join(', ')}
       </p>
       {record.deferred && (
-        <p role="status">Update deferred: {record.deferred}</p>
+        <p
+          role="status"
+          className="tw:m-0 tw:rounded-lg tw:border tw:border-amber-400/35 tw:bg-amber-400/10 tw:px-3.5 tw:py-2 tw:text-sm tw:text-amber-200"
+        >
+          Update deferred: {record.deferred}
+        </p>
       )}
       {hasConfiguration && (
         <div className="tw:grid tw:gap-3">
           <Button
             variant="secondary"
+            className="tw:justify-self-start"
             disabled={busy}
             onClick={toggleConfiguration}
           >
@@ -171,7 +188,7 @@ function PluginCard({
           </Button>
           {configurationOpen && configuration && (
             <form
-              className="tw:grid tw:gap-3 tw:rounded tw:border tw:border-border tw:p-3"
+              className="tw:grid tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark/60 tw:p-4"
               onSubmit={(event) => {
                 event.preventDefault();
                 void action(async () => {
@@ -187,9 +204,13 @@ function PluginCard({
                 });
               }}
             >
-              <h3>{configuration.schema?.title ?? 'Plugin configuration'}</h3>
+              <h3 className="tw:m-0 tw:text-base tw:font-semibold">
+                {configuration.schema?.title ?? 'Plugin configuration'}
+              </h3>
               {configuration.schema?.description && (
-                <p>{configuration.schema.description}</p>
+                <p className="tw:m-0 tw:text-sm tw:text-text-muted">
+                  {configuration.schema.description}
+                </p>
               )}
               <SchemaForm
                 schema={
@@ -200,7 +221,11 @@ function PluginCard({
                   setConfiguration({ ...configuration, configuration: next })
                 }
               />
-              <Button type="submit" disabled={busy}>
+              <Button
+                type="submit"
+                className="tw:justify-self-start"
+                disabled={busy}
+              >
                 Save configuration
               </Button>
             </form>
@@ -208,24 +233,25 @@ function PluginCard({
         </div>
       )}
       <form
-        className="tw:flex tw:flex-wrap tw:items-center tw:gap-3"
+        className="tw:flex tw:flex-wrap tw:items-end tw:gap-4 tw:border-t tw:border-border tw:pt-4"
         onSubmit={(event) => {
           event.preventDefault();
           void action(() => pluginsApi.policy(record.manifest.id, auto, hours));
         }}
       >
-        <label>
+        <label className="tw:flex tw:cursor-pointer tw:items-center tw:gap-2 tw:text-sm tw:text-text-main">
           <input
             type="checkbox"
+            className="tw:h-4 tw:w-4 tw:shrink-0 tw:cursor-pointer tw:accent-primary"
             checked={auto}
             onChange={(event) => setAuto(event.target.checked)}
-          />{' '}
-          Automatic compatible stable updates
+          />
+          <span>Automatic compatible stable updates</span>
         </label>
-        <label>
-          Check interval (hours){' '}
+        <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-xs tw:text-text-muted">
+          Check interval (hours)
           <input
-            className={input}
+            className={`${input} tw:w-28`}
             type="number"
             min={1}
             max={8760}
@@ -237,9 +263,9 @@ function PluginCard({
           Save policy
         </Button>
       </form>
-      <div className="tw:flex tw:flex-wrap tw:gap-2">
+      <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2.5">
         <input
-          className={input}
+          className={`${input} tw:min-w-[220px] tw:flex-1`}
           aria-label={`Update version for ${record.manifest.name}`}
           placeholder="Release tag (latest if blank)"
           value={version}
@@ -268,7 +294,7 @@ function PluginCard({
           Remove
         </Button>
       </div>
-      <p className="tw:text-text-muted">
+      <p className="tw:m-0 tw:text-xs tw:text-text-muted">
         Updates wait for all associated servers to stop. Removal is blocked
         while any associated server exists.
       </p>
