@@ -2,7 +2,7 @@
 
 ## Status and sources of truth
 
-These five **spec-driven changes describe the plugin-platform contract and remaining work**. Their code was developed on `feat/plugin-platform` and is integrated in the local, uncommitted `feature/game-recipes-platform` worktree; this does not complete their outstanding tasks or establish real-game acceptance. No changes have been archived or synchronized, and `openspec/specs/` remains empty of promoted plugin specs. The current target behavior is in the change-local delta specs.
+These seven **spec-driven changes describe the plugin and recipe platform architecture**. Six completed changes (10 capabilities: `plugin-author-contract`, `plugin-protocol`, `server-service-adapters`, `plugin-packages`, `plugin-web-ui`, `minecraft-java-adapter`, `minecraft-bedrock-adapter`, `game-recipes`, `recipe-execution`, `recipe-extension-composition`) have been synced to `openspec/specs/`, while `openspec/changes/` directories remain in place for DocTrail traceability until final archive. `container-game-execution` (tasks `3.1` / `3.2`) remains in progress pending live `TC-105` container runtime and stopped-rollback acceptance.
 
 - [DocTrail index](../docs/index.md) — existing project documentation, preserved current-state views.
 - [Plugin context](../docs/00-context/plugins.md) — owner scope and source dispositions.
