@@ -7,7 +7,6 @@ Global flag:
 - `--url` (default: `http://localhost:<configured_port>`)
 
 If you run `naviserver-cli` without subcommands, it shows CLI help.
-The interactive `naviserver-cli tui` dashboard was removed in v3. Use the browser UI for interactive administration.
 
 # Server commands
 

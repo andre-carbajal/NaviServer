@@ -77,7 +77,7 @@ For packaged local output, [`build.sh`](../../build.sh) builds web/server/CLI an
 | Persistence | `internal/storage`, `internal/domain` | Schema compatibility and full-data restore |
 | Backups/uploads/add-ons | Matching capability package and handler | Unit tests plus actual archive/transfer/provider |
 | Browser UI | `web/src/pages`, components, contexts, hooks, services | Component tests, build and browser flow |
-| CLI | `cmd/cli`, `internal/cli/cmd`, `pkg/sdk` | Non-interactive SDK/API client; the TUI was removed in v3 |
+| CLI | `cmd/cli`, `internal/cli/cmd`, `pkg/sdk` | Non-interactive SDK/API client |
 
 To add a loader, implement [`ServerLoader`](../../internal/loader/contract.go), update the factories and available-loader list in [`factory.go`](../../internal/loader/factory.go), and review runner selection in [`strategy/factory.go`](../../internal/runner/strategy/factory.go), Java resolution and UI loader handling. Preserve metadata/progress contracts and test invalid/provider-failure paths. For a new add-on provider, inspect existing Modrinth/CurseForge adapters and the dispatch in `internal/addons`; update API/UI source choices and preview/install/dependency behavior together. Neither extension is a plugin deployment system.
 
@@ -92,4 +92,4 @@ To add a loader, implement [`ServerLoader`](../../internal/loader/contract.go), 
 
 ## Maintenance convention
 
-When changing API fields, roles, progress framing or schema, update [technical contracts](../02-architecture/contracts.md), impacted RF/RN/TC records, and relevant tests. Preserve current behavior versus accepted targets. The web UI and non-interactive CLI remain documented; the TUI was removed in v3 on 2026-11-02.
+When changing API fields, roles, progress framing or schema, update [technical contracts](../02-architecture/contracts.md), impacted RF/RN/TC records, and relevant tests. Preserve current behavior versus accepted targets. The web UI and non-interactive CLI remain documented.

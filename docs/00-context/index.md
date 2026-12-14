@@ -32,7 +32,7 @@ The [README](../../README.md) describes the end-user value and distribution choi
 ## Constraints and assumptions
 
 - **OBSERVED:** the daemon starts and supervises local Minecraft child processes; it stores metadata in SQLite and server/runtime/backup data in local directories.
-- **OBSERVED:** the web build is served by the daemon; the CLI calls the same HTTP/WebSocket API. The interactive CLI TUI was removed in v3 on 2026-11-02.
+- **OBSERVED:** the web build is served by the daemon; the CLI calls the same HTTP/WebSocket API.
 - **DOCUMENTED / owner-confirmed:** the product is for personal and small self-hosted use.
 - **INFERRED:** the current deployment shape is one daemon coordinating local state on a host. No multi-node coordination or shared-storage protocol was found.
 - **TBD:** supported concurrency, maximum instance/player counts, performance targets, availability expectations, and recovery objectives.
@@ -43,19 +43,17 @@ The [README](../../README.md) describes the end-user value and distribution choi
 - Public links are opt-in and disabled by default. Once enabled by the server administrator, anyone who can reach NaviServer and holds the link can see whether the server is on/off and start/stop it.
 - Console permission intentionally includes starting and stopping the server. Admins and users with console permission on the server may activate/revoke its public link.
 - Automatic backups are configurable and run when enabled. A backup can be restored into a previously created server or into a new server. This describes functionality, not a numeric RPO/RTO guarantee.
-- **Accepted target, implemented with fixture evidence:** Java starts now fail closed for missing, false or malformed EULA state in both legacy and configured-plugin supervision. Browser start/restart prompts for explicit consent; an authenticated administrator or console-permission user can accept only while the server is stopped. Acceptance sets `eula=true` without replacing unrelated file content and records the actor/time. Public-link and noninteractive CLI starts refuse without accepting. Real Java runtime and rendered browser acceptance remain open; see the Java migration verification record. The former TUI consent flow is not part of the current product.
+- **Accepted target, implemented with fixture evidence:** Java starts now fail closed for missing, false or malformed EULA state in both legacy and configured-plugin supervision. Browser start/restart prompts for explicit consent; an authenticated administrator or console-permission user can accept only while the server is stopped. Acceptance sets `eula=true` without replacing unrelated file content and records the actor/time. Public-link and noninteractive CLI starts refuse without accepting. Real Java runtime and rendered browser acceptance remain open; see the Java migration verification record.
 
 ## Remaining clarifications
 
 1. No numeric availability, capacity, retention, RPO, or RTO objectives were supplied. Keep them unspecified rather than interpreting the backup feature description as a recovery guarantee.
 2. Missing or malformed Java EULA files are treated as unaccepted. Receipts use the current terms label; no historical EULA revision-selection policy is defined.
-3. The TUI was retired in v3 on 2026-11-02. The non-interactive CLI remains supported.
 
 ## Additional owner decisions (2026-10-04)
 
-- EULA may be accepted by an admin or a user with console permission on that server. Browser start/restart presents explicit consent; public-link and noninteractive CLI starts explain the requirement and fail closed. The CLI TUI previously offered accept/cancel and was retired in v3 on 2026-11-02. Rendered browser/real Java-runtime acceptance remains separate and incomplete.
+- EULA may be accepted by an admin or a user with console permission on that server. Browser start/restart presents explicit consent; public-link and noninteractive CLI starts explain the requirement and fail closed. Rendered browser/real Java-runtime acceptance remains separate and incomplete.
 - Development convention: set `NAVISERVER_DEV=true` for both backend and frontend; actual frontend dev-mode detection is explained in the [development guide](../04-quality-operations/development.md).
-- The owner's intent to discontinue TUI because the web UI covers its needs was implemented in v3 on 2026-11-02. This does not discontinue the non-interactive CLI.
 
 ## Proposed recipe-based game architecture
 

@@ -8,7 +8,7 @@ Requires [kernel](../2026-12-13-plugin-kernel-contract/design.md) and [managemen
 
 **Goals:** plugin-owned creation screens for executable plugin types, declarative recipe forms, typed settings; capability-driven common UI; management of plugin inventory/policy; optional global pages and server tabs that ship with plugin packages; plugin metrics/integrations.
 
-**Non-goals:** redesign the entire interface, change existing permissions, load unversioned remote scripts, implement every external author screen or remove the TUI.
+**Non-goals:** redesign the entire interface, change existing permissions, load unversioned remote scripts, or implement every external author screen.
 
 ## Accepted decisions
 

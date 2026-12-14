@@ -76,7 +76,6 @@ For detailed native installation, headless service setup and data locations, see
 ## CLI administration
 
 NaviServer can also be administered through `naviserver-cli`, which is useful for scripts, automation and remote administration. The CLI covers server lifecycle operations, settings, backups, users, permissions and shell completion.
-The interactive terminal dashboard was removed in v3; use the browser UI for interactive administration.
 
 The [CLI documentation](wiki/cli.md) contains the complete command reference, authentication details, port configuration and shell completion.
 

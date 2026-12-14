@@ -51,7 +51,7 @@ The diagram describes integration purposes, not provider availability guarantees
 | `internal/runner` and `internal/ws` | Spawn/control child Minecraft processes, collect output/stats, relay console/progress, coordinate graceful shutdown. | Child processes and in-memory supervisor/hub state. | [`supervisor.go`](../../internal/runner/supervisor.go), `internal/ws` |
 | `internal/backup`, `internal/addons`, `internal/upload` | Backup/retention/restore, Modrinth/CurseForge integration, chunked upload lifecycle. | Local archive/server files; upload/progress state managed by daemon. | `internal/backup`, `internal/addons`, `internal/upload` |
 | `internal/storage` | GORM-backed SQLite connection, schema auto-migration, application records/settings. | Database file under configured path. | [`gorm.go`](../../internal/storage/gorm.go) |
-| `cmd/cli`, `internal/cli`, `pkg/sdk` | Cobra CLI using the daemon's HTTP/WebSocket API. The interactive TUI was removed in v3. | Client-only; does not own the database. | `cmd/cli`, `internal/cli`, `pkg/sdk` |
+| `cmd/cli`, `internal/cli`, `pkg/sdk` | Cobra CLI using the daemon's HTTP/WebSocket API. | Client-only; does not own the database. | `cmd/cli`, `internal/cli`, `pkg/sdk` |
 
 The loader factory selects installer implementations; the runner strategy selects launch commands. These are local extension points, not separate services.
 
@@ -90,7 +90,7 @@ No ADRs were found. Owner-approved policies and source observations are distingu
 | Persistence and recovery | SQLite plus local files; container data is on `/data`. A backup of Minecraft instances is not a full backup of DB/config/secrets. No RPO/RTO is documented. | User needs quantified restore guarantees, off-host copies, or storage migration. |
 | Public access | Owner-approved: disabled by default, explicit activation grants bearer status/start/stop access. Verify enable/revoke enforcement. | Public sharing is exposed beyond a trusted community or capability separation is requested. |
 | Permission boundary | Owner confirms console permission includes start/stop; current code also permits restart/kill. | A use case requires read-only console/files access or least-privilege separation. |
-| EULA workflow | Java creation still writes `eula=false`. Common legacy/plugin start and restart checks fail closed; authenticated acceptance records a receipt only for stopped Java servers. Browser prompt and CLI/public-link refusal have fixture coverage (RF-011). The former TUI flow was removed in v3. | Real Java-runtime and rendered browser acceptance remain pending; retain explicit acceptance and do not infer consent from CLI/admin credentials. |
+| EULA workflow | Java creation still writes `eula=false`. Common legacy/plugin start and restart checks fail closed; authenticated acceptance records a receipt only for stopped Java servers. Browser prompt and CLI/public-link refusal have fixture coverage (RF-011). | Real Java-runtime and rendered browser acceptance remain pending; retain explicit acceptance and do not infer consent from CLI/admin credentials. |
 | Scale and availability | Product target is small self-hosted use; no limits, SLO, or HA objectives are stated. | Measured concurrency, availability, or recovery needs exceed the single-host process model. |
 | Testability boundary | Core managers depend on concrete GORM storage despite repository interfaces. | Tests or alternate persistence adapters become a current need; do not refactor solely to match a pattern. |
 
@@ -104,7 +104,7 @@ This page was prepared from a static source/documentation review at `d65df2d`. E
 - [HTTP, WebSocket, DTO and persistence contracts](contracts.md) — registered routes, wire formats, role boundaries and source-level mismatches.
 - [Development guide](../04-quality-operations/development.md) — two-process dev mode, data isolation, builds and extension points.
 
-The interactive TUI was removed in v3 on 2026-11-02; the non-interactive CLI remains a separate supported administration path. WebSocket authorization is now scoped for server consoles and owner-scoped progress in the recipe feature branch. See the contract reference before making broader security claims.
+The non-interactive CLI remains a separate supported administration path alongside the browser UI. WebSocket authorization is now scoped for server consoles and owner-scoped progress in the recipe feature branch. See the contract reference before making broader security claims.
 
 ## Proposed recipe-based game architecture
 

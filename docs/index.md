@@ -37,7 +37,7 @@ Code describes current implementation; existing product docs describe stated int
 - [Development](04-quality-operations/development.md) — setup, `NAVISERVER_DEV=true`, frontend/backend URLs, debugging and extension points.
 - [Technical contracts](02-architecture/contracts.md) — HTTP route inventory, requests/DTOs, WebSocket framing, data model and accepted EULA target.
 
-Follow-up config and frontend API-URL tests passed on 2026-10-04; see [check scope](04-quality-operations/index.md#documentation-pass-checks). The initial baseline remains a static review, and no full runtime validation is claimed. The interactive TUI and its dependencies were removed in v3 on 2026-11-02; the non-interactive CLI remains available.
+Follow-up config and frontend API-URL tests passed on 2026-10-04; see [check scope](04-quality-operations/index.md#documentation-pass-checks). The initial baseline remains a static review, and no full runtime validation is claimed. The non-interactive CLI remains available alongside the browser UI.
 
 ## Proposed game architecture (2026-10-12)
 

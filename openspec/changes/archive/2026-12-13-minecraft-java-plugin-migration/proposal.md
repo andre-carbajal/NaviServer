@@ -23,7 +23,7 @@ None: this repository has no promoted OpenSpec plugin capabilities. Existing beh
 
 ## Impact
 
-internal/loader, internal/jvm, internal/runner/strategy, internal/server settings/player/add-on integration, SQLite mapping/startup migrations, release defaults and existing client DTOs. **Compatibility-sensitive:** generic server data must not break existing Java clients. No unrelated TUI removal is included.
+internal/loader, internal/jvm, internal/runner/strategy, internal/server settings/player/add-on integration, SQLite mapping/startup migrations, release defaults and existing client DTOs. **Compatibility-sensitive:** generic server data must not break existing Java clients.
 
 ## Dependencies and acceptance
 
