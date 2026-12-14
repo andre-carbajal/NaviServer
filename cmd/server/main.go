@@ -26,6 +26,7 @@ import (
 	"naviserver/internal/jvm"
 	"naviserver/internal/runner"
 	"naviserver/internal/server"
+	"naviserver/internal/singleinstance"
 	"naviserver/internal/storage"
 	"naviserver/internal/updater"
 	"naviserver/internal/upload"
@@ -47,6 +48,24 @@ var headless bool
 func main() {
 	flag.BoolVar(&headless, "headless", false, "Run in headless mode (no GUI)")
 	flag.Parse()
+
+	configDir, err := resolveConfigDir()
+	if err != nil {
+		log.Fatalf("Error getting config dir: %v", err)
+	}
+	instanceLock, err := singleinstance.Acquire(configDir)
+	if err != nil {
+		if errors.Is(err, singleinstance.ErrAlreadyRunning) {
+			log.Println("NaviServer is already running.")
+			if !headless {
+				_ = browser.OpenURL(fmt.Sprintf("http://localhost:%d", resolveConfiguredPort()))
+				return
+			}
+			os.Exit(1)
+		}
+		log.Fatalf("Error acquiring instance lock: %v", err)
+	}
+	defer func() { _ = instanceLock.Release() }()
 
 	if headless {
 		runHeadless()
