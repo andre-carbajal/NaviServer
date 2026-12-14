@@ -70,3 +70,31 @@ func TestProviderOnlyManifestMayOmitOwnedGameTypes(t *testing.T) {
 		t.Fatal("manifest without owned types or provider bindings accepted")
 	}
 }
+
+func TestValidateManifestAcceptsNestedUIResourcesAndRejectsUnsafePaths(t *testing.T) {
+	manifest := Manifest{
+		SchemaVersion: SchemaVersion, ProtocolMajor: ProtocolMajor,
+		ID: "fixture", Name: "Fixture", Version: "1.0.0",
+		NaviServerRange: "*", EntryPoint: "bin/plugin.exe",
+		Platforms: []Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}},
+		Types:     []ServerType{{ID: "game", Name: "Game", Configuration: Schema{Type: "object"}}},
+		UI: []UIContribution{{
+			ID: "create", Title: "Create", Scope: "create", TypeID: "game",
+			Path:      "ui/create.html",
+			Resources: []string{"assets/loaders/vanilla.webp", "assets/loaders/paper.webp"},
+		}},
+	}
+	if err := ValidateManifest(manifest); err != nil {
+		t.Fatalf("manifest with nested POSIX UI resources rejected: %v", err)
+	}
+	for _, invalid := range []string{`assets\loaders\vanilla.webp`, `C:/bad.webp`, `/absolute.webp`, `../escape.webp`, `.hidden.webp`} {
+		bad := manifest
+		bad.UI = []UIContribution{{
+			ID: "create", Title: "Create", Scope: "create", TypeID: "game",
+			Path: "ui/create.html", Resources: []string{invalid},
+		}}
+		if ValidateManifest(bad) == nil {
+			t.Fatalf("unsafe UI resource %q accepted", invalid)
+		}
+	}
+}

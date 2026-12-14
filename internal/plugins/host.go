@@ -100,7 +100,7 @@ func (h *Host) start(ctx context.Context) (*sdk.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	entry, err := filepath.EvalSymlinks(filepath.Join(root, h.Manifest.EntryPoint))
+	entry, err := filepath.EvalSymlinks(filepath.Join(root, filepath.FromSlash(h.Manifest.EntryPoint)))
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +110,7 @@ func (h *Host) start(ctx context.Context) (*sdk.Client, error) {
 	}
 	cmd := exec.CommandContext(h.lifetime, entry)
 	cmd.Dir = root
-	cmd.Stderr = h.Diagnostics
+	configurePluginCommand(cmd, h.Diagnostics)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

@@ -17,6 +17,7 @@ import (
 	"naviserver/internal/storage"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -497,16 +498,16 @@ func (h *PluginHandler) Assets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	relative := r.PathValue("path")
-	if relative == "" || filepath.IsAbs(relative) || strings.Contains(relative, "\\") {
+	if relative == "" || path.IsAbs(relative) || filepath.IsAbs(relative) || strings.ContainsAny(relative, "\\:") {
 		http.NotFound(w, r)
 		return
 	}
-	clean := filepath.Clean(relative)
-	manifestPath := filepath.ToSlash(clean)
-	if clean == ".." || strings.HasPrefix(clean, "../") {
+	manifestPath := path.Clean(relative)
+	if manifestPath == "." || manifestPath == ".." || strings.HasPrefix(manifestPath, "../") {
 		http.NotFound(w, r)
 		return
 	}
+	clean := filepath.FromSlash(manifestPath)
 	root, _ := filepath.EvalSymlinks(host.Directory)
 	file, err := filepath.EvalSymlinks(filepath.Join(root, clean))
 	if err != nil || !strings.HasPrefix(file, root+string(os.PathSeparator)) {
@@ -528,7 +529,7 @@ func (h *PluginHandler) Assets(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if clean == host.Manifest.EntryPoint || filepath.Base(clean) == "manifest.json" || strings.HasPrefix(filepath.Base(clean), ".") {
+	if manifestPath == host.Manifest.EntryPoint || path.Base(manifestPath) == "manifest.json" || strings.HasPrefix(path.Base(manifestPath), ".") {
 		allowed = false
 	}
 	if !allowed {

@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -967,10 +968,11 @@ func extractPackage(b []byte, dir string) (sdk.Manifest, error) {
 	seen := map[string]bool{}
 	for _, f := range z.File {
 		name := f.Name
-		if strings.Contains(name, "\\") || filepath.IsAbs(name) || strings.Contains(name, ":") || filepath.Clean(name) != strings.TrimSuffix(name, "/") || strings.HasPrefix(name, "../") || name == ".." || seen[strings.TrimSuffix(name, "/")] {
+		trimmed := strings.TrimSuffix(name, "/")
+		if trimmed == "" || trimmed == "." || strings.Contains(name, "\\") || path.IsAbs(name) || strings.Contains(name, ":") || path.Clean(name) != trimmed || strings.HasPrefix(name, "../") || name == ".." || seen[trimmed] {
 			return m, errors.New("unsafe or duplicate archive path")
 		}
-		seen[strings.TrimSuffix(name, "/")] = true
+		seen[trimmed] = true
 		if f.Mode()&os.ModeSymlink != 0 || (!f.FileInfo().IsDir() && !f.Mode().IsRegular()) {
 			return m, errors.New("archive special file forbidden")
 		}
@@ -978,21 +980,21 @@ func extractPackage(b []byte, dir string) (sdk.Manifest, error) {
 			return m, errors.New("expanded package exceeds limit")
 		}
 		declaredTotal += f.UncompressedSize64
-		path := filepath.Join(dir, name)
+		target := filepath.Join(dir, filepath.FromSlash(name))
 		if f.FileInfo().IsDir() {
-			if e = os.MkdirAll(path, 0700); e != nil {
+			if e = os.MkdirAll(target, 0700); e != nil {
 				return m, e
 			}
 			continue
 		}
-		if e = os.MkdirAll(filepath.Dir(path), 0700); e != nil {
+		if e = os.MkdirAll(filepath.Dir(target), 0700); e != nil {
 			return m, e
 		}
 		src, e := f.Open()
 		if e != nil {
 			return m, e
 		}
-		dst, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
+		dst, e := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
 		if e != nil {
 			src.Close()
 			return m, e
@@ -1047,10 +1049,10 @@ func extractPackage(b []byte, dir string) (sdk.Manifest, error) {
 		paths = append(paths, u.Resources...)
 	}
 	for _, p := range paths {
-		if p == "" || filepath.IsAbs(p) || strings.ContainsAny(p, "\\:") || filepath.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") {
+		if p == "" || p == "." || path.IsAbs(p) || strings.ContainsAny(p, "\\:") || path.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") {
 			return m, errors.New("invalid manifest resource path")
 		}
-		info, e := os.Stat(filepath.Join(dir, p))
+		info, e := os.Stat(filepath.Join(dir, filepath.FromSlash(p)))
 		if e != nil || !info.Mode().IsRegular() {
 			return m, errors.New("missing manifest resource")
 		}

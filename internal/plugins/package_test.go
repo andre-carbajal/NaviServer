@@ -130,6 +130,47 @@ func TestPackageExtraction(t *testing.T) {
 	}
 }
 
+func TestPackageExtractionAllowsNestedUIResources(t *testing.T) {
+	manifest := sdk.Manifest{
+		SchemaVersion: sdk.SchemaVersion, ProtocolMajor: sdk.ProtocolMajor,
+		ID: "test", Name: "Test", Version: "1.0.0", NaviServerRange: "*",
+		EntryPoint: "plugin",
+		Platforms:  []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}},
+		Types:      []sdk.ServerType{{ID: "test", Name: "Test", Configuration: sdk.Schema{Type: "object"}}},
+		UI: []sdk.UIContribution{{
+			ID: "create", Title: "Create", Scope: "create", TypeID: "test",
+			Path: "ui/create.html", Resources: []string{"assets/loaders/vanilla.webp"},
+		}},
+	}
+	var buffer bytes.Buffer
+	z := zip.NewWriter(&buffer)
+	raw, _ := json.Marshal(manifest)
+	for name, data := range map[string][]byte{
+		"manifest.json":               raw,
+		"plugin":                      []byte("fixture"),
+		"ui/create.html":              []byte("<html></html>"),
+		"assets/loaders/vanilla.webp": []byte("RIFFxxxxWEBP"),
+	} {
+		w, err := z.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := extractPackage(buffer.Bytes(), t.TempDir())
+	if err != nil {
+		t.Fatalf("package with nested UI resources rejected: %v", err)
+	}
+	if len(got.UI) != 1 || len(got.UI[0].Resources) != 1 || got.UI[0].Resources[0] != "assets/loaders/vanilla.webp" {
+		t.Fatalf("unexpected UI resources in extracted manifest: %+v", got.UI)
+	}
+}
+
 func TestPackageExtractionAllowsProviderOnlyManifest(t *testing.T) {
 	manifest := sdk.Manifest{
 		SchemaVersion: sdk.SchemaVersion, ProtocolMajor: sdk.ProtocolMajor,

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"path"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -206,7 +205,7 @@ func ValidateManifest(m Manifest) error {
 	if m.NaviServerRange == "" {
 		return fmt.Errorf("missing daemon compatibility range")
 	}
-	if m.EntryPoint == "" || filepath.IsAbs(m.EntryPoint) || strings.Contains(m.EntryPoint, "\\") || strings.Contains(m.EntryPoint, ":") || filepath.Clean(m.EntryPoint) == ".." || strings.HasPrefix(filepath.Clean(m.EntryPoint), "../") {
+	if m.EntryPoint == "" || path.IsAbs(m.EntryPoint) || strings.Contains(m.EntryPoint, "\\") || strings.Contains(m.EntryPoint, ":") || path.Clean(m.EntryPoint) == ".." || strings.HasPrefix(path.Clean(m.EntryPoint), "../") {
 		return fmt.Errorf("invalid entrypoint")
 	}
 	if m.Icon != "" && (!safeIconPath(m.Icon) || m.Icon == m.EntryPoint) {
@@ -460,7 +459,7 @@ func conditionMatchesSchema(schema Schema, value any) bool {
 	return false
 }
 func safeRelativePath(p string) bool {
-	return p != "" && p != "." && !filepath.IsAbs(p) && !strings.ContainsAny(p, "\\:") && filepath.Clean(p) == p && p != ".." && !strings.HasPrefix(p, "../")
+	return p != "" && p != "." && !path.IsAbs(p) && !strings.ContainsAny(p, "\\:") && path.Clean(p) == p && p != ".." && !strings.HasPrefix(p, "../")
 }
 
 func safeIconPath(p string) bool {
