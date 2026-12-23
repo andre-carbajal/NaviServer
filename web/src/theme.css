@@ -1,4 +1,6 @@
-:root {
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
   --primary: #646cff;
   --primary-hover: #535bf2;
   --bg-dark: #1a1a1a;
@@ -8,4 +10,17 @@
   --text-muted: #888;
   --border-color: #333;
   --danger-color: #f44336;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --primary: #4f46e5;
+  --primary-hover: #4338ca;
+  --bg-dark: #f4f6fa;
+  --bg-sidebar: #ffffff;
+  --bg-card: #ffffff;
+  --text-main: #111827;
+  --text-muted: #4b5563;
+  --border-color: #d1d5db;
+  --danger-color: #dc2626;
 }

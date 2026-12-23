@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useTheme } from '../../context/ThemeContext';
 import { pluginsApi } from '../../services/plugins';
 import type {
   CreationDraft,
@@ -8,7 +9,7 @@ import type {
 } from '../../types/plugins';
 import { inlinePluginScreenAssets } from '../../utils/pluginScreenAssets';
 import { Button } from '../ui/Button';
-import { pluginScreenTheme } from './pluginScreenTheme';
+import { getPluginScreenTheme } from './pluginScreenTheme';
 
 export function PluginScreen({
   pluginId,
@@ -27,6 +28,8 @@ export function PluginScreen({
   onDraft?: (draft: CreationDraft, valid: boolean) => void;
   disabled?: boolean;
 }) {
+  const { resolvedTheme } = useTheme();
+  const resolvedThemeRef = useRef(resolvedTheme);
   const frame = useRef<HTMLIFrameElement>(null);
   const port = useRef<MessagePort | null>(null);
   const readyTimer = useRef<number | null>(null);
@@ -47,16 +50,27 @@ export function PluginScreen({
     key: string;
     value: string;
     resizeToken: string;
+    initialTheme: 'dark' | 'light';
   } | null>(null);
   const activeHtml = loadedHtml?.key === assetKey ? loadedHtml : null;
   const html = activeHtml?.value ?? null;
   const resizeToken = activeHtml?.resizeToken ?? '';
+  const initialTheme = activeHtml?.initialTheme ?? resolvedTheme;
   const [measuredHeight, setMeasuredHeight] = useState<{
     key: string;
     height: number;
   } | null>(null);
   const frameHeight =
     measuredHeight?.key === assetKey ? measuredHeight.height : null;
+  useEffect(() => {
+    resolvedThemeRef.current = resolvedTheme;
+    if (resizeToken && frame.current?.contentWindow) {
+      frame.current.contentWindow.postMessage(
+        { type: 'naviserver:theme', token: resizeToken, theme: resolvedTheme },
+        '*',
+      );
+    }
+  }, [resolvedTheme, resizeToken]);
   const draftCallback = useRef(onDraft);
   const disabledRef = useRef(disabled);
   useEffect(() => {
@@ -100,7 +114,12 @@ export function PluginScreen({
             typeof crypto.randomUUID === 'function'
               ? crypto.randomUUID()
               : `${Date.now()}-${Math.random()}`;
-          setLoadedHtml({ key: assetKey, value: html, resizeToken });
+          setLoadedHtml({
+            key: assetKey,
+            value: html,
+            resizeToken,
+            initialTheme: resolvedThemeRef.current,
+          });
         }
       })
       .catch(() => {
@@ -267,6 +286,16 @@ export function PluginScreen({
       '*',
       [channel.port2],
     );
+    if (resizeToken) {
+      frame.current?.contentWindow?.postMessage(
+        {
+          type: 'naviserver:theme',
+          token: resizeToken,
+          theme: resolvedThemeRef.current,
+        },
+        '*',
+      );
+    }
   }
   return (
     <div className="tw:grid tw:gap-2">
@@ -304,7 +333,7 @@ export function PluginScreen({
           key={assetKey}
           ref={frame}
           title={contribution.title}
-          srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'"><style id="naviserver-native-theme">${pluginScreenTheme}</style><script>(function(){var t=${JSON.stringify(resizeToken)},o=0;function s(){var b=document.body;if(!b)return;if(!o&&typeof ResizeObserver==='function'){o=1;new ResizeObserver(s).observe(b);}var h=Math.ceil(b.getBoundingClientRect().height);if(h>0)parent.postMessage({type:'naviserver:resize',token:t,height:h},'*');}window.addEventListener('DOMContentLoaded',s);window.addEventListener('load',s);s();})();</script>${html}`}
+          srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'"><style id="naviserver-native-theme">${getPluginScreenTheme(initialTheme)}</style><script>(function(){var t=${JSON.stringify(resizeToken)},o=0;function a(m){if(m==='light'||m==='dark'){document.documentElement.setAttribute('data-theme',m);document.documentElement.style.colorScheme=m;}}a(${JSON.stringify(initialTheme)});window.addEventListener('message',function(e){var d=e&&e.data;if(d&&d.type==='naviserver:theme'&&d.token===t)a(d.theme);});function s(){var b=document.body;if(!b)return;if(!o&&typeof ResizeObserver==='function'){o=1;new ResizeObserver(s).observe(b);}var h=Math.ceil(b.getBoundingClientRect().height);if(h>0)parent.postMessage({type:'naviserver:resize',token:t,height:h},'*');}window.addEventListener('DOMContentLoaded',s);window.addEventListener('load',s);s();})();</script>${html}`}
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"
           className={`tw:w-full tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark ${contribution.scope !== 'create' && frameHeight === null ? 'tw:min-h-[500px]' : ''}`.trim()}

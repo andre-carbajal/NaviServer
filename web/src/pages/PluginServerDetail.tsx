@@ -34,6 +34,7 @@ import { useAuth } from '../context/AuthContext';
 import { useConsole } from '../hooks/useConsole';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { useContributions } from '../hooks/usePluginContributions';
+import { useTranslation } from '../i18n';
 import { api } from '../services/api';
 import { pluginsApi } from '../services/plugins';
 import type { Server, ServerStats } from '../types';
@@ -69,6 +70,7 @@ export default function PluginServerDetail({
   const navigate = useNavigate();
   const { showConfirm, modalDialog } = useModalDialog();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const consoleState = useConsole(
     server.capabilities?.console ? server.id : '',
   );
@@ -221,18 +223,34 @@ export default function PluginServerDetail({
     }
   };
   const navigation = [
-    { value: 'overview', label: 'Overview', icon: <BarChart3 size={16} /> },
+    {
+      value: 'overview',
+      label: t('serverTabs.overview'),
+      icon: <BarChart3 size={16} />,
+    },
     ...(caps?.console && canConsole
-      ? [{ value: 'console', label: 'Console', icon: <Terminal size={16} /> }]
+      ? [
+          {
+            value: 'console',
+            label: t('serverTabs.console'),
+            icon: <Terminal size={16} />,
+          },
+        ]
       : []),
     ...(caps?.files && canFiles
-      ? [{ value: 'files', label: 'Files', icon: <HardDrive size={16} /> }]
+      ? [
+          {
+            value: 'files',
+            label: t('serverTabs.files'),
+            icon: <HardDrive size={16} />,
+          },
+        ]
       : []),
     ...(canEditSettings && schema
       ? [
           {
             value: 'configuration',
-            label: 'Configuration',
+            label: t('serverTabs.configuration'),
             icon: <Settings2 size={16} />,
           },
         ]
@@ -241,7 +259,7 @@ export default function PluginServerDetail({
       ? [
           {
             value: 'schedules',
-            label: 'Schedules',
+            label: t('serverTabs.schedules'),
             icon: <Clock3 size={16} />,
           },
         ]
@@ -250,14 +268,14 @@ export default function PluginServerDetail({
       ? [
           {
             value: 'webhooks',
-            label: 'Webhooks',
+            label: t('serverTabs.webhooks'),
             icon: <Webhook size={16} />,
           },
         ]
       : []),
     {
       value: 'audit',
-      label: 'Audit Logs',
+      label: t('serverTabs.auditLogs'),
       icon: <ScrollText size={16} />,
     },
     ...extensions.map((ui) => ({

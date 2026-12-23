@@ -246,4 +246,19 @@ describe('Settings port pool', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save SFTP Settings' }));
     expect(saveSFTPSettings).toHaveBeenCalledOnce();
   });
+
+  it('renders Appearance & Preferences controls and OpenAPI docs link', () => {
+    render(<Settings />);
+
+    expect(
+      screen.getByRole('heading', { name: 'Appearance & Preferences' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Language' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Theme' })).toBeTruthy();
+
+    const apiDocsLink = screen.getByRole('link', {
+      name: 'API Docs (OpenAPI)',
+    }) as HTMLAnchorElement;
+    expect(apiDocsLink.getAttribute('href')).toBe('/api/docs');
+  });
 });

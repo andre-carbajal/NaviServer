@@ -82,6 +82,7 @@ import {
 import { usePluginJob } from '../hooks/usePluginJob';
 import { useServerLifecycle } from '../hooks/useServerLifecycle';
 import { useServerStats } from '../hooks/useServerStats';
+import { useTranslation } from '../i18n';
 import { api } from '../services/api';
 import { pluginsApi } from '../services/plugins';
 import type {
@@ -166,16 +167,17 @@ type DetailTab =
   | 'settings';
 
 const JAVA_DETAIL_TABS = [
-  ['performance', 'Performance', BarChart3],
-  ['console', 'Console', Terminal],
-  ['players', 'Players', Users],
-  ['files', 'Files', HardDrive],
+  ['performance', 'serverTabs.performance', BarChart3],
+  ['console', 'serverTabs.console', Terminal],
+  ['players', 'serverTabs.players', Users],
+  ['files', 'serverTabs.files', HardDrive],
 ] as const;
 
 const ServerDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const { enqueueUpload } = useUploads();
   const { showAlert, showConfirm, modalDialog } = useModalDialog();
 
@@ -254,10 +256,11 @@ const ServerDetail: React.FC = () => {
   const [chartSize, setChartSize] = useState({ width: 0, height: 0 });
 
   const { logs, sendCommand, isConnected, commandError } = useConsole(id || '');
-  const { stats, isOffline: isStatsOffline } = useServerStats(
-    id || '',
-    server?.status === 'RUNNING',
-  );
+  const {
+    stats,
+    history: preloadedHistory,
+    isOffline: isStatsOffline,
+  } = useServerStats(id || '', server?.status === 'RUNNING');
   const fetchServer = useCallback(async (): Promise<boolean> => {
     if (!id) return false;
     try {
@@ -387,6 +390,43 @@ const ServerDetail: React.FC = () => {
       window.clearInterval(interval);
     };
   }, [activeTab, id, refreshPlayerLists]);
+
+  useEffect(() => {
+    if (!preloadedHistory.length) return;
+
+    const seeded: StatSnapshot[] = preloadedHistory
+      .map((sample) => {
+        const ts = Date.parse(sample.timestamp);
+        if (!Number.isFinite(ts)) return null;
+        return {
+          ts,
+          cpu: sample.cpu_percent,
+          ramMb: sample.memory_bytes / 1024 / 1024,
+        };
+      })
+      .filter((item): item is StatSnapshot => item !== null)
+      .sort((a, b) => a.ts - b.ts);
+
+    if (!seeded.length) return;
+
+    const seedTimer = window.setTimeout(() => {
+      setStatsHistory((prev) => {
+        const merged = new Map<number, StatSnapshot>();
+        for (const item of seeded) {
+          merged.set(item.ts, item);
+        }
+        for (const item of prev) {
+          merged.set(item.ts, item);
+        }
+        const sorted = Array.from(merged.values()).sort((a, b) => a.ts - b.ts);
+        const latestTs = sorted[sorted.length - 1]?.ts ?? Date.now();
+        const cutoff = latestTs - MAX_HISTORY_WINDOW_MS;
+        return sorted.filter((item) => item.ts >= cutoff);
+      });
+    }, 0);
+
+    return () => window.clearTimeout(seedTimer);
+  }, [preloadedHistory]);
 
   useEffect(() => {
     if (server?.status !== 'RUNNING') {
@@ -911,7 +951,8 @@ const ServerDetail: React.FC = () => {
   const supportsAddons = ['paper', 'fabric', 'forge', 'neoforge'].includes(
     server?.loader || '',
   );
-  const addonsLabel = server?.loader === 'paper' ? 'Plugins' : 'Mods';
+  const addonsLabel =
+    server?.loader === 'paper' ? t('serverTabs.plugins') : t('serverTabs.mods');
 
   const renderVersionUpdateProgress = () => (
     <div className="tw:flex tw:flex-col tw:items-center tw:gap-4 tw:text-center">
@@ -1323,14 +1364,15 @@ const ServerDetail: React.FC = () => {
         navigation={
           <ServerDetailNavigation
             active={activeTab}
+            ariaLabel={t('serverTabs.ariaLabel')}
             items={[
               ...JAVA_DETAIL_TABS.filter(([value]) => {
                 if (value === 'console') return canReadConsole;
                 if (value === 'files') return canReadFiles;
                 return true;
-              }).map(([value, label, Icon]) => ({
+              }).map(([value, labelKey, Icon]) => ({
                 value,
-                label,
+                label: t(labelKey),
                 icon: <Icon size={16} />,
               })),
               ...(supportsAddons && canManageAddons
@@ -1346,7 +1388,7 @@ const ServerDetail: React.FC = () => {
                 ? [
                     {
                       value: 'schedules',
-                      label: 'Schedules',
+                      label: t('serverTabs.schedules'),
                       icon: <Clock3 size={16} />,
                     },
                   ]
@@ -1355,21 +1397,21 @@ const ServerDetail: React.FC = () => {
                 ? [
                     {
                       value: 'webhooks',
-                      label: 'Webhooks',
+                      label: t('serverTabs.webhooks'),
                       icon: <Webhook size={16} />,
                     },
                   ]
                 : []),
               {
                 value: 'audit',
-                label: 'Audit Logs',
+                label: t('serverTabs.auditLogs'),
                 icon: <ScrollText size={16} />,
               },
               ...(canEditSettings
                 ? [
                     {
                       value: 'settings',
-                      label: 'Settings',
+                      label: t('serverTabs.settings'),
                       icon: <Settings2 size={16} />,
                     },
                   ]

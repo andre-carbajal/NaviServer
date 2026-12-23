@@ -63,7 +63,8 @@ body {
   overflow-x: hidden !important;
 }
 
-:root {
+:root,
+:root[data-theme='dark'] {
   --scrollbar-track: rgba(255, 255, 255, 0.06);
   --scrollbar-thumb: linear-gradient(
     180deg,
@@ -74,6 +75,20 @@ body {
     180deg,
     rgba(129, 140, 248, 0.98),
     rgba(168, 85, 247, 0.95)
+  );
+}
+
+:root[data-theme='light'] {
+  --scrollbar-track: rgba(15, 23, 42, 0.08);
+  --scrollbar-thumb: linear-gradient(
+    180deg,
+    rgba(79, 70, 229, 0.75),
+    rgba(99, 102, 241, 0.75)
+  );
+  --scrollbar-thumb-hover: linear-gradient(
+    180deg,
+    rgba(67, 56, 202, 0.9),
+    rgba(79, 70, 229, 0.9)
   );
 }
 

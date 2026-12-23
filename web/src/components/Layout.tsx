@@ -2,13 +2,17 @@ import {
   AlertTriangle,
   DatabaseBackup,
   Globe,
+  Languages,
   LayoutDashboard,
   LogOut,
   Menu,
+  Monitor,
+  Moon,
   Puzzle,
   ScrollText,
   Settings,
   Shield,
+  Sun,
   Users,
   Webhook,
   X,
@@ -18,8 +22,20 @@ import { NavLink, Outlet } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 
 import { useAuth } from '../context/AuthContext';
+import { type ThemePreference, useTheme } from '../context/ThemeContext';
+import { useTranslation } from '../i18n';
 import { api } from '../services/api';
 import { PluginNavigation } from './plugins/PluginNavigation';
+
+const THEME_OPTIONS: {
+  value: ThemePreference;
+  icon: typeof Moon;
+  labelKey: 'theme.dark' | 'theme.light' | 'theme.system';
+}[] = [
+  { value: 'dark', icon: Moon, labelKey: 'theme.dark' },
+  { value: 'light', icon: Sun, labelKey: 'theme.light' },
+  { value: 'system', icon: Monitor, labelKey: 'theme.system' },
+];
 
 const Layout: React.FC = () => {
   const [updateAvailable, setUpdateAvailable] = useState(false);
@@ -27,6 +43,8 @@ const Layout: React.FC = () => {
   const [version, setVersion] = useState('');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { user, logout } = useAuth();
+  const { theme, setTheme } = useTheme();
+  const { locale, setLocale, t } = useTranslation();
 
   const closeMobileMenu = () => setIsMobileMenuOpen(false);
 
@@ -67,11 +85,15 @@ const Layout: React.FC = () => {
       <header className="tw:fixed tw:inset-x-0 tw:top-0 tw:z-[100] tw:flex tw:h-[50px] tw:min-w-0 tw:items-center tw:gap-2 tw:border-b tw:border-border tw:bg-bg-sidebar tw:px-3 tw:min-[769px]:hidden">
         <button
           type="button"
-          className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-white/10 tw:hover:text-text-main"
+          className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-primary/10 tw:hover:text-text-main"
           onClick={() => setIsMobileMenuOpen((open) => !open)}
           aria-controls="mobile-navigation"
           aria-expanded={isMobileMenuOpen}
-          aria-label={isMobileMenuOpen ? 'Close navigation' : 'Open navigation'}
+          aria-label={
+            isMobileMenuOpen
+              ? t('nav.closeNavigation')
+              : t('nav.openNavigation')
+          }
         >
           {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
@@ -89,8 +111,8 @@ const Layout: React.FC = () => {
           </span>
           <button
             type="button"
-            className="tw:ml-auto tw:flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-white/10 tw:hover:text-danger"
-            title="Logout"
+            className="tw:ml-auto tw:flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-primary/10 tw:hover:text-danger"
+            title={t('nav.logout')}
             onClick={logout}
           >
             <LogOut size={18} />
@@ -101,7 +123,7 @@ const Layout: React.FC = () => {
         <button
           type="button"
           className="tw:fixed tw:inset-0 tw:z-[105] tw:cursor-default tw:border-0 tw:bg-black/50 tw:min-[769px]:hidden"
-          aria-label="Close navigation"
+          aria-label={t('nav.closeNavigation')}
           onClick={closeMobileMenu}
         />
       )}
@@ -118,8 +140,8 @@ const Layout: React.FC = () => {
           <span>NaviServer</span>
           <button
             type="button"
-            className="tw:ml-auto tw:flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:hover:bg-white/10 tw:hover:text-text-main tw:min-[769px]:hidden"
-            aria-label="Close navigation"
+            className="tw:ml-auto tw:flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main tw:min-[769px]:hidden"
+            aria-label={t('nav.closeNavigation')}
             onClick={closeMobileMenu}
           >
             <X size={18} />
@@ -127,7 +149,7 @@ const Layout: React.FC = () => {
         </div>
         <nav
           className="tw:box-border tw:flex tw:w-full tw:flex-col tw:gap-1 tw:p-2.5 tw:min-[769px]:h-auto tw:min-[769px]:gap-[5px] tw:min-[769px]:px-2.5 tw:min-[769px]:py-5"
-          aria-label="Primary navigation"
+          aria-label={t('nav.primaryAriaLabel')}
         >
           <NavLink
             to="/"
@@ -136,12 +158,12 @@ const Layout: React.FC = () => {
               `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
                 isActive
                   ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                  : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                  : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
               }`
             }
           >
             <LayoutDashboard size={20} />
-            <span>Dashboard</span>
+            <span>{t('nav.dashboard')}</span>
           </NavLink>
           <NavLink
             to="/servers/backups/all"
@@ -150,12 +172,12 @@ const Layout: React.FC = () => {
               `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
                 isActive
                   ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                  : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                  : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
               }`
             }
           >
             <DatabaseBackup size={20} />
-            <span>Backups</span>
+            <span>{t('nav.backups')}</span>
           </NavLink>
           <NavLink
             to="/security"
@@ -164,12 +186,12 @@ const Layout: React.FC = () => {
               `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
                 isActive
                   ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                  : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                  : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
               }`
             }
           >
             <Shield size={20} />
-            <span>Security</span>
+            <span>{t('nav.security')}</span>
           </NavLink>
           {user?.role === 'admin' && (
             <NavLink
@@ -179,12 +201,12 @@ const Layout: React.FC = () => {
                 `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
                   isActive
                     ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
                 }`
               }
             >
               <ScrollText size={20} />
-              <span>Audit Logs</span>
+              <span>{t('nav.auditLogs')}</span>
             </NavLink>
           )}
           {user?.role === 'admin' && (
@@ -195,12 +217,12 @@ const Layout: React.FC = () => {
                 `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
                   isActive
                     ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
                 }`
               }
             >
               <Webhook size={20} />
-              <span>Webhooks</span>
+              <span>{t('nav.webhooks')}</span>
             </NavLink>
           )}
           {user?.role === 'admin' && (
@@ -211,12 +233,12 @@ const Layout: React.FC = () => {
                 `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
                   isActive
                     ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
                 }`
               }
             >
               <Globe size={20} />
-              <span>Tunnels</span>
+              <span>{t('nav.tunnels')}</span>
             </NavLink>
           )}
           {user?.role === 'admin' && (
@@ -227,12 +249,12 @@ const Layout: React.FC = () => {
                 `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
                   isActive
                     ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
                 }`
               }
             >
               <Users size={20} />
-              <span>Users</span>
+              <span>{t('nav.users')}</span>
             </NavLink>
           )}
           {user?.role === 'admin' && (
@@ -243,12 +265,12 @@ const Layout: React.FC = () => {
                 `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
                   isActive
                     ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
                 }`
               }
             >
               <Settings size={20} />
-              <span>Settings</span>
+              <span>{t('nav.settings')}</span>
             </NavLink>
           )}
           {user?.role === 'admin' && (
@@ -259,17 +281,67 @@ const Layout: React.FC = () => {
                 `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
                   isActive
                     ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
                 }`
               }
             >
               <Puzzle size={20} />
-              <span>Plugins</span>
+              <span>{t('nav.plugins')}</span>
             </NavLink>
           )}
           <PluginNavigation onNavigate={closeMobileMenu} />
         </nav>
-        <div className="tw:mt-auto tw:shrink-0 tw:border-t tw:border-border tw:bg-black/20 tw:p-4">
+        <div className="tw:mt-auto tw:shrink-0 tw:border-t tw:border-border tw:bg-bg-dark/40 tw:p-4">
+          <div className="tw:mb-3 tw:flex tw:items-center tw:justify-between tw:gap-2">
+            <div
+              className="tw:inline-flex tw:items-center tw:rounded-lg tw:border tw:border-border tw:bg-bg-card tw:p-0.5"
+              role="group"
+              aria-label={t('language.switchAriaLabel')}
+            >
+              <Languages size={13} className="tw:mx-1.5 tw:text-text-muted" />
+              {(['en', 'es'] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLocale(code)}
+                  aria-pressed={locale === code}
+                  className={`tw:cursor-pointer tw:rounded-md tw:border-0 tw:px-2 tw:py-1 tw:text-[0.72rem] tw:font-semibold tw:uppercase tw:transition-colors ${
+                    locale === code
+                      ? 'tw:bg-primary tw:text-white'
+                      : 'tw:bg-transparent tw:text-text-muted tw:hover:text-text-main'
+                  }`}
+                >
+                  {code.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            <div
+              className="tw:inline-flex tw:items-center tw:rounded-lg tw:border tw:border-border tw:bg-bg-card tw:p-0.5"
+              role="group"
+              aria-label={t('theme.label')}
+            >
+              {THEME_OPTIONS.map(({ value, icon: Icon, labelKey }) => {
+                const label = t(labelKey);
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setTheme(value)}
+                    aria-pressed={theme === value}
+                    aria-label={label}
+                    title={label}
+                    className={`tw:flex tw:h-6 tw:w-6 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:transition-colors ${
+                      theme === value
+                        ? 'tw:bg-primary tw:text-white'
+                        : 'tw:bg-transparent tw:text-text-muted tw:hover:text-text-main'
+                    }`}
+                  >
+                    <Icon size={13} />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-3 tw:text-text-muted">
             <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-1">
               <div className="tw:flex tw:items-center tw:gap-2">
@@ -287,11 +359,11 @@ const Layout: React.FC = () => {
                     href={releaseUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title="Update Available"
+                    title={t('nav.updateAvailable')}
                     className="tw:ml-1 tw:flex tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-sm tw:bg-amber-400/10 tw:px-1.5 tw:py-0.5 tw:text-xs tw:font-semibold tw:text-amber-300 tw:no-underline"
                   >
                     <AlertTriangle size={12} />
-                    Update
+                    {t('nav.update')}
                   </a>
                 )}
               </div>
@@ -299,8 +371,8 @@ const Layout: React.FC = () => {
             <button
               type="button"
               onClick={logout}
-              className="tw:ml-auto tw:flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-white/10 tw:hover:text-danger"
-              title="Logout"
+              className="tw:ml-auto tw:flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-primary/10 tw:hover:text-danger"
+              title={t('nav.logout')}
             >
               <LogOut size={18} />
             </button>
