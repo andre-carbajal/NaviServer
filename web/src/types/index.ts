@@ -330,7 +330,7 @@ export interface Tunnel {
   binary_path?: string;
   local_port: number;
   hostname?: string;
-  args?: string;
+  args?: string[];
   enabled: boolean;
   auto_start: boolean;
   has_secret: boolean;
@@ -349,7 +349,7 @@ export interface TunnelInput {
   binary_path?: string;
   local_port: number;
   hostname?: string;
-  args?: string;
+  args?: string[];
   enabled: boolean;
   auto_start: boolean;
   secret?: string;

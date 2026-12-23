@@ -150,7 +150,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
     setLocalPort(String(tunnel.local_port));
     setHostname(tunnel.hostname ?? '');
     setBinaryPath(tunnel.binary_path ?? '');
-    setArgs(tunnel.args ?? '');
+    setArgs(Array.isArray(tunnel.args) ? tunnel.args.join(' ') : '');
     setSecret('');
     setEnabled(tunnel.enabled);
     setAutoStart(tunnel.auto_start);
@@ -180,6 +180,11 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
       return;
     }
 
+    const parsedArgs = args
+      .trim()
+      .split(/\s+/)
+      .filter((token) => token.length > 0);
+
     const payload: TunnelInput = {
       name: trimmedName,
       provider,
@@ -189,7 +194,11 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
       ...(selectedServerId ? { server_id: selectedServerId } : {}),
       ...(hostname.trim() ? { hostname: hostname.trim() } : {}),
       ...(binaryPath.trim() ? { binary_path: binaryPath.trim() } : {}),
-      ...(args.trim() ? { args: args.trim() } : {}),
+      ...(parsedArgs.length > 0
+        ? { args: parsedArgs }
+        : editingTunnel
+          ? { args: [] }
+          : {}),
       ...(secret.trim() ? { secret: secret.trim() } : {}),
     };
 

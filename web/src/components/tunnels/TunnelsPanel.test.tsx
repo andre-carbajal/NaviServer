@@ -33,6 +33,7 @@ const runningTunnel: Tunnel = {
   server_id: 'srv-1',
   local_port: 25565,
   hostname: 'play.example.com',
+  args: ['--protocol', 'quic'],
   enabled: true,
   auto_start: true,
   has_secret: true,
@@ -166,6 +167,12 @@ describe('TunnelsPanel', () => {
       target: { value: '25570' },
     });
     fireEvent.change(
+      within(dialog).getByLabelText('Extra Arguments (Optional)'),
+      {
+        target: { value: '--protocol quic --loglevel debug' },
+      },
+    );
+    fireEvent.change(
       within(dialog).getByLabelText('Secret / Token (Optional)'),
       {
         target: { value: 'frp-token-123' },
@@ -182,6 +189,7 @@ describe('TunnelsPanel', () => {
         name: 'FRP Proxy',
         provider: 'frp',
         local_port: 25570,
+        args: ['--protocol', 'quic', '--loglevel', 'debug'],
         enabled: true,
         auto_start: true,
         secret: 'frp-token-123',
@@ -201,6 +209,10 @@ describe('TunnelsPanel', () => {
       'Secret / Token (Optional)',
     ) as HTMLInputElement;
     expect(secretInput.placeholder).toBe('Configured — leave blank to keep');
+    const argsInput = within(editDialog).getByLabelText(
+      'Extra Arguments (Optional)',
+    ) as HTMLInputElement;
+    expect(argsInput.value).toBe('--protocol quic');
 
     fireEvent.click(within(editDialog).getByRole('button', { name: 'Cancel' }));
 
