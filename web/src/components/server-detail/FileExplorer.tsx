@@ -10,6 +10,7 @@ import {
   Home,
   Plus,
   RefreshCw,
+  Terminal,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -19,7 +20,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useUploads } from '../../context/UploadContext';
 import { useModalDialog } from '../../hooks/useModalDialog';
 import { api } from '../../services/api';
-import type { FileEntry } from '../../types';
+import type { FileEntry, ServerSFTPInfo } from '../../types';
 import {
   formatFileSize,
   getParentServerPath,
@@ -33,6 +34,7 @@ import {
   getUploadEntries,
 } from '../../utils/uploadEntries';
 import { Button } from '../ui/Button';
+import { CopyButton } from '../ui/CopyButton';
 import { Modal } from '../ui/Modal';
 import FileEditor from './FileEditor';
 
@@ -52,6 +54,8 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
     null,
   );
   const [deletingFile, setDeletingFile] = useState(false);
+  const [sftpInfo, setSftpInfo] = useState<ServerSFTPInfo | null>(null);
+  const [showSFTPPanel, setShowSFTPPanel] = useState(false);
   const { showAlert, showConfirm, modalDialog } = useModalDialog();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const folderInputRef = React.useRef<HTMLInputElement>(null);
@@ -83,6 +87,27 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
     }, 0);
     return () => window.clearTimeout(loadTimer);
   }, [loadFiles]);
+
+  useEffect(() => {
+    let active = true;
+    const fetchSFTPInfo = async () => {
+      if (!api.getServerSFTPInfo) return;
+      try {
+        const response = await api.getServerSFTPInfo(serverId);
+        if (active) {
+          setSftpInfo(response.data ?? null);
+        }
+      } catch {
+        if (active) {
+          setSftpInfo(null);
+        }
+      }
+    };
+    void fetchSFTPInfo();
+    return () => {
+      active = false;
+    };
+  }, [serverId]);
 
   const handleUp = () => {
     if (currentPath === '/') return;
@@ -400,6 +425,22 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
           })}
         </div>
         <div className="tw:flex tw:items-center tw:gap-2">
+          {sftpInfo?.enabled && (
+            <button
+              type="button"
+              onClick={() => setShowSFTPPanel((prev) => !prev)}
+              aria-expanded={showSFTPPanel}
+              className={`tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-1.5 tw:rounded-md tw:border tw:px-2.5 tw:py-1.5 tw:text-xs tw:font-medium tw:transition-all tw:duration-200 ${
+                showSFTPPanel
+                  ? 'tw:border-primary/40 tw:bg-primary/15 tw:text-white'
+                  : 'tw:border-border tw:bg-[#252525] tw:text-gray-300 tw:hover:border-primary/40 tw:hover:text-white'
+              }`}
+              title="SFTP Connection Details"
+            >
+              <Terminal size={14} />
+              <span>SFTP Connection</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={loadFiles}
@@ -467,6 +508,123 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
           />
         </div>
       </div>
+
+      {sftpInfo?.enabled && showSFTPPanel && (
+        <section
+          aria-label="SFTP Connection Details"
+          className="tw:border-b tw:border-border tw:bg-[#232327] tw:p-4"
+        >
+          <div className="tw:mb-3 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+            <div className="tw:flex tw:items-center tw:gap-2">
+              <Terminal size={16} className="tw:text-primary" />
+              <strong className="tw:text-sm tw:text-white">
+                SFTP Connection
+              </strong>
+              <span
+                className={`tw:rounded-full tw:border tw:px-2 tw:py-0.5 tw:text-xs tw:font-semibold ${
+                  sftpInfo.can_write
+                    ? 'tw:border-emerald-500/30 tw:bg-emerald-500/15 tw:text-emerald-300'
+                    : 'tw:border-amber-500/30 tw:bg-amber-500/15 tw:text-amber-300'
+                }`}
+              >
+                {sftpInfo.can_write ? 'Read/Write' : 'Read-Only'}
+              </span>
+            </div>
+            <CopyButton
+              text={`sftp://${sftpInfo.username}@${sftpInfo.host}:${sftpInfo.port}`}
+              className="tw:px-2.5 tw:py-1 tw:text-xs"
+            >
+              Copy sftp:// URI
+            </CopyButton>
+          </div>
+
+          <div className="tw:grid tw:grid-cols-1 tw:gap-2.5 tw:sm:grid-cols-3">
+            <div className="tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:p-2.5">
+              <div className="tw:mb-1 tw:text-[0.7rem] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+                Host
+              </div>
+              <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
+                <code className="tw:truncate tw:font-mono tw:text-xs tw:text-white">
+                  {sftpInfo.host}
+                </code>
+                <CopyButton
+                  text={sftpInfo.host}
+                  className="tw:px-2 tw:py-1 tw:text-xs"
+                  aria-label="Copy SFTP host"
+                />
+              </div>
+            </div>
+
+            <div className="tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:p-2.5">
+              <div className="tw:mb-1 tw:text-[0.7rem] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+                Port
+              </div>
+              <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
+                <code className="tw:font-mono tw:text-xs tw:text-white">
+                  {sftpInfo.port}
+                </code>
+                <CopyButton
+                  text={String(sftpInfo.port)}
+                  className="tw:px-2 tw:py-1 tw:text-xs"
+                  aria-label="Copy SFTP port"
+                />
+              </div>
+            </div>
+
+            <div className="tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:p-2.5">
+              <div className="tw:mb-1 tw:text-[0.7rem] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+                Username
+              </div>
+              <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
+                <code className="tw:truncate tw:font-mono tw:text-xs tw:text-white">
+                  {sftpInfo.username}
+                </code>
+                <CopyButton
+                  text={sftpInfo.username}
+                  className="tw:px-2 tw:py-1 tw:text-xs"
+                  aria-label="Copy SFTP username"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="tw:mt-2.5 tw:grid tw:grid-cols-1 tw:gap-2.5 tw:md:grid-cols-2">
+            <div className="tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:p-2.5">
+              <div className="tw:mb-1 tw:text-[0.7rem] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+                Connection URI
+              </div>
+              <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
+                <code className="tw:truncate tw:font-mono tw:text-xs tw:text-indigo-300">
+                  {`sftp://${sftpInfo.username}@${sftpInfo.host}:${sftpInfo.port}`}
+                </code>
+                <CopyButton
+                  text={`sftp://${sftpInfo.username}@${sftpInfo.host}:${sftpInfo.port}`}
+                  className="tw:px-2 tw:py-1 tw:text-xs"
+                  aria-label="Copy SFTP URI"
+                />
+              </div>
+            </div>
+
+            {sftpInfo.host_fingerprint && (
+              <div className="tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:p-2.5">
+                <div className="tw:mb-1 tw:text-[0.7rem] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+                  Host Fingerprint
+                </div>
+                <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
+                  <code className="tw:truncate tw:font-mono tw:text-xs tw:text-text-main">
+                    {sftpInfo.host_fingerprint}
+                  </code>
+                  <CopyButton
+                    text={sftpInfo.host_fingerprint}
+                    className="tw:px-2 tw:py-1 tw:text-xs"
+                    aria-label="Copy SFTP host fingerprint"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {error && (
         <div className="tw:border-b tw:border-red-900/50 tw:bg-red-900/20 tw:p-4 tw:text-red-400">

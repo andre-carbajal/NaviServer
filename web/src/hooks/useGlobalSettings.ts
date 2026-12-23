@@ -4,7 +4,9 @@ import { api } from '../services/api';
 import type {
   BackupStorageConfig,
   BackupStorageTestResponse,
+  SFTPSettings,
   UpdateBackupStorageRequest,
+  UpdateSFTPSettingsRequest,
 } from '../types';
 import { getApiErrorMessage } from '../utils/apiError';
 import type { AlertOptions, ConfirmOptions } from './useModalDialog';
@@ -20,6 +22,14 @@ export const DEFAULT_BACKUP_STORAGE: BackupStorageConfig = {
   access_key_id: '',
   has_secret_key: false,
   use_path_style: false,
+};
+
+export const DEFAULT_SFTP_SETTINGS: SFTPSettings = {
+  enabled: false,
+  bind_address: '0.0.0.0',
+  port: 2022,
+  running: false,
+  host_fingerprint: '',
 };
 
 const validatePortRange = (range: { start: number; end: number }) => {
@@ -70,19 +80,37 @@ export const useGlobalSettings = (
   const [isTestingBackupStorage, setIsTestingBackupStorage] = useState(false);
   const [backupStorageTestResult, setBackupStorageTestResult] =
     useState<BackupStorageTestResponse | null>(null);
+  const [sftpSettings, setSftpSettings] = useState<SFTPSettings>(
+    DEFAULT_SFTP_SETTINGS,
+  );
+  const [initialSftpSettings, setInitialSftpSettings] = useState<SFTPSettings>(
+    DEFAULT_SFTP_SETTINGS,
+  );
+  const [isSavingSFTP, setIsSavingSFTP] = useState(false);
+  const [sftpError, setSftpError] = useState<string | null>(null);
+  const [sftpSaved, setSftpSaved] = useState(false);
   useEffect(() => {
     const fetchSettings = async () => {
       try {
-        const [ports, logs, publicAddress, interfaces, storageResult] =
-          await Promise.all([
-            api.getPortRange(),
-            api.getLogBufferSize(),
-            api.getPublicIP(),
-            api.getNetworkInterfaces(),
-            api.getBackupStorage
-              ? api.getBackupStorage().catch(() => null)
-              : Promise.resolve(null),
-          ]);
+        const [
+          ports,
+          logs,
+          publicAddress,
+          interfaces,
+          storageResult,
+          sftpResult,
+        ] = await Promise.all([
+          api.getPortRange(),
+          api.getLogBufferSize(),
+          api.getPublicIP(),
+          api.getNetworkInterfaces(),
+          api.getBackupStorage
+            ? api.getBackupStorage().catch(() => null)
+            : Promise.resolve(null),
+          api.getSFTPSettings
+            ? api.getSFTPSettings().catch(() => null)
+            : Promise.resolve(null),
+        ]);
         setPortRange(ports.data);
         setInitialPortRange(ports.data);
         const size = logs.data?.log_buffer_size ?? 1000;
@@ -104,6 +132,14 @@ export const useGlobalSettings = (
           };
           setBackupStorage(normalized);
           setInitialBackupStorage(normalized);
+        }
+        if (sftpResult?.data) {
+          const normalizedSFTP: SFTPSettings = {
+            ...DEFAULT_SFTP_SETTINGS,
+            ...sftpResult.data,
+          };
+          setSftpSettings(normalizedSFTP);
+          setInitialSftpSettings(normalizedSFTP);
         }
       } catch (error) {
         console.error('Failed to fetch settings:', error);
@@ -214,7 +250,8 @@ export const useGlobalSettings = (
         : {
             ...backupStorage,
             has_secret_key:
-              backupStorage.has_secret_key || Boolean(payload.secret_access_key),
+              backupStorage.has_secret_key ||
+              Boolean(payload.secret_access_key),
           };
       setBackupStorage(saved);
       setInitialBackupStorage(saved);
@@ -258,6 +295,66 @@ export const useGlobalSettings = (
   const backupStorageChanged =
     JSON.stringify(backupStorage) !== JSON.stringify(initialBackupStorage) ||
     backupSecretAccessKey.trim() !== '';
+
+  const updateSFTPField = <K extends keyof UpdateSFTPSettingsRequest>(
+    key: K,
+    value: UpdateSFTPSettingsRequest[K],
+  ) => {
+    setSftpSettings((prev) => ({ ...prev, [key]: value }));
+    setSftpError(null);
+    setSftpSaved(false);
+  };
+
+  const saveSFTPSettings = async () => {
+    const bindAddress = sftpSettings.bind_address.trim();
+    if (!bindAddress) {
+      setSftpError('Bind address is required.');
+      return;
+    }
+    if (
+      !Number.isInteger(sftpSettings.port) ||
+      sftpSettings.port < 1 ||
+      sftpSettings.port > 65535
+    ) {
+      setSftpError('SFTP port must be a whole number from 1 to 65535.');
+      return;
+    }
+
+    setIsSavingSFTP(true);
+    setSftpError(null);
+    setSftpSaved(false);
+    try {
+      const response = await api.updateSFTPSettings({
+        enabled: sftpSettings.enabled,
+        bind_address: bindAddress,
+        port: sftpSettings.port,
+      });
+      const saved: SFTPSettings = response?.data
+        ? { ...DEFAULT_SFTP_SETTINGS, ...response.data }
+        : {
+            ...sftpSettings,
+            bind_address: bindAddress,
+          };
+      setSftpSettings(saved);
+      setInitialSftpSettings(saved);
+      setSftpSaved(true);
+    } catch (error) {
+      console.error('Failed to save SFTP settings:', error);
+      setSftpError(
+        getApiErrorMessage(
+          error,
+          'Failed to save SFTP settings. Please try again.',
+        ),
+      );
+    } finally {
+      setIsSavingSFTP(false);
+    }
+  };
+
+  const sftpChanged =
+    sftpSettings.enabled !== initialSftpSettings.enabled ||
+    sftpSettings.bind_address !== initialSftpSettings.bind_address ||
+    sftpSettings.port !== initialSftpSettings.port;
 
   const restart = async () => {
     if (
@@ -330,6 +427,13 @@ export const useGlobalSettings = (
     isTestingBackupStorage,
     backupStorageTestResult,
     testBackupStorage,
+    sftpSettings,
+    setSFTPField: updateSFTPField,
+    sftpChanged,
+    isSavingSFTP,
+    sftpError,
+    sftpSaved,
+    saveSFTPSettings,
     isRestarting,
     restart,
   };

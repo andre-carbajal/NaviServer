@@ -19,6 +19,7 @@ import PublicServer from './pages/PublicServer';
 import SecurityPage from './pages/Security';
 import ServerDetail from './pages/ServerDetail';
 import Settings from './pages/Settings';
+import TunnelsPage from './pages/Tunnels';
 import UsersPage from './pages/Users';
 import WebhooksPage from './pages/Webhooks';
 
@@ -94,6 +95,7 @@ const App = () => {
                   <Route path="security" element={<SecurityPage />} />
                   <Route path="audit-logs" element={<AuditLogsPage />} />
                   <Route path="webhooks" element={<WebhooksPage />} />
+                  <Route path="tunnels" element={<TunnelsPage />} />
                   <Route path="settings" element={<Settings />} />
                   <Route path="plugins" element={<Plugins />} />
                   <Route
