@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from '../i18n';
 import { api } from '../services/api';
 
 const formatAuthError = (err: unknown): string => {
@@ -50,11 +51,12 @@ const Login: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const { login } = useAuth();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const isCheckingSetupRef = useRef(false);
 
   const usernameError = username.includes(' ')
-    ? 'Username cannot contain spaces'
+    ? t('login.usernameSpacesError')
     : '';
 
   const checkSetupStatus = useCallback(async () => {
@@ -180,11 +182,10 @@ const Login: React.FC = () => {
                 <ShieldCheck size={24} />
               </div>
               <h2 className="tw:m-0 tw:bg-gradient-to-r tw:from-white tw:to-indigo-300 tw:bg-clip-text tw:text-[1.75rem] tw:font-bold tw:tracking-[-0.025em] tw:text-transparent tw:max-[480px]:text-xl">
-                Two-Factor Verification
+                {t('login.twoFactorTitle')}
               </h2>
               <p className="tw:mb-0 tw:mt-2 tw:text-sm tw:text-slate-400">
-                Enter the 6-digit code from your authenticator app or a one-time
-                recovery code.
+                {t('login.twoFactorSubtitle')}
               </p>
             </div>
 
@@ -203,7 +204,7 @@ const Login: React.FC = () => {
                   htmlFor="login-2fa-code"
                   className="tw:mb-2 tw:block tw:text-[0.9rem] tw:font-medium tw:text-slate-400 tw:max-[480px]:text-xs"
                 >
-                  Authentication or Recovery Code
+                  {t('login.twoFactorCodeLabel')}
                 </label>
                 <input
                   id="login-2fa-code"
@@ -222,7 +223,7 @@ const Login: React.FC = () => {
                 className="tw:mt-2 tw:w-full tw:cursor-pointer tw:rounded-xl tw:border-0 tw:bg-gradient-to-r tw:from-primary tw:to-indigo-600 tw:px-4 tw:py-3.5 tw:text-base tw:font-semibold tw:text-white tw:transition-all tw:duration-300 tw:hover:-translate-y-0.5 tw:hover:shadow-[0_8px_20px_rgba(79,70,229,0.4)] tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
                 disabled={submitting || !twoFactorCode.trim()}
               >
-                {submitting ? 'Verifying...' : 'Verify'}
+                {submitting ? t('login.verifying') : t('login.verify')}
               </button>
             </form>
 
@@ -233,14 +234,14 @@ const Login: React.FC = () => {
                 onClick={handleCancel2FA}
               >
                 <ArrowLeft size={16} />
-                Back to login
+                {t('login.backToLogin')}
               </button>
             </div>
           </>
         ) : (
           <>
             <h2 className="tw:mb-8 tw:mt-0 tw:bg-gradient-to-r tw:from-white tw:to-indigo-300 tw:bg-clip-text tw:text-center tw:text-[2rem] tw:font-bold tw:tracking-[-0.025em] tw:text-transparent tw:max-[480px]:mb-5 tw:max-[480px]:text-xl">
-              {isSetup ? 'First Time Setup' : 'Login'}
+              {isSetup ? t('login.firstTimeSetup') : t('login.title')}
             </h2>
             {error && (
               <div
@@ -256,7 +257,7 @@ const Login: React.FC = () => {
                   htmlFor="login-username"
                   className="tw:mb-2 tw:block tw:text-[0.9rem] tw:font-medium tw:text-slate-400 tw:max-[480px]:text-xs"
                 >
-                  Username
+                  {t('login.username')}
                 </label>
                 <input
                   id="login-username"
@@ -277,7 +278,7 @@ const Login: React.FC = () => {
                   htmlFor="login-password"
                   className="tw:mb-2 tw:block tw:text-[0.9rem] tw:font-medium tw:text-slate-400 tw:max-[480px]:text-xs"
                 >
-                  Password
+                  {t('login.password')}
                 </label>
                 <input
                   id="login-password"
@@ -294,10 +295,10 @@ const Login: React.FC = () => {
                 disabled={submitting || !!usernameError}
               >
                 {submitting
-                  ? 'Signing in...'
+                  ? t('login.signingIn')
                   : isSetup
-                    ? 'Create Admin Account'
-                    : 'Login'}
+                    ? t('login.createAdminAccount')
+                    : t('login.title')}
               </button>
             </form>
             {canToggle && (
@@ -308,8 +309,8 @@ const Login: React.FC = () => {
                   onClick={() => setIsSetup(!isSetup)}
                 >
                   {isSetup
-                    ? 'Already have an account? Login'
-                    : 'Need to setup? (First run only)'}
+                    ? t('login.alreadyHaveAccount')
+                    : t('login.needSetup')}
                 </button>
               </div>
             )}

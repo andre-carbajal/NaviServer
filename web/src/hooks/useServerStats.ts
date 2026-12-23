@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { api } from '../services/api';
-import type { ServerStats } from '../types';
+import type { ServerStats, ServerStatsSample } from '../types';
 
 const RUNNING_POLL_MS = 2000;
 const IDLE_POLL_MS = 4000;
@@ -17,10 +17,45 @@ export const useServerStats = (serverId: string, isRunning: boolean) => {
     uptimeSeconds: 0,
     players: [],
   });
+  const [history, setHistory] = useState<ServerStatsSample[]>([]);
   const [loading, setLoading] = useState(true);
   const [isOffline, setIsOffline] = useState(false);
   const retryDelayRef = useRef(RUNNING_POLL_MS);
   const offlineLoggedRef = useRef(false);
+
+  useEffect(() => {
+    if (!serverId) {
+      setHistory([]);
+      return;
+    }
+
+    let cancelled = false;
+
+    const preloadHistory = async () => {
+      if (typeof api.getServerStatsHistory !== 'function') {
+        return;
+      }
+      try {
+        const res = await api.getServerStatsHistory(serverId);
+        if (cancelled) return;
+        const samples = Array.isArray(res?.data?.samples)
+          ? res.data.samples
+          : [];
+        setHistory(samples);
+      } catch {
+        // Gracefully ignore missing endpoint / 404 / transient errors on history preload.
+        if (!cancelled) {
+          setHistory([]);
+        }
+      }
+    };
+
+    void preloadHistory();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [serverId]);
 
   useEffect(() => {
     if (!serverId) return;
@@ -79,5 +114,5 @@ export const useServerStats = (serverId: string, isRunning: boolean) => {
     };
   }, [serverId, isRunning]);
 
-  return { stats, loading, isOffline };
+  return { stats, history, loading, isOffline };
 };

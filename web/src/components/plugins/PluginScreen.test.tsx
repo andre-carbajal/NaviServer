@@ -7,6 +7,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ThemeProvider, useTheme } from '../../context/ThemeContext';
 import { pluginsApi } from '../../services/plugins';
 import { PluginScreen } from './PluginScreen';
 
@@ -448,4 +449,55 @@ it('auto-resizes create-scope iframes from tokenized resize messages without for
     );
   });
   expect(iframe.style.height).toBe('342px');
+});
+
+it('syncs active dark/light theme into sandboxed plugin iframes when toggled', async () => {
+  vi.mocked(pluginsApi.asset).mockResolvedValueOnce({
+    data: '<p>Themed plugin</p>',
+  } as never);
+
+  const Harness = () => {
+    const { setTheme } = useTheme();
+    return (
+      <>
+        <button type="button" onClick={() => setTheme('light')}>
+          Switch Light
+        </button>
+        <PluginScreen
+          pluginId="theme-test"
+          version="1.0.0"
+          contribution={{
+            id: 'themed',
+            title: 'Themed screen',
+            scope: 'global',
+            path: 'screen.html',
+          }}
+        />
+      </>
+    );
+  };
+
+  render(
+    <ThemeProvider>
+      <Harness />
+    </ThemeProvider>,
+  );
+
+  const iframe = (await screen.findByTitle(
+    'Themed screen',
+  )) as HTMLIFrameElement;
+  const srcDoc = iframe.getAttribute('srcdoc') ?? '';
+  expect(srcDoc).toContain(':root[data-theme="light"]');
+  expect(srcDoc).toContain('naviserver:theme');
+
+  const postSpy = vi.spyOn(iframe.contentWindow!, 'postMessage');
+  fireEvent.click(screen.getByRole('button', { name: 'Switch Light' }));
+
+  expect(postSpy).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'naviserver:theme',
+      theme: 'light',
+    }),
+    '*',
+  );
 });

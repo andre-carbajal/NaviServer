@@ -1,9 +1,13 @@
+import { FileCode2 } from 'lucide-react';
+
 import { useCallback, useEffect, useState } from 'react';
 
+import { EggImporterModal } from '../components/plugins/EggImporterModal';
 import { PluginIcon } from '../components/plugins/PluginIcon';
 import { SchemaForm } from '../components/plugins/SchemaForm';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from '../i18n';
 import { pluginsApi } from '../services/plugins';
 import type { ConfigurationResult, PluginRecord } from '../types/plugins';
 import { getApiErrorMessage } from '../utils/apiError';
@@ -12,11 +16,13 @@ const input =
   'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-[0.95rem] tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary';
 export default function Plugins() {
   const { user } = useAuth();
+  const { t } = useTranslation();
   const [records, setRecords] = useState<PluginRecord[]>([]);
   const [repository, setRepository] = useState('');
   const [version, setVersion] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [eggImporterOpen, setEggImporterOpen] = useState(false);
   const load = useCallback(async () => {
     const inventory = await pluginsApi.list();
     setRecords(inventory.data);
@@ -53,7 +59,17 @@ export default function Plugins() {
     );
   return (
     <section className="tw:flex tw:flex-col tw:gap-5">
-      <h1 className="tw:m-0">Plugins</h1>
+      <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
+        <h1 className="tw:m-0">{t('nav.plugins')}</h1>
+        <Button variant="secondary" onClick={() => setEggImporterOpen(true)}>
+          <FileCode2 size={16} />
+          {t('eggImporter.button')}
+        </Button>
+      </div>
+      <EggImporterModal
+        isOpen={eggImporterOpen}
+        onClose={() => setEggImporterOpen(false)}
+      />
       {message && (
         <p
           role="status"

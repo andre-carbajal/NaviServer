@@ -1,9 +1,20 @@
-import { Cloud, HardDrive, Terminal } from 'lucide-react';
+import {
+  BookOpen,
+  Cloud,
+  ExternalLink,
+  HardDrive,
+  Languages,
+  Monitor,
+  Moon,
+  Sun,
+  Terminal,
+} from 'lucide-react';
 
 import React from 'react';
 
 import { Button } from '../components/ui/Button';
 import { CopyButton } from '../components/ui/CopyButton';
+import { type ThemePreference, useTheme } from '../context/ThemeContext';
 import {
   BYTES_PER_LINE_ESTIMATE,
   DEFAULT_BACKUP_STORAGE,
@@ -11,10 +22,13 @@ import {
   useGlobalSettings,
 } from '../hooks/useGlobalSettings';
 import { useModalDialog } from '../hooks/useModalDialog';
+import { type Locale, useTranslation } from '../i18n';
 import { humanSize } from '../utils/format';
 
 const Settings: React.FC = () => {
   const { showAlert, showConfirm, modalDialog } = useModalDialog();
+  const { theme, setTheme } = useTheme();
+  const { locale, setLocale, t } = useTranslation();
   const settings = useGlobalSettings(showAlert, showConfirm);
   const {
     loading,
@@ -70,19 +84,113 @@ const Settings: React.FC = () => {
   const handleSavePublicIP = settings.savePublicIP;
   const handleRestart = settings.restart;
 
-  if (loading) return <div>Loading settings...</div>;
+  if (loading) return <div>{t('settings.loading')}</div>;
 
   return (
     <div className="tw:flex tw:flex-col tw:gap-5">
       {modalDialog}
-      <h1 className="tw:m-0">Settings</h1>
+      <h1 className="tw:m-0">{t('settings.title')}</h1>
 
       <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-        <h2>Global Port Pool (All Plugins)</h2>
-        <p>
-          NaviServer assigns ports automatically to servers from every plugin
-          using this shared range. Ports must be whole numbers from 1 to 65535.
-        </p>
+        <h2>{t('settings.appearanceTitle')}</h2>
+        <p>{t('settings.appearanceDescription')}</p>
+
+        <div className="tw:mb-5 tw:grid tw:grid-cols-1 tw:gap-5 tw:md:grid-cols-2">
+          <div>
+            <div className="tw:mb-2 tw:flex tw:items-center tw:gap-1.5 tw:text-[0.9rem] tw:text-text-muted">
+              <Languages size={16} />
+              <span>{t('language.label')}</span>
+            </div>
+            <div
+              className="tw:flex tw:flex-wrap tw:gap-2"
+              role="group"
+              aria-label={t('language.label')}
+            >
+              {(
+                [
+                  { code: 'en', label: t('language.en') },
+                  { code: 'es', label: t('language.es') },
+                ] as { code: Locale; label: string }[]
+              ).map((option) => (
+                <button
+                  key={option.code}
+                  type="button"
+                  onClick={() => setLocale(option.code)}
+                  aria-pressed={locale === option.code}
+                  className={`tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:px-3.5 tw:py-2 tw:text-sm tw:font-medium tw:transition-colors ${
+                    locale === option.code
+                      ? 'tw:border-primary tw:bg-primary/15 tw:text-text-main'
+                      : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-text-main'
+                  }`}
+                >
+                  <span className="tw:font-semibold tw:uppercase">
+                    {option.code}
+                  </span>
+                  <span>{option.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="tw:mb-2 tw:text-[0.9rem] tw:text-text-muted">
+              {t('theme.label')}
+            </div>
+            <div
+              className="tw:flex tw:flex-wrap tw:gap-2"
+              role="group"
+              aria-label={t('theme.label')}
+            >
+              {(
+                [
+                  { value: 'dark', icon: Moon, label: t('theme.dark') },
+                  { value: 'light', icon: Sun, label: t('theme.light') },
+                  { value: 'system', icon: Monitor, label: t('theme.system') },
+                ] as {
+                  value: ThemePreference;
+                  icon: typeof Moon;
+                  label: string;
+                }[]
+              ).map(({ value, icon: Icon, label }) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setTheme(value)}
+                  aria-pressed={theme === value}
+                  className={`tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:px-3.5 tw:py-2 tw:text-sm tw:font-medium tw:transition-colors ${
+                    theme === value
+                      ? 'tw:border-primary tw:bg-primary/15 tw:text-text-main'
+                      : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-text-main'
+                  }`}
+                >
+                  <Icon size={15} />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-border tw:pt-4">
+          <div className="tw:flex tw:items-center tw:gap-2 tw:text-sm tw:text-text-muted">
+            <BookOpen size={16} className="tw:text-primary" />
+            <span>{t('settings.apiDocsDescription')}</span>
+          </div>
+          <a
+            href="/api/docs"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2 tw:text-sm tw:font-semibold tw:text-primary tw:no-underline tw:transition-colors tw:hover:border-primary tw:hover:bg-primary/10"
+          >
+            <span>{t('nav.apiDocs')}</span>
+            <ExternalLink size={14} />
+          </a>
+        </div>
+      </div>
+
+      <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
+        <h2>{t('settings.portPoolTitle')}</h2>
+        <p>{t('settings.portPoolDescription')}</p>
 
         <div>
           <div className="tw:mb-[15px]">
@@ -90,7 +198,7 @@ const Settings: React.FC = () => {
               htmlFor="settings-start-port"
               className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
             >
-              Start Port
+              {t('settings.startPort')}
             </label>
             <input
               id="settings-start-port"
@@ -114,7 +222,7 @@ const Settings: React.FC = () => {
               htmlFor="settings-end-port"
               className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
             >
-              End Port
+              {t('settings.endPort')}
             </label>
             <input
               id="settings-end-port"
@@ -150,19 +258,14 @@ const Settings: React.FC = () => {
             onClick={handleSave}
             disabled={!hasChanges || !!portRangeError || isSaving}
           >
-            {isSaving ? 'Saving...' : 'Save Changes'}
+            {isSaving ? t('settings.saving') : t('settings.saveChanges')}
           </Button>
         </div>
       </div>
 
       <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-        <h2>Public Address</h2>
-        <p>
-          Configure the IP address or hostname displayed for server connections.
-          This address is used in the server list and public share links,
-          allowing users to connect using a specific network interface (e.g.,
-          VPN, public IP).
-        </p>
+        <h2>{t('settings.publicAddressTitle')}</h2>
+        <p>{t('settings.publicAddressDescription')}</p>
 
         {publicIPWarning && (
           <div className="tw:mb-4 tw:rounded-md tw:bg-yellow-500/15 tw:px-3.5 tw:py-2.5 tw:text-[0.9rem] tw:text-yellow-500">
@@ -255,12 +358,8 @@ const Settings: React.FC = () => {
       </div>
 
       <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-        <h2>Backup Storage</h2>
-        <p>
-          Choose where NaviServer stores server backups. Store backups locally
-          on disk or upload them to an S3-compatible object storage provider
-          (AWS S3, Cloudflare R2, MinIO).
-        </p>
+        <h2>{t('settings.backupStorageTitle')}</h2>
+        <p>{t('settings.backupStorageDescription')}</p>
 
         <div className="tw:mb-4 tw:flex tw:flex-wrap tw:gap-2.5">
           <button
@@ -590,15 +689,17 @@ const Settings: React.FC = () => {
       </div>
 
       <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-        <h2>System</h2>
-        <p>Manage the NaviServer Daemon process.</p>
+        <h2>{t('settings.systemTitle')}</h2>
+        <p>{t('settings.systemDescription')}</p>
         <div>
           <Button
             variant="danger"
             onClick={handleRestart}
             disabled={isRestarting}
           >
-            {isRestarting ? 'Restarting...' : 'Restart Daemon'}
+            {isRestarting
+              ? t('settings.restarting')
+              : t('settings.restartDaemon')}
           </Button>
         </div>
       </div>

@@ -15,6 +15,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import ConfirmationModal from '../components/ConfirmationModal';
 import { Button } from '../components/ui/Button';
 import { CopyButton } from '../components/ui/CopyButton';
+import { useTranslation } from '../i18n';
 import { api } from '../services/api';
 import type {
   ActiveSession,
@@ -47,6 +48,7 @@ const formatDateTime = (value?: string | null) => {
 };
 
 const SecurityPage: React.FC = () => {
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -306,14 +308,14 @@ const SecurityPage: React.FC = () => {
   };
 
   if (loading) {
-    return <div>Loading security settings...</div>;
+    return <div>{t('security.loading')}</div>;
   }
 
   return (
     <div className="tw:flex tw:flex-col tw:gap-5">
       <div className="tw:flex tw:items-center tw:gap-3">
         <Shield size={26} className="tw:text-primary" />
-        <h1 className="tw:m-0">Security & Account</h1>
+        <h1 className="tw:m-0">{t('security.title')}</h1>
       </div>
 
       {error && (
@@ -338,7 +340,7 @@ const SecurityPage: React.FC = () => {
               <ShieldOff size={20} className="tw:text-text-muted" />
             )}
             <h2 id="security-2fa-heading" className="tw:m-0 tw:text-lg">
-              Two-Factor Authentication (2FA)
+              {t('security.twoFactorTitle')}
             </h2>
             <span
               className={`tw:rounded-full tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold ${
@@ -565,7 +567,7 @@ const SecurityPage: React.FC = () => {
         <div className="tw:mb-3 tw:flex tw:items-center tw:gap-2.5">
           <Laptop size={20} className="tw:text-primary" />
           <h2 id="security-sessions-heading" className="tw:m-0 tw:text-lg">
-            Active Sessions
+            {t('security.activeSessionsTitle')}
           </h2>
         </div>
 
@@ -650,7 +652,7 @@ const SecurityPage: React.FC = () => {
           <div className="tw:flex tw:items-center tw:gap-2.5">
             <KeyRound size={20} className="tw:text-primary" />
             <h2 id="security-api-keys-heading" className="tw:m-0 tw:text-lg">
-              Personal API Keys
+              {t('security.apiKeysTitle')}
             </h2>
           </div>
           {!showCreateKeyForm && (
@@ -865,7 +867,7 @@ const SecurityPage: React.FC = () => {
           <div className="tw:flex tw:items-center tw:gap-2.5">
             <Terminal size={20} className="tw:text-primary" />
             <h2 id="security-ssh-keys-heading" className="tw:m-0 tw:text-lg">
-              SSH Keys (for SFTP)
+              {t('security.sshKeysTitle')}
             </h2>
           </div>
           {!showAddSSHKeyForm && (

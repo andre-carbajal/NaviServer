@@ -196,6 +196,30 @@ export interface ServerStats {
   players: PlayerInfo[];
 }
 
+export interface ServerStatsSample {
+  timestamp: string;
+  cpu_percent: number;
+  memory_bytes: number;
+  disk_bytes: number;
+  players_online: number;
+  players_max: number;
+}
+
+export interface ServerStatsHistoryResponse {
+  samples: ServerStatsSample[];
+}
+
+export interface EggImportRequest {
+  content: string;
+  format?: 'json' | 'yaml';
+}
+
+export interface EggImportResponse {
+  recipe: unknown;
+  warnings: string[];
+  converted_fields: string[];
+}
+
 export interface PlayerInfo {
   name: string;
   id: string;

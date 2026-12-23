@@ -8,7 +8,9 @@ import { GlobalPluginScreen } from './components/plugins/PluginNavigation';
 import UploadTray from './components/uploads/UploadTray';
 import { AuthProvider } from './context/AuthContext';
 import { ServerProvider } from './context/ServerContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { UploadProvider } from './context/UploadContext';
+import { I18nProvider } from './i18n';
 import AuditLogsPage from './pages/AuditLogs';
 import Backups from './pages/Backups';
 import CreatePluginServer from './pages/CreatePluginServer';
@@ -70,10 +72,12 @@ const App = () => {
   }, [notification.type, notification.visible]);
 
   return (
-    <AuthProvider>
-      <UploadProvider>
-        <ServerProvider>
-          <BrowserRouter>
+    <ThemeProvider>
+      <I18nProvider>
+        <AuthProvider>
+          <UploadProvider>
+            <ServerProvider>
+              <BrowserRouter>
             {notification.visible && (
               <div
                 className={`tw:fixed tw:right-5 tw:top-5 tw:z-[1000] tw:rounded-lg tw:px-5 tw:py-[15px] tw:text-white tw:shadow-[0_4px_8px_rgba(0,0,0,0.2)] tw:animate-[fadeIn_0.5s_0s_both,fadeOut_0.5s_4.5s_both] tw:max-[768px]:top-2.5 tw:max-[768px]:right-2.5 tw:max-[768px]:left-2.5 tw:max-[768px]:max-w-none ${notification.type === 'error' ? 'tw:bg-danger' : 'tw:bg-primary'}`}
@@ -109,10 +113,12 @@ const App = () => {
                 </Route>
               </Route>
             </Routes>
-          </BrowserRouter>
-        </ServerProvider>
-      </UploadProvider>
-    </AuthProvider>
+              </BrowserRouter>
+            </ServerProvider>
+          </UploadProvider>
+        </AuthProvider>
+      </I18nProvider>
+    </ThemeProvider>
   );
 };
 

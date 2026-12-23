@@ -1,7 +1,11 @@
+import type { ResolvedTheme } from '../../context/ThemeContext';
 import themeTokens from '../../theme.css?raw';
 
-export const pluginScreenTheme = `${themeTokens}
-html { color-scheme: dark; }
+export function getPluginScreenTheme(theme: ResolvedTheme = 'dark'): string {
+  return `${themeTokens}
+html { color-scheme: ${theme}; }
+html[data-theme="dark"] { color-scheme: dark; }
+html[data-theme="light"] { color-scheme: light; }
 :where(body) {
   box-sizing: border-box;
   margin: 0;
@@ -47,10 +51,22 @@ html { color-scheme: dark; }
   outline: 3px solid var(--primary);
   outline-offset: 2px;
 }
-:root {
+:root,
+:root[data-theme="dark"] {
   --scrollbar-track: rgba(255, 255, 255, 0.06);
   --scrollbar-thumb: linear-gradient(180deg, rgba(100, 108, 255, 0.95), rgba(139, 92, 246, 0.9));
   --scrollbar-thumb-hover: linear-gradient(180deg, rgba(129, 140, 248, 0.98), rgba(168, 85, 247, 0.95));
+  --alert-bg: rgba(244, 67, 54, 0.1);
+  --alert-border: rgba(244, 67, 54, 0.4);
+  --alert-text: #fecaca;
+}
+:root[data-theme="light"] {
+  --scrollbar-track: rgba(15, 23, 42, 0.08);
+  --scrollbar-thumb: linear-gradient(180deg, rgba(79, 70, 229, 0.75), rgba(99, 102, 241, 0.75));
+  --scrollbar-thumb-hover: linear-gradient(180deg, rgba(67, 56, 202, 0.9), rgba(79, 70, 229, 0.9));
+  --alert-bg: rgba(220, 38, 38, 0.08);
+  --alert-border: rgba(220, 38, 38, 0.35);
+  --alert-text: #991b1b;
 }
 :where(html, body, *) {
   scrollbar-width: thin;
@@ -60,7 +76,7 @@ html { color-scheme: dark; }
 :where(*)::-webkit-scrollbar-track { background: var(--scrollbar-track); border-radius: 999px; }
 :where(*)::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
-  border: 2px solid rgba(255, 255, 255, 0.06);
+  border: 2px solid var(--scrollbar-track);
   border-radius: 999px;
 }
 :where(*)::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
@@ -73,9 +89,12 @@ html { color-scheme: dark; }
 :where([role="status"]) { font-size: 0.875rem; color: var(--text-muted); }
 :where([role="alert"]) {
   padding: 0.75rem 1rem;
-  border: 1px solid rgba(244, 67, 54, 0.4);
+  border: 1px solid var(--alert-border);
   border-radius: 0.5rem;
-  background: rgba(244, 67, 54, 0.1);
-  color: #fecaca;
+  background: var(--alert-bg);
+  color: var(--alert-text);
 }
 `;
+}
+
+export const pluginScreenTheme = getPluginScreenTheme('dark');

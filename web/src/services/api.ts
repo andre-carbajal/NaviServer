@@ -17,6 +17,8 @@ import type {
   CreateApiKeyRequest,
   CreateApiKeyResponse,
   CreateUserSSHKeyRequest,
+  EggImportRequest,
+  EggImportResponse,
   FileEntry,
   LoginResponse,
   Permission,
@@ -28,6 +30,7 @@ import type {
   ServerSFTPInfo,
   ServerSettings,
   ServerStats,
+  ServerStatsHistoryResponse,
   ServerVersionUpdateResult,
   Tunnel,
   TunnelInput,
@@ -121,6 +124,12 @@ export const api = {
   getServer: (id: string) => apiInstance.get<Server>(`/servers/${id}`),
   getServerStats: (id: string) =>
     apiInstance.get<ServerStats>(`/servers/${id}/stats`),
+  getServerStatsHistory: (id: string) =>
+    apiInstance.get<ServerStatsHistoryResponse>(
+      `/servers/${encodeURIComponent(id)}/stats/history`,
+    ),
+  importEgg: (data: EggImportRequest) =>
+    apiInstance.post<EggImportResponse>('/recipes/import-egg', data),
   getAllServerStats: () =>
     apiInstance.get<Record<string, ServerStats>>('/servers-stats'),
   getServerIconUrl: (id: string) => `${API_BASE_URL}/servers/${id}/icon`,
