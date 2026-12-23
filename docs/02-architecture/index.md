@@ -68,8 +68,8 @@ The loader factory selects installer implementations; the runner strategy select
 
 ## Trust and integration boundaries
 
-- Web authentication uses JWT-backed cookies; the API also accepts the CLI token. Middleware maps the CLI token to an administrator identity. Passwords are stored as bcrypt hashes.
-- HTTP administrator-only routes and handler-specific permission checks are enforced at the API boundary; UI visibility is not the security boundary. The historical `d65df2d` baseline lacked scoped WebSocket checks; the local recipe branch now checks server console permission and owner-scopes progress streams (including upload progress). Provisioning-job HTTP reads/cancellation are owner/admin scoped; see [contracts](contracts.md#websocket-contract) and the [recipe architecture](game-platform.md).
+- Web authentication uses JWT-backed cookies (`jti`-tracked in `UserSession` for immediate revocation); the API also accepts scoped `nvs_` personal API keys (`Authorization: Bearer nvs_...`) and the local CLI token (`X-NaviServer-CLI-Token`). Middleware maps the CLI token to an administrator identity. Passwords are stored as bcrypt hashes; optional RFC 6238 TOTP 2FA protects accounts with 10 hashed one-time recovery codes. See [ADR-005](adr/005-security-rbac-and-audit.md).
+- HTTP administrator-only routes and handler-specific granular RBAC permission checks (11 per-server keys with backward-compatible legacy flag sync) are enforced at the API and WebSocket boundaries; UI visibility is not the security boundary. Authentication and public-link endpoints are protected by in-memory rate limiting (`429 Too Many Requests` + `Retry-After`), and mutating/security operations are recorded in SQLite `ActivityLog`. Provisioning-job HTTP reads/cancellation are owner/admin scoped; see [contracts](contracts.md#websocket-contract) and the [recipe architecture](game-platform.md).
 - `NAVISERVER_TRUST_PROXY` controls whether `X-Forwarded-Proto` affects secure-cookie handling; it defaults off. The app's HTTP server does not itself configure a TLS listener.
 - A public link is a bearer capability. Owner-approved policy is disabled by default, explicitly enabled by the server administrator, then status and start/stop access for anyone holding the token. Current creation uses `action=control`; link handlers permit `CanViewConsole`, matching the owner-confirmed enabling role (admin or scoped console user).
 - Core server creation, Java management, add-on discovery/download, and update checks depend on external HTTP providers. Provider failure can block the related operation; no offline catalog/service mode was found.
@@ -110,6 +110,12 @@ The non-interactive CLI remains a separate supported administration path alongsi
 
 See [game platform](game-platform.md) for the 2026-10-12 proposal and [recipe authoring](recipe-authoring.md) for the locally implemented schema, provider binding, trust boundary and compatibility limits. These do not replace the current-state baseline or claim real-game acceptance.
 
-## Plugin platform
+## Plugin platform and architecture decision records
 
-See [plugin architecture](plugins.md) and [technical contracts](contracts.md); plugin ADRs 001–003 remain distinct from the proposed game-platform ADR-004.
+- [ADR-001 — Microkernel with core-owned game processes](adr/001-microkernel-process-ownership.md)
+- [ADR-002 — Trusted plugin boundary](adr/002-trusted-plugin-boundary.md)
+- [ADR-003 — Versioned packages and lifecycle](adr/003-versioned-packages-and-lifecycle.md)
+- [ADR-004 — Separate game recipes, panel extensions and execution backends](adr/004-separate-recipes-extensions-and-execution.md)
+- [ADR-005 — Granular RBAC, TOTP 2FA, rate limiting, session/API-key auth and audit trail](adr/005-security-rbac-and-audit.md)
+
+See [plugin architecture](plugins.md) and [technical contracts](contracts.md); plugin ADRs 001–003 remain distinct from game-platform ADR-004 and security/RBAC ADR-005.

@@ -64,6 +64,17 @@ npm run build
 
 Tests still create/use their own fixtures as implemented; `NAVISERVER_DEV` is not a universal test sandbox. Use isolated configuration for manual tests. The Go daemon logs startup, background operations and process errors to its terminal; inspect browser Console/Network for HTTP status, cookies and WebSocket failures. The frontend reports an ongoing backend network outage after an 8-second grace period; its ordinary HTTP timeout is 5 seconds, with larger operation-specific timeouts in [`api.ts`](../../web/src/services/api.ts).
 
+### Security test expectations (Fase 1)
+
+When modifying authentication, authorization, sessions, API keys, rate limiting, or audit logging, verify all of the following test suites pass before committing:
+
+- **Granular RBAC & legacy migration (`internal/storage`, `internal/api`)**: confirm all 11 permission keys (`console.read`, `console.write`, `power.control`, `files.read`, `files.write`, `backups.read`, `backups.manage`, `addons.manage`, `settings.edit`, `schedules.manage`, `links.manage`) are enforced (`403 Forbidden` when missing), legacy `canViewConsole` / `canControlPower` flags remain synchronized, and idempotent SQLite migration preserves existing permissions (`CanViewConsole` -> console/files/addons/links; `CanControlPower` -> power/backups) without data loss.
+- **2FA / TOTP (`internal/api/handlers`, `web/src`)**: verify RFC 6238 TOTP generation/verification, challenge login (`requires_2fa` + `challenge_token` -> `/auth/2fa/verify`), inline `totp_code`/`recovery_code` login, hashed one-time recovery code consumption (no replay), and password + code validation on disable.
+- **Rate limiting (`internal/api`)**: confirm `POST /auth/login`, `POST /auth/setup`, `POST /auth/2fa/verify`, `GET /public-links/{token}`, and `POST /public-links/{token}/access` return `429 Too Many Requests` with a `Retry-After` header once the bucket/window is exhausted, using deterministic test overrides rather than real-time sleeps.
+- **Session revocation (`jti`) & Personal API keys (`nvs_`)**: confirm `DELETE /auth/sessions/{id}` immediately causes subsequent requests with that JWT `jti` to fail with `401 Unauthorized`; confirm `nvs_` keys are stored only as SHA-256 hashes, respect `expires_at`, and enforce declared `scopes` on top of user RBAC.
+- **Audit trail (`internal/audit`, `internal/api/handlers`)**: confirm mutating and security events persist `ActivityLog` rows with actor/resource metadata, `GET /audit-logs` rejects non-admins (`403`), and `GET /servers/{id}/audit-logs` requires admin or `console.read` / `settings.edit` on that server.
+- **Frontend security flows (`web/`)**: run `cd web && npm test && npm run build` to verify Vitest coverage for the 2FA login challenge, Security settings (2FA/sessions/API keys), granular permissions matrix, and Audit Logs viewer.
+
 For packaged local output, [`build.sh`](../../build.sh) builds web/server/CLI and places the frontend in `dist/web_dist`. **It deletes `dist` first** and may create native packages; do not use it to diagnose one frontend change. A standalone `npm run build` writes `web/dist`, whereas the daemon locates `web_dist` next to the executable, in macOS Resources, or relative to the working directory. `go run` does not automatically serve `web/dist`; use Vite during development.
 
 ## Where to change behavior

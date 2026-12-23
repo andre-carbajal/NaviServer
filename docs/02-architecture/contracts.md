@@ -5,11 +5,12 @@ Extracted from router, handlers, domain/storage models, client calls and WebSock
 ## Transport and authentication
 
 - Routes have no `/api` prefix or version prefix. Default production HTTP port is 23008; development default is 23009. See the [development guide](../04-quality-operations/development.md).
-- Browser authentication: cookie `token`, HttpOnly, SameSite=Lax, path `/`, with a 7-day login expiry. Secure follows TLS/trusted forwarded HTTPS; direct HTTP is supported for the intended trusted LAN/VPN scope. Login returns `{ "token": "", "user": ... }`; it does not return the cookie JWT as a readable token.
-- Middleware checks CLI headers first (`X-NaviServer-Client: CLI` plus `X-NaviServer-CLI-Token`), then cookie, `Authorization: Bearer ...`, then query `token`. Valid CLI credentials map to admin. Never put bearer tokens in examples/logs or assume query credentials are safe from URL logging.
-- In the route table, **Authenticated** means middleware protection, not guaranteed server-level authorization. Admin bypasses `checkPermission`; non-admin needs the relevant server permission. Console includes power on permission save and is approved for public-link management.
+- Browser authentication: cookie `token`, HttpOnly, SameSite=Lax, path `/`, with a 7-day login expiry and a unique `jti` claim persisted in SQLite (`UserSession`) for immediate session revocation. Secure follows TLS/trusted forwarded HTTPS; direct HTTP is supported for the intended trusted LAN/VPN scope. Login returns `{ "token": "", "user": ... }` when authentication completes, or `{ "requires_2fa": true, "challenge_token": "..." }` when 2FA verification is required.
+- Middleware checks CLI headers first (`X-NaviServer-Client: CLI` plus `X-NaviServer-CLI-Token`), then cookie, `Authorization: Bearer ...` (both session JWTs and `nvs_` personal API keys), then query `token`. Valid CLI credentials map to admin. Personal API keys (`nvs_...`) are verified via SHA-256 hash lookup and enforce declared `scopes` on top of user RBAC. Revoked JWT `jti` sessions are rejected immediately with `401`. Never put bearer tokens in examples/logs or assume query credentials are safe from URL logging.
+- In the route table, **Authenticated** means middleware protection, not guaranteed server-level authorization. Admin bypasses per-server permission checks; non-admin requires the relevant granular server permission key (`console.read`, `console.write`, `power.control`, `files.read`, `files.write`, `backups.read`, `backups.manage`, `addons.manage`, `settings.edit`, `schedules.manage`, `links.manage`), with legacy `canViewConsole` / `canControlPower` flags kept synchronized for backward compatibility.
+- Rate limiting: `POST /auth/login`, `POST /auth/setup`, `POST /auth/2fa/verify`, `GET /public-links/{token}`, and `POST /public-links/{token}/access` are protected by an in-memory per-client rate limiter returning `429 Too Many Requests` with a `Retry-After` header.
 - JSON is common, not universal: file bodies are plain text; downloads/icons are binary; old uploads are multipart and chunk uploads are raw bytes. Many failures use `http.Error` plain text. Some success handlers do not explicitly set JSON Content-Type. Do not assume a uniform envelope or always parse JSON.
-- Common statuses: 400 malformed input, 401 invalid/missing login, 403 insufficient permission, 404 missing resource, 409 lifecycle/upload conflicts, 500 manager/provider/storage failures. These are not uniformly mapped; inspect the referenced handler for exact branches.
+- Common statuses: 400 malformed input, 401 invalid/missing/revoked auth, 403 insufficient permission/scope, 404 missing resource, 409 lifecycle/upload conflicts, 429 rate limit exceeded (`Retry-After`), 500 manager/provider/storage failures. These are not uniformly mapped; inspect the referenced handler for exact branches.
 
 ## Complete registered method/path inventory
 
@@ -18,12 +19,24 @@ Generated from [`router.go`](../../internal/api/router.go). SPA fallback `/` is 
 | Method/path | Route authentication | Handler/source |
 |---|---|---|
 | `GET /health` | Public | Inline health response |
-| `POST /auth/login` | Public | [`HandleLogin`](../../internal/api/handlers/auth.go) |
+| `POST /auth/login` | Public (rate-limited) | [`HandleLogin`](../../internal/api/handlers/auth.go) |
 | `POST /auth/logout` | Public | [`HandleLogout`](../../internal/api/handlers/auth.go) |
-| `POST /auth/setup` | Public | [`HandleSetup`](../../internal/api/handlers/auth.go) |
+| `POST /auth/setup` | Public (rate-limited) | [`HandleSetup`](../../internal/api/handlers/auth.go) |
 | `GET /auth/setup` | Public | [`HandleCheckSetup`](../../internal/api/handlers/auth.go) |
-| `POST /public-links/{token}/access` | Public | [`HandleAccessPublicLink`](../../internal/api/handlers/links.go) |
-| `GET /public-links/{token}` | Public | [`HandleGetPublicServerInfo`](../../internal/api/handlers/links.go) |
+| `POST /auth/2fa/verify` | Public (rate-limited) | 2FA login challenge completion (`auth.go` / `totp.go`) |
+| `GET /auth/2fa/status` | Authenticated | 2FA status and remaining recovery codes count |
+| `POST /auth/2fa/setup` | Authenticated | Generate TOTP secret and `otpauth_url` |
+| `POST /auth/2fa/enable` | Authenticated | Verify TOTP code, activate 2FA, return 10 one-time recovery codes |
+| `POST /auth/2fa/disable` | Authenticated | Verify password + TOTP/recovery code and disable 2FA |
+| `GET /auth/sessions` | Authenticated | List caller's active `UserSession` entries |
+| `DELETE /auth/sessions/{id}` | Authenticated | Immediately revoke a `UserSession` (`jti`) |
+| `GET /auth/api-keys` | Authenticated | List caller's personal API keys (metadata + prefix only) |
+| `POST /auth/api-keys` | Authenticated | Create scoped `nvs_` personal API key (plaintext returned once) |
+| `DELETE /auth/api-keys/{id}` | Authenticated | Revoke personal API key |
+| `GET /audit-logs` | Admin | Query global `ActivityLog` entries (`limit`, `offset`, `action`, `actor`, `server_id`) |
+| `GET /servers/{id}/audit-logs` | Authenticated (`console.read` or `settings.edit`, or Admin) | Query server-scoped `ActivityLog` entries (`limit`, `offset`, `action`) |
+| `POST /public-links/{token}/access` | Public (rate-limited) | [`HandleAccessPublicLink`](../../internal/api/handlers/links.go) |
+| `GET /public-links/{token}` | Public (rate-limited) | [`HandleGetPublicServerInfo`](../../internal/api/handlers/links.go) |
 | `DELETE /public-links/{token}` | Authenticated | [`HandleDeletePublicLink`](../../internal/api/handlers/links.go) |
 | `GET /auth/me` | Authenticated | [`HandleMe`](../../internal/api/handlers/auth.go) |
 | `POST /uploads` | Authenticated | [`HandleCreate`](../../internal/api/handlers/uploads.go) |
@@ -103,7 +116,7 @@ Generated from [`router.go`](../../internal/api/router.go). SPA fallback `/` is 
 | `POST /public-links` | Authenticated | [`HandleCreatePublicLink`](../../internal/api/handlers/links.go) |
 | `GET /servers/{id}/public-link` | Authenticated | [`HandleGetPublicLink`](../../internal/api/handlers/links.go) |
 
-The route table covers 86 registered method/path pairs. The SPA fallback is separate. CORS middleware responds to OPTIONS with 200, advertises GET/POST/PUT/OPTIONS/DELETE, credentials and Content-Type/Content-Range/Authorization/X-Requested-With headers; it does not itself grant authorization.
+The route table covers 98 registered method/path pairs (86 baseline routes plus 12 Fase 1 security/audit routes). The SPA fallback is separate. CORS middleware responds to OPTIONS with 200, advertises GET/POST/PUT/OPTIONS/DELETE, credentials and Content-Type/Content-Range/Authorization/X-Requested-With headers; it does not itself grant authorization.
 
 ## Inputs declared by handlers
 
@@ -115,7 +128,13 @@ This extraction lists JSON-tagged request fields, query keys and multipart form 
 | `AddonsHandler.HandleInstallAddon` | body: `addons.InstallRequest` | [addons.go](../../internal/api/handlers/addons.go) |
 | `AddonsHandler.HandleInstallPreview` | body: `addons.InstallPreviewRequest` | [addons.go](../../internal/api/handlers/addons.go) |
 | `AddonsHandler.HandleSearchAddons` | body: `addons.SearchRequest` | [addons.go](../../internal/api/handlers/addons.go) |
-| `AuthHandler.HandleLogin` | body: `LoginRequest`; `username`: string; `password`: string | [auth.go](../../internal/api/handlers/auth.go) |
+| `AuthHandler.HandleLogin` | body: `LoginRequest`; `username`: string; `password`: string; `totp_code` (optional): string; `recovery_code` (optional): string | [auth.go](../../internal/api/handlers/auth.go) |
+| `AuthHandler.Handle2FAVerify` | body: `challenge_token`: string; `code`: string (6-digit TOTP or recovery code) | [auth.go](../../internal/api/handlers/auth.go) |
+| `AuthHandler.Handle2FAEnable` | body: `code`: string | [auth.go](../../internal/api/handlers/auth.go) |
+| `AuthHandler.Handle2FADisable` | body: `password`: string; `code`: string | [auth.go](../../internal/api/handlers/auth.go) |
+| `AuthHandler.HandleCreateAPIKey` | body: `name`: string; `scopes`: `string[]`; `expires_in_days` (optional): int | [auth.go](../../internal/api/handlers/auth.go) |
+| `AuditHandler.HandleListAuditLogs` | query `limit`, `offset`, `action`, `actor`, `server_id` | `internal/api/handlers/` |
+| `AuditHandler.HandleListServerAuditLogs` | query `limit`, `offset`, `action` | `internal/api/handlers/` |
 | `AuthHandler.HandleSetup` | body: `RegisterRequest`; `username`: string; `password`: string | [auth.go](../../internal/api/handlers/auth.go) |
 | `BackupHandler.HandleRestoreBackup` | `targetServerId`: string; `newServerName`: string; `newServerRam`: int; `newServerLoader`: string; `newServerVersion`: string | [backup.go](../../internal/api/handlers/backup.go) |
 | `BackupHandler.HandleUpdateBackup` | `serverId`: string | [backup.go](../../internal/api/handlers/backup.go) |
@@ -148,6 +167,30 @@ This extraction lists JSON-tagged request fields, query keys and multipart form 
 | `UsersHandler.HandleUpdatePassword` | `password`: string | [users.go](../../internal/api/handlers/users.go) |
 
 ## Critical request/response flows
+
+### Fase 1 security, 2FA, sessions, API keys, RBAC, and audit logs
+
+- **2FA / TOTP flow**:
+  - `GET /auth/2fa/status` -> `200` `{ "enabled": bool, "recovery_codes_remaining": int }`.
+  - `POST /auth/2fa/setup` -> `200` `{ "secret": "<base32>", "otpauth_url": "otpauth://totp/..." }`.
+  - `POST /auth/2fa/enable` `{ "code": "123456" }` -> `200` `{ "recovery_codes": ["...", ...] }` (10 one-time codes shown once; stored hashed).
+  - `POST /auth/2fa/disable` `{ "password": "...", "code": "..." }` -> `200` `{ "disabled": true }`.
+  - `POST /auth/login`: when 2FA is enabled and neither `totp_code` nor `recovery_code` is supplied, returns `200` `{ "requires_2fa": true, "challenge_token": "..." }`. Clients complete login via `POST /auth/2fa/verify` `{ "challenge_token": "...", "code": "..." }`, which sets the session JWT cookie (`jti` persisted in `UserSession`) and returns the login payload.
+- **Active sessions (`jti` revocation)**:
+  - `GET /auth/sessions` -> `200` array of `{ "id", "user_agent", "ip_address", "created_at", "last_used_at", "current" }`.
+  - `DELETE /auth/sessions/{id}` -> revokes the session immediately; subsequent requests carrying that JWT `jti` fail with `401`.
+- **Personal API keys (`nvs_`)**:
+  - `GET /auth/api-keys` -> `200` array of `{ "id", "name", "prefix", "scopes", "expires_at", "last_used_at", "created_at" }` (hash and plaintext are never returned).
+  - `POST /auth/api-keys` `{ "name": "...", "scopes": [...], "expires_in_days": 30 }` -> returns `{ "api_key": { ... }, "key": "nvs_..." }` with plaintext `key` exposed once.
+  - `DELETE /auth/api-keys/{id}` -> revokes the key.
+  - Requests using `Authorization: Bearer nvs_...` are authorized against both the key's `scopes` and the owning user's RBAC permissions; insufficient scope or permission returns `403`.
+- **Granular RBAC**:
+  - `GET /users/{id}/permissions` and `PUT /users/permissions` expose `permissions: string[]` using the 11 canonical keys (`console.read`, `console.write`, `power.control`, `files.read`, `files.write`, `backups.read`, `backups.manage`, `addons.manage`, `settings.edit`, `schedules.manage`, `links.manage`) while keeping legacy `canViewConsole` / `canControlPower` synchronized.
+- **Rate limiting**:
+  - `POST /auth/login`, `POST /auth/setup`, `POST /auth/2fa/verify`, `GET /public-links/{token}`, and `POST /public-links/{token}/access` return `429 Too Many Requests` with `Retry-After` (seconds) when the in-memory limit is exceeded.
+- **Audit / Activity logs**:
+  - `GET /audit-logs?limit=&offset=&action=&actor=&server_id=` (admin only; non-admin receives `403`) returns persisted `ActivityLog` entries.
+  - `GET /servers/{id}/audit-logs?limit=&offset=&action=` (admin or user with `console.read` / `settings.edit` on `{id}`) returns server-scoped `ActivityLog` entries.
 
 ### Provisioning and lifecycle
 
@@ -426,10 +469,61 @@ Source: [user.go](../../internal/domain/user.go).
 
 ```go
 type Permission struct {
-	UserID          string `json:"userId"`
-	ServerID        string `json:"serverId"`
-	CanViewConsole  bool   `json:"canViewConsole"`
-	CanControlPower bool   `json:"canControlPower"`
+	UserID          string   `json:"userId"`
+	ServerID        string   `json:"serverId"`
+	CanViewConsole  bool     `json:"canViewConsole"`
+	CanControlPower bool     `json:"canControlPower"`
+	Permissions     []string `json:"permissions"`
+}
+```
+
+### UserSession
+
+Source: [user.go](../../internal/domain/user.go).
+
+```go
+type UserSession struct {
+	ID         string     `json:"id"`
+	UserAgent  string     `json:"user_agent"`
+	IPAddress  string     `json:"ip_address"`
+	CreatedAt  time.Time  `json:"created_at"`
+	LastUsedAt time.Time  `json:"last_used_at"`
+	Current    bool       `json:"current,omitempty"`
+}
+```
+
+### UserAPIKey
+
+Source: [user.go](../../internal/domain/user.go).
+
+```go
+type UserAPIKey struct {
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	Prefix     string     `json:"prefix"`
+	Scopes     []string   `json:"scopes"`
+	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+```
+
+### ActivityLog
+
+Source: `internal/audit/`.
+
+```go
+type ActivityLog struct {
+	ID            string    `json:"id"`
+	Timestamp     time.Time `json:"timestamp"`
+	ActorUserID   string    `json:"actor_user_id"`
+	ActorUsername string    `json:"actor_username"`
+	ActorIP       string    `json:"actor_ip"`
+	Action        string    `json:"action"`
+	ResourceType  string    `json:"resource_type"`
+	ResourceID    string    `json:"resource_id"`
+	ServerID      string    `json:"server_id,omitempty"`
+	Metadata      string    `json:"metadata,omitempty"`
 }
 ```
 
@@ -496,7 +590,7 @@ type LoaderMetadata struct {
 
 SQLite models are separate from transport DTOs in [`gorm.go`](../../internal/storage/gorm.go). Server and User use ID primary keys; usernames are unique. Permission has composite `(UserID, ServerID)` key. PublicLink uses Token primary key and stores ServerID/action. Backup has ID key, unique Name, indexed ServerID, archive FileName and metadata; ServerName is a read-only projection. Setting uses Key as primary key and string Value. These are logical ID references; the declarations do not establish enforced database foreign-key/cascade relationships.
 
-Startup calls AutoMigrate for Server, Setting, User, Permission, PublicLink and Backup, then initializes missing default settings. There is no versioned migration/rollback contract in this flow. Test schema upgrades against a copy and retain a consistent DB/config/files backup; do not promise automatic downgrade. Backup scheduling normalizes invalid/missing interval to 24 hours and maximum count to 10, with units minute/hour/day; enabled defaults false. These implementation defaults are not RPO/RTO guarantees. Java's `eula.txt` stores the accepted flag; `Server.Consent` stores the accepting actor/time receipt. Java provider-download terms are separate.
+Startup calls AutoMigrate for Server, Setting, User, Permission, PublicLink, Backup, UserSession, UserAPIKey, and ActivityLog, initializes missing default settings, and runs an idempotent RBAC migration for legacy `Permission` rows: `CanViewConsole=true` maps to `["console.read", "console.write", "files.read", "files.write", "addons.manage", "links.manage"]` and `CanControlPower=true` maps to `["power.control", "backups.read", "backups.manage"]`. There is no versioned rollback contract in this flow. Test schema upgrades against a copy and retain a consistent DB/config/files backup; do not promise automatic downgrade. Backup scheduling normalizes invalid/missing interval to 24 hours and maximum count to 10, with units minute/hour/day; enabled defaults false. These implementation defaults are not RPO/RTO guarantees. Java's `eula.txt` stores the accepted flag; `Server.Consent` stores the accepting actor/time receipt. Java provider-download terms are separate.
 
 ## Accepted Java EULA contract — implemented, runtime/UI acceptance pending
 
