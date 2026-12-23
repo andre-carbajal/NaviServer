@@ -227,16 +227,54 @@ func TestPhase2BackupStorageSettingsAndSecretRedaction(t *testing.T) {
 		t.Fatalf("expected local provider, got %s", getRec.Body.String())
 	}
 
-	// Test local connectivity
+	// Test local connectivity (empty body uses saved config)
 	testRec := doJSONReq(t, handler, http.MethodPost, "/settings/backup-storage/test", adminToken, nil)
 	if testRec.Code != http.StatusOK || !strings.Contains(testRec.Body.String(), `"ok":true`) {
 		t.Fatalf("expected ok:true for local test, got %d: %s", testRec.Code, testRec.Body.String())
 	}
 
+	// Test unsaved invalid S3 config body while saved provider is still local -> must return ok:false
+	invalidS3Test := doJSONReq(t, handler, http.MethodPost, "/settings/backup-storage/test", adminToken, map[string]any{
+		"provider":          "s3",
+		"endpoint":          "http://127.0.0.1:1",
+		"region":            "us-east-1",
+		"bucket":            "unsaved-bucket",
+		"access_key_id":     "BAD",
+		"secret_access_key": "BAD_SECRET",
+		"use_path_style":    true,
+	})
+	if invalidS3Test.Code != http.StatusOK || !strings.Contains(invalidS3Test.Body.String(), `"ok":false`) {
+		t.Fatalf("expected ok:false for unsaved invalid S3 config, got %d: %s", invalidS3Test.Code, invalidS3Test.Body.String())
+	}
+
+	// Test unsaved valid S3 config body against httptest mock S3 server -> must return ok:true
+	mockS3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 ") {
+			http.Error(w, "missing sigv4", http.StatusForbidden)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`<ListBucketResult></ListBucketResult>`))
+	}))
+	defer mockS3.Close()
+
+	validS3Test := doJSONReq(t, handler, http.MethodPost, "/settings/backup-storage/test", adminToken, map[string]any{
+		"provider":          "s3",
+		"endpoint":          mockS3.URL,
+		"region":            "us-east-1",
+		"bucket":            "unsaved-bucket",
+		"access_key_id":     "AKIA_UNSAVED",
+		"secret_access_key": "SECRET_UNSAVED",
+		"use_path_style":    true,
+	})
+	if validS3Test.Code != http.StatusOK || !strings.Contains(validS3Test.Body.String(), `"ok":true`) {
+		t.Fatalf("expected ok:true for unsaved valid S3 config, got %d: %s", validS3Test.Code, validS3Test.Body.String())
+	}
+
 	// Update to S3 with secret
 	putRec := doJSONReq(t, handler, http.MethodPut, "/settings/backup-storage", adminToken, map[string]any{
 		"provider":          "s3",
-		"endpoint":          "https://s3.example.com",
+		"endpoint":          mockS3.URL,
 		"region":            "us-east-1",
 		"bucket":            "my-bucket",
 		"prefix":            "backups",
@@ -252,6 +290,19 @@ func TestPhase2BackupStorageSettingsAndSecretRedaction(t *testing.T) {
 	}
 	if !strings.Contains(putRec.Body.String(), `"has_secret_key":true`) {
 		t.Fatalf("expected has_secret_key:true, got %s", putRec.Body.String())
+	}
+
+	// Test unsaved S3 config with omitted secret_access_key reuses stored secret
+	reuseSecretTest := doJSONReq(t, handler, http.MethodPost, "/settings/backup-storage/test", adminToken, map[string]any{
+		"provider":       "s3",
+		"endpoint":       mockS3.URL,
+		"region":         "us-east-1",
+		"bucket":         "my-bucket",
+		"access_key_id":  "AKIA123",
+		"use_path_style": true,
+	})
+	if reuseSecretTest.Code != http.StatusOK || !strings.Contains(reuseSecretTest.Body.String(), `"ok":true`) {
+		t.Fatalf("expected ok:true reusing stored secret, got %d: %s", reuseSecretTest.Code, reuseSecretTest.Body.String())
 	}
 
 	// PUT without secret_access_key preserves existing secret

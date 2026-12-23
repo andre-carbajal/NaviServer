@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	backupstorage "naviserver/internal/backup/storage"
 	"naviserver/internal/config"
 	"net/http"
@@ -168,11 +170,27 @@ func (h *SettingsHandler) HandleTestBackupStorage(w http.ResponseWriter, r *http
 		http.Error(w, "Backup manager unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	if err := h.BackupManager.TestStorageConnectivity(r.Context()); err != nil {
+
+	var req backupstorage.Config
+	if r.Body != nil {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			http.Error(w, "Invalid JSON", http.StatusBadRequest)
+			return
+		}
+	}
+
+	var testErr error
+	if req.Provider != "" {
+		testErr = h.BackupManager.TestStorageConfig(r.Context(), req)
+	} else {
+		testErr = h.BackupManager.TestStorageConnectivity(r.Context())
+	}
+
+	if testErr != nil {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"ok":      false,
-			"message": err.Error(),
+			"message": testErr.Error(),
 		})
 		return
 	}

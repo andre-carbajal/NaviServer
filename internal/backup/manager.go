@@ -145,6 +145,29 @@ func (m *Manager) TestStorageConnectivity(ctx context.Context) error {
 	return adapter.TestConnectivity(ctx)
 }
 
+func (m *Manager) TestStorageConfig(ctx context.Context, cfg backupstorage.Config) error {
+	if strings.TrimSpace(cfg.Provider) == "" {
+		return m.TestStorageConnectivity(ctx)
+	}
+	switch cfg.Provider {
+	case backupstorage.ProviderLocal:
+		return backupstorage.NewLocalAdapter(m.BackupsPath).TestConnectivity(ctx)
+	case backupstorage.ProviderS3:
+		if strings.TrimSpace(cfg.SecretAccessKey) == "" {
+			if existing, err := m.GetStorageConfig(); err == nil {
+				cfg.SecretAccessKey = existing.SecretAccessKey
+			}
+		}
+		adapter, err := backupstorage.NewS3Adapter(cfg)
+		if err != nil {
+			return err
+		}
+		return adapter.TestConnectivity(ctx)
+	default:
+		return fmt.Errorf("unsupported backup storage provider %q", cfg.Provider)
+	}
+}
+
 func (m *Manager) OpenBackup(ctx context.Context, name string) (io.ReadCloser, int64, error) {
 	if strings.Contains(name, "..") {
 		return nil, 0, fmt.Errorf("invalid backup name")
