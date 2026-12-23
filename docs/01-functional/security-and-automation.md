@@ -2,10 +2,11 @@
 
 ## Status and scope
 
-This document specifies **NaviServer v3 Fase 1 (Security, Granular RBAC, 2FA/TOTP, Rate Limiting, Personal API Keys, Session Revocation, and Audit Logs)** — implemented in the v3 security milestone — and outlines the **planned Fase 2–5 roadmap** for automation, off-host backups, execution/access expansion, and ecosystem polish.
+This document specifies **NaviServer v3 Fase 1 (Security, Granular RBAC, 2FA/TOTP, Rate Limiting, Personal API Keys, Session Revocation, and Audit Logs)** and **NaviServer v3 Fase 2 (Cron/Schedules Engine, Online Backups + S3-Compatible Storage Adapter, and Webhooks Dispatcher)** — both implemented in v3 — and outlines the **planned Fase 3–5 roadmap** for execution/access expansion and ecosystem polish.
 
-- **Fase 1** items below describe implemented v3 capabilities backed by [ADR-005](../02-architecture/adr/005-security-rbac-and-audit.md) and [technical contracts](../02-architecture/contracts.md).
-- **Fase 2–5** items describe planned architectural direction and are **not yet implemented**; they do not imply runtime availability or delivery dates.
+- **Fase 1** items below describe implemented v3 security capabilities backed by [ADR-005](../02-architecture/adr/005-security-rbac-and-audit.md) and [technical contracts](../02-architecture/contracts.md).
+- **Fase 2** items below describe implemented v3 automation, off-host backup, and webhook capabilities backed by [ADR-006](../02-architecture/adr/006-scheduler-webhooks-and-backup-adapters.md), [plugin architecture](../02-architecture/plugins.md), and [technical contracts](../02-architecture/contracts.md).
+- **Fase 3–5** items describe planned architectural direction and are **not yet implemented**; they do not imply runtime availability or delivery dates.
 
 ---
 
@@ -25,8 +26,8 @@ Administrators (`role = "admin"`) have full system and server access. Non-admin 
 | `backups.read` | Backups | List and download server backups. |
 | `backups.manage` | Backups | Create, upload, restore (to permitted targets), and delete server backups. |
 | `addons.manage` | Add-ons | Search, preview, install, update, toggle, sync, and remove mods/plugins. |
-| `settings.edit` | Settings | View/update server settings, version updates, auto-backup configuration, and server audit logs. |
-| `schedules.manage` | Automation | Manage scheduled tasks for the server (reserved for Fase 2; persisted in Fase 1). |
+| `settings.edit` | Settings | View/update server settings, version updates, auto-backup configuration, server webhooks, and server audit logs. |
+| `schedules.manage` | Automation | Create, edit, delete, manually run, and inspect history for scheduled cron tasks on the server. |
 | `links.manage` | Sharing | Create, view, and revoke public status/control links for the server. |
 
 #### UI presets and legacy compatibility
@@ -115,22 +116,84 @@ sequenceDiagram
 
 ---
 
-## Planned Roadmap — Fases 2 to 5 (PROPOSED)
+## Fase 2 — Automation, online/S3 backups, and webhooks
 
-The following phases build on the Fase 1 security, RBAC, and audit foundation. None of Fases 2–5 are implemented in Fase 1.
+### 1. Cron / Schedules Engine
+
+Operators with `schedules.manage` (or `admin`) can define recurring per-server schedules backed by a pure-Go 5-field cron parser (`*`, `*/n`, `a-b`, `a,b`, `a-b/n`, and presets `@hourly`, `@daily`, `@weekly`) and persisted SQLite task chains.
+
+- **Task chaining**: Each `Schedule` owns an ordered list of `ScheduleTask` steps (`sequence_order`):
+  - `send_command` — sends a console command (e.g., `say Server restarting in 60s`).
+  - `delay` — pauses the chain for the specified number of seconds before running the next task.
+  - `create_backup` — triggers a backup (online or offline) with an optional label/name payload.
+  - `power_action` — executes `start`, `stop`, or `restart` on the server.
+- **Execution controls**:
+  - `only_when_online`: skips execution (recording `status: "skipped"`) when the server is stopped.
+  - `continue_on_failure`: per-task flag controlling whether a failed step aborts the chain or continues to subsequent tasks.
+  - **Manual trigger & history**: `POST /servers/{id}/schedules/{scheduleId}/run` triggers an immediate asynchronous run (`202 Accepted`, `trigger: "manual"`), and `GET /servers/{id}/schedules/{scheduleId}/runs` lists recent `ScheduleRun` records (`running` | `success` | `failed` | `skipped`, `tasks_executed`, `error_message`).
+- **RBAC & Audit**: All `/servers/{id}/schedules*` endpoints require `admin` or `schedules.manage` on `{id}` and emit `ActivityLog` entries on create, update, delete, and manual run.
+
+### 2. Online Backups & S3-Compatible Storage Adapter
+
+- **Online (hot) backups**: Manual, auto-backup, and scheduled backups no longer require the server to be stopped (`backups.manage` or `admin`). When a server is running, NaviServer invokes the plugin-SDK `PrepareOnlineBackup` hook (or Minecraft Java fallback `save-off` + `save-all flush`) before archiving and **always** runs `FinalizeOnlineBackup` (or `save-on`) via `defer` — even if archiving fails or is cancelled.
+- **Pluggable storage backends (`local` vs `s3`)**:
+  - Administrators (`role = "admin"`) configure backup storage via `GET /settings/backup-storage`, `PUT /settings/backup-storage`, and `POST /settings/backup-storage/test` (Settings -> Backup Storage in the Web UI).
+  - Supported S3-compatible providers include AWS S3, Cloudflare R2, MinIO, and Backblaze B2 via a pure-Go AWS Signature V4 client (`endpoint`, `region`, `bucket`, `prefix`, `access_key_id`, `secret_access_key`, `use_path_style`).
+  - Each `Backup` record stores `storage_backend` (`local` | `s3`, defaulting to `local`) so existing local backups remain accessible alongside S3-hosted backups. Retention pruning, downloads, and deletes operate through the active adapter.
+  - **Secret handling**: `GET /settings/backup-storage` returns `has_secret_key: bool` and never exposes `secret_access_key`. Omitting or leaving `secret_access_key` empty on `PUT` preserves the existing stored secret.
+
+### 3. Webhooks Dispatcher & Event Catalog
+
+NaviServer dispatches asynchronous outbound webhook notifications for operational and security events, supporting both **global webhooks** (`admin` only, `/webhooks*`) and **server-scoped webhooks** (`admin` or `settings.edit`, `/servers/{id}/webhooks*`).
+
+- **Formats & signing**:
+  - `json`: sends a JSON event payload with `X-NaviServer-Event: <event>` and, when a secret is configured, `X-NaviServer-Signature-256: sha256=<hex>` (HMAC-SHA256 over the raw body).
+  - `discord`: formats the event as a rich Discord Embed ready for Discord webhook URLs.
+- **Bounded retries & delivery log**: Network errors and `5xx` responses are retried asynchronously up to 3 times with backoff. Every delivery is logged as a `WebhookDelivery` (`status_code`, `success`, `attempts`, `error_message`) inspectable via `/deliveries` and testable on demand via `POST .../test`.
+- **Secret handling**: `GET` responses expose `has_secret: bool` and never return the raw `secret`; omitting `secret` on `PUT` preserves the existing value.
+
+#### Supported webhook event catalog
+
+| Event | Trigger | Scope |
+|---|---|---|
+| `server.started` | Server transitions to running state | Global / Server |
+| `server.stopped` | Server stops cleanly | Global / Server |
+| `server.crashed` | Supervised server exits unexpectedly | Global / Server |
+| `backup.completed` | Manual, auto, or scheduled backup succeeds | Global / Server |
+| `backup.failed` | Backup creation or upload fails | Global / Server |
+| `schedule.completed` | Scheduled or manual cron chain completes successfully | Global / Server |
+| `schedule.failed` | Scheduled or manual cron chain fails | Global / Server |
+| `plugin.updated` | Installed plugin package is updated | Global |
+| `auth.login_failed` | Failed login attempt recorded | Global |
+
+### Fase 2 functional requirements
+
+| ID | Requirement | Status | Verification |
+|---|---|---|---|
+| RF-206 | Support per-server 5-field cron schedules with ordered task chains (`send_command`, `power_action`, `create_backup`, `delay`), `only_when_online`, `continue_on_failure`, manual runs, and run history guarded by `schedules.manage`. | Implemented (v3 Fase 2) | Go scheduler/handler tests; Vitest `SchedulesPanel` tests |
+| RF-207 | Support online backups on running servers via `PrepareOnlineBackup`/`FinalizeOnlineBackup` quiesce hooks (and Java fallback) with guaranteed `defer` resume on failure/cancel. | Implemented (v3 Fase 2) | Go backup quiesce & failure-resume unit tests |
+| RF-208 | Support `local` and pure-Go AWS SigV4 `s3` backup storage adapters with admin configuration, connectivity test, redacted secrets (`has_secret_key`), and per-backup `storage_backend` tracking. | Implemented (v3 Fase 2) | Go `httptest` S3 SigV4 adapter & settings handler tests; Vitest Settings UI tests |
+| RF-209 | Dispatch async HMAC-SHA256 (`X-NaviServer-Signature-256`) and Discord Embed webhooks with up to 3 bounded retries, delivery logs, test triggers, and RBAC (`admin` global, `settings.edit` server-scoped). | Implemented (v3 Fase 2) | Go webhook signing/retry/RBAC tests; Vitest `WebhooksPanel` tests |
+
+---
+
+## Planned Roadmap — Fases 3 to 5 (PROPOSED)
+
+The following phases build on the Fase 1 (security/RBAC/audit) and Fase 2 (schedules/online+S3 backups/webhooks) foundations. None of Fases 3–5 are implemented yet.
 
 | Phase | Focus | Planned capabilities | Primary dependencies |
 |---|---|---|---|
-| **Fase 2** | Automation & Schedules | Cron-based per-server schedules (`schedules.manage`), chained tasks (e.g., announce -> stop -> backup -> start), manual trigger, run history, and failure logging into `ActivityLog`. | Fase 1 RBAC (`schedules.manage`), `ActivityLog` |
-| **Fase 3** | Online & S3 Backups + Webhooks | Off-host S3-compatible backup storage (S3/R2/MinIO) with retention sync, online/hot backup strategies (world save-off/flush coordination where supported), and outbound webhooks (Discord, generic HTTP) triggered by server/audit/backup events. | Fase 1 `ActivityLog`, encrypted credential storage |
-| **Fase 4** | Execution & Access Expansion | Rootless Podman container executor completion and runtime certification (G-03 gate from [game platform](../02-architecture/game-platform.md)), embedded SFTP server bound to `files.read`/`files.write` RBAC and personal credentials, and optional managed tunnels for NAT/remote access without exposing raw LAN ports. | Fase 1 RBAC & API keys, G-03 container gate |
-| **Fase 5** | Ecosystem & Polish | Machine-readable OpenAPI 3.x specification generated/verified against `contracts.md`, full UI internationalization (`i18n`), and `naviserver-cli` parity for API keys, sessions, 2FA, audit logs, and schedules. | Stable v3 HTTP contracts |
+| **Fase 3** | Execution & Access Expansion | Rootless Podman container executor completion and runtime certification (G-03 gate from [game platform](../02-architecture/game-platform.md)), embedded SFTP server bound to `files.read`/`files.write` RBAC and personal credentials, and optional managed tunnels for NAT/remote access without exposing raw LAN ports. | Fase 1 RBAC & API keys, G-03 container gate |
+| **Fase 4** | Ecosystem & Polish | Machine-readable OpenAPI 3.x specification generated/verified against `contracts.md`, full UI internationalization (`i18n`), and `naviserver-cli` parity for API keys, sessions, 2FA, audit logs, schedules, and webhooks. | Stable v3 HTTP contracts |
+| **Fase 5** | Scale & Hardening | Optional S3 multipart uploads for multi-gigabyte archives, audit/delivery log retention pruning policies, and envelope encryption / external secret-store integration for secrets at rest in `manager.db`. | Fase 1 & Fase 2 persistence models |
 
 ## Related documentation
 
 - [ADR-005 — Security, RBAC, and audit trail](../02-architecture/adr/005-security-rbac-and-audit.md)
-- [Technical contracts — Auth, 2FA, Sessions, API Keys, RBAC, Audit Logs](../02-architecture/contracts.md)
+- [ADR-006 — Scheduler, online/S3 backups, and webhooks](../02-architecture/adr/006-scheduler-webhooks-and-backup-adapters.md)
+- [Technical contracts — Auth, 2FA, Sessions, API Keys, RBAC, Audit Logs, Schedules, Backups, Webhooks](../02-architecture/contracts.md)
+- [Plugin architecture — Online backup quiesce hooks](../02-architecture/plugins.md)
 - [Functionality baseline](index.md)
-- [Development and security testing guide](../04-quality-operations/development.md)
+- [Development and testing guide](../04-quality-operations/development.md)
 - [Configuration guide](../../wiki/configuration.md)
 - [CLI reference](../../wiki/cli.md)

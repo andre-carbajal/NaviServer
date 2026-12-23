@@ -45,6 +45,8 @@ naviserver-cli backup list [serverId]
 naviserver-cli backup delete <name>
 ```
 
+`naviserver-cli backup create` works for both stopped and running servers (online backups automatically quiesce world saves and resume via `defer`). Backups are written to the active storage backend (`local` or `s3`) configured in Settings.
+
 Restore backup to an existing server:
 
 ```bash
@@ -98,12 +100,62 @@ naviserver-cli user permissions set <user-id> --server <server-id> --power <true
 
 > Note: Legacy `--power` / `--console` flags remain supported for backward compatibility and sync with granular RBAC permissions on the server.
 
+## Automating Schedules, S3 Backup Storage, and Webhooks via API
+
+Dedicated `naviserver-cli` subcommands for schedules, S3 storage, and webhooks are planned for a future CLI parity pass; in the meantime, all Fase 2 endpoints are directly scriptable with `curl` using either a scoped personal API key (`Authorization: Bearer nvs_...`) or the admin CLI token (`X-NaviServer-Client: CLI` + `X-NaviServer-CLI-Token`).
+
+### Schedules (`schedules.manage` or `admin`)
+
+```bash
+# List schedules for a server
+curl -H "Authorization: Bearer nvs_<your-key>" \
+  http://localhost:23008/servers/<serverId>/schedules
+
+# Trigger a schedule manually (returns 202 Accepted)
+curl -X POST -H "Authorization: Bearer nvs_<your-key>" \
+  http://localhost:23008/servers/<serverId>/schedules/<scheduleId>/run
+
+# Inspect recent runs
+curl -H "Authorization: Bearer nvs_<your-key>" \
+  http://localhost:23008/servers/<serverId>/schedules/<scheduleId>/runs
+```
+
+### Backup storage (`admin` only)
+
+```bash
+# Inspect current backup storage settings (secret_access_key is never returned; only has_secret_key)
+curl -H "Authorization: Bearer nvs_<admin-key>" \
+  http://localhost:23008/settings/backup-storage
+
+# Test configured S3/local storage connectivity
+curl -X POST -H "Authorization: Bearer nvs_<admin-key>" \
+  http://localhost:23008/settings/backup-storage/test
+```
+
+### Webhooks (`admin` for `/webhooks*`; `settings.edit` or `admin` for `/servers/{id}/webhooks*`)
+
+```bash
+# List global webhooks
+curl -H "Authorization: Bearer nvs_<admin-key>" \
+  http://localhost:23008/webhooks
+
+# Send a test delivery to a server webhook
+curl -X POST -H "Authorization: Bearer nvs_<your-key>" \
+  http://localhost:23008/servers/<serverId>/webhooks/<webhookId>/test
+
+# Inspect delivery history
+curl -H "Authorization: Bearer nvs_<your-key>" \
+  http://localhost:23008/servers/<serverId>/webhooks/<webhookId>/deliveries
+```
+
 ## Upcoming CLI commands (planned)
 
-The following CLI subcommands are planned for future v3 releases (Fase 2–5) to achieve full parity with the v3 HTTP API:
+The following CLI subcommands are planned for future v3 releases to achieve full `naviserver-cli` parity with the v3 HTTP API:
 
 - `naviserver-cli auth api-key list|create|revoke` — manage `nvs_` personal API keys and authenticate `naviserver-cli` with `--api-key` / `NAVISERVER_API_KEY`.
 - `naviserver-cli auth sessions list|revoke` — inspect and revoke active `jti` sessions.
 - `naviserver-cli user permissions set --permissions <comma-separated-keys>` — assign granular RBAC keys directly from the CLI.
 - `naviserver-cli audit list [--server <id>] [--action <action>] [--actor <user>]` — query `ActivityLog` entries from the terminal.
-- `naviserver-cli schedule ...` — manage Fase 2 cron schedules.
+- `naviserver-cli schedule list|create|run|runs|delete` — manage Fase 2 cron schedules directly from the CLI.
+- `naviserver-cli settings backup-storage get|set|test` — configure and test S3/local backup storage from the CLI.
+- `naviserver-cli webhook list|create|test|deliveries|delete` — manage global and server-scoped webhooks from the CLI.
