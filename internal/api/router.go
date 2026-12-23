@@ -20,14 +20,16 @@ import (
 )
 
 type Server struct {
-	Manager       *server.Manager
-	Supervisor    *runner.Supervisor
-	Store         *storage.GormStore
-	HubManager    *ws.HubManager
-	BackupManager *backup.Manager
-	AddonsManager *addons.Manager
-	UploadManager *upload.Manager
-	Config        *config.Config
+	Manager         *server.Manager
+	Supervisor      *runner.Supervisor
+	Store           *storage.GormStore
+	HubManager      *ws.HubManager
+	BackupManager   *backup.Manager
+	AddonsManager   *addons.Manager
+	UploadManager   *upload.Manager
+	Config          *config.Config
+	RateLimiter     *RateLimiter
+	RateLimitConfig *RateLimitConfig
 }
 
 func NewAPIServer(
@@ -97,6 +99,7 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	baseHandler := handlers.NewBaseHandler(api.Manager, api.Supervisor, api.Store, api.HubManager, api.BackupManager, api.AddonsManager, api.Config)
 
 	authHandler := &handlers.AuthHandler{BaseHandler: baseHandler}
+	auditHandler := &handlers.AuditHandler{BaseHandler: baseHandler}
 	serverHandler := &handlers.ServerHandler{BaseHandler: baseHandler}
 	filesHandler := &handlers.FilesHandler{BaseHandler: baseHandler}
 	backupHandler := &handlers.BackupHandler{BaseHandler: baseHandler}
@@ -112,12 +115,29 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 		UploadManager: api.UploadManager,
 	}
 
-	mux.HandleFunc("POST /auth/login", authHandler.HandleLogin)
+	rl := api.RateLimiter
+	if rl == nil {
+		rl = NewRateLimiter()
+	}
+	rlCfg := DefaultRateLimitConfig()
+	if api.RateLimitConfig != nil {
+		rlCfg = *api.RateLimitConfig
+	}
+	trustProxy := api.Config != nil && api.Config.API.TrustProxy
+	rateLimitAuth := func(bucket string, h http.HandlerFunc) http.Handler {
+		return rl.Middleware(bucket, rlCfg.Auth, trustProxy, h)
+	}
+	rateLimitPublic := func(bucket string, h http.HandlerFunc) http.Handler {
+		return rl.Middleware(bucket, rlCfg.Public, trustProxy, h)
+	}
+
+	mux.Handle("POST /auth/login", rateLimitAuth("auth:login", authHandler.HandleLogin))
 	mux.HandleFunc("POST /auth/logout", authHandler.HandleLogout)
-	mux.HandleFunc("POST /auth/setup", authHandler.HandleSetup)
+	mux.Handle("POST /auth/setup", rateLimitAuth("auth:setup", authHandler.HandleSetup))
 	mux.HandleFunc("GET /auth/setup", authHandler.HandleCheckSetup)
-	mux.HandleFunc("POST /public-links/{token}/access", linksHandler.HandleAccessPublicLink)
-	mux.HandleFunc("GET /public-links/{token}", linksHandler.HandleGetPublicServerInfo)
+	mux.Handle("POST /auth/2fa/verify", rateLimitAuth("auth:2fa:verify", authHandler.Handle2FAVerify))
+	mux.Handle("POST /public-links/{token}/access", rateLimitPublic("public:access", linksHandler.HandleAccessPublicLink))
+	mux.Handle("GET /public-links/{token}", rateLimitPublic("public:info", linksHandler.HandleGetPublicServerInfo))
 
 	protect := func(h http.HandlerFunc, role string) http.Handler {
 		return api.AuthMiddleware(h, role, api.Config.JWTSecret)
@@ -154,6 +174,18 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("DELETE /public-links/{token}", protect(linksHandler.HandleDeletePublicLink, ""))
 
 	mux.Handle("GET /auth/me", protect(authHandler.HandleMe, ""))
+	mux.Handle("GET /auth/2fa/status", protect(authHandler.Handle2FAStatus, ""))
+	mux.Handle("POST /auth/2fa/setup", protect(authHandler.Handle2FASetup, ""))
+	mux.Handle("POST /auth/2fa/enable", protect(authHandler.Handle2FAEnable, ""))
+	mux.Handle("POST /auth/2fa/disable", protect(authHandler.Handle2FADisable, ""))
+	mux.Handle("GET /auth/sessions", protect(authHandler.HandleListSessions, ""))
+	mux.Handle("DELETE /auth/sessions/{id}", protect(authHandler.HandleRevokeSession, ""))
+	mux.Handle("GET /auth/api-keys", protect(authHandler.HandleListAPIKeys, ""))
+	mux.Handle("POST /auth/api-keys", protect(authHandler.HandleCreateAPIKey, ""))
+	mux.Handle("DELETE /auth/api-keys/{id}", protect(authHandler.HandleDeleteAPIKey, ""))
+
+	mux.Handle("GET /audit-logs", protect(auditHandler.HandleListAuditLogs, "admin"))
+	mux.Handle("GET /servers/{id}/audit-logs", protect(auditHandler.HandleListServerAuditLogs, ""))
 	mux.Handle("POST /uploads", protect(uploadHandler.HandleCreate, ""))
 	mux.Handle("GET /uploads/{id}", protect(uploadHandler.HandleGet, ""))
 	mux.Handle("PUT /uploads/{id}/chunk", protect(uploadHandler.HandleChunk, ""))
@@ -178,14 +210,14 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 		getServerAPI.ServeHTTP(w, r)
 	})
 	mux.Handle("GET /servers/{id}/stats", protect(serverHandler.HandleGetServerStats, ""))
-	mux.Handle("GET /servers/{id}/settings", protect(serverHandler.HandleGetServerSettings, "admin"))
-	mux.Handle("PUT /servers/{id}/settings", protect(serverHandler.HandleUpdateServerSettings, "admin"))
-	mux.Handle("PUT /servers/{id}/auto-backup", protect(serverHandler.HandleUpdateServerAutoBackup, "admin"))
+	mux.Handle("GET /servers/{id}/settings", protect(serverHandler.HandleGetServerSettings, ""))
+	mux.Handle("PUT /servers/{id}/settings", protect(serverHandler.HandleUpdateServerSettings, ""))
+	mux.Handle("PUT /servers/{id}/auto-backup", protect(serverHandler.HandleUpdateServerAutoBackup, ""))
 	mux.Handle("GET /servers/{id}/version-options", protect(serverHandler.HandleGetVersionOptions, "admin"))
 	mux.Handle("POST /servers/{id}/version-update", protect(serverHandler.HandleUpdateServerVersion, "admin"))
 	mux.HandleFunc("GET /servers/{id}/icon", serverHandler.HandleGetServerIcon)
 	mux.Handle("POST /servers/{id}/icon", protect(serverHandler.HandleUploadServerIcon, "admin"))
-	mux.Handle("PUT /servers/{id}", protect(serverHandler.HandleUpdateServer, "admin"))
+	mux.Handle("PUT /servers/{id}", protect(serverHandler.HandleUpdateServer, ""))
 	mux.Handle("DELETE /servers/{id}", protect(serverHandler.HandleDeleteServer, "admin"))
 
 	mux.Handle("GET /servers/{id}/files", protect(filesHandler.HandleListFiles, ""))
@@ -241,6 +273,7 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("GET /users", protect(usersHandler.HandleListUsers, "admin"))
 	mux.Handle("POST /users", protect(usersHandler.HandleCreateUser, "admin"))
 	mux.Handle("PUT /users/permissions", protect(usersHandler.HandleUpdatePermissions, "admin"))
+	mux.Handle("PUT /users/{id}/permissions", protect(usersHandler.HandleUpdatePermissions, "admin"))
 	mux.Handle("GET /users/{id}/permissions", protect(usersHandler.HandleGetPermissions, "admin"))
 	mux.Handle("DELETE /users/{id}", protect(usersHandler.HandleDeleteUser, "admin"))
 	mux.Handle("PUT /users/{id}/password", protect(usersHandler.HandleUpdatePassword, ""))

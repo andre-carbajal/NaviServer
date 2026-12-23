@@ -241,17 +241,22 @@ func (h *Hub) Broadcast(message []byte) {
 }
 
 func (h *Hub) ServeWs(w http.ResponseWriter, r *http.Request) {
+	h.ServeWsWithWritePermission(w, r, true)
+}
+
+func (h *Hub) ServeWsWithWritePermission(w http.ResponseWriter, r *http.Request, canWrite bool) {
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Println(err)
 		return
 	}
 	client := &Client{
-		hub:     h,
-		conn:    conn,
-		send:    make(chan []byte, 256),
-		control: make(chan []byte, 4),
-		replay:  nil,
+		hub:      h,
+		conn:     conn,
+		canWrite: canWrite,
+		send:     make(chan []byte, 256),
+		control:  make(chan []byte, 4),
+		replay:   nil,
 	}
 
 	go client.writePump()

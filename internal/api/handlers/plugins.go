@@ -70,6 +70,7 @@ func (h *PluginHandler) Management(w http.ResponseWriter, r *http.Request) {
 			pluginError(w, err)
 			return
 		}
+		h.recordAudit(r, "plugin.uninstall", "plugin", id, "", nil)
 		w.WriteHeader(204)
 	case r.Method == "PUT":
 		var body struct {
@@ -97,6 +98,10 @@ func (h *PluginHandler) Management(w http.ResponseWriter, r *http.Request) {
 				pluginError(w, err)
 				return
 			}
+			h.recordAudit(r, "plugin.install", "plugin", record.Manifest.ID, "", map[string]any{
+				"repository": body.Repository,
+				"version":    record.Version,
+			})
 			pluginJSON(w, record)
 		} else {
 			record, err := manager.Update(r.Context(), id, body.Version)

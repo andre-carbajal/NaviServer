@@ -25,7 +25,7 @@ func (h *AddonsHandler) ensureManager(w http.ResponseWriter) bool {
 }
 
 func (h *AddonsHandler) canManageAddons(w http.ResponseWriter, r *http.Request, serverID string) bool {
-	if !h.checkPermission(r, serverID, func(p *domain.Permission) bool { return p.CanViewConsole }) {
+	if !h.hasPermission(r, serverID, domain.PermAddonsManage) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return false
 	}

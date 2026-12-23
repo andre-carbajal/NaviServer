@@ -63,10 +63,13 @@ var ErrStalePluginConfiguration = errors.New("plugin configuration changed; relo
 var ErrPluginConfigurationConflict = errors.New("legacy and plugin configuration values conflict")
 
 type User struct {
-	ID       string `gorm:"primaryKey"`
-	Username string `gorm:"uniqueIndex"`
-	Password string
-	Role     string
+	ID            string `gorm:"primaryKey"`
+	Username      string `gorm:"uniqueIndex"`
+	Password      string
+	Role          string
+	TOTPEnabled   bool   `gorm:"not null;default:false"`
+	TOTPSecret    string `gorm:"not null;default:''"`
+	RecoveryCodes string `gorm:"not null;default:''"`
 }
 
 type Permission struct {
@@ -74,6 +77,7 @@ type Permission struct {
 	ServerID        string `gorm:"primaryKey"`
 	CanViewConsole  bool
 	CanControlPower bool
+	Permissions     string `gorm:"not null;default:''"`
 }
 
 type PublicLink struct {
@@ -149,7 +153,7 @@ func NewGormStore(path string) (*GormStore, error) {
 		return nil, err
 	}
 
-	err = db.AutoMigrate(&Server{}, &Setting{}, &PluginConfiguration{}, &User{}, &Permission{}, &PublicLink{}, &Backup{}, &PluginInventory{}, &OperationRecord{}, &OperationIdempotencyRecord{}, &ContainerExecutionRecord{})
+	err = db.AutoMigrate(&Server{}, &Setting{}, &PluginConfiguration{}, &User{}, &Permission{}, &PublicLink{}, &Backup{}, &PluginInventory{}, &OperationRecord{}, &OperationIdempotencyRecord{}, &ContainerExecutionRecord{}, &UserSession{}, &UserAPIKey{}, &ActivityLogRecord{})
 	if err != nil {
 		return nil, fmt.Errorf("error migrating database: %w", err)
 	}
@@ -158,6 +162,9 @@ func NewGormStore(path string) (*GormStore, error) {
 
 	if err := store.initDefaultSettings(); err != nil {
 		return nil, fmt.Errorf("error initializing settings: %w", err)
+	}
+	if err := store.migrateLegacyPermissions(); err != nil {
+		return nil, fmt.Errorf("error migrating legacy permissions: %w", err)
 	}
 
 	return store, nil
@@ -467,13 +474,42 @@ func (s *GormStore) SetPortRange(start, end int) error {
 }
 
 func (s *GormStore) CreateUser(user *domain.User) error {
+	recoveryJSON := ""
+	if len(user.RecoveryCodes) > 0 {
+		if b, err := json.Marshal(user.RecoveryCodes); err == nil {
+			recoveryJSON = string(b)
+		}
+	}
 	gormUser := &User{
-		ID:       user.ID,
-		Username: user.Username,
-		Password: user.Password,
-		Role:     user.Role,
+		ID:            user.ID,
+		Username:      user.Username,
+		Password:      user.Password,
+		Role:          user.Role,
+		TOTPEnabled:   user.TOTPEnabled,
+		TOTPSecret:    user.TOTPSecret,
+		RecoveryCodes: recoveryJSON,
 	}
 	return s.db.Create(gormUser).Error
+}
+
+func toDomainUser(gormUser User, includeSecrets bool) *domain.User {
+	u := &domain.User{
+		ID:          gormUser.ID,
+		Username:    gormUser.Username,
+		Role:        gormUser.Role,
+		TOTPEnabled: gormUser.TOTPEnabled,
+	}
+	if includeSecrets {
+		u.Password = gormUser.Password
+		u.TOTPSecret = gormUser.TOTPSecret
+		if gormUser.RecoveryCodes != "" {
+			var codes []string
+			if err := json.Unmarshal([]byte(gormUser.RecoveryCodes), &codes); err == nil {
+				u.RecoveryCodes = codes
+			}
+		}
+	}
+	return u
 }
 
 func (s *GormStore) GetUserByUsername(username string) (*domain.User, error) {
@@ -485,12 +521,7 @@ func (s *GormStore) GetUserByUsername(username string) (*domain.User, error) {
 		}
 		return nil, err
 	}
-	return &domain.User{
-		ID:       gormUser.ID,
-		Username: gormUser.Username,
-		Password: gormUser.Password,
-		Role:     gormUser.Role,
-	}, nil
+	return toDomainUser(gormUser, true), nil
 }
 
 func (s *GormStore) GetUserByID(id string) (*domain.User, error) {
@@ -502,12 +533,7 @@ func (s *GormStore) GetUserByID(id string) (*domain.User, error) {
 		}
 		return nil, err
 	}
-	return &domain.User{
-		ID:       gormUser.ID,
-		Username: gormUser.Username,
-		Password: gormUser.Password,
-		Role:     gormUser.Role,
-	}, nil
+	return toDomainUser(gormUser, true), nil
 }
 
 func (s *GormStore) ListUsers() ([]domain.User, error) {
@@ -517,11 +543,7 @@ func (s *GormStore) ListUsers() ([]domain.User, error) {
 	}
 	var users []domain.User
 	for _, u := range gormUsers {
-		users = append(users, domain.User{
-			ID:       u.ID,
-			Username: u.Username,
-			Role:     u.Role,
-		})
+		users = append(users, *toDomainUser(u, false))
 	}
 	return users, nil
 }
@@ -534,6 +556,12 @@ func (s *GormStore) DeleteUser(id string) error {
 		if err := tx.Delete(&Permission{}, "user_id = ?", id).Error; err != nil {
 			return err
 		}
+		if err := tx.Delete(&UserSession{}, "user_id = ?", id).Error; err != nil {
+			return err
+		}
+		if err := tx.Delete(&UserAPIKey{}, "user_id = ?", id).Error; err != nil {
+			return err
+		}
 		return nil
 	})
 }
@@ -543,21 +571,33 @@ func (s *GormStore) UpdatePassword(userID, hashedPassword string) error {
 }
 
 func (s *GormStore) SetPermissions(permissions []domain.Permission) error {
+	if len(permissions) == 0 {
+		return nil
+	}
+	return s.SetUserPermissions(permissions[0].UserID, permissions)
+}
+
+func (s *GormStore) SetUserPermissions(userID string, permissions []domain.Permission) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		if len(permissions) == 0 {
-			return nil
-		}
-		userID := permissions[0].UserID
 		if err := tx.Delete(&Permission{}, "user_id = ?", userID).Error; err != nil {
 			return err
 		}
 
 		for _, p := range permissions {
+			if p.UserID == "" {
+				p.UserID = userID
+			}
+			p.Normalize()
+			rawPerms, err := json.Marshal(p.Permissions)
+			if err != nil {
+				return err
+			}
 			gormPerm := Permission{
 				UserID:          p.UserID,
 				ServerID:        p.ServerID,
 				CanViewConsole:  p.CanViewConsole,
 				CanControlPower: p.CanControlPower,
+				Permissions:     string(rawPerms),
 			}
 			if err := tx.Save(&gormPerm).Error; err != nil {
 				return err
@@ -572,14 +612,22 @@ func (s *GormStore) GetPermissions(userID string) ([]domain.Permission, error) {
 	if err := s.db.Where("user_id = ?", userID).Find(&gormPerms).Error; err != nil {
 		return nil, err
 	}
-	var perms []domain.Permission
+	perms := make([]domain.Permission, 0, len(gormPerms))
 	for _, p := range gormPerms {
-		perms = append(perms, domain.Permission{
+		dp := domain.Permission{
 			UserID:          p.UserID,
 			ServerID:        p.ServerID,
 			CanViewConsole:  p.CanViewConsole,
 			CanControlPower: p.CanControlPower,
-		})
+		}
+		if p.Permissions != "" {
+			var list []string
+			if err := json.Unmarshal([]byte(p.Permissions), &list); err == nil {
+				dp.Permissions = list
+			}
+		}
+		dp.Normalize()
+		perms = append(perms, dp)
 	}
 	return perms, nil
 }
@@ -657,8 +705,16 @@ func (s *GormStore) ListBackups(serverID, userID, role string) ([]domain.Backup,
 		Joins("left join servers on backups.server_id = servers.id")
 
 	if role != "admin" {
-		var permittedServerIDs []string
-		s.db.Model(&Permission{}).Where("user_id = ? AND can_control_power = ?", userID, true).Pluck("server_id", &permittedServerIDs)
+		perms, err := s.GetPermissions(userID)
+		if err != nil {
+			return nil, err
+		}
+		permittedServerIDs := make([]string, 0, len(perms))
+		for _, p := range perms {
+			if p.Has(domain.PermBackupsRead) || p.Has(domain.PermBackupsManage) {
+				permittedServerIDs = append(permittedServerIDs, p.ServerID)
+			}
+		}
 
 		if serverID != "" {
 			isPermitted := false
@@ -673,6 +729,9 @@ func (s *GormStore) ListBackups(serverID, userID, role string) ([]domain.Backup,
 			}
 			query = query.Where("backups.server_id = ?", serverID)
 		} else {
+			if len(permittedServerIDs) == 0 {
+				return []domain.Backup{}, nil
+			}
 			query = query.Where("backups.server_id IN ?", permittedServerIDs)
 		}
 	} else {

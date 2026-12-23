@@ -71,6 +71,12 @@ func (h *UsersHandler) HandleCreateUser(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	h.recordAudit(r, "user.created", "user", newUser.ID, "", map[string]any{
+		"username": newUser.Username,
+		"role":     newUser.Role,
+	})
+
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(newUser)
 }
@@ -96,6 +102,8 @@ func (h *UsersHandler) HandleDeleteUser(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	h.recordAudit(r, "user.deleted", "user", id, "", nil)
+
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -106,16 +114,32 @@ func (h *UsersHandler) HandleUpdatePermissions(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	pathUserID := r.PathValue("id")
+	targetUserID := pathUserID
 	for i := range req {
-		if req[i].CanViewConsole {
-			req[i].CanControlPower = true
+		if req[i].UserID == "" && pathUserID != "" {
+			req[i].UserID = pathUserID
 		}
+		if targetUserID == "" && req[i].UserID != "" {
+			targetUserID = req[i].UserID
+		}
+		req[i].Normalize()
 	}
 
-	if err := h.Store.SetPermissions(req); err != nil {
+	var err error
+	if targetUserID != "" {
+		err = h.Store.SetUserPermissions(targetUserID, req)
+	} else {
+		err = h.Store.SetPermissions(req)
+	}
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	h.recordAudit(r, "user.permissions_updated", "user", targetUserID, "", map[string]any{
+		"servers_count": len(req),
+	})
 
 	w.WriteHeader(http.StatusOK)
 }
@@ -178,6 +202,8 @@ func (h *UsersHandler) HandleUpdatePassword(w http.ResponseWriter, r *http.Reque
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	h.recordAudit(r, "user.password_updated", "user", id, "", nil)
 
 	w.WriteHeader(http.StatusOK)
 }

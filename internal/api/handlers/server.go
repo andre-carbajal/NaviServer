@@ -55,7 +55,7 @@ func (h *ServerHandler) HandleListServers(w http.ResponseWriter, r *http.Request
 			allowed := make(map[string]bool)
 			permsMap := make(map[string]domain.Permission)
 			for _, p := range perms {
-				if p.CanViewConsole || p.CanControlPower {
+				if p.HasAny() {
 					allowed[p.ServerID] = true
 					permsMap[p.ServerID] = p
 				}
@@ -64,17 +64,15 @@ func (h *ServerHandler) HandleListServers(w http.ResponseWriter, r *http.Request
 			var filtered []domain.Server
 			for _, s := range servers {
 				if allowed[s.ID] {
-					s.Permissions = new(permsMap[s.ID])
+					p := permsMap[s.ID]
+					s.Permissions = &p
 					filtered = append(filtered, s)
 				}
 			}
 			servers = filtered
 		} else {
-			adminPerm := domain.Permission{
-				CanViewConsole:  true,
-				CanControlPower: true,
-			}
 			for i := range servers {
+				adminPerm := domain.AdminPermission(userID, servers[i].ID)
 				servers[i].Permissions = &adminPerm
 			}
 		}
@@ -141,6 +139,12 @@ func (h *ServerHandler) HandleCreateServer(w http.ResponseWriter, r *http.Reques
 		h.Manager.StartCreateServerJob(req.Name, req.Loader, req.LoaderOptions, req.Version, req.RAM, progressChan)
 	}
 
+	h.recordAudit(r, "server.create", "server", req.RequestID, "", map[string]any{
+		"name":    req.Name,
+		"loader":  req.Loader,
+		"version": req.Version,
+	})
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
 
@@ -176,12 +180,8 @@ func (h *ServerHandler) HandleGetServer(w http.ResponseWriter, r *http.Request) 
 		userID := claims["id"]
 
 		if role == "admin" {
-			srv.Permissions = &domain.Permission{
-				UserID:          userID,
-				ServerID:        srv.ID,
-				CanViewConsole:  true,
-				CanControlPower: true,
-			}
+			adminPerm := domain.AdminPermission(userID, srv.ID)
+			srv.Permissions = &adminPerm
 		} else {
 			perms, err := h.Store.GetPermissions(userID)
 			if err != nil {
@@ -192,12 +192,13 @@ func (h *ServerHandler) HandleGetServer(w http.ResponseWriter, r *http.Request) 
 			var userPerm *domain.Permission
 			for _, p := range perms {
 				if p.ServerID == srv.ID {
-					userPerm = new(p)
+					cp := p
+					userPerm = &cp
 					break
 				}
 			}
 
-			if userPerm == nil {
+			if userPerm == nil || !userPerm.HasAny() {
 				http.Error(w, "Forbidden", http.StatusForbidden)
 				return
 			}
@@ -212,6 +213,10 @@ func (h *ServerHandler) HandleUpdateServer(w http.ResponseWriter, r *http.Reques
 	id := r.PathValue("id")
 	if id == "" {
 		http.Error(w, "Missing ID", http.StatusBadRequest)
+		return
+	}
+	if r.Context().Value(domain.UserContextKey) != nil && !h.hasPermission(r, id, domain.PermSettingsEdit) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 
@@ -251,6 +256,10 @@ func (h *ServerHandler) HandleUpdateServerAutoBackup(w http.ResponseWriter, r *h
 	id := r.PathValue("id")
 	if id == "" {
 		http.Error(w, "Missing ID", http.StatusBadRequest)
+		return
+	}
+	if r.Context().Value(domain.UserContextKey) != nil && !h.hasPermission(r, id, domain.PermSettingsEdit) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 
@@ -308,6 +317,10 @@ func (h *ServerHandler) HandleGetServerSettings(w http.ResponseWriter, r *http.R
 		http.Error(w, "Missing ID", http.StatusBadRequest)
 		return
 	}
+	if r.Context().Value(domain.UserContextKey) != nil && !h.hasPermission(r, id, domain.PermSettingsEdit) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
 
 	settings, err := h.Manager.GetServerSettings(id)
 	if err != nil {
@@ -327,6 +340,10 @@ func (h *ServerHandler) HandleUpdateServerSettings(w http.ResponseWriter, r *htt
 	id := r.PathValue("id")
 	if id == "" {
 		http.Error(w, "Missing ID", http.StatusBadRequest)
+		return
+	}
+	if r.Context().Value(domain.UserContextKey) != nil && !h.hasPermission(r, id, domain.PermSettingsEdit) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 
@@ -630,6 +647,10 @@ func (h *ServerHandler) HandleDeleteServer(w http.ResponseWriter, r *http.Reques
 		h.HubManager.RemoveHub(id)
 	}
 
+	h.recordAudit(r, "server.delete", "server", id, id, map[string]any{
+		"name": srv.Name,
+	})
+
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -646,9 +667,7 @@ func (h *ServerHandler) HandleStartServer(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if !h.checkPermission(r, id, func(p *domain.Permission) bool {
-		return p.CanControlPower || p.CanViewConsole
-	}) {
+	if !h.hasPermission(r, id, domain.PermPowerControl) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -656,6 +675,8 @@ func (h *ServerHandler) HandleStartServer(w http.ResponseWriter, r *http.Request
 		writeServerStartError(w, fmt.Sprintf("Error starting: %v", err), err)
 		return
 	}
+
+	h.recordAudit(r, "server.start", "server", id, id, nil)
 
 	w.Write([]byte(`{"status": "started"}`))
 }
@@ -673,7 +694,7 @@ func (h *ServerHandler) HandleAcceptJavaEULA(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "Explicit EULA acceptance is required", http.StatusBadRequest)
 		return
 	}
-	if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanViewConsole }) {
+	if !h.hasAnyPermission(r, id, domain.PermConsoleWrite, domain.PermSettingsEdit) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -717,9 +738,7 @@ func (h *ServerHandler) HandleStopServer(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if !h.checkPermission(r, id, func(p *domain.Permission) bool {
-		return p.CanControlPower || p.CanViewConsole
-	}) {
+	if !h.hasPermission(r, id, domain.PermPowerControl) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -727,6 +746,7 @@ func (h *ServerHandler) HandleStopServer(w http.ResponseWriter, r *http.Request)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	h.recordAudit(r, "server.stop", "server", id, id, nil)
 	w.Write([]byte(`{"status": "stopping"}`))
 }
 
@@ -737,9 +757,7 @@ func (h *ServerHandler) HandleRestartServer(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if !h.checkPermission(r, id, func(p *domain.Permission) bool {
-		return p.CanControlPower || p.CanViewConsole
-	}) {
+	if !h.hasPermission(r, id, domain.PermPowerControl) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -748,6 +766,8 @@ func (h *ServerHandler) HandleRestartServer(w http.ResponseWriter, r *http.Reque
 		writeServerStartError(w, err.Error(), err)
 		return
 	}
+
+	h.recordAudit(r, "server.restart", "server", id, id, nil)
 
 	w.Write([]byte(`{"status": "restarting"}`))
 }
@@ -759,9 +779,7 @@ func (h *ServerHandler) HandleKillServer(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if !h.checkPermission(r, id, func(p *domain.Permission) bool {
-		return p.CanControlPower || p.CanViewConsole
-	}) {
+	if !h.hasPermission(r, id, domain.PermPowerControl) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -770,6 +788,8 @@ func (h *ServerHandler) HandleKillServer(w http.ResponseWriter, r *http.Request)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	h.recordAudit(r, "server.kill", "server", id, id, nil)
 
 	w.Write([]byte(`{"status": "killed"}`))
 }
@@ -858,7 +878,7 @@ func (h *ServerHandler) HandleBackupServer(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanControlPower }) {
+	if !h.hasPermission(r, id, domain.PermBackupsManage) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -908,6 +928,10 @@ func (h *ServerHandler) HandleBackupServer(w http.ResponseWriter, r *http.Reques
 	}()
 
 	h.BackupManager.StartBackupJob(id, req.Name, req.RequestID, userID, progressChan)
+
+	h.recordAudit(r, "backup.create", "backup", req.Name, id, map[string]any{
+		"request_id": req.RequestID,
+	})
 
 	response := map[string]string{
 		"status": "creating",

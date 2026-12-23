@@ -27,9 +27,7 @@ func (h *BackupHandler) HandleUploadBackup(w http.ResponseWriter, r *http.Reques
 	serverID := r.FormValue("serverId")
 
 	if serverID != "" {
-		if !h.checkPermission(r, serverID, func(p *domain.Permission) bool {
-			return p.CanControlPower
-		}) {
+		if !h.hasPermission(r, serverID, domain.PermBackupsManage) {
 			http.Error(w, "Forbidden: No permission to manage backups for this server", http.StatusForbidden)
 			return
 		}
@@ -46,6 +44,8 @@ func (h *BackupHandler) HandleUploadBackup(w http.ResponseWriter, r *http.Reques
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	h.recordAudit(r, "backup.create", "backup", handler.Filename, serverID, map[string]any{"upload": true})
 
 	w.WriteHeader(http.StatusCreated)
 }
@@ -73,7 +73,6 @@ func (h *BackupHandler) HandleDownloadBackup(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		role := claims["role"]
-		userID := claims["id"]
 
 		if role != "admin" {
 			if backup.ServerID == "" {
@@ -81,24 +80,13 @@ func (h *BackupHandler) HandleDownloadBackup(w http.ResponseWriter, r *http.Requ
 				return
 			}
 
-			perms, err := h.Store.GetPermissions(userID)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+			if !h.hasAnyPermission(r, backup.ServerID, domain.PermBackupsRead, domain.PermBackupsManage) {
+				http.Error(w, "Forbidden: No permission to view backups for this server", http.StatusForbidden)
 				return
 			}
-
-			allowed := false
-			for _, p := range perms {
-				if p.ServerID == backup.ServerID && p.CanControlPower {
-					allowed = true
-					break
-				}
-			}
-
-			if !allowed {
-				http.Error(w, "Forbidden: No permission to manage backups for this server", http.StatusForbidden)
-				return
-			}
+		} else if !h.hasAPIKeyScope(r, domain.PermBackupsRead) && !h.hasAPIKeyScope(r, domain.PermBackupsManage) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
 		}
 	}
 	path, err := h.BackupManager.GetBackupFilePath(name)
@@ -134,7 +122,6 @@ func (h *BackupHandler) HandleDeleteBackup(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		role := claims["role"]
-		userID := claims["id"]
 
 		if role != "admin" {
 			if backup.ServerID == "" {
@@ -142,30 +129,25 @@ func (h *BackupHandler) HandleDeleteBackup(w http.ResponseWriter, r *http.Reques
 				return
 			}
 
-			perms, err := h.Store.GetPermissions(userID)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-
-			allowed := false
-			for _, p := range perms {
-				if p.ServerID == backup.ServerID && p.CanControlPower {
-					allowed = true
-					break
-				}
-			}
-
-			if !allowed {
+			if !h.hasPermission(r, backup.ServerID, domain.PermBackupsManage) {
 				http.Error(w, "Forbidden: No permission to manage backups for this server", http.StatusForbidden)
 				return
 			}
+		} else if !h.hasAPIKeyScope(r, domain.PermBackupsManage) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
 		}
 	}
 	if err := h.BackupManager.DeleteBackup(name); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	backupServerID := ""
+	if backup != nil {
+		backupServerID = backup.ServerID
+	}
+	h.recordAudit(r, "backup.delete", "backup", name, backupServerID, nil)
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -193,7 +175,6 @@ func (h *BackupHandler) HandleRestoreBackup(w http.ResponseWriter, r *http.Reque
 	if userCtx != nil {
 		claims := userCtx.(map[string]string)
 		role := claims["role"]
-		userID := claims["id"]
 
 		if role != "admin" {
 			backup, err := h.Store.GetBackupByName(name)
@@ -207,34 +188,13 @@ func (h *BackupHandler) HandleRestoreBackup(w http.ResponseWriter, r *http.Reque
 				return
 			}
 
-			perms, err := h.Store.GetPermissions(userID)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-
-			allowed := false
-			for _, p := range perms {
-				if p.ServerID == backup.ServerID && p.CanControlPower {
-					allowed = true
-					break
-				}
-			}
-
-			if !allowed {
+			if !h.hasPermission(r, backup.ServerID, domain.PermBackupsManage) {
 				http.Error(w, "Forbidden: No permission for this backup", http.StatusForbidden)
 				return
 			}
 
 			if req.TargetServerID != "" {
-				targetAllowed := false
-				for _, p := range perms {
-					if p.ServerID == req.TargetServerID && p.CanControlPower {
-						targetAllowed = true
-						break
-					}
-				}
-				if !targetAllowed {
+				if !h.hasPermission(r, req.TargetServerID, domain.PermBackupsManage) {
 					http.Error(w, "Forbidden: No permission for target server", http.StatusForbidden)
 					return
 				}
@@ -242,12 +202,20 @@ func (h *BackupHandler) HandleRestoreBackup(w http.ResponseWriter, r *http.Reque
 				http.Error(w, "Only administrators can create new servers from backups", http.StatusForbidden)
 				return
 			}
+		} else if !h.hasAPIKeyScope(r, domain.PermBackupsManage) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
 		}
 	}
 	if err := h.BackupManager.RestoreBackup(name, req.TargetServerID, req.NewServerName, req.NewServerRAM, req.NewServerLoader, req.NewServerVersion); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	h.recordAudit(r, "backup.restore", "backup", name, req.TargetServerID, map[string]any{
+		"target_server_id": req.TargetServerID,
+		"new_server_name":  req.NewServerName,
+	})
 
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte(`{"status": "restored"}`))
@@ -268,7 +236,7 @@ func (h *BackupHandler) HandleListBackupsByServer(w http.ResponseWriter, r *http
 		role = claims["role"]
 		userID = claims["id"]
 	}
-	if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanControlPower }) {
+	if !h.hasAnyPermission(r, id, domain.PermBackupsRead, domain.PermBackupsManage) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}

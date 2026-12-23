@@ -18,15 +18,18 @@ const (
 )
 
 var (
-	newline                = []byte{'\n'}
-	consoleControlPrefix   = []byte("\x00NAVI_CONSOLE_CONTROL:")
-	commandRejectedControl = []byte(`{"type":"command_rejected","message":"Console command not sent: no server process is accepting console input."}`)
+	newline                  = []byte{'\n'}
+	consoleControlPrefix     = []byte("\x00NAVI_CONSOLE_CONTROL:")
+	commandRejectedControl   = []byte(`{"type":"command_rejected","message":"Console command not sent: no server process is accepting console input."}`)
+	commandForbiddenControl  = []byte(`{"type":"command_rejected","message":"Console command not sent: missing console.write permission."}`)
 )
 
 type Client struct {
 	hub *Hub
 
 	conn *websocket.Conn
+
+	canWrite bool
 
 	replay chan []byte
 
@@ -50,6 +53,14 @@ func (c *Client) readPump() {
 				fmt.Printf("error: %v\n", err)
 			}
 			break
+		}
+		if !c.canWrite {
+			control := append(append([]byte(nil), consoleControlPrefix...), commandForbiddenControl...)
+			select {
+			case c.control <- control:
+			default:
+			}
+			continue
 		}
 		if !c.hub.SendCommand(message) {
 			control := append(append([]byte(nil), consoleControlPrefix...), commandRejectedControl...)

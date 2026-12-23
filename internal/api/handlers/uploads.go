@@ -169,16 +169,12 @@ func (h *UploadHandler) HandleDelete(w http.ResponseWriter, r *http.Request) {
 func (h *UploadHandler) authorize(kind upload.Kind, serverID, role string, r *http.Request) error {
 	switch kind {
 	case upload.KindServerFile:
-		if serverID == "" || !h.checkPermission(r, serverID, func(p *domain.Permission) bool {
-			return p.CanViewConsole
-		}) {
+		if serverID == "" || !h.hasPermission(r, serverID, domain.PermFilesWrite) {
 			return upload.ErrForbidden
 		}
 	case upload.KindBackup:
 		if serverID != "" {
-			if !h.checkPermission(r, serverID, func(p *domain.Permission) bool {
-				return p.CanControlPower
-			}) {
+			if !h.hasPermission(r, serverID, domain.PermBackupsManage) {
 				return upload.ErrForbidden
 			}
 		}

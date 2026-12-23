@@ -20,7 +20,7 @@ func (h *FilesHandler) HandleListFiles(w http.ResponseWriter, r *http.Request) {
 		path = "/"
 	}
 
-	if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanViewConsole }) {
+	if !h.hasPermission(r, id, domain.PermFilesRead) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -42,7 +42,7 @@ func (h *FilesHandler) HandleGetFileContent(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanViewConsole }) {
+	if !h.hasPermission(r, id, domain.PermFilesRead) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -64,7 +64,7 @@ func (h *FilesHandler) HandleSaveFileContent(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanViewConsole }) {
+	if !h.hasPermission(r, id, domain.PermFilesWrite) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -79,6 +79,8 @@ func (h *FilesHandler) HandleSaveFileContent(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	h.recordAudit(r, "file.write", "file", path, id, map[string]any{"path": path})
+
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -92,7 +94,7 @@ func (h *FilesHandler) HandleCreateDirectory(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanViewConsole }) {
+	if !h.hasPermission(r, id, domain.PermFilesWrite) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -100,6 +102,8 @@ func (h *FilesHandler) HandleCreateDirectory(w http.ResponseWriter, r *http.Requ
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	h.recordAudit(r, "file.write", "directory", req.Path, id, map[string]any{"path": req.Path})
 
 	w.WriteHeader(http.StatusOK)
 }
@@ -112,7 +116,7 @@ func (h *FilesHandler) HandleDeleteFile(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanViewConsole }) {
+	if !h.hasPermission(r, id, domain.PermFilesWrite) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -120,6 +124,8 @@ func (h *FilesHandler) HandleDeleteFile(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	h.recordAudit(r, "file.delete", "file", path, id, map[string]any{"path": path})
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -137,7 +143,7 @@ func (h *FilesHandler) HandleDownloadFile(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanViewConsole }) {
+	if !h.hasPermission(r, id, domain.PermFilesRead) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -190,7 +196,7 @@ func (h *FilesHandler) HandleUploadFile(w http.ResponseWriter, r *http.Request) 
 		dirPath = "/"
 	}
 
-	if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanViewConsole }) {
+	if !h.hasPermission(r, id, domain.PermFilesWrite) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -217,6 +223,8 @@ func (h *FilesHandler) HandleUploadFile(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	h.recordAudit(r, "file.write", "file", targetPath, id, map[string]any{"path": targetPath, "upload": true})
 
 	w.WriteHeader(http.StatusOK)
 }

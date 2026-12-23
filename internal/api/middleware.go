@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
+	"naviserver/internal/auth"
 	"naviserver/internal/domain"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -17,8 +19,10 @@ func (api *Server) AuthMiddleware(next http.Handler, requiredRole string, secret
 		if r.Header.Get("X-NaviServer-Client") == "CLI" {
 			if api.isValidCLIToken(r.Header.Get("X-NaviServer-CLI-Token")) {
 				ctx := context.WithValue(r.Context(), domain.UserContextKey, map[string]string{
-					"id":   "cli",
-					"role": "admin",
+					"id":        "cli",
+					"username":  "cli",
+					"role":      "admin",
+					"auth_type": "cli",
 				})
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
@@ -37,9 +41,9 @@ func (api *Server) AuthMiddleware(next http.Handler, requiredRole string, secret
 		if tokenString == "" {
 			authHeader := r.Header.Get("Authorization")
 			if authHeader != "" {
-				parts := strings.Split(authHeader, " ")
-				if len(parts) == 2 && parts[0] == "Bearer" {
-					tokenString = parts[1]
+				parts := strings.SplitN(authHeader, " ", 2)
+				if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
+					tokenString = strings.TrimSpace(parts[1])
 				}
 			}
 		}
@@ -50,6 +54,12 @@ func (api *Server) AuthMiddleware(next http.Handler, requiredRole string, secret
 
 		if tokenString == "" {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+
+		// Personal API Key authentication (Authorization: Bearer nvs_...)
+		if strings.HasPrefix(tokenString, "nvs_") {
+			api.authenticateAPIKey(w, r, next, requiredRole, tokenString)
 			return
 		}
 
@@ -71,6 +81,12 @@ func (api *Server) AuthMiddleware(next http.Handler, requiredRole string, secret
 			return
 		}
 
+		// Reject 2FA challenge tokens from accessing authenticated routes.
+		if tokenType, _ := claims["type"].(string); tokenType == "2fa_challenge" {
+			http.Error(w, "Invalid token", http.StatusUnauthorized)
+			return
+		}
+
 		userID, ok := claims["user_id"].(string)
 		if !ok {
 			http.Error(w, "Invalid user ID in token", http.StatusUnauthorized)
@@ -83,6 +99,19 @@ func (api *Server) AuthMiddleware(next http.Handler, requiredRole string, secret
 			return
 		}
 
+		username, _ := claims["username"].(string)
+		jti, _ := claims["jti"].(string)
+
+		// Enforce session revocation when store is available and token carries a jti.
+		if api.Store != nil && jti != "" {
+			revoked, err := api.Store.IsSessionRevoked(jti)
+			if err != nil || revoked {
+				http.Error(w, "Session revoked", http.StatusUnauthorized)
+				return
+			}
+			_ = api.Store.TouchSession(jti, time.Now().UTC())
+		}
+
 		if requiredRole != "" && role != requiredRole {
 			if requiredRole == "admin" && role != "admin" {
 				http.Error(w, "Forbidden", http.StatusForbidden)
@@ -90,13 +119,76 @@ func (api *Server) AuthMiddleware(next http.Handler, requiredRole string, secret
 			}
 		}
 
-		ctx := context.WithValue(r.Context(), domain.UserContextKey, map[string]string{
-			"id":   userID,
-			"role": role,
-		})
+		userMap := map[string]string{
+			"id":        userID,
+			"role":      role,
+			"auth_type": "jwt",
+		}
+		if username != "" {
+			userMap["username"] = username
+		}
+		if jti != "" {
+			userMap["jti"] = jti
+		}
+
+		ctx := context.WithValue(r.Context(), domain.UserContextKey, userMap)
 
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func (api *Server) authenticateAPIKey(w http.ResponseWriter, r *http.Request, next http.Handler, requiredRole string, rawKey string) {
+	if api.Store == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	keyHash := auth.HashAPIKey(rawKey)
+	apiKey, err := api.Store.GetAPIKeyByHash(keyHash)
+	if err != nil || apiKey == nil {
+		http.Error(w, "Invalid API key", http.StatusUnauthorized)
+		return
+	}
+
+	if apiKey.ExpiresAt != nil && time.Now().UTC().After(*apiKey.ExpiresAt) {
+		http.Error(w, "API key expired", http.StatusUnauthorized)
+		return
+	}
+
+	user, err := api.Store.GetUserByID(apiKey.UserID)
+	if err != nil || user == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	if requiredRole == "admin" {
+		if user.Role != "admin" || !apiKeyHasAdminScope(apiKey.Scopes) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+	}
+
+	_ = api.Store.TouchAPIKey(apiKey.ID, time.Now().UTC())
+
+	ctx := context.WithValue(r.Context(), domain.UserContextKey, map[string]string{
+		"id":         user.ID,
+		"username":   user.Username,
+		"role":       user.Role,
+		"auth_type":  "api_key",
+		"api_key_id": apiKey.ID,
+	})
+	ctx = context.WithValue(ctx, domain.APIKeyScopesContextKey, apiKey.Scopes)
+
+	next.ServeHTTP(w, r.WithContext(ctx))
+}
+
+func apiKeyHasAdminScope(scopes []string) bool {
+	for _, s := range scopes {
+		if s == "*" || s == "admin" {
+			return true
+		}
+	}
+	return false
 }
 
 func (api *Server) isValidCLIToken(token string) bool {

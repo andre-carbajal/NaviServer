@@ -29,9 +29,7 @@ func (h *LinksHandler) HandleCreatePublicLink(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if !h.checkPermission(r, req.ServerID, func(p *domain.Permission) bool {
-		return p.CanViewConsole
-	}) {
+	if !h.hasPermission(r, req.ServerID, domain.PermLinksManage) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -70,9 +68,7 @@ func (h *LinksHandler) HandleGetPublicLink(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if !h.checkPermission(r, serverID, func(p *domain.Permission) bool {
-		return p.CanViewConsole
-	}) {
+	if !h.hasPermission(r, serverID, domain.PermLinksManage) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -108,9 +104,7 @@ func (h *LinksHandler) HandleDeletePublicLink(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if !h.checkPermission(r, link.ServerID, func(p *domain.Permission) bool {
-		return p.CanViewConsole
-	}) {
+	if !h.hasPermission(r, link.ServerID, domain.PermLinksManage) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}

@@ -23,11 +23,12 @@ func (h *WSHandler) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if strings.HasPrefix(r.URL.Path, "/ws/servers/") {
-		if !h.checkPermission(r, id, func(p *domain.Permission) bool { return p.CanViewConsole }) {
+		if !h.hasPermission(r, id, domain.PermConsoleRead) {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}
-		h.HubManager.GetHub(id).ServeWs(w, r)
+		canWrite := h.hasPermission(r, id, domain.PermConsoleWrite)
+		h.HubManager.GetHub(id).ServeWsWithWritePermission(w, r, canWrite)
 		return
 	}
 	h.HubManager.GetProgressHub(claims["id"], id).ServeWs(w, r)
