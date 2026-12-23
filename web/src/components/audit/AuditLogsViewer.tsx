@@ -14,25 +14,24 @@ interface AuditLogsViewerProps {
 
 const normalizeAuditResponse = (
   data: AuditLog[] | AuditLogListResponse | null | undefined,
-): { items: AuditLog[]; total: number | null } => {
-  if (!data) return { items: [], total: 0 };
+): { logs: AuditLog[]; total: number | null } => {
+  if (!data) return { logs: [], total: 0 };
   if (Array.isArray(data)) {
-    return { items: data, total: null };
+    return { logs: data, total: null };
   }
-  const items = Array.isArray(data.items) ? data.items : [];
+  const logs = Array.isArray(data.logs) ? data.logs : [];
   return {
-    items,
+    logs,
     total: typeof data.total === 'number' ? data.total : null,
   };
 };
 
-const formatDetails = (details: AuditLog['details']): string => {
-  if (!details) return '-';
-  if (typeof details === 'string') return details;
+const formatMetadata = (metadata: AuditLog['metadata']): string => {
+  if (!metadata || Object.keys(metadata).length === 0) return '-';
   try {
-    return JSON.stringify(details);
+    return JSON.stringify(metadata);
   } catch {
-    return String(details);
+    return String(metadata);
   }
 };
 
@@ -82,7 +81,7 @@ export const AuditLogsViewer: React.FC<AuditLogsViewerProps> = ({
           });
 
       const normalized = normalizeAuditResponse(response.data);
-      setLogs(normalized.items);
+      setLogs(normalized.logs);
       setTotal(normalized.total);
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to load audit logs.'));
@@ -236,10 +235,7 @@ export const AuditLogsViewer: React.FC<AuditLogsViewerProps> = ({
               <tbody>
                 {logs.map((entry) => {
                   const actorLabel =
-                    entry.actor_username ||
-                    entry.actor ||
-                    entry.actor_id ||
-                    'System';
+                    entry.actor_username || entry.actor_user_id || 'System';
                   const resourceLabel =
                     entry.server_id ||
                     (entry.resource_type && entry.resource_id
@@ -248,7 +244,7 @@ export const AuditLogsViewer: React.FC<AuditLogsViewerProps> = ({
                   return (
                     <tr key={entry.id}>
                       <td className="tw:whitespace-nowrap tw:text-xs tw:text-text-muted">
-                        {formatTimestamp(entry.created_at)}
+                        {formatTimestamp(entry.timestamp)}
                       </td>
                       <td className="tw:font-medium">{actorLabel}</td>
                       <td>
@@ -262,10 +258,10 @@ export const AuditLogsViewer: React.FC<AuditLogsViewerProps> = ({
                         </td>
                       )}
                       <td className="tw:font-mono tw:text-xs tw:text-text-muted">
-                        {entry.ip_address || '-'}
+                        {entry.actor_ip || '-'}
                       </td>
                       <td className="tw:max-w-[320px] tw:truncate tw:text-xs tw:text-text-muted">
-                        {formatDetails(entry.details ?? entry.metadata)}
+                        {formatMetadata(entry.metadata)}
                       </td>
                     </tr>
                   );

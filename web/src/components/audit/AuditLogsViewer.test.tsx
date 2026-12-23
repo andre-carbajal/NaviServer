@@ -17,21 +17,26 @@ afterEach(() => {
 });
 
 describe('AuditLogsViewer', () => {
-  it('loads and filters global audit logs', async () => {
+  it('loads and filters global audit logs using backend logs envelope', async () => {
     vi.mocked(api.listAuditLogs).mockResolvedValue({
       data: {
-        items: [
+        logs: [
           {
             id: 'log-1',
+            timestamp: '2026-01-01T12:00:00Z',
+            actor_user_id: 'u-1',
             actor_username: 'admin',
+            actor_ip: '10.0.0.5',
             action: 'server.start',
+            resource_type: 'server',
+            resource_id: 'srv-1',
             server_id: 'srv-1',
-            ip_address: '10.0.0.5',
-            details: 'Started Survival',
-            created_at: '2026-01-01T12:00:00Z',
+            metadata: { server_name: 'Survival' },
           },
         ],
         total: 1,
+        limit: 25,
+        offset: 0,
       },
     } as never);
 
@@ -39,7 +44,8 @@ describe('AuditLogsViewer', () => {
 
     expect(await screen.findByText('server.start')).toBeTruthy();
     expect(screen.getByText('admin')).toBeTruthy();
-    expect(screen.getByText('Started Survival')).toBeTruthy();
+    expect(screen.getByText('10.0.0.5')).toBeTruthy();
+    expect(screen.getByText('{"server_name":"Survival"}')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Action'), {
       target: { value: 'auth.login' },
@@ -65,21 +71,30 @@ describe('AuditLogsViewer', () => {
 
   it('loads server-scoped audit logs when serverId is provided', async () => {
     vi.mocked(api.listServerAuditLogs).mockResolvedValue({
-      data: [
-        {
-          id: 'log-2',
-          actor_username: 'operator',
-          action: 'backup.create',
-          server_id: 'srv-9',
-          ip_address: '192.168.1.2',
-          created_at: '2026-01-02T14:00:00Z',
-        },
-      ],
+      data: {
+        logs: [
+          {
+            id: 'log-2',
+            timestamp: '2026-01-02T14:00:00Z',
+            actor_user_id: 'u-2',
+            actor_username: 'operator',
+            actor_ip: '192.168.1.2',
+            action: 'backup.create',
+            resource_type: 'backup',
+            resource_id: 'b-1',
+            server_id: 'srv-9',
+          },
+        ],
+        total: 1,
+        limit: 25,
+        offset: 0,
+      },
     } as never);
 
     render(<AuditLogsViewer serverId="srv-9" />);
 
     expect(await screen.findByText('backup.create')).toBeTruthy();
+    expect(screen.getByText('192.168.1.2')).toBeTruthy();
     expect(screen.queryByLabelText('Actor')).toBeNull();
     expect(screen.queryByLabelText('Server ID')).toBeNull();
     expect(api.listServerAuditLogs).toHaveBeenCalledWith('srv-9', {

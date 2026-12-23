@@ -90,7 +90,7 @@ export interface User {
   id: string;
   username: string;
   role: string;
-  two_factor_enabled?: boolean;
+  totp_enabled?: boolean;
 }
 
 export interface Permission {
@@ -154,17 +154,15 @@ export interface CreateApiKeyResponse {
 
 export interface AuditLog {
   id: string;
-  actor?: string;
-  actor_id?: string;
+  timestamp: string;
+  actor_user_id?: string;
   actor_username?: string;
+  actor_ip?: string;
   action: string;
   resource_type?: string;
   resource_id?: string;
   server_id?: string;
-  ip_address?: string;
-  details?: string | Record<string, unknown>;
-  metadata?: string | Record<string, unknown>;
-  created_at: string;
+  metadata?: Record<string, unknown>;
 }
 
 export interface AuditLogQueryParams {
@@ -176,10 +174,10 @@ export interface AuditLogQueryParams {
 }
 
 export interface AuditLogListResponse {
-  items: AuditLog[];
-  total?: number;
-  limit?: number;
-  offset?: number;
+  logs: AuditLog[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 export interface FileEntry {
