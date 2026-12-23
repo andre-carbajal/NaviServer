@@ -54,6 +54,137 @@ export interface Backup {
   progress?: number;
   requestId?: string;
   progressMessage?: string;
+  storage_backend?: 'local' | 's3';
+}
+
+export type BackupStorageProvider = 'local' | 's3';
+
+export interface BackupStorageConfig {
+  provider: BackupStorageProvider;
+  endpoint: string;
+  region: string;
+  bucket: string;
+  prefix: string;
+  access_key_id: string;
+  has_secret_key: boolean;
+  use_path_style: boolean;
+}
+
+export interface UpdateBackupStorageRequest {
+  provider: BackupStorageProvider;
+  endpoint: string;
+  region: string;
+  bucket: string;
+  prefix: string;
+  access_key_id: string;
+  secret_access_key?: string;
+  use_path_style: boolean;
+}
+
+export interface BackupStorageTestResponse {
+  ok: boolean;
+  message: string;
+}
+
+export type ScheduleTaskAction =
+  | 'send_command'
+  | 'power_action'
+  | 'create_backup'
+  | 'delay';
+
+export type ScheduleStatus = 'idle' | 'running' | 'success' | 'failed';
+
+export type ScheduleRunStatus = 'running' | 'success' | 'failed' | 'skipped';
+
+export type ScheduleRunTrigger = 'cron' | 'manual';
+
+export interface ScheduleTask {
+  id?: string;
+  sequence_order: number;
+  action: ScheduleTaskAction;
+  payload: string;
+  continue_on_failure: boolean;
+}
+
+export interface Schedule {
+  id: string;
+  server_id: string;
+  name: string;
+  cron_expression: string;
+  enabled: boolean;
+  only_when_online: boolean;
+  last_run_at?: string | null;
+  next_run_at?: string | null;
+  last_status: ScheduleStatus;
+  tasks: ScheduleTask[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScheduleInput {
+  name: string;
+  cron_expression: string;
+  enabled: boolean;
+  only_when_online: boolean;
+  tasks: ScheduleTask[];
+}
+
+export interface ScheduleRun {
+  id: string;
+  schedule_id: string;
+  server_id: string;
+  status: ScheduleRunStatus;
+  trigger: ScheduleRunTrigger;
+  started_at: string;
+  finished_at?: string | null;
+  error_message?: string;
+  tasks_executed: number;
+}
+
+export type WebhookFormat = 'json' | 'discord';
+
+export type WebhookEvent =
+  | 'server.started'
+  | 'server.stopped'
+  | 'server.crashed'
+  | 'backup.completed'
+  | 'backup.failed'
+  | 'schedule.completed'
+  | 'schedule.failed'
+  | 'plugin.updated'
+  | 'auth.login_failed';
+
+export interface Webhook {
+  id: string;
+  server_id?: string | null;
+  name: string;
+  url: string;
+  format: WebhookFormat;
+  events: string[];
+  enabled: boolean;
+  has_secret: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WebhookInput {
+  name: string;
+  url: string;
+  format: WebhookFormat;
+  events: string[];
+  enabled: boolean;
+  secret?: string;
+}
+
+export interface WebhookDelivery {
+  id: string;
+  webhook_id: string;
+  event: string;
+  status_code: number;
+  success: boolean;
+  attempts: number;
+  error_message?: string;
+  created_at: string;
 }
 
 export interface ServerStats {

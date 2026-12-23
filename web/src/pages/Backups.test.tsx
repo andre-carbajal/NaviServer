@@ -169,4 +169,18 @@ describe('Bedrock backup UI outcomes', () => {
     ).toBeNull();
     expect(fixtures.refreshServers).not.toHaveBeenCalled();
   });
+
+  it('displays S3 and Local storage backend badges for backups', async () => {
+    vi.mocked(api.listBackups).mockResolvedValueOnce({
+      data: [
+        { ...backup, name: 's3-world.zip', storage_backend: 's3' },
+        { ...backup, name: 'local-world.zip', storage_backend: 'local' },
+      ],
+    } as never);
+
+    renderBackups();
+    await screen.findByText('s3-world.zip');
+    expect(screen.getByText('S3')).toBeTruthy();
+    expect(screen.getByText('Local')).toBeTruthy();
+  });
 });

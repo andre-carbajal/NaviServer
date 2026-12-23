@@ -1,6 +1,8 @@
 import {
+  Cloud,
   Download,
   Edit,
+  HardDrive,
   Loader2,
   Plus,
   RotateCcw,
@@ -556,6 +558,7 @@ const Backups: React.FC = () => {
             <tr>
               <th>Name</th>
               <th>Server</th>
+              <th>Storage</th>
               <th>Date & Time</th>
               <th>Size</th>
               <th>Actions</th>
@@ -584,6 +587,7 @@ const Backups: React.FC = () => {
                   )}
                 </td>
                 <td data-label="Server">{backup.serverName || '-'}</td>
+                <td data-label="Storage">-</td>
                 <td data-label="Date & Time">-</td>
                 <td data-label="Size">-</td>
                 <td data-label="Actions">
@@ -619,6 +623,19 @@ const Backups: React.FC = () => {
                     </div>
                   ) : (
                     <span className="tw:text-text-muted">None</span>
+                  )}
+                </td>
+                <td data-label="Storage">
+                  {backup.storage_backend === 's3' ? (
+                    <span className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-primary/35 tw:bg-primary/15 tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-medium tw:text-primary">
+                      <Cloud size={12} />
+                      S3
+                    </span>
+                  ) : (
+                    <span className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-white/15 tw:bg-white/5 tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-medium tw:text-text-muted">
+                      <HardDrive size={12} />
+                      Local
+                    </span>
                   )}
                 </td>
                 <td data-label="Date & Time">
@@ -671,7 +688,7 @@ const Backups: React.FC = () => {
             {backups.length === 0 && visibleCreatingBackups.length === 0 && (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={6}
                   className="tw:!p-5 tw:!text-center tw:!text-text-muted"
                 >
                   No backups found.

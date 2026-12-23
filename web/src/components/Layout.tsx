@@ -9,6 +9,7 @@ import {
   Settings,
   Shield,
   Users,
+  Webhook,
   X,
 } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router-dom';
@@ -183,6 +184,22 @@ const Layout: React.FC = () => {
             >
               <ScrollText size={20} />
               <span>Audit Logs</span>
+            </NavLink>
+          )}
+          {user?.role === 'admin' && (
+            <NavLink
+              to="/webhooks"
+              onClick={closeMobileMenu}
+              className={({ isActive }) =>
+                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
+                  isActive
+                    ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                }`
+              }
+            >
+              <Webhook size={20} />
+              <span>Webhooks</span>
             </NavLink>
           )}
           {user?.role === 'admin' && (

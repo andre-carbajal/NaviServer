@@ -1,8 +1,11 @@
+import { Cloud, HardDrive } from 'lucide-react';
+
 import React from 'react';
 
 import { Button } from '../components/ui/Button';
 import {
   BYTES_PER_LINE_ESTIMATE,
+  DEFAULT_BACKUP_STORAGE,
   useGlobalSettings,
 } from '../hooks/useGlobalSettings';
 import { useModalDialog } from '../hooks/useModalDialog';
@@ -29,6 +32,18 @@ const Settings: React.FC = () => {
     initialLogBufferSize,
     logBufferError,
     isSavingLogBuffer,
+    backupStorage = DEFAULT_BACKUP_STORAGE,
+    setBackupStorageField,
+    backupSecretAccessKey = '',
+    setBackupSecretAccessKey,
+    backupStorageChanged = false,
+    isSavingBackupStorage = false,
+    backupStorageError = null,
+    backupStorageSaved = false,
+    saveBackupStorage,
+    isTestingBackupStorage = false,
+    backupStorageTestResult = null,
+    testBackupStorage,
     isRestarting,
   } = settings;
   const portRangeMessage = portRangeError || portRangeSaveError;
@@ -227,6 +242,225 @@ const Settings: React.FC = () => {
           >
             {isSavingLogBuffer ? 'Saving...' : 'Save'}
           </Button>
+        </div>
+      </div>
+
+      <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
+        <h2>Backup Storage</h2>
+        <p>
+          Choose where NaviServer stores server backups. Store backups locally
+          on disk or upload them to an S3-compatible object storage provider
+          (AWS S3, Cloudflare R2, MinIO).
+        </p>
+
+        <div className="tw:mb-4 tw:flex tw:flex-wrap tw:gap-2.5">
+          <button
+            type="button"
+            onClick={() => setBackupStorageField?.('provider', 'local')}
+            aria-pressed={backupStorage.provider === 'local'}
+            className={`tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:px-4 tw:py-2.5 tw:text-sm tw:font-medium tw:transition-colors ${
+              backupStorage.provider === 'local'
+                ? 'tw:border-primary tw:bg-primary/15 tw:text-white'
+                : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-white'
+            }`}
+          >
+            <HardDrive size={16} />
+            Local
+          </button>
+          <button
+            type="button"
+            onClick={() => setBackupStorageField?.('provider', 's3')}
+            aria-pressed={backupStorage.provider === 's3'}
+            className={`tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:px-4 tw:py-2.5 tw:text-sm tw:font-medium tw:transition-colors ${
+              backupStorage.provider === 's3'
+                ? 'tw:border-primary tw:bg-primary/15 tw:text-white'
+                : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-white'
+            }`}
+          >
+            <Cloud size={16} />
+            S3-Compatible
+          </button>
+        </div>
+
+        {backupStorage.provider === 's3' && (
+          <div className="tw:mb-4 tw:grid tw:grid-cols-1 tw:gap-4 tw:md:grid-cols-2">
+            <div>
+              <label
+                htmlFor="settings-backup-endpoint"
+                className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
+              >
+                Endpoint URL
+              </label>
+              <input
+                id="settings-backup-endpoint"
+                type="text"
+                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+                value={backupStorage.endpoint}
+                onChange={(e) =>
+                  setBackupStorageField?.('endpoint', e.target.value)
+                }
+                placeholder="https://s3.amazonaws.com"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="settings-backup-region"
+                className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
+              >
+                Region
+              </label>
+              <input
+                id="settings-backup-region"
+                type="text"
+                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+                value={backupStorage.region}
+                onChange={(e) =>
+                  setBackupStorageField?.('region', e.target.value)
+                }
+                placeholder="us-east-1"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="settings-backup-bucket"
+                className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
+              >
+                Bucket
+              </label>
+              <input
+                id="settings-backup-bucket"
+                type="text"
+                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+                value={backupStorage.bucket}
+                onChange={(e) =>
+                  setBackupStorageField?.('bucket', e.target.value)
+                }
+                placeholder="naviserver-backups"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="settings-backup-prefix"
+                className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
+              >
+                Key Prefix{' '}
+                <small className="tw:font-normal">(Optional)</small>
+              </label>
+              <input
+                id="settings-backup-prefix"
+                type="text"
+                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+                value={backupStorage.prefix}
+                onChange={(e) =>
+                  setBackupStorageField?.('prefix', e.target.value)
+                }
+                placeholder="backups/"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="settings-backup-access-key"
+                className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
+              >
+                Access Key ID
+              </label>
+              <input
+                id="settings-backup-access-key"
+                type="text"
+                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+                value={backupStorage.access_key_id}
+                onChange={(e) =>
+                  setBackupStorageField?.('access_key_id', e.target.value)
+                }
+                placeholder="AKIA..."
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="settings-backup-secret-key"
+                className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
+              >
+                Secret Access Key
+              </label>
+              <input
+                id="settings-backup-secret-key"
+                type="password"
+                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+                value={backupSecretAccessKey}
+                onChange={(e) => setBackupSecretAccessKey?.(e.target.value)}
+                placeholder={
+                  backupStorage.has_secret_key
+                    ? 'Configured — leave blank to keep'
+                    : 'Enter secret access key'
+                }
+              />
+            </div>
+
+            <div className="tw:md:col-span-2">
+              <label className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:text-sm tw:text-text-main">
+                <input
+                  id="settings-backup-path-style"
+                  type="checkbox"
+                  checked={backupStorage.use_path_style}
+                  onChange={(e) =>
+                    setBackupStorageField?.('use_path_style', e.target.checked)
+                  }
+                />
+                <span>
+                  Use path-style addressing (recommended for MinIO and
+                  self-hosted S3 endpoints)
+                </span>
+              </label>
+            </div>
+          </div>
+        )}
+
+        {backupStorageError && (
+          <p role="alert" className="tw:mb-3 tw:text-sm tw:text-danger">
+            {backupStorageError}
+          </p>
+        )}
+
+        {backupStorageSaved && (
+          <p role="status" className="tw:mb-3 tw:text-sm tw:text-emerald-300">
+            Backup storage settings saved.
+          </p>
+        )}
+
+        {backupStorageTestResult && (
+          <div
+            role={backupStorageTestResult.ok ? 'status' : 'alert'}
+            className={`tw:mb-3 tw:rounded-lg tw:border tw:px-3.5 tw:py-2.5 tw:text-sm ${
+              backupStorageTestResult.ok
+                ? 'tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:text-emerald-300'
+                : 'tw:border-red-500/30 tw:bg-red-500/10 tw:text-red-300'
+            }`}
+          >
+            {backupStorageTestResult.message}
+          </div>
+        )}
+
+        <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2.5">
+          <Button
+            onClick={() => void saveBackupStorage?.()}
+            disabled={isSavingBackupStorage || !backupStorageChanged}
+          >
+            {isSavingBackupStorage ? 'Saving...' : 'Save Backup Storage'}
+          </Button>
+          {backupStorage.provider === 's3' && (
+            <Button
+              variant="secondary"
+              onClick={() => void testBackupStorage?.()}
+              disabled={isTestingBackupStorage}
+            >
+              {isTestingBackupStorage ? 'Testing...' : 'Test Connection'}
+            </Button>
+          )}
         </div>
       </div>
 
