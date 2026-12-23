@@ -8,6 +8,7 @@ Key files:
 - `config.json`
 - `.naviserver_secret` (auto-generated unless overridden via environment variable)
 - `.naviserver_cli_token` (auto-generated local CLI authentication token unless overridden via environment variable)
+- `.naviserver_sftp_host_key` (auto-generated Ed25519 SSH host key with `0600` permissions used by the embedded SFTP server)
 
 # `config.json` defaults
 
@@ -39,6 +40,9 @@ If `NAVISERVER_DEV=true` or `1`, default API port becomes `23009`.
 - `NAVISERVER_ALLOWED_ORIGINS`: comma-separated CORS origins.
 - `NAVISERVER_CORS_ALLOWED_ORIGINS`: fallback CORS origins variable.
 - `NAVISERVER_TRUST_PROXY`: when `true`, trusts `X-Forwarded-Proto` from a reverse proxy when deciding whether auth cookies require `Secure`.
+- `NAVISERVER_SFTP_ENABLED`: overrides persisted `sftp_enabled` setting (`true`/`false`; default `false`).
+- `NAVISERVER_SFTP_PORT`: overrides persisted `sftp_port` setting (default `2022`).
+- `NAVISERVER_SFTP_BIND_ADDRESS`: overrides persisted `sftp_bind_address` setting (default `0.0.0.0`).
 
 `NAVISERVER_TRUST_PROXY` defaults to `false`. Enable it only when NaviServer is behind a reverse proxy that overwrites or removes client-supplied `X-Forwarded-Proto` headers:
 
@@ -99,3 +103,33 @@ By default, NaviServer stores backup archives on local disk under `backups_path`
   - `json` webhooks send `X-NaviServer-Event: <event>` and, when a secret is configured, `X-NaviServer-Signature-256: sha256=<hex>` (HMAC-SHA256 over the raw request body). `GET` responses return `has_secret: bool` and never expose the raw secret.
   - `discord` webhooks format events as Discord Embed payloads.
   - Failed deliveries (network errors or `5xx`) are retried asynchronously up to 3 attempts with backoff; inspect delivery logs via `/deliveries` or send a test event via `POST .../test`.
+
+# Embedded SFTP Server and User SSH Keys
+
+NaviServer includes an embedded Go SFTP-only server (disabled by default) so operators can upload modpacks, worlds, and configuration files using standard SFTP clients (OpenSSH `sftp`, FileZilla, WinSCP, Cyberduck) without creating host OS accounts or exposing an interactive SSH shell.
+
+- **Configuration**: Enable and configure `bind_address` (default `0.0.0.0`) and `port` (default `2022`) in **Settings -> Embedded SFTP Server** (`GET/PUT /settings/sftp`) or override at startup using `NAVISERVER_SFTP_ENABLED`, `NAVISERVER_SFTP_BIND_ADDRESS`, and `NAVISERVER_SFTP_PORT`. Updating settings in the UI starts, restarts, or stops the listener cleanly without restarting NaviServer.
+- **Host identity**: On first start, NaviServer generates and persists an Ed25519 host key at `<configDir>/.naviserver_sftp_host_key` (`0600`). Compare the SHA-256 `host_fingerprint` shown in Settings or the server's **File Explorer -> SFTP Connection** panel when your SFTP client prompts on first connect.
+- **Username & authentication**:
+  - Connect using username `<username>.<serverId>` (for example, `admin.srv_12345`) on port `2022`.
+  - Authenticate with either your NaviServer account password or a personal OpenSSH public key registered in **Security -> SSH Keys (for SFTP)** (`GET/POST /auth/ssh-keys`, `DELETE /auth/ssh-keys/{id}`).
+- **Security & RBAC**:
+  - Only the `sftp` subsystem is allowed; interactive shells, `exec`, and port forwarding (`tcpip-forward`) are rejected.
+  - Access requires `admin` or `files.read` on the target server; write/upload/mkdir/rename/delete operations require `admin` or `files.write`.
+  - Sessions are strictly chrooted to the target server directory (`/` maps to the server root), blocking `..` traversal and symlinks pointing outside the server directory.
+  - Logins, failed logins, writes, renames, and deletes are recorded in `ActivityLog`.
+
+# Pluggable Tunnel Providers (`cloudflared`, `playit`, `frp`)
+
+Administrators can configure and supervise outbound tunnels in the **Tunnels** admin page (`/tunnels`, API `/tunnels*`) to expose either the NaviServer web panel (`server_id` empty) or individual game servers (`server_id` set) without opening router ports.
+
+| Provider | Typical use case | Binary expected | Notes |
+|---|---|---|---|
+| `cloudflared` | HTTPS access to the NaviServer web panel (quick `trycloudflare.com` tunnel or named Cloudflare Tunnel). | `cloudflared` | Supply a Cloudflare Tunnel token in `secret` for named tunnels, or omit for quick tunnels. |
+| `playit` | TCP/UDP game server access (Minecraft Java/Bedrock) behind CGNAT. | `playit` | Parses live Playit.gg public address from agent output when available. |
+| `frp` | Self-hosted reverse proxy to your own VPS (`frps`). | `frpc` | Configure `local_port`, optional `hostname`, extra `args`, and auth token in `secret`. |
+
+- **Binary resolution**: By default NaviServer looks up the provider binary on `PATH`; set `binary_path` to point to a custom installation path.
+- **Supervision & auto-start**: Enable `auto_start` to launch the tunnel automatically when the NaviServer daemon boots. All running tunnels stop cleanly on daemon shutdown. Live stdout/stderr (last 200 lines) is inspectable in the UI or via `GET /tunnels/{id}/logs`.
+- **Public links integration**: When a game server has a running tunnel with a detected `public_address`, `GET /public-links/{token}` automatically surfaces it as `tunnel_address` on the public server page.
+- **Secret handling**: Tunnel `secret` values are write-only — `GET /tunnels` returns `has_secret: true` and never echoes the raw secret; leaving `secret` blank on `PUT /tunnels/{id}` preserves the existing secret. When tunneling the web panel publicly, enable 2FA on all accounts and set `NAVISERVER_TRUST_PROXY=true` only behind trusted HTTPS termination.

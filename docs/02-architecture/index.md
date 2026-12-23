@@ -51,6 +51,8 @@ The diagram describes integration purposes, not provider availability guarantees
 | `internal/runner` and `internal/ws` | Spawn/control child Minecraft processes, collect output/stats, relay console/progress, coordinate graceful shutdown. | Child processes and in-memory supervisor/hub state. | [`supervisor.go`](../../internal/runner/supervisor.go), `internal/ws` |
 | `internal/backup`, `internal/addons`, `internal/upload` | Backup/retention/restore (local & S3-compatible adapters, online quiesce hooks), Modrinth/CurseForge integration, chunked upload lifecycle. | Local archive/server files or configured S3 bucket; upload/progress state managed by daemon. | `internal/backup`, `internal/addons`, `internal/upload` |
 | `internal/scheduler`, `internal/webhooks` | Pure-Go 5-field cron scheduler with chained server tasks and async HMAC-SHA256 / Discord webhook event dispatcher. | SQLite schedule/run/webhook/delivery records plus in-memory worker goroutines. | `internal/scheduler`, `internal/webhooks` |
+| `internal/sftp` | Embedded Go SSH/SFTP-only subsystem (`golang.org/x/crypto/ssh` + `github.com/pkg/sftp`) with `<username>.<serverId>` password/SSH-key auth, Fase 1 RBAC (`files.read`/`files.write`), and symlink-aware chroot. | Persisted Ed25519 host key (`.naviserver_sftp_host_key`), SQLite `UserSSHKey` & SFTP settings, and live TCP listener. | `internal/sftp` |
+| `internal/tunnel` | Supervised pluggable tunnel provider manager (`cloudflared`, `playit`, `frp`) for panel and game-server remote access. | SQLite `Tunnel` configs, supervised child processes, live `public_address`, and bounded 200-line log ring buffers. | `internal/tunnel` |
 | `internal/storage` | GORM-backed SQLite connection, schema auto-migration, application records/settings. | Database file under configured path. | [`gorm.go`](../../internal/storage/gorm.go) |
 | `cmd/cli`, `internal/cli`, `pkg/sdk` | Cobra CLI using the daemon's HTTP/WebSocket API. | Client-only; does not own the database. | `cmd/cli`, `internal/cli`, `pkg/sdk` |
 
@@ -65,7 +67,7 @@ The loader factory selects installer implementations; the runner strategy select
 | Backup archives | Configured `backups_path`. | The in-product backup feature concerns Minecraft instances; protect the whole app data root separately. |
 | Managed Java runtimes | Configured `runtimes_path`. | Downloaded when required by a server operation. |
 | Active child-process handles, WebSocket subscribers, upload jobs/progress | Daemon memory and local temporary files where needed. | No replicated job/process state was found. On startup the supervisor reconciles persisted status rather than restoring child processes. |
-| Configuration and secrets | `config.json`, generated secret/token files or environment overrides. | See [configuration guide](../../wiki/configuration.md). |
+| Configuration and secrets | `config.json`, generated secret/token/SFTP-host-key files (`.naviserver_secret`, `.naviserver_cli_token`, `.naviserver_sftp_host_key`) or environment overrides; tunnel/S3/webhook secrets in `manager.db`. | See [configuration guide](../../wiki/configuration.md). |
 
 ## Trust and integration boundaries
 
@@ -75,6 +77,7 @@ The loader factory selects installer implementations; the runner strategy select
 - A public link is a bearer capability. Owner-approved policy is disabled by default, explicitly enabled by the server administrator, then status and start/stop access for anyone holding the token. Current creation uses `action=control`; link handlers permit `CanViewConsole`, matching the owner-confirmed enabling role (admin or scoped console user).
 - Core server creation, Java management, add-on discovery/download, and update checks depend on external HTTP providers. Provider failure can block the related operation; no offline catalog/service mode was found.
 - Uploaded/downloaded server data is written to local paths owned by NaviServer; backup archives support either local disk (`backups_path`, default) or S3-compatible object storage (AWS S3, Cloudflare R2, MinIO, Backblaze B2) configured by administrators via `/settings/backup-storage`. Outbound event webhooks dispatch asynchronously to configured HTTP/Discord endpoints with optional HMAC-SHA256 signatures (`X-NaviServer-Signature-256`). See [ADR-006](adr/006-scheduler-webhooks-and-backup-adapters.md).
+- When enabled by an administrator, the embedded SFTP server (`internal/sftp`) listens on its configured port (default `2022`), authenticates `<username>.<serverId>` via password or registered OpenSSH `UserSSHKey`, rejects shell/exec/port-forwarding channels (SFTP subsystem only), enforces `files.read`/`files.write` RBAC and strict symlink-aware chroot to the target server directory, and logs operations to `ActivityLog`. Optional pluggable tunnels (`internal/tunnel`: `cloudflared`, `playit`, `frp`) supervise external tunnel binaries for NAT traversal without hard-coding a single SaaS, keeping tunnel secrets write-only (`has_secret`). See [ADR-007](adr/007-embedded-sftp-and-tunnel-providers.md).
 
 ## Runtime and deployment shape
 
@@ -119,5 +122,6 @@ See [game platform](game-platform.md) for the 2026-10-12 proposal and [recipe au
 - [ADR-004 — Separate game recipes, panel extensions and execution backends](adr/004-separate-recipes-extensions-and-execution.md)
 - [ADR-005 — Granular RBAC, TOTP 2FA, rate limiting, session/API-key auth and audit trail](adr/005-security-rbac-and-audit.md)
 - [ADR-006 — Pure-Go cron scheduler, online backup quiesce hooks, S3 storage adapter, and async webhooks dispatcher](adr/006-scheduler-webhooks-and-backup-adapters.md)
+- [ADR-007 — Embedded Go SFTP-only server, user SSH keys, and pluggable tunnel providers](adr/007-embedded-sftp-and-tunnel-providers.md)
 
-See [plugin architecture](plugins.md) and [technical contracts](contracts.md); plugin ADRs 001–003 remain distinct from game-platform ADR-004, security/RBAC ADR-005, and automation/backups/webhooks ADR-006.
+See [plugin architecture](plugins.md) and [technical contracts](contracts.md); plugin ADRs 001–003 remain distinct from game-platform ADR-004, security/RBAC ADR-005, automation/backups/webhooks ADR-006, and SFTP/tunnels ADR-007.

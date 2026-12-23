@@ -17,9 +17,18 @@ docker run -d --name naviserver --restart unless-stopped \
 ```
 
 The API, Web UI and WebSocket use TCP `23008`. Minecraft ports are separate: publish each required port explicitly and
-configure the server port range away from `23008`; the default range is `25565-25600`. The repository's `compose.yml`
-provides the equivalent Compose setup. Set `NAVISERVER_SECRET_KEY` and `NAVISERVER_CLI_TOKEN` when stable secrets are
-required across container replacements.
+configure the server port range away from `23008`; the default range is `25565-25600`. If you enable the **embedded
+SFTP server** (disabled by default; default port `2022`), also publish `-p 2022:2022` (or your configured
+`NAVISERVER_SFTP_PORT`). The repository's `compose.yml` provides the equivalent Compose setup. Set
+`NAVISERVER_SECRET_KEY` and `NAVISERVER_CLI_TOKEN` when stable secrets are required across container replacements.
+
+## Optional: Embedded SFTP and Tunnel Providers
+
+- **Embedded SFTP server**: Built directly into the NaviServer binary — no external `sshd` or OS user setup is required. Enable it in **Settings -> Embedded SFTP Server** or via `NAVISERVER_SFTP_ENABLED=true` (see [configuration](configuration.md)).
+- **Pluggable Tunnel Providers (`cloudflared`, `playit`, `frp`)**: NaviServer supervises external tunnel binaries rather than bundling proprietary binaries. To expose the panel or game servers through a tunnel without opening router ports, install the provider binary you want on the host (or inside your container image) so it is available on `PATH`, or configure its explicit `binary_path` in the **Tunnels** UI:
+  - **Cloudflare Tunnel**: install [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+  - **Playit.gg**: install the [`playit`](https://playit.gg/download) agent
+  - **FRP (Fast Reverse Proxy)**: install [`frpc`](https://github.com/fatedier/frp/releases)
 
 Back up the volume before upgrades or migrations:
 

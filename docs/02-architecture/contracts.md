@@ -33,6 +33,9 @@ Generated from [`router.go`](../../internal/api/router.go). SPA fallback `/` is 
 | `GET /auth/api-keys` | Authenticated | List caller's personal API keys (metadata + prefix only) |
 | `POST /auth/api-keys` | Authenticated | Create scoped `nvs_` personal API key (plaintext returned once) |
 | `DELETE /auth/api-keys/{id}` | Authenticated | Revoke personal API key |
+| `GET /auth/ssh-keys` | Authenticated | List caller's registered OpenSSH public keys (`{ "ssh_keys": UserSSHKey[] }`) |
+| `POST /auth/ssh-keys` | Authenticated | Validate and register an OpenSSH public key (`201` `{ "ssh_key": UserSSHKey }`) |
+| `DELETE /auth/ssh-keys/{id}` | Authenticated | Delete caller's OpenSSH public key (`{ "deleted": true }`) |
 | `GET /audit-logs` | Admin | Query global `ActivityLog` entries (`limit`, `offset`, `action`, `actor`, `server_id`) |
 | `GET /servers/{id}/audit-logs` | Authenticated (`console.read` or `settings.edit`, or Admin) | Query server-scoped `ActivityLog` entries (`limit`, `offset`, `action`) |
 | `POST /public-links/{token}/access` | Public (rate-limited) | [`HandleAccessPublicLink`](../../internal/api/handlers/links.go) |
@@ -101,6 +104,17 @@ Generated from [`router.go`](../../internal/api/router.go). SPA fallback `/` is 
 | `GET /settings/backup-storage` | Admin | Backup storage configuration (`provider`, S3 settings, `has_secret_key` only; never returns raw `secret_access_key`) |
 | `PUT /settings/backup-storage` | Admin | Update backup storage configuration (preserves stored `secret_access_key` when omitted/empty) |
 | `POST /settings/backup-storage/test` | Admin | Test configured backup storage adapter connectivity (`{ "ok", "message" }`) |
+| `GET /settings/sftp` | Admin | Embedded SFTP server config & live status (`enabled`, `bind_address`, `port`, `running`, `host_fingerprint`) |
+| `PUT /settings/sftp` | Admin | Update embedded SFTP config and start/restart/stop SFTP listener live |
+| `GET /servers/{id}/sftp-info` | Authenticated (`files.read` or Admin) | Per-server SFTP connection info (`enabled`, `host`, `port`, `username`, `can_write`, `host_fingerprint`) |
+| `GET /tunnels` | Admin | List all configured tunnels with runtime state (`{ "tunnels": TunnelView[] }`) |
+| `POST /tunnels` | Admin | Create tunnel configuration (`201` `{ "tunnel": TunnelView }`) |
+| `PUT /tunnels/{id}` | Admin | Update tunnel configuration (preserves stored `secret` when omitted/empty; `{ "tunnel": TunnelView }`) |
+| `DELETE /tunnels/{id}` | Admin | Stop tunnel if running and delete configuration (`{ "deleted": true }`) |
+| `POST /tunnels/{id}/start` | Admin | Start supervised tunnel subprocess (`{ "tunnel": TunnelView }`) |
+| `POST /tunnels/{id}/stop` | Admin | Stop supervised tunnel subprocess (`{ "tunnel": TunnelView }`) |
+| `GET /tunnels/{id}/logs` | Admin | Fetch bounded tunnel process log ring buffer (last 200 lines; `{ "logs": string[] }`) |
+| `GET /servers/{id}/tunnels` | Authenticated (`console.read` or `settings.edit`, or Admin) | List tunnels associated with server `{id}` (`{ "tunnels": TunnelView[] }`) |
 | `GET /servers/{id}/schedules` | Authenticated (`schedules.manage` or Admin) | List server schedules (`{ "schedules": Schedule[] }`) |
 | `POST /servers/{id}/schedules` | Authenticated (`schedules.manage` or Admin) | Create server schedule (`201` `{ "schedule": Schedule }`) |
 | `PUT /servers/{id}/schedules/{scheduleId}` | Authenticated (`schedules.manage` or Admin) | Update server schedule (`{ "schedule": Schedule }`) |
@@ -138,7 +152,7 @@ Generated from [`router.go`](../../internal/api/router.go). SPA fallback `/` is 
 | `POST /public-links` | Authenticated | [`HandleCreatePublicLink`](../../internal/api/handlers/links.go) |
 | `GET /servers/{id}/public-link` | Authenticated | [`HandleGetPublicLink`](../../internal/api/handlers/links.go) |
 
-The route table covers 120 registered method/path pairs (86 baseline routes, 13 Fase 1 security/RBAC/audit routes, and 21 Fase 2 schedule/backup-storage/webhook routes). The SPA fallback is separate. CORS middleware responds to OPTIONS with 200, advertises GET/POST/PUT/OPTIONS/DELETE, credentials and Content-Type/Content-Range/Authorization/X-Requested-With headers; it does not itself grant authorization.
+The route table covers 134 registered method/path pairs (86 baseline routes, 13 Fase 1 security/RBAC/audit routes, 21 Fase 2 schedule/backup-storage/webhook routes, and 14 Fase 4 SSH-key/SFTP/tunnel routes). The SPA fallback is separate. CORS middleware responds to OPTIONS with 200, advertises GET/POST/PUT/OPTIONS/DELETE, credentials and Content-Type/Content-Range/Authorization/X-Requested-With headers; it does not itself grant authorization.
 
 ## Inputs declared by handlers
 
@@ -185,6 +199,9 @@ This extraction lists JSON-tagged request fields, query keys and multipart form 
 | `SettingsHandler.HandleSetPortRange` | `start`: int; `end`: int | [settings.go](../../internal/api/handlers/settings.go) |
 | `SettingsHandler.HandleSetPublicIP` | `public_ip`: string | [settings.go](../../internal/api/handlers/settings.go) |
 | `SettingsHandler.HandleUpdateBackupStorage` | `provider`: string (`local`\|`s3`); `endpoint`: string; `region`: string; `bucket`: string; `prefix`: string; `access_key_id`: string; `secret_access_key` (optional): string; `use_path_style`: bool | `internal/api/handlers/` |
+| `SSHKeysHandler.HandleCreateSSHKey` | `name`: string; `public_key`: string (OpenSSH authorized key format) | `internal/api/handlers/ssh_keys.go` |
+| `SettingsHandler.HandleUpdateSFTP` | `enabled`: bool; `bind_address`: string; `port`: int | `internal/api/handlers/` |
+| `TunnelsHandler.HandleCreateTunnel` / `HandleUpdateTunnel` | `name`: string; `provider`: string (`cloudflared`\|`playit`\|`frp`); `server_id` (optional): string; `binary_path` (optional): string; `local_port`: int; `hostname` (optional): string; `args` (optional): `string[]`; `enabled`: bool; `auto_start`: bool; `secret` (optional): string | `internal/api/handlers/tunnels.go` |
 | `SchedulesHandler.HandleCreateSchedule` / `HandleUpdateSchedule` | `name`: string; `cron_expression`: string; `enabled`: bool; `only_when_online`: bool; `tasks`: `ScheduleTask[]` (`sequence_order`, `action`, `payload`, `continue_on_failure`) | `internal/api/handlers/` |
 | `WebhooksHandler.HandleCreateWebhook` / `HandleUpdateWebhook` | `name`: string; `url`: string; `format`: string (`json`\|`discord`); `events`: `string[]`; `enabled`: bool; `secret` (optional): string | `internal/api/handlers/` |
 | `UploadHandler.HandleCreate` | body: `createUploadRequest`; `clientId`: string; `kind`: upload.Kind; `serverId`: string; `directoryPath`: string; `relativePath`: string; `filename`: string; `contentType`: string; `totalBytes`: int64 | [uploads.go](../../internal/api/handlers/uploads.go) |
@@ -244,6 +261,34 @@ This extraction lists JSON-tagged request fields, query keys and multipart form 
   - Supported events: `server.started`, `server.stopped`, `server.crashed`, `backup.completed`, `backup.failed`, `schedule.completed`, `schedule.failed`, `plugin.updated`, `auth.login_failed`.
   - Delivery semantics: async worker pool with up to 3 bounded retries with backoff on network/`5xx` failures; `json` format sends `X-NaviServer-Event: <event>` and `X-NaviServer-Signature-256: sha256=<hex>` (HMAC-SHA256 when a secret is set); `discord` format sends Discord Embed JSON.
 
+### Fase 4 user SSH keys, embedded SFTP server, and pluggable tunnel providers
+
+- **User SSH Keys (`/auth/ssh-keys*`, authenticated user manages own keys)**:
+  - `GET /auth/ssh-keys` -> `200` `{ "ssh_keys": UserSSHKey[] }`.
+  - `POST /auth/ssh-keys` `{ "name": "...", "public_key": "ssh-ed25519 ..." }` -> validates via `ssh.ParseAuthorizedKey`, computes SHA-256 `fingerprint` (`ssh.FingerprintSHA256`), rejects malformed keys (`400`) or duplicate keys (`409`), and returns `201` `{ "ssh_key": UserSSHKey }`.
+  - `DELETE /auth/ssh-keys/{id}` -> `200` `{ "deleted": true }`. Ownership isolation prevents a user from deleting another user's key.
+  - Emits `ActivityLog` entries (`ssh_key.create`, `ssh_key.delete`).
+- **Embedded SFTP Server (`/settings/sftp`, `/servers/{id}/sftp-info`)**:
+  - `GET /settings/sftp` (`admin`) -> `200` `{ "enabled": bool, "bind_address": string, "port": int, "running": bool, "host_fingerprint": string }`.
+  - `PUT /settings/sftp` (`admin`) `{ "enabled": bool, "bind_address": string, "port": int }` -> persists settings in SQLite (`sftp_enabled`, `sftp_bind_address`, `sftp_port`), cleanly starts/restarts/stops the embedded SFTP listener, records an audit event, and returns `200` with the updated status JSON.
+  - `GET /servers/{id}/sftp-info` (authenticated, `admin` or `files.read` on `{id}`) -> `200` `{ "enabled": bool, "host": string, "port": int, "username": "<currentUser>.<serverId>", "can_write": bool, "host_fingerprint": string }`.
+  - **SFTP wire protocol (`internal/sftp/`)**:
+    - Persists an auto-generated Ed25519 host key at `<configDir>/.naviserver_sftp_host_key` (`0600`).
+    - Authenticates `<username>.<serverId>` via bcrypt password or registered `UserSSHKey` (updating `last_used_at`).
+    - Accepts ONLY the `sftp` subsystem (rejects `shell`, `exec`, and `tcpip-forward` channels).
+    - Enforces Fase 1 RBAC (`admin` or `files.read` to connect; `admin` or `files.write` for writes/mkdir/rename/remove/setstat) and strict symlink-aware chroot (`filepath.Clean` + `filepath.EvalSymlinks`) confining every path strictly inside the server directory.
+    - Records audit logs (`sftp.login`, `sftp.login_failed`, `sftp.file_write`, `sftp.file_delete`, `sftp.file_rename`).
+- **Pluggable Tunnel Providers (`/tunnels*` `admin`; `/servers/{id}/tunnels` `admin` or `console.read` / `settings.edit`)**:
+  - `GET /tunnels` -> `200` `{ "tunnels": TunnelView[] }`.
+  - `POST /tunnels` -> `201` `{ "tunnel": TunnelView }`. Supported `provider` values: `"cloudflared"`, `"playit"`, `"frp"`. Empty `server_id` targets the NaviServer HTTP panel; non-empty `server_id` targets a game server.
+  - `PUT /tunnels/{id}` -> `200` `{ "tunnel": TunnelView }` (omitting or sending an empty `secret` preserves the stored secret).
+  - `DELETE /tunnels/{id}` -> stops tunnel if running, deletes record, returns `200` `{ "deleted": true }`.
+  - `POST /tunnels/{id}/start` -> `200` `{ "tunnel": TunnelView }`.
+  - `POST /tunnels/{id}/stop` -> `200` `{ "tunnel": TunnelView }`.
+  - `GET /tunnels/{id}/logs` -> `200` `{ "logs": string[] }` (bounded in-memory ring buffer, last 200 lines).
+  - `GET /servers/{id}/tunnels` -> `200` `{ "tunnels": TunnelView[] }`.
+  - Raw `secret` is **never** returned in `GET` responses (`has_secret: bool` only). All tunnel CRUD and start/stop actions emit `ActivityLog` entries.
+
 ### Provisioning and lifecycle
 
 `POST /servers` (admin) accepts `name`, `loader`, `version`, `ram`, `requestId`, and `loaderOptions`. It returns **202** `{ "status": "creating", "id": "<requestId>" }`, not a completed Server. Subscribe to `/ws/progress/{requestId}` before submitting; omitted IDs use the shared `progress` hub. `loaderOptions.mcVersion` falls back to `version`. Completion/error is asynchronous. The frontend `createServer` generic currently names `Server`, despite this different handler response; consumers should follow the handler wire contract.
@@ -254,7 +299,7 @@ This extraction lists JSON-tagged request fields, query keys and multipart form 
 
 `POST /public-links` accepts `{ "serverId": "..." }` and returns PublicLink; an existing server link is returned rather than creating another. Admin or a user with that server's console permission may create/read/revoke it. No record means disabled; get returns 404. Deletion returns 204. New links use `action: "control"`.
 
-`GET /public-links/{token}` returns `name`, `version`, `loader`, `status`, `id`, `port`, `onlinePlayers`, `maxPlayers`. `POST /public-links/{token}/access` accepts `{ "action": "start" }` or `stop`, and returns `{ "status": "executed" }`; unsupported action is 400, invalid token 404. The handler also supports stored `start`-only links although creation uses `control`. Its "expired link" text is not proof of a time-based expiry field.
+`GET /public-links/{token}` returns `name`, `version`, `loader`, `status`, `id`, `port`, `onlinePlayers`, `maxPlayers`, and optional `tunnel_address` (populated when the server has a running tunnel with a live `public_address`). `POST /public-links/{token}/access` accepts `{ "action": "start" }` or `stop`, and returns `{ "status": "executed" }`; unsupported action is 400, invalid token 404. The handler also supports stored `start`-only links although creation uses `control`. Its "expired link" text is not proof of a time-based expiry field.
 
 ### Backup restore
 
@@ -717,6 +762,73 @@ type WebhookDelivery struct {
 }
 ```
 
+### UserSSHKey
+
+Source: `internal/domain/user.go`.
+
+```go
+type UserSSHKey struct {
+	ID          string     `json:"id"`
+	UserID      string     `json:"user_id"`
+	Name        string     `json:"name"`
+	PublicKey   string     `json:"public_key"`
+	Fingerprint string     `json:"fingerprint"` // SHA-256 via ssh.FingerprintSHA256
+	LastUsedAt  *time.Time `json:"last_used_at,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+}
+```
+
+### SFTPStatus & SFTPInfo
+
+Source: `internal/sftp/` and `internal/api/handlers/`.
+
+```go
+// GET /settings/sftp & PUT /settings/sftp response
+type SFTPStatus struct {
+	Enabled         bool   `json:"enabled"`
+	BindAddress     string `json:"bind_address"`
+	Port            int    `json:"port"`
+	Running         bool   `json:"running"`
+	HostFingerprint string `json:"host_fingerprint"`
+}
+
+// GET /servers/{id}/sftp-info response
+type SFTPInfo struct {
+	Enabled         bool   `json:"enabled"`
+	Host            string `json:"host"`
+	Port            int    `json:"port"`
+	Username        string `json:"username"` // "<currentUser>.<serverId>"
+	CanWrite        bool   `json:"can_write"`
+	HostFingerprint string `json:"host_fingerprint"`
+}
+```
+
+### Tunnel / TunnelView
+
+Source: `internal/domain/tunnel.go` and `internal/tunnel/`.
+
+```go
+type TunnelView struct {
+	ID            string     `json:"id"`
+	Name          string     `json:"name"`
+	Provider      string     `json:"provider"`              // "cloudflared" | "playit" | "frp"
+	ServerID      string     `json:"server_id,omitempty"`   // empty = panel HTTP tunnel
+	BinaryPath    string     `json:"binary_path,omitempty"`
+	LocalPort     int        `json:"local_port"`
+	Hostname      string     `json:"hostname,omitempty"`
+	Args          []string   `json:"args,omitempty"`
+	Enabled       bool       `json:"enabled"`
+	AutoStart     bool       `json:"auto_start"`
+	HasSecret     bool       `json:"has_secret"` // raw secret accepted on POST/PUT, never returned on GET
+	Status        string     `json:"status"`     // "stopped" | "starting" | "running" | "error"
+	PublicAddress string     `json:"public_address,omitempty"`
+	LastError     string     `json:"last_error,omitempty"`
+	StartedAt     *time.Time `json:"started_at,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+```
+
 ### LoaderOptions
 
 Source: [contract.go](../../internal/loader/contract.go).
@@ -751,7 +863,7 @@ type LoaderMetadata struct {
 
 SQLite models are separate from transport DTOs in [`gorm.go`](../../internal/storage/gorm.go). Server and User use ID primary keys; usernames are unique. Permission has composite `(UserID, ServerID)` key. PublicLink uses Token primary key and stores ServerID/action. Backup has ID key, unique Name, indexed ServerID, archive FileName and metadata; ServerName is a read-only projection. Setting uses Key as primary key and string Value. These are logical ID references; the declarations do not establish enforced database foreign-key/cascade relationships.
 
-Startup calls AutoMigrate for Server, Setting, User, Permission, PublicLink, Backup (including `storage_backend` defaulting to `local`), UserSession, UserAPIKey, ActivityLog, Schedule, ScheduleTask, ScheduleRun, Webhook, and WebhookDelivery, initializes missing default settings, and runs an idempotent RBAC migration for legacy `Permission` rows: `CanViewConsole=true` maps to `["console.read", "console.write", "files.read", "files.write", "addons.manage", "links.manage"]` and `CanControlPower=true` maps to `["power.control", "backups.read", "backups.manage"]`. There is no versioned rollback contract in this flow. Test schema upgrades against a copy and retain a consistent DB/config/files backup; do not promise automatic downgrade. Backup scheduling normalizes invalid/missing interval to 24 hours and maximum count to 10, with units minute/hour/day; enabled defaults false. These implementation defaults are not RPO/RTO guarantees. Java's `eula.txt` stores the accepted flag; `Server.Consent` stores the accepting actor/time receipt. Java provider-download terms are separate.
+Startup calls AutoMigrate for Server, Setting, User, Permission, PublicLink, Backup (including `storage_backend` defaulting to `local`), UserSession, UserAPIKey, UserSSHKey, ActivityLog, Schedule, ScheduleTask, ScheduleRun, Webhook, WebhookDelivery, and Tunnel, initializes missing default settings (including `sftp_enabled=false`, `sftp_bind_address=0.0.0.0`, `sftp_port=2022`), and runs an idempotent RBAC migration for legacy `Permission` rows: `CanViewConsole=true` maps to `["console.read", "console.write", "files.read", "files.write", "addons.manage", "links.manage"]` and `CanControlPower=true` maps to `["power.control", "backups.read", "backups.manage"]`. There is no versioned rollback contract in this flow. Test schema upgrades against a copy and retain a consistent DB/config/files backup; do not promise automatic downgrade. Backup scheduling normalizes invalid/missing interval to 24 hours and maximum count to 10, with units minute/hour/day; enabled defaults false. These implementation defaults are not RPO/RTO guarantees. Java's `eula.txt` stores the accepted flag; `Server.Consent` stores the accepting actor/time receipt. Java provider-download terms are separate.
 
 ## Accepted Java EULA contract — implemented, runtime/UI acceptance pending
 
