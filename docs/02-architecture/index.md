@@ -49,7 +49,8 @@ The diagram describes integration purposes, not provider availability guarantees
 | `web` | React/TypeScript/Vite browser interface for dashboard, server details, backups, settings, users, and public links. | Static build output served by daemon; not a separate deployed frontend service. | [`App.tsx`](../../web/src/App.tsx), [`web/package.json`](../../web/package.json) |
 | `internal/server`, `internal/loader`, `internal/jvm` | Server-instance creation/settings/files, loader selection/install, Java version selection and download. | Server directories plus persisted instance metadata. | `internal/server`, `internal/loader`, `internal/jvm` |
 | `internal/runner` and `internal/ws` | Spawn/control child Minecraft processes, collect output/stats, relay console/progress, coordinate graceful shutdown. | Child processes and in-memory supervisor/hub state. | [`supervisor.go`](../../internal/runner/supervisor.go), `internal/ws` |
-| `internal/backup`, `internal/addons`, `internal/upload` | Backup/retention/restore, Modrinth/CurseForge integration, chunked upload lifecycle. | Local archive/server files; upload/progress state managed by daemon. | `internal/backup`, `internal/addons`, `internal/upload` |
+| `internal/backup`, `internal/addons`, `internal/upload` | Backup/retention/restore (local & S3-compatible adapters, online quiesce hooks), Modrinth/CurseForge integration, chunked upload lifecycle. | Local archive/server files or configured S3 bucket; upload/progress state managed by daemon. | `internal/backup`, `internal/addons`, `internal/upload` |
+| `internal/scheduler`, `internal/webhooks` | Pure-Go 5-field cron scheduler with chained server tasks and async HMAC-SHA256 / Discord webhook event dispatcher. | SQLite schedule/run/webhook/delivery records plus in-memory worker goroutines. | `internal/scheduler`, `internal/webhooks` |
 | `internal/storage` | GORM-backed SQLite connection, schema auto-migration, application records/settings. | Database file under configured path. | [`gorm.go`](../../internal/storage/gorm.go) |
 | `cmd/cli`, `internal/cli`, `pkg/sdk` | Cobra CLI using the daemon's HTTP/WebSocket API. | Client-only; does not own the database. | `cmd/cli`, `internal/cli`, `pkg/sdk` |
 
@@ -73,7 +74,7 @@ The loader factory selects installer implementations; the runner strategy select
 - `NAVISERVER_TRUST_PROXY` controls whether `X-Forwarded-Proto` affects secure-cookie handling; it defaults off. The app's HTTP server does not itself configure a TLS listener.
 - A public link is a bearer capability. Owner-approved policy is disabled by default, explicitly enabled by the server administrator, then status and start/stop access for anyone holding the token. Current creation uses `action=control`; link handlers permit `CanViewConsole`, matching the owner-confirmed enabling role (admin or scoped console user).
 - Core server creation, Java management, add-on discovery/download, and update checks depend on external HTTP providers. Provider failure can block the related operation; no offline catalog/service mode was found.
-- Uploaded/downloaded server and backup data are written to local paths owned by NaviServer; remote object storage was not found.
+- Uploaded/downloaded server data is written to local paths owned by NaviServer; backup archives support either local disk (`backups_path`, default) or S3-compatible object storage (AWS S3, Cloudflare R2, MinIO, Backblaze B2) configured by administrators via `/settings/backup-storage`. Outbound event webhooks dispatch asynchronously to configured HTTP/Discord endpoints with optional HMAC-SHA256 signatures (`X-NaviServer-Signature-256`). See [ADR-006](adr/006-scheduler-webhooks-and-backup-adapters.md).
 
 ## Runtime and deployment shape
 
@@ -117,5 +118,6 @@ See [game platform](game-platform.md) for the 2026-10-12 proposal and [recipe au
 - [ADR-003 — Versioned packages and lifecycle](adr/003-versioned-packages-and-lifecycle.md)
 - [ADR-004 — Separate game recipes, panel extensions and execution backends](adr/004-separate-recipes-extensions-and-execution.md)
 - [ADR-005 — Granular RBAC, TOTP 2FA, rate limiting, session/API-key auth and audit trail](adr/005-security-rbac-and-audit.md)
+- [ADR-006 — Pure-Go cron scheduler, online backup quiesce hooks, S3 storage adapter, and async webhooks dispatcher](adr/006-scheduler-webhooks-and-backup-adapters.md)
 
-See [plugin architecture](plugins.md) and [technical contracts](contracts.md); plugin ADRs 001–003 remain distinct from game-platform ADR-004 and security/RBAC ADR-005.
+See [plugin architecture](plugins.md) and [technical contracts](contracts.md); plugin ADRs 001–003 remain distinct from game-platform ADR-004, security/RBAC ADR-005, and automation/backups/webhooks ADR-006.

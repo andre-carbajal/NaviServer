@@ -75,6 +75,16 @@ When modifying authentication, authorization, sessions, API keys, rate limiting,
 - **Audit trail (`internal/audit`, `internal/api/handlers`)**: confirm mutating and security events persist `ActivityLog` rows with actor/resource metadata, `GET /audit-logs` rejects non-admins (`403`), and `GET /servers/{id}/audit-logs` requires admin or `console.read` / `settings.edit` on that server.
 - **Frontend security flows (`web/`)**: run `cd web && npm test && npm run build` to verify Vitest coverage for the 2FA login challenge, Security settings (2FA/sessions/API keys), granular permissions matrix, and Audit Logs viewer.
 
+### Automation, backups, and webhooks test expectations (Fase 2)
+
+When modifying cron schedules, online/S3 backups, plugin backup hooks, or webhooks, verify all of the following test suites pass (`go test -count=1 -race ./internal/scheduler/... ./internal/backup/... ./internal/webhooks/... ./internal/api/... ./internal/storage/... ./internal/domain/... ./plugin-sdk/... ./cmd/plugins/minecraft-java/...`):
+
+- **Cron parser & task chains (`internal/scheduler`, `internal/api/handlers`)**: verify 5-field parsing (`*`, `*/n`, `a-b`, `a,b`, `a-b/n`, `@hourly`, `@daily`, `@weekly`), ordered task chain execution (`send_command`, `power_action`, `create_backup`, `delay`), `continue_on_failure` halt-vs-continue semantics, `only_when_online` skip recording (`status: "skipped"`), manual trigger (`202` + `trigger: "manual"`), RBAC (`schedules.manage` / `admin`), and `ActivityLog` persistence.
+- **Online backups & guaranteed `defer` resume (`internal/backup`, `plugin-sdk`, `cmd/plugins/minecraft-java`)**: verify running servers invoke `PrepareOnlineBackup` (or Java fallback `save-off` + `save-all flush`) before archiving and **always** execute `FinalizeOnlineBackup` (or `save-on`) via `defer` even when archiving fails or is cancelled.
+- **S3 SigV4 storage adapter (`internal/backup/storage`, `internal/api/handlers`)**: verify upload, download, delete, connectivity test, retention pruning, and path-style vs virtual-hosted-style SigV4 signing against a local `httptest` mock S3 server; confirm `GET /settings/backup-storage` returns `has_secret_key` without leaking `secret_access_key` and `PUT` preserves the existing secret when omitted/empty.
+- **Webhooks dispatcher (`internal/webhooks`, `internal/api/handlers`)**: verify HMAC-SHA256 `X-NaviServer-Signature-256` signing and `X-NaviServer-Event` headers on `json` payloads, Discord Embed formatting on `discord` payloads, bounded retries (max 3 attempts with backoff on network/`5xx`, no infinite retry loops), delivery history recording (`WebhookDelivery`), secret redaction/preservation (`has_secret`), and RBAC (`admin` for `/webhooks*`, `settings.edit` or `admin` for `/servers/{id}/webhooks*`).
+- **Frontend Fase 2 flows (`web/`)**: run `cd web && npm test && npm run build && npm run lint` to verify Vitest coverage for `SchedulesPanel.tsx`, `WebhooksPanel.tsx`, and S3 Backup Storage settings in `Settings.tsx`.
+
 For packaged local output, [`build.sh`](../../build.sh) builds web/server/CLI and places the frontend in `dist/web_dist`. **It deletes `dist` first** and may create native packages; do not use it to diagnose one frontend change. A standalone `npm run build` writes `web/dist`, whereas the daemon locates `web_dist` next to the executable, in macOS Resources, or relative to the working directory. `go run` does not automatically serve `web/dist`; use Vite during development.
 
 ## Where to change behavior
@@ -86,7 +96,8 @@ For packaged local output, [`build.sh`](../../build.sh) builds web/server/CLI an
 | Server creation/settings | `internal/server`, `internal/loader`, `internal/jvm` | Manager/loader tests and provider smoke |
 | Process lifecycle/console | `internal/runner`, `internal/ws` | Supervisor/shutdown tests and actual child process |
 | Persistence | `internal/storage`, `internal/domain` | Schema compatibility and full-data restore |
-| Backups/uploads/add-ons | Matching capability package and handler | Unit tests plus actual archive/transfer/provider |
+| Backups/uploads/add-ons | `internal/backup` (`internal/backup/storage`), `internal/upload`, `internal/addons` | Unit tests (including online quiesce & S3 `httptest` mocks) plus actual archive/transfer/provider |
+| Schedules & webhooks | `internal/scheduler`, `internal/webhooks`, `internal/api/handlers` | Cron/chain, HMAC/Discord, retry, and RBAC unit/handler tests |
 | Browser UI | `web/src/pages`, components, contexts, hooks, services | Component tests, build and browser flow |
 | CLI | `cmd/cli`, `internal/cli/cmd`, `pkg/sdk` | Non-interactive SDK/API client |
 

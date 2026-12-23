@@ -98,6 +98,27 @@ Generated from [`router.go`](../../internal/api/router.go). SPA fallback `/` is 
 | `PUT /settings/log-buffer-size` | Admin | [`HandleSetLogBufferSize`](../../internal/api/handlers/settings.go) |
 | `GET /settings/public-ip` | Authenticated | [`HandleGetPublicIP`](../../internal/api/handlers/settings.go) |
 | `PUT /settings/public-ip` | Admin | [`HandleSetPublicIP`](../../internal/api/handlers/settings.go) |
+| `GET /settings/backup-storage` | Admin | Backup storage configuration (`provider`, S3 settings, `has_secret_key` only; never returns raw `secret_access_key`) |
+| `PUT /settings/backup-storage` | Admin | Update backup storage configuration (preserves stored `secret_access_key` when omitted/empty) |
+| `POST /settings/backup-storage/test` | Admin | Test configured backup storage adapter connectivity (`{ "ok", "message" }`) |
+| `GET /servers/{id}/schedules` | Authenticated (`schedules.manage` or Admin) | List server schedules (`{ "schedules": Schedule[] }`) |
+| `POST /servers/{id}/schedules` | Authenticated (`schedules.manage` or Admin) | Create server schedule (`201` `{ "schedule": Schedule }`) |
+| `PUT /servers/{id}/schedules/{scheduleId}` | Authenticated (`schedules.manage` or Admin) | Update server schedule (`{ "schedule": Schedule }`) |
+| `DELETE /servers/{id}/schedules/{scheduleId}` | Authenticated (`schedules.manage` or Admin) | Delete server schedule (`{ "deleted": true }`) |
+| `POST /servers/{id}/schedules/{scheduleId}/run` | Authenticated (`schedules.manage` or Admin) | Trigger immediate manual schedule run (`202` `{ "run": ScheduleRun }`) |
+| `GET /servers/{id}/schedules/{scheduleId}/runs` | Authenticated (`schedules.manage` or Admin) | List recent schedule execution runs (`{ "runs": ScheduleRun[] }`) |
+| `GET /webhooks` | Admin | List global webhooks (`{ "webhooks": Webhook[] }`) |
+| `POST /webhooks` | Admin | Create global webhook (`201` `{ "webhook": Webhook }`) |
+| `PUT /webhooks/{id}` | Admin | Update global webhook (`{ "webhook": Webhook }`) |
+| `DELETE /webhooks/{id}` | Admin | Delete global webhook (`{ "deleted": true }`) |
+| `POST /webhooks/{id}/test` | Admin | Send test event to global webhook (`{ "delivery": WebhookDelivery }`) |
+| `GET /webhooks/{id}/deliveries` | Admin | List recent delivery attempts for global webhook (`{ "deliveries": WebhookDelivery[] }`) |
+| `GET /servers/{id}/webhooks` | Authenticated (`settings.edit` or Admin) | List server-scoped webhooks (`{ "webhooks": Webhook[] }`) |
+| `POST /servers/{id}/webhooks` | Authenticated (`settings.edit` or Admin) | Create server-scoped webhook (`201` `{ "webhook": Webhook }`) |
+| `PUT /servers/{id}/webhooks/{webhookId}` | Authenticated (`settings.edit` or Admin) | Update server-scoped webhook (`{ "webhook": Webhook }`) |
+| `DELETE /servers/{id}/webhooks/{webhookId}` | Authenticated (`settings.edit` or Admin) | Delete server-scoped webhook (`{ "deleted": true }`) |
+| `POST /servers/{id}/webhooks/{webhookId}/test` | Authenticated (`settings.edit` or Admin) | Send test event to server-scoped webhook (`{ "delivery": WebhookDelivery }`) |
+| `GET /servers/{id}/webhooks/{webhookId}/deliveries` | Authenticated (`settings.edit` or Admin) | List recent delivery attempts for server-scoped webhook (`{ "deliveries": WebhookDelivery[] }`) |
 | `GET /plugins/{id}/configuration` | Admin | Plugin-wide configuration declared by the manifest; secret values are redacted |
 | `PUT /plugins/{id}/configuration` | Admin | Revision-checked plugin-wide configuration update; omitted/redacted secret values are preserved |
 | `GET /system/interfaces` | Admin | [`HandleGetNetworkInterfaces`](../../internal/api/handlers/system.go) |
@@ -117,7 +138,7 @@ Generated from [`router.go`](../../internal/api/router.go). SPA fallback `/` is 
 | `POST /public-links` | Authenticated | [`HandleCreatePublicLink`](../../internal/api/handlers/links.go) |
 | `GET /servers/{id}/public-link` | Authenticated | [`HandleGetPublicLink`](../../internal/api/handlers/links.go) |
 
-The route table covers 99 registered method/path pairs (86 baseline routes plus 13 Fase 1 security/RBAC/audit routes). The SPA fallback is separate. CORS middleware responds to OPTIONS with 200, advertises GET/POST/PUT/OPTIONS/DELETE, credentials and Content-Type/Content-Range/Authorization/X-Requested-With headers; it does not itself grant authorization.
+The route table covers 120 registered method/path pairs (86 baseline routes, 13 Fase 1 security/RBAC/audit routes, and 21 Fase 2 schedule/backup-storage/webhook routes). The SPA fallback is separate. CORS middleware responds to OPTIONS with 200, advertises GET/POST/PUT/OPTIONS/DELETE, credentials and Content-Type/Content-Range/Authorization/X-Requested-With headers; it does not itself grant authorization.
 
 ## Inputs declared by handlers
 
@@ -163,6 +184,9 @@ This extraction lists JSON-tagged request fields, query keys and multipart form 
 | `SettingsHandler.HandleSetLogBufferSize` | `log_buffer_size`: int | [settings.go](../../internal/api/handlers/settings.go) |
 | `SettingsHandler.HandleSetPortRange` | `start`: int; `end`: int | [settings.go](../../internal/api/handlers/settings.go) |
 | `SettingsHandler.HandleSetPublicIP` | `public_ip`: string | [settings.go](../../internal/api/handlers/settings.go) |
+| `SettingsHandler.HandleUpdateBackupStorage` | `provider`: string (`local`\|`s3`); `endpoint`: string; `region`: string; `bucket`: string; `prefix`: string; `access_key_id`: string; `secret_access_key` (optional): string; `use_path_style`: bool | `internal/api/handlers/` |
+| `SchedulesHandler.HandleCreateSchedule` / `HandleUpdateSchedule` | `name`: string; `cron_expression`: string; `enabled`: bool; `only_when_online`: bool; `tasks`: `ScheduleTask[]` (`sequence_order`, `action`, `payload`, `continue_on_failure`) | `internal/api/handlers/` |
+| `WebhooksHandler.HandleCreateWebhook` / `HandleUpdateWebhook` | `name`: string; `url`: string; `format`: string (`json`\|`discord`); `events`: `string[]`; `enabled`: bool; `secret` (optional): string | `internal/api/handlers/` |
 | `UploadHandler.HandleCreate` | body: `createUploadRequest`; `clientId`: string; `kind`: upload.Kind; `serverId`: string; `directoryPath`: string; `relativePath`: string; `filename`: string; `contentType`: string; `totalBytes`: int64 | [uploads.go](../../internal/api/handlers/uploads.go) |
 | `UsersHandler.HandleCreateUser` | body: `RegisterRequest`; `username`: string; `password`: string | [users.go](../../internal/api/handlers/users.go) |
 | `UsersHandler.HandleUpdatePassword` | `password`: string | [users.go](../../internal/api/handlers/users.go) |
@@ -192,6 +216,33 @@ This extraction lists JSON-tagged request fields, query keys and multipart form 
 - **Audit / Activity logs**:
   - `GET /audit-logs?limit=&offset=&action=&actor=&server_id=` (admin only; non-admin receives `403`) returns `{ "logs": ActivityLog[], "total": int, "limit": int, "offset": int }`.
   - `GET /servers/{id}/audit-logs?limit=&offset=&action=` (admin or user with `console.read` / `settings.edit` on `{id}`) returns `{ "logs": ActivityLog[], "total": int, "limit": int, "offset": int }`.
+
+### Fase 2 schedules, online/S3 backups, and webhooks
+
+- **Schedules / Cron (`/servers/{id}/schedules*`, requires `schedules.manage` or `admin`)**:
+  - `GET /servers/{id}/schedules` -> `200` `{ "schedules": Schedule[] }`.
+  - `POST /servers/{id}/schedules` -> `201` `{ "schedule": Schedule }`. Accepts 5-field cron expressions (`*`, `*/n`, `a-b`, `a,b`, `a-b/n`, `@hourly`, `@daily`, `@weekly`) and ordered `tasks` (`send_command`, `power_action`, `create_backup`, `delay`).
+  - `PUT /servers/{id}/schedules/{scheduleId}` -> `200` `{ "schedule": Schedule }`.
+  - `DELETE /servers/{id}/schedules/{scheduleId}` -> `200` `{ "deleted": true }`.
+  - `POST /servers/{id}/schedules/{scheduleId}/run` -> `202` `{ "run": ScheduleRun }` (`trigger: "manual"`).
+  - `GET /servers/{id}/schedules/{scheduleId}/runs` -> `200` `{ "runs": ScheduleRun[] }`.
+  - All schedule CRUD and manual-run operations emit `ActivityLog` entries.
+- **Online backups & S3-compatible storage (`/settings/backup-storage*`, `admin` only)**:
+  - Running servers can now be backed up via `POST /servers/{id}/backup`, auto-backup, and `create_backup` schedule tasks (`backups.manage` or `admin`). The core invokes plugin `PrepareOnlineBackup` (or Java console `save-off` + `save-all flush`) before archiving and **always** runs `FinalizeOnlineBackup` (or `save-on`) in a `defer` block even on error or cancellation.
+  - `GET /settings/backup-storage` -> `200` `{ "provider": "local"|"s3", "endpoint": "...", "region": "...", "bucket": "...", "prefix": "...", "access_key_id": "...", "has_secret_key": bool, "use_path_style": bool }`. Raw `secret_access_key` is **never** returned.
+  - `PUT /settings/backup-storage` -> `200` updated `BackupStorageConfig` (same redacted shape). Omitting or sending an empty `secret_access_key` preserves the previously saved secret.
+  - `POST /settings/backup-storage/test` -> `200` `{ "ok": bool, "message": string }`.
+  - `Backup` records carry `storage_backend` (`"local"` | `"s3"`, default `"local"`).
+- **Webhooks (`/webhooks*` admin only; `/servers/{id}/webhooks*` `settings.edit` or `admin`)**:
+  - `GET /webhooks` / `GET /servers/{id}/webhooks` -> `200` `{ "webhooks": Webhook[] }`.
+  - `POST /webhooks` / `POST /servers/{id}/webhooks` -> `201` `{ "webhook": Webhook }`.
+  - `PUT /webhooks/{id}` / `PUT /servers/{id}/webhooks/{webhookId}` -> `200` `{ "webhook": Webhook }` (omitting or sending an empty `secret` preserves the existing secret).
+  - `DELETE /webhooks/{id}` / `DELETE /servers/{id}/webhooks/{webhookId}` -> `200` `{ "deleted": true }`.
+  - `POST /webhooks/{id}/test` / `POST /servers/{id}/webhooks/{webhookId}/test` -> `200` `{ "delivery": WebhookDelivery }`.
+  - `GET /webhooks/{id}/deliveries` / `GET /servers/{id}/webhooks/{webhookId}/deliveries` -> `200` `{ "deliveries": WebhookDelivery[] }`.
+  - Raw `secret` is **never** returned in `GET` responses (`has_secret: bool` only).
+  - Supported events: `server.started`, `server.stopped`, `server.crashed`, `backup.completed`, `backup.failed`, `schedule.completed`, `schedule.failed`, `plugin.updated`, `auth.login_failed`.
+  - Delivery semantics: async worker pool with up to 3 bounded retries with backoff on network/`5xx` failures; `json` format sends `X-NaviServer-Event: <event>` and `X-NaviServer-Signature-256: sha256=<hex>` (HMAC-SHA256 when a secret is set); `discord` format sends Discord Embed JSON.
 
 ### Provisioning and lifecycle
 
@@ -547,14 +598,122 @@ Source: [backup.go](../../internal/domain/backup.go).
 
 ```go
 type Backup struct {
-	ID         string    `json:"id"`
-	Name       string    `json:"name"`
-	FileName   string    `json:"fileName"`
-	ServerID   string    `json:"serverId"`
-	ServerName string    `json:"serverName"`
-	Size       int64     `json:"size"`
-	CreatedAt  time.Time `json:"createdAt"`
-	CreatedBy  string    `json:"createdBy"`
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	FileName       string    `json:"fileName"`
+	ServerID       string    `json:"serverId"`
+	ServerName     string    `json:"serverName"`
+	Size           int64     `json:"size"`
+	StorageBackend string    `json:"storage_backend"` // "local" | "s3" (default "local")
+	CreatedAt      time.Time `json:"createdAt"`
+	CreatedBy      string    `json:"createdBy"`
+}
+```
+
+### BackupStorageConfig
+
+Source: `internal/backup/storage/` and `internal/api/handlers/`.
+
+```go
+type BackupStorageConfig struct {
+	Provider     string `json:"provider"`       // "local" | "s3"
+	Endpoint     string `json:"endpoint"`
+	Region       string `json:"region"`
+	Bucket       string `json:"bucket"`
+	Prefix       string `json:"prefix"`
+	AccessKeyID  string `json:"access_key_id"`
+	HasSecretKey bool   `json:"has_secret_key"` // secret_access_key accepted on PUT, never returned on GET
+	UsePathStyle bool   `json:"use_path_style"`
+}
+```
+
+### Schedule
+
+Source: `internal/domain/schedule.go`.
+
+```go
+type Schedule struct {
+	ID             string         `json:"id"`
+	ServerID       string         `json:"server_id"`
+	Name           string         `json:"name"`
+	CronExpression string         `json:"cron_expression"`
+	Enabled        bool           `json:"enabled"`
+	OnlyWhenOnline bool           `json:"only_when_online"`
+	LastRunAt      *time.Time     `json:"last_run_at,omitempty"`
+	NextRunAt      *time.Time     `json:"next_run_at,omitempty"`
+	LastStatus     string         `json:"last_status"` // "idle" | "running" | "success" | "failed"
+	Tasks          []ScheduleTask `json:"tasks"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+}
+```
+
+### ScheduleTask
+
+Source: `internal/domain/schedule.go`.
+
+```go
+type ScheduleTask struct {
+	ID                string `json:"id"`
+	ScheduleID        string `json:"schedule_id"`
+	SequenceOrder     int    `json:"sequence_order"`
+	Action            string `json:"action"` // "send_command" | "power_action" | "create_backup" | "delay"
+	Payload           string `json:"payload"`
+	ContinueOnFailure bool   `json:"continue_on_failure"`
+}
+```
+
+### ScheduleRun
+
+Source: `internal/domain/schedule.go`.
+
+```go
+type ScheduleRun struct {
+	ID            string     `json:"id"`
+	ScheduleID    string     `json:"schedule_id"`
+	ServerID      string     `json:"server_id"`
+	Status        string     `json:"status"`  // "running" | "success" | "failed" | "skipped"
+	Trigger       string     `json:"trigger"` // "cron" | "manual"
+	StartedAt     time.Time  `json:"started_at"`
+	FinishedAt    *time.Time `json:"finished_at,omitempty"`
+	ErrorMessage  string     `json:"error_message,omitempty"`
+	TasksExecuted int        `json:"tasks_executed"`
+}
+```
+
+### Webhook
+
+Source: `internal/domain/webhook.go`.
+
+```go
+type Webhook struct {
+	ID        string    `json:"id"`
+	ServerID  *string   `json:"server_id,omitempty"` // nil for global admin webhooks
+	Name      string    `json:"name"`
+	URL       string    `json:"url"`
+	Format    string    `json:"format"` // "json" | "discord"
+	Events    []string  `json:"events"`
+	Enabled   bool      `json:"enabled"`
+	HasSecret bool      `json:"has_secret"` // raw secret accepted on POST/PUT, never returned on GET
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+```
+
+### WebhookDelivery
+
+Source: `internal/domain/webhook.go`.
+
+```go
+type WebhookDelivery struct {
+	ID           string    `json:"id"`
+	WebhookID    string    `json:"webhook_id"`
+	Event        string    `json:"event"`
+	StatusCode   int       `json:"status_code"`
+	Success      bool      `json:"success"`
+	Attempts     int       `json:"attempts"`
+	ErrorMessage string    `json:"error_message,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 ```
 
@@ -592,7 +751,7 @@ type LoaderMetadata struct {
 
 SQLite models are separate from transport DTOs in [`gorm.go`](../../internal/storage/gorm.go). Server and User use ID primary keys; usernames are unique. Permission has composite `(UserID, ServerID)` key. PublicLink uses Token primary key and stores ServerID/action. Backup has ID key, unique Name, indexed ServerID, archive FileName and metadata; ServerName is a read-only projection. Setting uses Key as primary key and string Value. These are logical ID references; the declarations do not establish enforced database foreign-key/cascade relationships.
 
-Startup calls AutoMigrate for Server, Setting, User, Permission, PublicLink, Backup, UserSession, UserAPIKey, and ActivityLog, initializes missing default settings, and runs an idempotent RBAC migration for legacy `Permission` rows: `CanViewConsole=true` maps to `["console.read", "console.write", "files.read", "files.write", "addons.manage", "links.manage"]` and `CanControlPower=true` maps to `["power.control", "backups.read", "backups.manage"]`. There is no versioned rollback contract in this flow. Test schema upgrades against a copy and retain a consistent DB/config/files backup; do not promise automatic downgrade. Backup scheduling normalizes invalid/missing interval to 24 hours and maximum count to 10, with units minute/hour/day; enabled defaults false. These implementation defaults are not RPO/RTO guarantees. Java's `eula.txt` stores the accepted flag; `Server.Consent` stores the accepting actor/time receipt. Java provider-download terms are separate.
+Startup calls AutoMigrate for Server, Setting, User, Permission, PublicLink, Backup (including `storage_backend` defaulting to `local`), UserSession, UserAPIKey, ActivityLog, Schedule, ScheduleTask, ScheduleRun, Webhook, and WebhookDelivery, initializes missing default settings, and runs an idempotent RBAC migration for legacy `Permission` rows: `CanViewConsole=true` maps to `["console.read", "console.write", "files.read", "files.write", "addons.manage", "links.manage"]` and `CanControlPower=true` maps to `["power.control", "backups.read", "backups.manage"]`. There is no versioned rollback contract in this flow. Test schema upgrades against a copy and retain a consistent DB/config/files backup; do not promise automatic downgrade. Backup scheduling normalizes invalid/missing interval to 24 hours and maximum count to 10, with units minute/hour/day; enabled defaults false. These implementation defaults are not RPO/RTO guarantees. Java's `eula.txt` stores the accepted flag; `Server.Consent` stores the accepting actor/time receipt. Java provider-download terms are separate.
 
 ## Accepted Java EULA contract — implemented, runtime/UI acceptance pending
 
