@@ -63,3 +63,11 @@ Lookalike hostnames such as `localhost.example.com` or `127.0.0.1.example.com` a
 CLI requests send `X-NaviServer-Client: CLI` and must also include `X-NaviServer-CLI-Token`. The token is generated with
 the local configuration in `.naviserver_cli_token` using file mode `0600`. Set `NAVISERVER_CLI_TOKEN` on both the server
 and CLI when using the CLI from a separate machine or account that cannot read the generated local token file.
+
+# Security, sessions, API keys, and rate limiting
+
+- **Session tracking (`jti`)**: Each browser login issues an HttpOnly JWT cookie with a 7-day expiry and a unique `jti` stored in SQLite (`UserSession`). Sessions can be inspected (`GET /auth/sessions`) and revoked immediately (`DELETE /auth/sessions/{id}`) without rotating `NAVISERVER_SECRET_KEY`. Rotating `NAVISERVER_SECRET_KEY` invalidates all active browser JWT sessions at once.
+- **Personal API keys (`nvs_`)**: User-scoped programmatic credentials are created through the Security UI or `POST /auth/api-keys` and sent via `Authorization: Bearer nvs_...`. Only the SHA-256 hash and key prefix are stored in SQLite; plaintext keys are never persisted on disk or in `config.json`.
+- **Two-Factor Authentication (2FA)**: TOTP secrets and hashed recovery codes are stored in `manager.db`. Protect the configuration directory and database backups with restrictive filesystem permissions (`0600`/`0700`).
+- **Rate limiting**: Authentication (`POST /auth/login`, `POST /auth/setup`, `POST /auth/2fa/verify`) and public-link API endpoints (`GET /public-links/{token}`, `POST /public-links/{token}/access`) are protected by an in-memory per-client rate limiter that responds with HTTP `429 Too Many Requests` and a `Retry-After` header. Counters live in daemon memory and reset when the daemon restarts. When running behind a reverse proxy, ensure the proxy forwards the real client IP cleanly and only enable `NAVISERVER_TRUST_PROXY=true` on trusted proxies.
+- **Audit logs**: Security and mutating actions are persisted in the `ActivityLog` table inside `manager.db` and can be reviewed via the Audit Logs UI or `GET /audit-logs` (admin) / `GET /servers/{id}/audit-logs`.
