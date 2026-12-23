@@ -2,13 +2,13 @@
 
 ## Status and scope
 
-This document specifies **NaviServer v3 Fase 1 (Security, Granular RBAC, 2FA/TOTP, Rate Limiting, Personal API Keys, Session Revocation, and Audit Logs)**, **NaviServer v3 Fase 2 (Cron/Schedules Engine, Online Backups + S3-Compatible Storage Adapter, and Webhooks Dispatcher)**, and **NaviServer v3 Fase 4 (User SSH Keys, Embedded SFTP Server, and Pluggable Tunnel Providers)** — all implemented in v3 — and outlines the **deferred Fase 3** and **planned Fase 5 / ecosystem roadmap**.
+This document specifies **NaviServer v3 Fase 1 (Security, Granular RBAC, 2FA/TOTP, Rate Limiting, Personal API Keys, Session Revocation, and Audit Logs)**, **NaviServer v3 Fase 2 (Cron/Schedules Engine, Online Backups + S3-Compatible Storage Adapter, and Webhooks Dispatcher)**, **NaviServer v3 Fase 4 (User SSH Keys, Embedded SFTP Server, and Pluggable Tunnel Providers)**, and **NaviServer v3 Fase 5 (OpenAPI 3.1 + `/api/docs`, Metrics History, Assisted Egg-to-Recipe Converter, CLI/SDK Parity, i18n `en`/`es`, and Theme Switcher `dark`/`light`/`system`)** — all implemented in v3 — and records the **deferred Fase 3** and future post-v3 backlog.
 
 - **Fase 1** items below describe implemented v3 security capabilities backed by [ADR-005](../02-architecture/adr/005-security-rbac-and-audit.md) and [technical contracts](../02-architecture/contracts.md).
 - **Fase 2** items below describe implemented v3 automation, off-host backup, and webhook capabilities backed by [ADR-006](../02-architecture/adr/006-scheduler-webhooks-and-backup-adapters.md), [plugin architecture](../02-architecture/plugins.md), and [technical contracts](../02-architecture/contracts.md).
 - **Fase 3** (rootless Podman/Docker container execution and G-03 certification) is **deferred / on hold** by project decision and is **not implemented**.
 - **Fase 4** items below describe implemented v3 remote-access and file-transfer capabilities backed by [ADR-007](../02-architecture/adr/007-embedded-sftp-and-tunnel-providers.md) and [technical contracts](../02-architecture/contracts.md).
-- **Fase 5 & ecosystem polish** items describe planned architectural direction and are **not yet implemented**; they do not imply runtime availability or delivery dates.
+- **Fase 5** items below describe implemented v3 API documentation, observability, recipe-import, CLI/SDK parity, localization, and theming capabilities backed by [technical contracts](../02-architecture/contracts.md) and [recipe authoring](../02-architecture/recipe-authoring.md).
 
 ---
 
@@ -227,12 +227,64 @@ NaviServer dispatches asynchronous outbound webhook notifications for operationa
 
 ---
 
-## Deferred & Planned Roadmap
+## Fase 5 — OpenAPI 3.1, metrics history, Egg-to-recipe converter, CLI/SDK parity, i18n, and themes
+
+### 1. OpenAPI 3.1 Specification & Interactive Reference
+
+- NaviServer embeds a machine-readable **OpenAPI 3.1.0** specification (`api/openapi.yaml`) covering all v3 HTTP modules (Health, Auth/2FA/Sessions/API Keys/SSH Keys, Users/RBAC, Servers & Power/Stats/Stats History, Files & Uploads, Backups & S3 Storage, Addons, Schedules, Webhooks, SFTP, Tunnels, Public Links, Audit Logs, Plugins, Recipes & Egg Importer).
+- Exposed directly by the daemon at:
+  - `GET /api/openapi.yaml` (`200`, `Content-Type: application/yaml; charset=utf-8`)
+  - `GET /api/docs` (`200`, `Content-Type: text/html; charset=utf-8`, self-contained HTML OpenAPI reference page loading `/api/openapi.yaml`)
+- Linked from the Web UI (**Settings** / navigation) for administrators and developers.
+
+### 2. Server Metrics History Ring-Buffer
+
+- `Supervisor` maintains a thread-safe in-memory ring-buffer (capacity **120 samples** per server) recording `ServerStatsSample` snapshots (`timestamp`, `cpu_percent`, `memory_bytes`, `disk_bytes`, `players_online`, `players_max`) as stats are collected, and prunes the buffer cleanly when a server is deleted.
+- Exposed via `GET /servers/{id}/stats/history` (authenticated user with `admin`, `console.read`, or `power.control`) returning `{ "samples": ServerStatsSample[] }`.
+- The Web UI (`useServerStats.ts`) preloads recent history on mount so resource/player charts render immediate context instead of starting empty.
+
+### 3. Assisted Pelican/Pterodactyl Egg-to-Game-Recipe v2 Converter
+
+- Supports converting **Pterodactyl (`PTDL_v1` / `PTDL_v2`) JSON** and **Pelican (`PLCN_v3`) JSON & YAML** Eggs into valid **Game Recipe v2** drafts (`internal/recipes/egg_converter.go`).
+- Maps name, author, description, variables (to bounded JSON Schema properties + defaults), startup commands, stop/readiness configuration, and default port.
+- **Data-only security boundary**: NaviServer **never** executes or embeds Egg `script_install` shell scripts. Whenever `script_install` or `docker_images` are present in an Egg, they are omitted from execution and surfaced as explicit, actionable entries in `warnings: string[]`.
+- Available through:
+  - **Admin HTTP API**: `POST /recipes/import-egg` (`admin` only) accepting `{ "content": string, "format"?: "json" | "yaml" }` and returning `{ "recipe": GameRecipe, "warnings": string[], "converted_fields": string[] }`.
+  - **Web UI**: Import Pelican/Pterodactyl Egg modal/drawer for admins to paste or upload an Egg file, review converted fields and warnings, and copy/download the Game Recipe v2 JSON draft.
+  - **Offline CLI**: `naviserver-cli recipe import-egg <file.json|yaml> [--out <recipe.json>]` and `naviserver-cli recipe validate <file.json>`.
+
+### 4. Go SDK & `naviserver-cli` Parity
+
+- `pkg/sdk` and `naviserver-cli` expose parity commands for v3 modules:
+  - `audit list [--server <id>] [--action <action>] [--limit <n>]`
+  - `schedule list <server-id>`, `schedule run <server-id> <schedule-id>`, `schedule delete <server-id> <schedule-id>`
+  - `webhook list [--server <id>]`, `webhook test <webhook-id>`, `webhook delete <webhook-id>`
+  - `tunnel list`, `tunnel start <tunnel-id>`, `tunnel stop <tunnel-id>`
+  - `recipe validate <file.json>` and `recipe import-egg <file.json|yaml> [--out <recipe.json>]`
+
+### 5. Web UI Internationalization (`en`/`es`) & Theme Switcher (`dark`/`light`/`system`)
+
+- **i18n (`en` / `es`)**: Strongly-typed `I18nProvider` and `useTranslation()` hook (`web/src/i18n/`) supporting English (`en`) and Spanish (`es`), persisting selection in `localStorage` (`naviserver_locale`), auto-detecting `es*` browser locales, and defaulting cleanly to `en`. Switchable in both the sidebar and **Settings -> Appearance & Preferences**.
+- **Theme Switcher (`dark` / `light` / `system`)**: `ThemeProvider` and `useTheme()` (`web/src/context/ThemeContext.tsx`) persisting preference in `naviserver_theme`, applying resolved `data-theme="dark" | "light"` to `document.documentElement`, reacting to `prefers-color-scheme` in `system` mode, and propagating active theme changes into sandboxed plugin iframes (`pluginScreenTheme.ts`).
+
+### Fase 5 functional requirements
+
+| ID | Requirement | Status | Verification |
+|---|---|---|---|
+| RF-213 | Embed and serve a valid OpenAPI 3.1.0 specification at `GET /api/openapi.yaml` and a self-contained HTML reference at `GET /api/docs`. | Implemented (v3 Fase 5) | Go `openapi_test.go` YAML/3.1.0/path coverage & HTTP endpoint tests |
+| RF-214 | Maintain a thread-safe 120-sample metrics history ring-buffer per server exposed at `GET /servers/{id}/stats/history` (`admin`, `console.read`, or `power.control`) and preloaded in the Web UI. | Implemented (v3 Fase 5) | Go ring-buffer & RBAC handler tests; Vitest `useServerStats` preload tests |
+| RF-215 | Convert Pelican (`PLCN_v3` JSON/YAML) and Pterodactyl (`PTDL_v1`/`v2` JSON) Eggs into Game Recipe v2 drafts via `POST /recipes/import-egg` (`admin`) and `naviserver-cli recipe import-egg`, never executing `script_install` and always emitting warnings for `script_install`/`docker_images`. | Implemented (v3 Fase 5) | Go Egg converter & handler RBAC tests; Vitest Egg importer UI tests |
+| RF-216 | Provide `pkg/sdk` and `naviserver-cli` parity for `audit`, `schedule`, `webhook`, `tunnel`, and offline `recipe validate`/`recipe import-egg` commands. | Implemented (v3 Fase 5) | Go SDK & CLI command tests |
+| RF-217 | Provide `en`/`es` Web UI internationalization (`naviserver_locale`) and `dark`/`light`/`system` theme switching (`naviserver_theme`) synchronized to `data-theme` and sandboxed plugin iframes. | Implemented (v3 Fase 5) | Vitest `I18nProvider`, `ThemeContext`, and plugin iframe theme sync tests |
+
+---
+
+## Deferred & Future Backlog
 
 | Phase | Focus | Status | Capabilities / Notes | Primary dependencies |
 |---|---|---|---|---|
 | **Fase 3** | Container Execution | **Deferred / On Hold** | Rootless Podman/Docker container executor completion and runtime certification (G-03 gate from [game platform](../02-architecture/game-platform.md)). Placed on hold by project decision; not implemented. | G-03 container gate |
-| **Fase 5** | Scale, Hardening & Ecosystem Polish | **Planned (Not Implemented)** | Machine-readable OpenAPI 3.x specification generated/verified against `contracts.md`, full UI internationalization (`i18n`), `naviserver-cli` parity for v3 APIs (API keys, sessions, 2FA, SSH keys, audit logs, schedules, webhooks, SFTP, tunnels), S3 multipart uploads for multi-gigabyte archives, audit/delivery log retention pruning, and envelope encryption / external secret-store integration for secrets at rest in `manager.db`. | Stable v3 HTTP contracts & persistence models |
+| **Post-v3** | Scale & Storage Hardening | **Backlog (Not Implemented)** | S3 multipart uploads for multi-gigabyte archives, automated audit/delivery log retention pruning, remaining CLI CRUD subcommands (`auth api-key`, `auth sessions`, `auth ssh-key`, `settings backup-storage`, `settings sftp`), and envelope encryption / external secret-store integration for secrets at rest in `manager.db`. | Stable v3 HTTP contracts & persistence models |
 
 ## Related documentation
 

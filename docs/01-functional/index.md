@@ -15,7 +15,7 @@ Priority scale for later product decisions: `P0` = essential for the first safe 
 | [Configuration guide](../../wiki/configuration.md) | Paths, API binding, origins, secrets, CLI authentication. | Current documented configuration. | RF-001, RF-007, RNF-001 |
 | [Installation guide](../../wiki/installation.md) | Native/Docker install, upgrades, uninstall. | Current documented operations. | RNF-003, RNF-004 |
 | [Changelog](../../CHANGELOG.md) | Chunked uploads, automatic backups, add-on preview/dependencies, per-server Java selection, security hardening. | Current history; relevant behavior rechecked in code where used below. | RF-004–RF-008, RNF-001 |
-| [Security and automation (v3 Fase 1)](security-and-automation.md) | Granular 11-permission RBAC, pure-Go TOTP 2FA + recovery codes, in-memory rate limiting, `jti` session revocation, `nvs_` personal API keys, and `ActivityLog` audit trail; planned Fases 2–5 roadmap. | Implemented in v3 Fase 1 (Fases 2–5 proposed). | RF-201–RF-205, RNF-001 |
+| [Security and automation (v3 Fases 1, 2, 4, 5)](security-and-automation.md) | Granular 11-permission RBAC, TOTP 2FA + recovery codes, rate limiting, `jti` session revocation, `nvs_` API keys, `ActivityLog` audit trail (Fase 1); cron schedules, online/S3 backups, HMAC/Discord webhooks (Fase 2); user SSH keys, embedded SFTP server, pluggable tunnels (Fase 4); OpenAPI 3.1 + `/api/docs`, metrics history, assisted Egg-to-Recipe v2 converter, CLI/SDK parity, i18n `en`/`es`, and `dark`/`light`/`system` themes (Fase 5). | Implemented in v3 (Fase 3 container execution deferred / on hold). | RF-201–RF-217, RNF-001 |
 | Product owner clarification (2026-10-04) | Maintainer/developer audience, personal/small self-hosted use on LAN/VPN; opt-in public control, console power permission, backup restore paths, explicit first-start EULA consent, and development convention. | Confirmed context and policies; the EULA target has since been implemented with fixture evidence, while real Java runtime and rendered-browser acceptance remain open. | RF-005, RF-007, RF-009, RF-011, RN-002, RN-003, RN-005, RNF-005 |
 
 ## Actors and capabilities
@@ -219,9 +219,9 @@ sequenceDiagram
 | README/wiki: native/Docker installation and migration | Current documented/observed | RNF-002–RNF-005 | Host operator | Build/release, config, data volume | TC-011–TC-013 |
 | Owner clarification: first-start EULA consent | IMPLEMENTED WITH FIXTURE EVIDENCE; RUNTIME/RENDERED ACCEPTANCE OPEN | RF-011, RN-005 | HU-010, CU-007 | Creation defaults, common backend start guard, browser acceptance; public-link/CLI refusal | TC-014; see [Java EULA consent evidence](../04-quality-operations/plugin-implementation-evidence.md#java-eula-consent-follow-up) |
 
-## Security, RBAC, and phased roadmap (v3)
+## Security, automation, remote access, and v3 capabilities
 
-See [security and automation](security-and-automation.md) for NaviServer v3 Fase 1 security capabilities (granular RBAC, TOTP 2FA, rate limiting, `jti` session revocation, `nvs_` personal API keys, and `ActivityLog` audit trail) and the planned Fases 2–5 roadmap.
+See [security and automation](security-and-automation.md) for NaviServer v3 implemented capabilities across Fase 1 (granular RBAC, TOTP 2FA, rate limiting, `jti` session revocation, `nvs_` personal API keys, `ActivityLog` audit trail), Fase 2 (cron schedules, online/S3 backups, webhooks), Fase 4 (user SSH keys, embedded SFTP server, pluggable tunnels), and Fase 5 (OpenAPI 3.1 + `/api/docs`, metrics history, assisted Egg-to-Recipe v2 converter, CLI/SDK parity, i18n `en`/`es`, and `dark`/`light`/`system` themes), plus the deferred Fase 3 container execution status.
 
 ## Proposed recipe-based game architecture
 

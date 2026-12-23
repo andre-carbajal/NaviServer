@@ -15,7 +15,7 @@ NaviServer supports two distinct non-browser credential types:
 - **Local CLI token (`X-NaviServer-CLI-Token`)**: Auto-generated in `.naviserver_cli_token` (or overridden via `NAVISERVER_CLI_TOKEN`). Used by `naviserver-cli` together with `X-NaviServer-Client: CLI`. It always authenticates as an **administrator** identity and is intended for trusted local host or single-admin scripting.
 - **Personal API keys (`nvs_...`)**: Created per user in the Security UI or via `POST /auth/api-keys` and sent as `Authorization: Bearer nvs_<secret>`. Personal API keys are bound to a specific user's granular RBAC permissions, constrained by explicit `scopes`, optionally time-limited (`expires_in_days`), and individually revocable (`DELETE /auth/api-keys/{id}`). Prefer personal API keys for CI/CD, bots, or shared-team automation where least privilege and audit attribution matter.
 
-For direct HTTP automation with a personal API key:
+For direct HTTP automation with a personal API key, you can inspect all available routes and schemas in the embedded OpenAPI 3.1 reference at `http://localhost:23008/api/docs` (or download the raw YAML from `http://localhost:23008/api/openapi.yaml`):
 
 ```bash
 curl -H "Authorization: Bearer nvs_<your-key>" http://localhost:23008/servers
@@ -100,6 +100,55 @@ naviserver-cli user permissions set <user-id> --server <server-id> --power <true
 
 > Note: Legacy `--power` / `--console` flags remain supported for backward compatibility and sync with granular RBAC permissions on the server.
 
+## Audit log commands
+
+```bash
+naviserver-cli audit list [--server <id>] [--action <action>] [--limit <n>]
+```
+
+Lists global `ActivityLog` entries (or filters by `--server <id>` for server-scoped audit logs, `--action`, and `--limit`).
+
+## Schedule commands
+
+```bash
+naviserver-cli schedule list <server-id>
+naviserver-cli schedule run <server-id> <schedule-id>
+naviserver-cli schedule delete <server-id> <schedule-id>
+```
+
+Lists cron schedules for a server, triggers an immediate manual run (`202 Accepted`), or deletes a schedule.
+
+## Webhook commands
+
+```bash
+naviserver-cli webhook list [--server <id>]
+naviserver-cli webhook test <webhook-id>
+naviserver-cli webhook delete <webhook-id>
+```
+
+Lists global webhooks (or server-scoped webhooks with `--server <id>`), dispatches a test delivery, or deletes a webhook.
+
+## Tunnel commands
+
+```bash
+naviserver-cli tunnel list
+naviserver-cli tunnel start <tunnel-id>
+naviserver-cli tunnel stop <tunnel-id>
+```
+
+Lists configured pluggable tunnels (`cloudflared`, `playit`, `frp`) with runtime status and `public_address`, or starts/stops a tunnel subprocess.
+
+## Recipe & Egg converter commands (offline)
+
+```bash
+naviserver-cli recipe validate <file.json>
+naviserver-cli recipe import-egg <file.json|yaml> [--out <recipe.json>]
+```
+
+- `recipe validate <file.json>` validates a Game Recipe v1/v2 JSON file locally against NaviServer's strict schema rules without needing a running daemon.
+- `recipe import-egg <file.json|yaml> [--out <recipe.json>]` converts a **Pelican (`PLCN_v3` JSON/YAML)** or **Pterodactyl (`PTDL_v1`/`PTDL_v2` JSON)** Egg into a Game Recipe v2 draft offline, printing converted fields, warnings, and the generated JSON (or writing it to `--out`).
+- **Security note**: `recipe import-egg` is strictly data-only — Egg `script_install` shell scripts are **never** executed or embedded, and any `script_install` or `docker_images` fields are reported as explicit warnings for manual review before importing via `POST /recipes`.
+
 ## Connecting with OpenSSH `sftp` (Embedded SFTP Server)
 
 When the embedded SFTP server is enabled (default port `2022`), connect to a specific server using `<username>.<serverId>` as the SFTP username:
@@ -116,9 +165,9 @@ sftp -P 2022 -i ~/.ssh/id_ed25519 <username>.<serverId>@<host>
 - Access is chrooted to the target server directory and governed by your `files.read` (read-only) and `files.write` (read/write) permissions.
 - Verify the host key fingerprint against the SHA-256 `host_fingerprint` shown in **File Explorer -> SFTP Connection** or returned by `GET /servers/{id}/sftp-info`.
 
-## Automating Schedules, S3 Backup Storage, Webhooks, SSH Keys, SFTP, and Tunnels via API
+## Automating Additional v3 Endpoints via API
 
-Dedicated `naviserver-cli` subcommands for schedules, S3 storage, webhooks, SSH keys, SFTP settings, and tunnels are planned for a future CLI parity pass; in the meantime, all Fase 2 and Fase 4 endpoints are directly scriptable with `curl` using either a scoped personal API key (`Authorization: Bearer nvs_...`) or the admin CLI token (`X-NaviServer-Client: CLI` + `X-NaviServer-CLI-Token`).
+For operations not yet exposed as dedicated `naviserver-cli` flags (such as creating schedules/webhooks/tunnels, managing SSH keys, or updating S3/SFTP settings), all v3 endpoints are documented at `GET /api/docs` (`/api/openapi.yaml`) and are directly scriptable with `curl` using either a scoped personal API key (`Authorization: Bearer nvs_...`) or the admin CLI token (`X-NaviServer-Client: CLI` + `X-NaviServer-CLI-Token`).
 
 ### Schedules (`schedules.manage` or `admin`)
 
@@ -209,15 +258,14 @@ curl -H "Authorization: Bearer nvs_<admin-key>" \
 
 ## Upcoming CLI commands (planned)
 
-The following CLI subcommands are planned for future v3 releases to achieve full `naviserver-cli` parity with the v3 HTTP API:
+The following additional CLI subcommands are planned for future releases:
 
 - `naviserver-cli auth api-key list|create|revoke` — manage `nvs_` personal API keys and authenticate `naviserver-cli` with `--api-key` / `NAVISERVER_API_KEY`.
 - `naviserver-cli auth sessions list|revoke` — inspect and revoke active `jti` sessions.
 - `naviserver-cli auth ssh-key list|add|delete` — manage personal OpenSSH public keys for SFTP.
 - `naviserver-cli user permissions set --permissions <comma-separated-keys>` — assign granular RBAC keys directly from the CLI.
-- `naviserver-cli audit list [--server <id>] [--action <action>] [--actor <user>]` — query `ActivityLog` entries from the terminal.
-- `naviserver-cli schedule list|create|run|runs|delete` — manage Fase 2 cron schedules directly from the CLI.
+- `naviserver-cli schedule create|runs` — create cron schedules and inspect run history from the CLI.
 - `naviserver-cli settings backup-storage get|set|test` — configure and test S3/local backup storage from the CLI.
 - `naviserver-cli settings sftp get|set` — configure and toggle the embedded SFTP server from the CLI.
-- `naviserver-cli webhook list|create|test|deliveries|delete` — manage global and server-scoped webhooks from the CLI.
-- `naviserver-cli tunnel list|create|start|stop|logs|delete` — manage pluggable tunnel providers (`cloudflared`, `playit`, `frp`) from the CLI.
+- `naviserver-cli webhook create|deliveries` — create webhooks and inspect delivery logs from the CLI.
+- `naviserver-cli tunnel create|logs|delete` — create/delete tunnels and stream recent tunnel logs from the CLI.

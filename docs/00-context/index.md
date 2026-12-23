@@ -20,12 +20,15 @@ The [README](../../README.md) describes the end-user value and distribution choi
 
 **Current documented and observed capabilities:**
 
-- Create and manage multiple Minecraft instances using Vanilla, Paper, Fabric, Forge, or NeoForge.
-- Manage Java runtimes, server settings, lifecycle, status, resource/player metrics, and live console traffic.
-- Browse, edit, upload, and download server files; manage add-ons and backups, including scheduled backups.
-- Manage local users and per-server permissions; optionally enable public server links, disabled by default, for status and start/stop control.
-- Use a browser interface served by the daemon, or run non-interactive commands with `naviserver-cli`.
+- Create and manage multiple Minecraft instances using Vanilla, Paper, Fabric, Forge, or NeoForge, plus declarative Game Recipe v1/v2 drafts (with an assisted Pelican/Pterodactyl Egg-to-Recipe v2 converter).
+- Manage Java runtimes, server settings, lifecycle, status, resource/player metrics (including an in-memory 120-sample metrics history ring-buffer), and live console traffic.
+- Browse, edit, upload, and download server files (both in the browser and via the optional embedded SFTP-only server with OpenSSH public key authentication); manage add-ons and backups (online or offline, stored locally or on S3-compatible object storage).
+- Automate recurring server operations with 5-field cron schedules and task chains, and emit outbound HMAC-SHA256 JSON or Discord webhooks.
+- Manage local users with 11 granular per-server RBAC permissions, TOTP 2FA + recovery codes, revocable `jti` sessions, scoped `nvs_` personal API keys, rate-limited auth/public endpoints, and an `ActivityLog` audit trail; optionally enable public server links (disabled by default) and pluggable outbound tunnels (`cloudflared`, `playit`, `frp`).
+- Use a localized (`en`/`es`) browser interface with `dark`/`light`/`system` theme switching served by the daemon, inspect the embedded OpenAPI 3.1 reference (`/api/docs`, `/api/openapi.yaml`), or run non-interactive commands with `naviserver-cli`.
 - Install as a native application/service or run in Docker; migrate legacy NaviServer 1.x data.
+
+**Deferred / on-hold capability:** Containerized game execution (rootless Podman/Docker, Fase 3 / G-03 gate) remains **deferred / on hold** by project decision and is not runtime-accepted.
 
 **Boundary:** NaviServer orchestrates server processes and local data; the Minecraft game server itself and upstream loader/add-on/JDK providers are not owned by NaviServer. No accepted requirement for hosted SaaS, multi-tenant service operation, clustering, or high availability was found. These are **not recorded as out of scope**; they remain unaccepted options unless the owner decides otherwise.
 
