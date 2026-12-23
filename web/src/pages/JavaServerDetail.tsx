@@ -28,6 +28,7 @@ import {
   Upload,
   Users,
   UserX,
+  Webhook,
 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -58,11 +59,13 @@ import {
   type PlayerFilter,
   PlayersPanel,
 } from '../components/server-detail/PlayersPanel';
+import { SchedulesPanel } from '../components/server-detail/SchedulesPanel';
 import { ServerDetailNavigation } from '../components/server-detail/ServerDetailNavigation';
 import { ServerDetailHeader } from '../components/server-detail/ServerDetailHeader';
 import { ServerDetailShell } from '../components/server-detail/ServerDetailShell';
 import { ServerMetricCard } from '../components/server-detail/ServerMetricCard';
 import ShareModal from '../components/server-detail/ShareModal';
+import { WebhooksPanel } from '../components/webhooks/WebhooksPanel';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
@@ -157,6 +160,8 @@ type DetailTab =
   | 'players'
   | 'files'
   | 'addons'
+  | 'schedules'
+  | 'webhooks'
   | 'audit'
   | 'settings';
 
@@ -891,6 +896,11 @@ const ServerDetail: React.FC = () => {
     'links.manage',
     isAdmin,
   );
+  const canManageSchedules = hasServerPermission(
+    server?.permissions,
+    'schedules.manage',
+    isAdmin,
+  );
   const canEditSettings = hasServerPermission(
     server?.permissions,
     'settings.edit',
@@ -1332,6 +1342,24 @@ const ServerDetail: React.FC = () => {
                     },
                   ]
                 : []),
+              ...(canManageSchedules
+                ? [
+                    {
+                      value: 'schedules',
+                      label: 'Schedules',
+                      icon: <Clock3 size={16} />,
+                    },
+                  ]
+                : []),
+              ...(canEditSettings
+                ? [
+                    {
+                      value: 'webhooks',
+                      label: 'Webhooks',
+                      icon: <Webhook size={16} />,
+                    },
+                  ]
+                : []),
               {
                 value: 'audit',
                 label: 'Audit Logs',
@@ -1656,6 +1684,14 @@ const ServerDetail: React.FC = () => {
                 })
               }
             />
+          )}
+
+          {activeTab === 'schedules' && canManageSchedules && (
+            <SchedulesPanel serverId={server.id} />
+          )}
+
+          {activeTab === 'webhooks' && canEditSettings && (
+            <WebhooksPanel serverId={server.id} />
           )}
 
           {activeTab === 'audit' && <AuditLogsViewer serverId={server.id} />}

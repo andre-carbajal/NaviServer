@@ -12,11 +12,16 @@ import type {
   AuditLogListResponse,
   AuditLogQueryParams,
   Backup,
+  BackupStorageConfig,
+  BackupStorageTestResponse,
   CreateApiKeyRequest,
   CreateApiKeyResponse,
   FileEntry,
   LoginResponse,
   Permission,
+  Schedule,
+  ScheduleInput,
+  ScheduleRun,
   Server,
   ServerSettings,
   ServerStats,
@@ -24,8 +29,12 @@ import type {
   TwoFactorEnableResponse,
   TwoFactorSetupResponse,
   TwoFactorStatus,
+  UpdateBackupStorageRequest,
   UploadStatusResponse,
   UploadTarget,
+  Webhook,
+  WebhookDelivery,
+  WebhookInput,
 } from '../types';
 import type { OperationAccepted } from '../types/plugins';
 import { resolveApiBaseUrl, resolveWsBaseUrl } from '../utils/apiUrls';
@@ -168,6 +177,100 @@ export const api = {
     apiInstance.get<{ public_ip: string }>('/settings/public-ip'),
   updatePublicIP: (data: { public_ip: string }) =>
     apiInstance.put('/settings/public-ip', data),
+  getBackupStorage: () =>
+    apiInstance.get<BackupStorageConfig>('/settings/backup-storage'),
+  updateBackupStorage: (data: UpdateBackupStorageRequest) =>
+    apiInstance.put<BackupStorageConfig>('/settings/backup-storage', data),
+  testBackupStorage: (data?: UpdateBackupStorageRequest) =>
+    apiInstance.post<BackupStorageTestResponse>(
+      '/settings/backup-storage/test',
+      data ?? {},
+      { timeout: 15000 },
+    ),
+  listSchedules: (serverId: string) =>
+    apiInstance.get<{ schedules: Schedule[] }>(
+      `/servers/${encodeURIComponent(serverId)}/schedules`,
+    ),
+  createSchedule: (serverId: string, data: ScheduleInput) =>
+    apiInstance.post<{ schedule: Schedule }>(
+      `/servers/${encodeURIComponent(serverId)}/schedules`,
+      data,
+    ),
+  updateSchedule: (
+    serverId: string,
+    scheduleId: string,
+    data: ScheduleInput,
+  ) =>
+    apiInstance.put<{ schedule: Schedule }>(
+      `/servers/${encodeURIComponent(serverId)}/schedules/${encodeURIComponent(scheduleId)}`,
+      data,
+    ),
+  deleteSchedule: (serverId: string, scheduleId: string) =>
+    apiInstance.delete<{ deleted: boolean }>(
+      `/servers/${encodeURIComponent(serverId)}/schedules/${encodeURIComponent(scheduleId)}`,
+    ),
+  runSchedule: (serverId: string, scheduleId: string) =>
+    apiInstance.post<{ run: ScheduleRun }>(
+      `/servers/${encodeURIComponent(serverId)}/schedules/${encodeURIComponent(scheduleId)}/run`,
+    ),
+  listScheduleRuns: (serverId: string, scheduleId: string) =>
+    apiInstance.get<{ runs: ScheduleRun[] }>(
+      `/servers/${encodeURIComponent(serverId)}/schedules/${encodeURIComponent(scheduleId)}/runs`,
+    ),
+  listWebhooks: () => apiInstance.get<{ webhooks: Webhook[] }>('/webhooks'),
+  createWebhook: (data: WebhookInput) =>
+    apiInstance.post<{ webhook: Webhook }>('/webhooks', data),
+  updateWebhook: (id: string, data: WebhookInput) =>
+    apiInstance.put<{ webhook: Webhook }>(
+      `/webhooks/${encodeURIComponent(id)}`,
+      data,
+    ),
+  deleteWebhook: (id: string) =>
+    apiInstance.delete<{ deleted: boolean }>(
+      `/webhooks/${encodeURIComponent(id)}`,
+    ),
+  testWebhook: (id: string) =>
+    apiInstance.post<{ delivery: WebhookDelivery }>(
+      `/webhooks/${encodeURIComponent(id)}/test`,
+      undefined,
+      { timeout: 15000 },
+    ),
+  listWebhookDeliveries: (id: string) =>
+    apiInstance.get<{ deliveries: WebhookDelivery[] }>(
+      `/webhooks/${encodeURIComponent(id)}/deliveries`,
+    ),
+  listServerWebhooks: (serverId: string) =>
+    apiInstance.get<{ webhooks: Webhook[] }>(
+      `/servers/${encodeURIComponent(serverId)}/webhooks`,
+    ),
+  createServerWebhook: (serverId: string, data: WebhookInput) =>
+    apiInstance.post<{ webhook: Webhook }>(
+      `/servers/${encodeURIComponent(serverId)}/webhooks`,
+      data,
+    ),
+  updateServerWebhook: (
+    serverId: string,
+    webhookId: string,
+    data: WebhookInput,
+  ) =>
+    apiInstance.put<{ webhook: Webhook }>(
+      `/servers/${encodeURIComponent(serverId)}/webhooks/${encodeURIComponent(webhookId)}`,
+      data,
+    ),
+  deleteServerWebhook: (serverId: string, webhookId: string) =>
+    apiInstance.delete<{ deleted: boolean }>(
+      `/servers/${encodeURIComponent(serverId)}/webhooks/${encodeURIComponent(webhookId)}`,
+    ),
+  testServerWebhook: (serverId: string, webhookId: string) =>
+    apiInstance.post<{ delivery: WebhookDelivery }>(
+      `/servers/${encodeURIComponent(serverId)}/webhooks/${encodeURIComponent(webhookId)}/test`,
+      undefined,
+      { timeout: 15000 },
+    ),
+  listServerWebhookDeliveries: (serverId: string, webhookId: string) =>
+    apiInstance.get<{ deliveries: WebhookDelivery[] }>(
+      `/servers/${encodeURIComponent(serverId)}/webhooks/${encodeURIComponent(webhookId)}/deliveries`,
+    ),
   getNetworkInterfaces: () =>
     apiInstance.get<{ interfaces: string[] }>('/system/interfaces'),
   getSystemResources: () =>

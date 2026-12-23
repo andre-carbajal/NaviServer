@@ -1,9 +1,26 @@
 import { useEffect, useState } from 'react';
 
 import { api } from '../services/api';
+import type {
+  BackupStorageConfig,
+  BackupStorageTestResponse,
+  UpdateBackupStorageRequest,
+} from '../types';
+import { getApiErrorMessage } from '../utils/apiError';
 import type { AlertOptions, ConfirmOptions } from './useModalDialog';
 
 export const BYTES_PER_LINE_ESTIMATE = 200;
+
+export const DEFAULT_BACKUP_STORAGE: BackupStorageConfig = {
+  provider: 'local',
+  endpoint: '',
+  region: '',
+  bucket: '',
+  prefix: '',
+  access_key_id: '',
+  has_secret_key: false,
+  use_path_style: false,
+};
 
 const validatePortRange = (range: { start: number; end: number }) => {
   if (!Number.isInteger(range.start) || range.start < 1 || range.start > 65535)
@@ -39,15 +56,33 @@ export const useGlobalSettings = (
   const [networkInterfaces, setNetworkInterfaces] = useState<string[]>([]);
   const [isSavingPublicIP, setIsSavingPublicIP] = useState(false);
   const [publicIPWarning, setPublicIPWarning] = useState<string | null>(null);
+  const [backupStorage, setBackupStorage] = useState<BackupStorageConfig>(
+    DEFAULT_BACKUP_STORAGE,
+  );
+  const [initialBackupStorage, setInitialBackupStorage] =
+    useState<BackupStorageConfig>(DEFAULT_BACKUP_STORAGE);
+  const [backupSecretAccessKey, setBackupSecretAccessKey] = useState('');
+  const [isSavingBackupStorage, setIsSavingBackupStorage] = useState(false);
+  const [backupStorageError, setBackupStorageError] = useState<string | null>(
+    null,
+  );
+  const [backupStorageSaved, setBackupStorageSaved] = useState(false);
+  const [isTestingBackupStorage, setIsTestingBackupStorage] = useState(false);
+  const [backupStorageTestResult, setBackupStorageTestResult] =
+    useState<BackupStorageTestResponse | null>(null);
   useEffect(() => {
     const fetchSettings = async () => {
       try {
-        const [ports, logs, publicAddress, interfaces] = await Promise.all([
-          api.getPortRange(),
-          api.getLogBufferSize(),
-          api.getPublicIP(),
-          api.getNetworkInterfaces(),
-        ]);
+        const [ports, logs, publicAddress, interfaces, storageResult] =
+          await Promise.all([
+            api.getPortRange(),
+            api.getLogBufferSize(),
+            api.getPublicIP(),
+            api.getNetworkInterfaces(),
+            api.getBackupStorage
+              ? api.getBackupStorage().catch(() => null)
+              : Promise.resolve(null),
+          ]);
         setPortRange(ports.data);
         setInitialPortRange(ports.data);
         const size = logs.data?.log_buffer_size ?? 1000;
@@ -62,6 +97,14 @@ export const useGlobalSettings = (
           setPublicIPWarning(
             `The configured IP "${savedIP}" is not currently available on any network interface.`,
           );
+        if (storageResult?.data) {
+          const normalized: BackupStorageConfig = {
+            ...DEFAULT_BACKUP_STORAGE,
+            ...storageResult.data,
+          };
+          setBackupStorage(normalized);
+          setInitialBackupStorage(normalized);
+        }
       } catch (error) {
         console.error('Failed to fetch settings:', error);
       } finally {
@@ -136,6 +179,86 @@ export const useGlobalSettings = (
       setIsSavingPublicIP(false);
     }
   };
+  const updateBackupStorageField = <K extends keyof BackupStorageConfig>(
+    key: K,
+    value: BackupStorageConfig[K],
+  ) => {
+    setBackupStorage((prev) => ({ ...prev, [key]: value }));
+    setBackupStorageError(null);
+    setBackupStorageSaved(false);
+    setBackupStorageTestResult(null);
+  };
+
+  const buildBackupStoragePayload = (): UpdateBackupStorageRequest => ({
+    provider: backupStorage.provider,
+    endpoint: backupStorage.endpoint.trim(),
+    region: backupStorage.region.trim(),
+    bucket: backupStorage.bucket.trim(),
+    prefix: backupStorage.prefix.trim(),
+    access_key_id: backupStorage.access_key_id.trim(),
+    use_path_style: backupStorage.use_path_style,
+    ...(backupSecretAccessKey.trim()
+      ? { secret_access_key: backupSecretAccessKey.trim() }
+      : {}),
+  });
+
+  const saveBackupStorage = async () => {
+    setIsSavingBackupStorage(true);
+    setBackupStorageError(null);
+    setBackupStorageSaved(false);
+    try {
+      const payload = buildBackupStoragePayload();
+      const response = await api.updateBackupStorage(payload);
+      const saved: BackupStorageConfig = response?.data
+        ? { ...DEFAULT_BACKUP_STORAGE, ...response.data }
+        : {
+            ...backupStorage,
+            has_secret_key:
+              backupStorage.has_secret_key || Boolean(payload.secret_access_key),
+          };
+      setBackupStorage(saved);
+      setInitialBackupStorage(saved);
+      setBackupSecretAccessKey('');
+      setBackupStorageSaved(true);
+    } catch (error) {
+      console.error('Failed to save backup storage settings:', error);
+      setBackupStorageError(
+        getApiErrorMessage(
+          error,
+          'Failed to save backup storage settings. Please try again.',
+        ),
+      );
+    } finally {
+      setIsSavingBackupStorage(false);
+    }
+  };
+
+  const testBackupStorage = async () => {
+    setIsTestingBackupStorage(true);
+    setBackupStorageTestResult(null);
+    setBackupStorageError(null);
+    try {
+      const response = await api.testBackupStorage(buildBackupStoragePayload());
+      setBackupStorageTestResult(
+        response?.data ?? { ok: true, message: 'Connection succeeded.' },
+      );
+    } catch (error) {
+      setBackupStorageTestResult({
+        ok: false,
+        message: getApiErrorMessage(
+          error,
+          'Failed to connect to backup storage.',
+        ),
+      });
+    } finally {
+      setIsTestingBackupStorage(false);
+    }
+  };
+
+  const backupStorageChanged =
+    JSON.stringify(backupStorage) !== JSON.stringify(initialBackupStorage) ||
+    backupSecretAccessKey.trim() !== '';
+
   const restart = async () => {
     if (
       !(await showConfirm({
@@ -190,6 +313,23 @@ export const useGlobalSettings = (
     isSavingLogBuffer,
     changeLogBuffer,
     saveLogBuffer,
+    backupStorage,
+    setBackupStorageField: updateBackupStorageField,
+    backupSecretAccessKey,
+    setBackupSecretAccessKey: (value: string) => {
+      setBackupSecretAccessKey(value);
+      setBackupStorageError(null);
+      setBackupStorageSaved(false);
+      setBackupStorageTestResult(null);
+    },
+    backupStorageChanged,
+    isSavingBackupStorage,
+    backupStorageError,
+    backupStorageSaved,
+    saveBackupStorage,
+    isTestingBackupStorage,
+    backupStorageTestResult,
+    testBackupStorage,
     isRestarting,
     restart,
   };

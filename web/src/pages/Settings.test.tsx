@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Settings from './Settings';
 
@@ -10,6 +10,16 @@ const { mockUseGlobalSettings, mockUseModalDialog } = vi.hoisted(() => ({
 
 vi.mock('../hooks/useGlobalSettings', () => ({
   BYTES_PER_LINE_ESTIMATE: 200,
+  DEFAULT_BACKUP_STORAGE: {
+    provider: 'local',
+    endpoint: '',
+    region: '',
+    bucket: '',
+    prefix: '',
+    access_key_id: '',
+    has_secret_key: false,
+    use_path_style: false,
+  },
   useGlobalSettings: mockUseGlobalSettings,
 }));
 vi.mock('../hooks/useModalDialog', () => ({
@@ -49,6 +59,10 @@ describe('Settings port pool', () => {
     });
   });
 
+  afterEach(() => {
+    cleanup();
+  });
+
   it('labels the global pool and exposes bounds and validation errors', () => {
     render(<Settings />);
 
@@ -76,5 +90,85 @@ describe('Settings port pool', () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
+  });
+
+  it('renders S3 backup storage fields, secret placeholder, and test connection actions', () => {
+    const setBackupStorageField = vi.fn();
+    const saveBackupStorage = vi.fn();
+    const testBackupStorage = vi.fn();
+
+    mockUseGlobalSettings.mockReturnValue({
+      loading: false,
+      portRange: { start: 25565, end: 25575 },
+      setPortRange: vi.fn(),
+      portRangeError: null,
+      portsChanged: false,
+      isSaving: false,
+      savePorts: vi.fn(),
+      publicIP: 'localhost',
+      setPublicIP: vi.fn(),
+      initialPublicIP: 'localhost',
+      networkInterfaces: [],
+      publicIPWarning: null,
+      isSavingPublicIP: false,
+      savePublicIP: vi.fn(),
+      logBufferSize: 1000,
+      initialLogBufferSize: 1000,
+      logBufferError: null,
+      isSavingLogBuffer: false,
+      changeLogBuffer: vi.fn(),
+      saveLogBuffer: vi.fn(),
+      backupStorage: {
+        provider: 's3',
+        endpoint: 'https://r2.example.com',
+        region: 'auto',
+        bucket: 'mc-backups',
+        prefix: 'prod/',
+        access_key_id: 'AKIA123',
+        has_secret_key: true,
+        use_path_style: true,
+      },
+      setBackupStorageField,
+      backupSecretAccessKey: '',
+      setBackupSecretAccessKey: vi.fn(),
+      backupStorageChanged: true,
+      isSavingBackupStorage: false,
+      backupStorageError: null,
+      backupStorageSaved: false,
+      saveBackupStorage,
+      isTestingBackupStorage: false,
+      backupStorageTestResult: {
+        ok: true,
+        message: 'Connected to bucket mc-backups.',
+      },
+      testBackupStorage,
+      isRestarting: false,
+      restart: vi.fn(),
+    });
+
+    render(<Settings />);
+
+    expect(
+      screen.getByRole('heading', { name: 'Backup Storage' }),
+    ).toBeTruthy();
+    expect(
+      (screen.getByLabelText('Endpoint URL') as HTMLInputElement).value,
+    ).toBe('https://r2.example.com');
+    expect(
+      (screen.getByLabelText('Secret Access Key') as HTMLInputElement)
+        .placeholder,
+    ).toBe('Configured — leave blank to keep');
+    expect(screen.getByText('Connected to bucket mc-backups.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Local' }));
+    expect(setBackupStorageField).toHaveBeenCalledWith('provider', 'local');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Save Backup Storage' }),
+    );
+    expect(saveBackupStorage).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test Connection' }));
+    expect(testBackupStorage).toHaveBeenCalledOnce();
   });
 });

@@ -54,6 +54,8 @@ const CreateBackupModal: React.FC<CreateBackupModalProps> = ({
   };
 
   const showServerSelect = !defaultServerId;
+  const targetServer = servers.find((s) => s.id === selectedServer);
+  const isTargetRunning = targetServer?.status === 'RUNNING';
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Create Backup">
@@ -65,6 +67,13 @@ const CreateBackupModal: React.FC<CreateBackupModalProps> = ({
             onChange={setSelectedServer}
             servers={servers}
           />
+        )}
+
+        {isTargetRunning && (
+          <div className="tw:mb-3.5 tw:rounded-lg tw:border tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:px-3.5 tw:py-2.5 tw:text-xs tw:text-emerald-200">
+            Online backup enabled: this server is currently running and will be
+            backed up safely without stopping.
+          </div>
         )}
 
         <div className="tw:mb-[15px] tw:max-[769px]:mb-3">

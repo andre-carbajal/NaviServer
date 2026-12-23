@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Clock3,
   Gauge,
   HardDrive,
   MemoryStick,
@@ -10,6 +11,7 @@ import {
   Share2,
   Skull,
   Terminal,
+  Webhook,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -20,11 +22,13 @@ import { PluginIcon } from '../components/plugins/PluginIcon';
 import { PluginScreen } from '../components/plugins/PluginScreen';
 import { SchemaForm } from '../components/plugins/SchemaForm';
 import { ConsolePanel } from '../components/server-detail/ConsolePanel';
+import { SchedulesPanel } from '../components/server-detail/SchedulesPanel';
 import { ServerDetailHeader } from '../components/server-detail/ServerDetailHeader';
 import { ServerDetailNavigation } from '../components/server-detail/ServerDetailNavigation';
 import { ServerDetailShell } from '../components/server-detail/ServerDetailShell';
 import { ServerMetricCard } from '../components/server-detail/ServerMetricCard';
 import ShareModal from '../components/server-detail/ShareModal';
+import { WebhooksPanel } from '../components/webhooks/WebhooksPanel';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
 import { useConsole } from '../hooks/useConsole';
@@ -107,6 +111,11 @@ export default function PluginServerDetail({
   const canManageLinks = hasServerPermission(
     server.permissions,
     'links.manage',
+    admin,
+  );
+  const canManageSchedules = hasServerPermission(
+    server.permissions,
+    'schedules.manage',
     admin,
   );
   const canEditSettings = hasServerPermission(
@@ -225,6 +234,24 @@ export default function PluginServerDetail({
             value: 'configuration',
             label: 'Configuration',
             icon: <Settings2 size={16} />,
+          },
+        ]
+      : []),
+    ...(canManageSchedules
+      ? [
+          {
+            value: 'schedules',
+            label: 'Schedules',
+            icon: <Clock3 size={16} />,
+          },
+        ]
+      : []),
+    ...(canEditSettings
+      ? [
+          {
+            value: 'webhooks',
+            label: 'Webhooks',
+            icon: <Webhook size={16} />,
           },
         ]
       : []),
@@ -471,6 +498,12 @@ export default function PluginServerDetail({
             Save configuration
           </Button>
         </form>
+      )}
+      {tab === 'schedules' && canManageSchedules && (
+        <SchedulesPanel serverId={server.id} />
+      )}
+      {tab === 'webhooks' && canEditSettings && (
+        <WebhooksPanel serverId={server.id} />
       )}
       {tab === 'audit' && <AuditLogsViewer serverId={server.id} />}
       {modalDialog}
