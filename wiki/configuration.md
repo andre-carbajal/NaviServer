@@ -133,3 +133,22 @@ Administrators can configure and supervise outbound tunnels in the **Tunnels** a
 - **Supervision & auto-start**: Enable `auto_start` to launch the tunnel automatically when the NaviServer daemon boots. All running tunnels stop cleanly on daemon shutdown. Live stdout/stderr (last 200 lines) is inspectable in the UI or via `GET /tunnels/{id}/logs`.
 - **Public links integration**: When a game server has a running tunnel with a detected `public_address`, `GET /public-links/{token}` automatically surfaces it as `tunnel_address` on the public server page.
 - **Secret handling**: Tunnel `secret` values are write-only — `GET /tunnels` returns `has_secret: true` and never echoes the raw secret; leaving `secret` blank on `PUT /tunnels/{id}` preserves the existing secret. When tunneling the web panel publicly, enable 2FA on all accounts and set `NAVISERVER_TRUST_PROXY=true` only behind trusted HTTPS termination.
+
+# Web UI Language (i18n) and Theme Settings
+
+Both language and color theme preferences are stored per browser in `localStorage` and can be toggled at any time from the sidebar or **Settings -> Appearance & Preferences**:
+
+- **Language (`EN` / `ES`)**:
+  - Supported locales: English (`en`) and Spanish (`es`).
+  - Persisted in `localStorage` under `naviserver_locale`. On first visit, NaviServer checks `navigator.language` (selecting `es` when the browser starts with `es`, otherwise defaulting to `en`).
+- **Theme (`Dark` / `Light` / `System`)**:
+  - Supported modes: `dark` (default), `light`, and `system` (tracks the OS `prefers-color-scheme` media query live).
+  - Persisted in `localStorage` under `naviserver_theme`.
+  - Applies the resolved `data-theme="dark"` or `data-theme="light"` attribute on `document.documentElement` and automatically synchronizes the active palette into sandboxed plugin screen iframes.
+
+# OpenAPI 3.1 API Reference (`/api/docs`)
+
+NaviServer embeds a machine-readable **OpenAPI 3.1.0** specification covering all v3 HTTP routes:
+
+- **Interactive reference**: `GET /api/docs` (for example, `http://localhost:23008/api/docs`; also linked from **Settings** in the Web UI).
+- **Raw YAML specification**: `GET /api/openapi.yaml` (`Content-Type: application/yaml; charset=utf-8`), suitable for Postman, Insomnia, Bruno, or OpenAPI client code generators.
