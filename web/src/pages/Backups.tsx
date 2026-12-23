@@ -30,6 +30,7 @@ import { useAuth } from '../context/AuthContext';
 import { useUploads } from '../context/UploadContext';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { useServers } from '../hooks/useServers';
+import { useTranslation } from '../i18n';
 import { WS_BASE_URL, api } from '../services/api';
 import type { Backup } from '../types';
 import {
@@ -47,6 +48,7 @@ import {
 const Backups: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { token, user } = useAuth();
+  const { t } = useTranslation();
   const { enqueueUploads } = useUploads();
   const [backups, setBackups] = useState<Backup[]>([]);
   const [creatingBackups, setCreatingBackups] = useState<CreatingBackup[]>([]);
@@ -507,7 +509,7 @@ const Backups: React.FC = () => {
     >
       {modalDialog}
       <div className="tw:mb-5 tw:flex tw:items-center tw:justify-between tw:gap-3 tw:max-[640px]:items-stretch">
-        <h1 className="tw:m-0">Backups</h1>
+        <h1 className="tw:m-0">{t('backups.title')}</h1>
         <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2.5 tw:max-[640px]:w-full tw:max-[640px]:flex-nowrap">
           <Button
             className="tw:max-[640px]:min-w-0 tw:max-[640px]:flex-1 tw:max-[640px]:justify-center tw:max-[640px]:px-2"
@@ -515,22 +517,26 @@ const Backups: React.FC = () => {
             variant="secondary"
           >
             <Upload size={20} />{' '}
-            <span className="tw:max-[640px]:hidden">Upload Backup</span>
+            <span className="tw:max-[640px]:hidden">
+              {t('backups.uploadBackup')}
+            </span>
           </Button>
           <Button
             className="tw:max-[640px]:min-w-0 tw:max-[640px]:flex-1 tw:max-[640px]:justify-center tw:max-[640px]:px-2"
             onClick={() => setCreateModalOpen(true)}
           >
             <Plus size={20} />{' '}
-            <span className="tw:max-[640px]:hidden">Create Backup</span>
+            <span className="tw:max-[640px]:hidden">
+              {t('backups.createBackup')}
+            </span>
           </Button>
         </div>
       </div>
       {isDragging && (
         <div className="tw:absolute tw:inset-0 tw:z-50 tw:flex tw:items-center tw:justify-center tw:rounded-xl tw:bg-primary/10 tw:backdrop-blur-sm tw:pointer-events-none">
-          <div className="tw:flex tw:flex-col tw:items-center tw:gap-2.5 tw:text-[1.2rem] tw:font-bold tw:text-white">
+          <div className="tw:flex tw:flex-col tw:items-center tw:gap-2.5 tw:text-[1.2rem] tw:font-bold tw:text-text-main">
             <Upload size={48} />
-            <span>Drop backups to upload (.zip, .rar)</span>
+            <span>{t('backups.dropHint')}</span>
           </div>
         </div>
       )}
@@ -543,7 +549,7 @@ const Backups: React.FC = () => {
       />
 
       <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-        <h2 className="tw:mb-3 tw:mt-0">Backups</h2>
+        <h2 className="tw:mb-3 tw:mt-0">{t('backups.title')}</h2>
         <input
           type="file"
           aria-label="Upload backup files"
@@ -553,15 +559,15 @@ const Backups: React.FC = () => {
           accept=".zip,.rar"
           multiple
         />
-        <table className="tw:box-border tw:mt-2.5 tw:w-full tw:border-collapse tw:text-[0.95rem] tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:p-4 tw:[&_th]:text-left tw:[&_th]:text-[0.8rem] tw:[&_th]:font-semibold tw:[&_th]:tracking-[0.05em] tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border tw:[&_td]:p-4 tw:[&_td]:text-left tw:[&_tr:last-child_td]:border-b-0 tw:[&_tbody_tr]:transition-colors tw:[&_tbody_tr:hover]:bg-white/[0.03] tw:max-[1100px]:[&_thead]:hidden tw:max-[1100px]:[&_tbody]:block tw:max-[1100px]:[&_tr]:mb-2.5 tw:max-[1100px]:[&_tr]:block tw:max-[1100px]:[&_tr]:rounded-[10px] tw:max-[1100px]:[&_tr]:border tw:max-[1100px]:[&_tr]:border-border tw:max-[1100px]:[&_tr]:p-2 tw:max-[1100px]:[&_td]:block tw:max-[1100px]:[&_td]:box-border tw:max-[1100px]:[&_td]:w-full tw:max-[1100px]:[&_td]:!border-0 tw:max-[1100px]:[&_td]:!p-[6px_4px] tw:max-[1100px]:[&_td]:before:mb-0.5 tw:max-[1100px]:[&_td]:before:block tw:max-[1100px]:[&_td]:before:text-[0.72rem] tw:max-[1100px]:[&_td]:before:text-text-muted tw:max-[1100px]:[&_td]:before:uppercase tw:max-[1100px]:[&_td]:before:content-[attr(data-label)]">
+        <table className="tw:box-border tw:mt-2.5 tw:w-full tw:border-collapse tw:text-[0.95rem] tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:p-4 tw:[&_th]:text-left tw:[&_th]:text-[0.8rem] tw:[&_th]:font-semibold tw:[&_th]:tracking-[0.05em] tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border tw:[&_td]:p-4 tw:[&_td]:text-left tw:[&_tr:last-child_td]:border-b-0 tw:[&_tbody_tr]:transition-colors tw:[&_tbody_tr:hover]:bg-[var(--bg-elevated)] tw:max-[1100px]:[&_thead]:hidden tw:max-[1100px]:[&_tbody]:block tw:max-[1100px]:[&_tr]:mb-2.5 tw:max-[1100px]:[&_tr]:block tw:max-[1100px]:[&_tr]:rounded-[10px] tw:max-[1100px]:[&_tr]:border tw:max-[1100px]:[&_tr]:border-border tw:max-[1100px]:[&_tr]:p-2 tw:max-[1100px]:[&_td]:block tw:max-[1100px]:[&_td]:box-border tw:max-[1100px]:[&_td]:w-full tw:max-[1100px]:[&_td]:!border-0 tw:max-[1100px]:[&_td]:!p-[6px_4px] tw:max-[1100px]:[&_td]:before:mb-0.5 tw:max-[1100px]:[&_td]:before:block tw:max-[1100px]:[&_td]:before:text-[0.72rem] tw:max-[1100px]:[&_td]:before:text-text-muted tw:max-[1100px]:[&_td]:before:uppercase tw:max-[1100px]:[&_td]:before:content-[attr(data-label)]">
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Server</th>
-              <th>Storage</th>
-              <th>Date & Time</th>
-              <th>Size</th>
-              <th>Actions</th>
+              <th>{t('common.name')}</th>
+              <th>{t('common.server')}</th>
+              <th>{t('backups.storage')}</th>
+              <th>{t('backups.dateTime')}</th>
+              <th>{t('backups.size')}</th>
+              <th>{t('common.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -649,16 +655,16 @@ const Backups: React.FC = () => {
                     {user?.role === 'admin' && (
                       <button
                         type="button"
-                        className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-white/10 tw:hover:text-white"
-                        title="Edit Association"
+                        className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+                        title={t('backups.editAssociation')}
                         onClick={() => handleEditClick(backup)}
                       >
                         <Edit size={18} />
                       </button>
                     )}
                     <a
-                      className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-white/10 tw:hover:text-white"
-                      title="Download"
+                      className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+                      title={t('backups.download')}
                       href={api.getBackupDownloadUrl(backup.name)}
                       target="_blank"
                       rel="noreferrer"
@@ -667,8 +673,8 @@ const Backups: React.FC = () => {
                     </a>
                     <button
                       type="button"
-                      className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-white/10 tw:hover:text-white"
-                      title="Restore"
+                      className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+                      title={t('backups.restore')}
                       onClick={() => handleRestoreClick(backup.name)}
                     >
                       <RotateCcw size={18} />
@@ -676,7 +682,7 @@ const Backups: React.FC = () => {
                     <button
                       type="button"
                       className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-red-500/10 tw:hover:text-red-500"
-                      title="Delete"
+                      title={t('common.delete')}
                       onClick={() => handleDelete(backup.name)}
                     >
                       <Trash2 size={18} />
@@ -691,7 +697,7 @@ const Backups: React.FC = () => {
                   colSpan={6}
                   className="tw:!p-5 tw:!text-center tw:!text-text-muted"
                 >
-                  No backups found.
+                  {t('backups.empty')}
                 </td>
               </tr>
             )}

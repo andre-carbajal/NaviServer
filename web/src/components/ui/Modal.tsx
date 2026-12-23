@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 
-import React, { useId } from 'react';
+import React, { useEffect, useId } from 'react';
 
 interface ModalProps {
   isOpen: boolean;
@@ -20,6 +20,20 @@ export const Modal: React.FC<ModalProps> = ({
   contentClassName,
 }) => {
   const titleId = useId();
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -42,9 +56,10 @@ export const Modal: React.FC<ModalProps> = ({
           </h2>
           {!hideCloseButton && (
             <button
-              className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-sm tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:ease-[ease] tw:hover:bg-white/10 tw:hover:text-white"
+              className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-sm tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:ease-[ease] tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
               onClick={onClose}
               type="button"
+              aria-label="Close"
             >
               <X size={20} className="tw:h-[18px] tw:w-[18px]" />
             </button>

@@ -13,6 +13,7 @@ import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useServers } from '../hooks/useServers';
+import { useTranslation } from '../i18n';
 import { api } from '../services/api';
 import type { ServerStats } from '../types';
 import { formatBytes } from '../utils/format';
@@ -20,6 +21,7 @@ import CreatePluginServer from './CreatePluginServer';
 
 const Dashboard: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useTranslation();
   const { servers, loading, startServer, stopServer } = useServers();
   const [createOpen, setCreateOpen] = useState(false);
   const [allStats, setAllStats] = useState<Record<string, ServerStats>>({});
@@ -57,7 +59,7 @@ const Dashboard: React.FC = () => {
   }, [servers, allStats]);
 
   if (loading && servers.length === 0) {
-    return <div>Loading servers...</div>;
+    return <div>{t('dashboard.loading')}</div>;
   }
 
   return (
@@ -65,19 +67,19 @@ const Dashboard: React.FC = () => {
       <Modal
         isOpen={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Create New Server"
+        title={t('dashboard.createNewServer')}
         contentClassName="tw:max-w-[600px]!"
       >
         {createOpen && <CreatePluginServer embedded />}
       </Modal>
       <div className="tw:mb-5 tw:flex tw:items-center tw:justify-between tw:gap-3">
-        <h1 className="tw:m-0">Dashboard</h1>
+        <h1 className="tw:m-0">{t('dashboard.title')}</h1>
         <Button
           className="tw:shrink-0"
           onClick={() => setCreateOpen(true)}
           disabled={user?.role !== 'admin'}
         >
-          <Plus size={20} /> Create Server
+          <Plus size={20} /> {t('dashboard.createServer')}
         </Button>
       </div>
 
@@ -88,7 +90,7 @@ const Dashboard: React.FC = () => {
           </div>
           <div>
             <div className="tw:text-[0.85rem] tw:text-text-muted">
-              Total CPU Usage
+              {t('dashboard.totalCpu')}
             </div>
             <div className="tw:text-[1.2rem] tw:font-semibold">
               {systemStats.cpu.toFixed(1)}%
@@ -101,7 +103,7 @@ const Dashboard: React.FC = () => {
           </div>
           <div>
             <div className="tw:text-[0.85rem] tw:text-text-muted">
-              Total RAM Usage
+              {t('dashboard.totalRam')}
             </div>
             <div className="tw:text-[1.2rem] tw:font-semibold">
               {formatBytes(systemStats.ram)}
@@ -114,7 +116,7 @@ const Dashboard: React.FC = () => {
           </div>
           <div>
             <div className="tw:text-[0.85rem] tw:text-text-muted">
-              Total Disk Usage
+              {t('dashboard.totalDisk')}
             </div>
             <div className="tw:text-[1.2rem] tw:font-semibold">
               {formatBytes(systemStats.disk)}
@@ -124,13 +126,13 @@ const Dashboard: React.FC = () => {
       </div>
 
       <h2 className="tw:mb-5 tw:text-[1.5rem] tw:font-semibold">
-        Lista de servidores
+        {t('dashboard.serverList')}
       </h2>
 
       {servers.length === 0 && !loading ? (
         <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
           <ServerIcon size={48} />
-          <p>No servers found. Create your first server to get started!</p>
+          <p>{t('dashboard.empty')}</p>
         </div>
       ) : (
         <div className="tw:flex tw:flex-col tw:gap-3">

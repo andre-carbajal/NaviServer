@@ -12,6 +12,7 @@ import {
 
 import React, { useCallback, useEffect, useState } from 'react';
 
+import { useTranslation } from '../../i18n';
 import { api } from '../../services/api';
 import type {
   Server,
@@ -27,7 +28,7 @@ import { CopyButton } from '../ui/CopyButton';
 import { Modal } from '../ui/Modal';
 
 const INPUT_CLASS =
-  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3 tw:py-2 tw:text-sm tw:text-white tw:outline-none tw:focus:border-primary';
+  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:text-sm tw:text-text-main tw:outline-none tw:focus:border-primary';
 
 const PROVIDER_LABELS: Record<TunnelProvider, string> = {
   cloudflared: 'Cloudflared',
@@ -53,6 +54,7 @@ interface TunnelsPanelProps {
 }
 
 export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
+  const { t } = useTranslation();
   const [tunnels, setTunnels] = useState<Tunnel[]>([]);
   const [servers, setServers] = useState<Server[]>([]);
   const [loading, setLoading] = useState(true);
@@ -327,29 +329,30 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
 
   return (
     <div className="tw:flex tw:flex-col tw:gap-4">
-      <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4">
-        <div>
+      <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4">
+        <div className="tw:min-w-0 tw:flex-1">
           <h2 className="tw:m-0 tw:flex tw:items-center tw:gap-2 tw:text-lg tw:font-semibold">
-            <Globe size={18} className="tw:text-primary" />
-            {serverId ? 'Server Tunnels' : 'Managed Tunnels'}
+            <Globe size={18} className="tw:shrink-0 tw:text-primary" />
+            <span>
+              {serverId ? t('tunnels.serverTitle') : t('tunnels.globalTitle')}
+            </span>
           </h2>
           <p className="tw:mb-0 tw:mt-1 tw:text-sm tw:text-text-muted">
-            Expose local servers externally via Cloudflared, Playit.gg, or FRP
-            without manual port forwarding.
+            {t('tunnels.description')}
           </p>
         </div>
-        <div className="tw:flex tw:items-center tw:gap-2">
+        <div className="tw:flex tw:shrink-0 tw:items-center tw:gap-2">
           <Button
             variant="secondary"
             onClick={() => void fetchTunnels()}
-            aria-label="Refresh tunnels"
+            aria-label={t('tunnels.refreshAriaLabel')}
           >
             <RefreshCw size={15} />
           </Button>
           {!serverId && (
             <Button onClick={openCreateModal}>
               <Plus size={16} />
-              Create Tunnel
+              {t('tunnels.createTunnel')}
             </Button>
           )}
         </div>
@@ -379,12 +382,12 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
 
       {loading ? (
         <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-6 tw:text-center tw:text-sm tw:text-text-muted">
-          Loading tunnels...
+          {t('tunnels.loading')}
         </div>
       ) : tunnels.length === 0 ? (
         <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-8 tw:text-center">
           <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-            No tunnels configured yet.
+            {t('tunnels.empty')}
           </p>
         </div>
       ) : (
@@ -403,7 +406,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                 <div className="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-3">
                   <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-1.5">
                     <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                      <span className="tw:text-base tw:font-semibold tw:text-white">
+                      <span className="tw:text-base tw:font-semibold tw:text-text-main">
                         {tunnel.name}
                       </span>
                       <span
@@ -417,28 +420,28 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                         {tunnel.status}
                       </span>
                       {tunnel.auto_start && (
-                        <span className="tw:rounded-full tw:border tw:border-border tw:bg-white/5 tw:px-2 tw:py-0.5 tw:text-xs tw:text-text-muted">
-                          Auto-start
+                        <span className="tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2 tw:py-0.5 tw:text-xs tw:text-text-muted">
+                          {t('tunnels.autoStart')}
                         </span>
                       )}
                       {tunnel.has_secret && (
-                        <span className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:px-2 tw:py-0.5 tw:text-xs tw:text-emerald-300">
+                        <span className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:px-2 tw:py-0.5 tw:text-xs tw:text-[var(--badge-emerald-text)]">
                           <Lock size={11} />
-                          Secret
+                          {t('tunnels.secret')}
                         </span>
                       )}
                     </div>
 
                     <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3 tw:text-xs tw:text-text-muted">
                       <span>
-                        Local:{' '}
+                        {t('tunnels.local')}{' '}
                         <code className="tw:font-mono tw:text-text-main">
                           localhost:{tunnel.local_port}
                         </code>
                       </span>
                       {serverName && (
                         <span>
-                          Server:{' '}
+                          {t('common.server')}:{' '}
                           <strong className="tw:font-medium tw:text-text-main">
                             {serverName}
                           </strong>
@@ -446,7 +449,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                       )}
                       {tunnel.hostname && (
                         <span>
-                          Hostname:{' '}
+                          {t('tunnels.hostname')}{' '}
                           <code className="tw:font-mono tw:text-text-main">
                             {tunnel.hostname}
                           </code>
@@ -457,9 +460,9 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                     {tunnel.public_address && (
                       <div className="tw:mt-1 tw:flex tw:flex-wrap tw:items-center tw:gap-2">
                         <span className="tw:text-xs tw:text-text-muted">
-                          Public Address:
+                          {t('tunnels.publicAddress')}
                         </span>
-                        <code className="tw:rounded tw:border tw:border-emerald-500/25 tw:bg-emerald-500/10 tw:px-2.5 tw:py-0.5 tw:font-mono tw:text-xs tw:text-emerald-200">
+                        <code className="tw:rounded tw:border tw:border-emerald-500/25 tw:bg-emerald-500/10 tw:px-2.5 tw:py-0.5 tw:font-mono tw:text-xs tw:text-[var(--badge-emerald-text)]">
                           {tunnel.public_address}
                         </code>
                         <CopyButton
@@ -467,7 +470,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                           className="tw:px-2 tw:py-0.5 tw:text-xs"
                           aria-label={`Copy public address for ${tunnel.name}`}
                         >
-                          Copy
+                          {t('common.copy')}
                         </CopyButton>
                       </div>
                     )}
@@ -475,7 +478,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                     {tunnel.last_error && (
                       <div
                         role="alert"
-                        className="tw:mt-1 tw:rounded-md tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:px-2.5 tw:py-1.5 tw:text-xs tw:text-red-300"
+                        className="tw:mt-1 tw:rounded-md tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:px-2.5 tw:py-1.5 tw:text-xs tw:text-[var(--badge-red-text)]"
                       >
                         {tunnel.last_error}
                       </div>
@@ -493,7 +496,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                           aria-label={`Stop ${tunnel.name}`}
                         >
                           <Square size={13} />
-                          {isBusy ? 'Stopping...' : 'Stop'}
+                          {isBusy ? t('tunnels.stopping') : t('common.stop')}
                         </Button>
                       ) : (
                         <Button
@@ -504,7 +507,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                           aria-label={`Start ${tunnel.name}`}
                         >
                           <Play size={13} />
-                          {isBusy ? 'Starting...' : 'Start'}
+                          {isBusy ? t('tunnels.starting') : t('common.start')}
                         </Button>
                       )}
                       <Button
@@ -514,7 +517,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                         aria-label={`Logs for ${tunnel.name}`}
                       >
                         <ScrollText size={14} />
-                        Logs
+                        {t('tunnels.logs')}
                       </Button>
                       <Button
                         variant="secondary"
@@ -544,7 +547,9 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
       <Modal
         isOpen={isFormOpen}
         onClose={() => setIsFormOpen(false)}
-        title={editingTunnel ? 'Edit Tunnel' : 'Create Tunnel'}
+        title={
+          editingTunnel ? t('tunnels.editTunnel') : t('tunnels.createTunnel')
+        }
         contentClassName="tw:max-w-[620px]"
       >
         <form
@@ -554,7 +559,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
           {formError && (
             <div
               role="alert"
-              className="tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:px-3 tw:py-2 tw:text-sm tw:text-red-300"
+              className="tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:px-3 tw:py-2 tw:text-sm tw:text-[var(--badge-red-text)]"
             >
               {formError}
             </div>
@@ -566,7 +571,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                 htmlFor="tunnel-name"
                 className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
               >
-                Name
+                {t('common.name')}
               </label>
               <input
                 id="tunnel-name"
@@ -584,7 +589,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                 htmlFor="tunnel-provider"
                 className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
               >
-                Provider
+                {t('tunnels.provider')}
               </label>
               <select
                 id="tunnel-provider"
@@ -605,7 +610,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                 htmlFor="tunnel-server"
                 className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
               >
-                Server (Optional)
+                {t('tunnels.serverOptional')}
               </label>
               <select
                 id="tunnel-server"
@@ -613,7 +618,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                 value={selectedServerId}
                 onChange={(e) => handleServerChange(e.target.value)}
               >
-                <option value="">None (Custom Port)</option>
+                <option value="">{t('tunnels.noneCustomPort')}</option>
                 {servers.map((server) => (
                   <option key={server.id} value={server.id}>
                     {server.name} (:{server.port})
@@ -627,7 +632,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                 htmlFor="tunnel-local-port"
                 className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
               >
-                Local Port
+                {t('tunnels.localPort')}
               </label>
               <input
                 id="tunnel-local-port"
@@ -649,7 +654,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                 htmlFor="tunnel-hostname"
                 className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
               >
-                Hostname (Optional)
+                {t('tunnels.hostnameOptional')}
               </label>
               <input
                 id="tunnel-hostname"
@@ -666,7 +671,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                 htmlFor="tunnel-binary-path"
                 className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
               >
-                Binary Path (Optional)
+                {t('tunnels.binaryPathOptional')}
               </label>
               <input
                 id="tunnel-binary-path"
@@ -674,7 +679,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                 className={INPUT_CLASS}
                 value={binaryPath}
                 onChange={(e) => setBinaryPath(e.target.value)}
-                placeholder="Auto-detect from PATH"
+                placeholder={t('tunnels.binaryPathPlaceholder')}
               />
             </div>
           </div>
@@ -684,7 +689,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
               htmlFor="tunnel-args"
               className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
             >
-              Extra Arguments (Optional)
+              {t('tunnels.extraArgsOptional')}
             </label>
             <input
               id="tunnel-args"
@@ -701,7 +706,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
               htmlFor="tunnel-secret"
               className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
             >
-              Secret / Token (Optional)
+              {t('tunnels.secretOptional')}
             </label>
             <input
               id="tunnel-secret"
@@ -711,8 +716,8 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
               onChange={(e) => setSecret(e.target.value)}
               placeholder={
                 editingTunnel?.has_secret
-                  ? 'Configured — leave blank to keep'
-                  : 'Provider tunnel token or secret'
+                  ? t('settings.backupSecretConfigured')
+                  : t('tunnels.secretPlaceholder')
               }
             />
           </div>
@@ -724,7 +729,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                 checked={enabled}
                 onChange={(e) => setEnabled(e.target.checked)}
               />
-              <span>Enabled</span>
+              <span>{t('common.enabled')}</span>
             </label>
 
             <label className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:text-sm tw:text-text-main">
@@ -733,7 +738,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                 checked={autoStart}
                 onChange={(e) => setAutoStart(e.target.checked)}
               />
-              <span>Auto-start on boot</span>
+              <span>{t('tunnels.autoStartOnBoot')}</span>
             </label>
           </div>
 
@@ -744,14 +749,14 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
               onClick={() => setIsFormOpen(false)}
               disabled={isSaving}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={isSaving}>
               {isSaving
-                ? 'Saving...'
+                ? t('common.saving')
                 : editingTunnel
-                  ? 'Save Tunnel'
-                  : 'Create Tunnel'}
+                  ? t('tunnels.saveTunnel')
+                  : t('tunnels.createTunnel')}
             </Button>
           </div>
         </form>
@@ -760,7 +765,11 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
       <Modal
         isOpen={!!logsTunnel}
         onClose={() => setLogsTunnel(null)}
-        title={logsTunnel ? `Logs: ${logsTunnel.name}` : 'Tunnel Logs'}
+        title={
+          logsTunnel
+            ? `${t('tunnels.logs')}: ${logsTunnel.name}`
+            : t('tunnels.tunnelLogs')
+        }
         contentClassName="tw:max-w-[760px]"
       >
         <div className="tw:flex tw:flex-col tw:gap-3">
@@ -772,14 +781,14 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
               onClick={() => logsTunnel && void fetchLogs(logsTunnel)}
             >
               <RefreshCw size={14} />
-              Refresh
+              {t('common.refresh')}
             </Button>
           </div>
 
           {logsError && (
             <div
               role="alert"
-              className="tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:px-3 tw:py-2 tw:text-sm tw:text-red-300"
+              className="tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:px-3 tw:py-2 tw:text-sm tw:text-[var(--badge-red-text)]"
             >
               {logsError}
             </div>
@@ -787,14 +796,14 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
 
           {loadingLogs ? (
             <div className="tw:py-6 tw:text-center tw:text-sm tw:text-text-muted">
-              Loading logs...
+              {t('tunnels.loadingLogs')}
             </div>
           ) : logs.length === 0 ? (
             <div className="tw:py-6 tw:text-center tw:text-sm tw:text-text-muted">
-              No logs available yet.
+              {t('tunnels.noLogs')}
             </div>
           ) : (
-            <pre className="tw:m-0 tw:max-h-[420px] tw:overflow-auto tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:p-3 tw:font-mono tw:text-xs tw:leading-relaxed tw:text-gray-200">
+            <pre className="tw:m-0 tw:max-h-[420px] tw:overflow-auto tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:p-3 tw:font-mono tw:text-xs tw:leading-relaxed tw:text-text-main">
               {logs.join('\n')}
             </pre>
           )}

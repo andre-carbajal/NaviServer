@@ -9,11 +9,13 @@ import CreateUserModal from '../components/users/CreateUserModal';
 import PermissionsModal from '../components/users/PermissionsModal';
 import { useAuth } from '../context/AuthContext';
 import { useModalDialog } from '../hooks/useModalDialog';
+import { useTranslation } from '../i18n';
 import { api } from '../services/api';
 import type { User } from '../types';
 
 const UsersPage: React.FC = () => {
   const { user: currentUser } = useAuth();
+  const { t } = useTranslation();
   const { showAlert, modalDialog } = useModalDialog();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
@@ -53,8 +55,8 @@ const UsersPage: React.FC = () => {
         setUsers(users.filter((u) => u.id !== userToDelete.id));
       } catch {
         await showAlert({
-          title: 'Delete Failed',
-          message: 'Failed to delete user.',
+          title: t('users.deleteFailedTitle'),
+          message: t('users.deleteFailedMessage'),
           variant: 'danger',
         });
       }
@@ -71,29 +73,29 @@ const UsersPage: React.FC = () => {
     <div className="tw:flex tw:flex-col tw:gap-4">
       {modalDialog}
       <div className="tw:mb-5 tw:flex tw:items-center tw:justify-between tw:gap-3">
-        <h1 className="tw:m-0">User Management</h1>
+        <h1 className="tw:m-0">{t('users.title')}</h1>
         <Button onClick={() => setShowCreateModal(true)}>
           <UserPlus size={20} />
-          <span>Create User</span>
+          <span>{t('users.createUser')}</span>
         </Button>
       </div>
 
       {error && (
-        <div className="tw:mb-6 tw:flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-xl tw:border tw:border-red-500/20 tw:bg-red-500/10 tw:p-4 tw:text-center tw:text-[0.9rem] tw:text-red-400">
+        <div className="tw:mb-6 tw:flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-xl tw:border tw:border-red-500/20 tw:bg-red-500/10 tw:p-4 tw:text-center tw:text-[0.9rem] tw:text-[var(--badge-red-text)]">
           {error}
         </div>
       )}
 
       {loading ? (
-        <div>Loading...</div>
+        <div>{t('common.loading')}</div>
       ) : (
         <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-          <table className="tw:box-border tw:mt-2.5 tw:w-full tw:border-collapse tw:text-[0.95rem] tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:p-4 tw:[&_th]:text-left tw:[&_th]:text-[0.8rem] tw:[&_th]:font-semibold tw:[&_th]:tracking-[0.05em] tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border tw:[&_td]:p-4 tw:[&_td]:text-left tw:[&_tr:last-child_td]:border-b-0 tw:[&_tbody_tr]:transition-colors tw:[&_tbody_tr:hover]:bg-white/[0.03]">
+          <table className="tw:box-border tw:mt-2.5 tw:w-full tw:border-collapse tw:text-[0.95rem] tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:p-4 tw:[&_th]:text-left tw:[&_th]:text-[0.8rem] tw:[&_th]:font-semibold tw:[&_th]:tracking-[0.05em] tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border tw:[&_td]:p-4 tw:[&_td]:text-left tw:[&_tr:last-child_td]:border-b-0 tw:[&_tbody_tr]:transition-colors tw:[&_tbody_tr:hover]:bg-[var(--bg-elevated)]">
             <thead>
               <tr>
-                <th>Username</th>
-                <th>Role</th>
-                <th>Actions</th>
+                <th>{t('users.username')}</th>
+                <th>{t('users.role')}</th>
+                <th>{t('common.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -111,16 +113,16 @@ const UsersPage: React.FC = () => {
                         <>
                           <button
                             type="button"
-                            className="tw:flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-white/10 tw:hover:text-white"
-                            title="Permissions"
+                            className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+                            title={t('users.permissions')}
                             onClick={() => setEditingPermissionsUser(user)}
                           >
                             <Key size={18} />
                           </button>
                           <button
                             type="button"
-                            className="tw:flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-white/10 tw:hover:text-white"
-                            title="Change Password"
+                            className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+                            title={t('users.changePassword')}
                             onClick={() => setChangingPasswordUser(user)}
                           >
                             <Lock size={18} />
@@ -130,7 +132,7 @@ const UsersPage: React.FC = () => {
                       <button
                         type="button"
                         className={`tw:flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-red-500/10 tw:hover:text-red-500 ${currentUser?.id === user.id ? 'tw:cursor-not-allowed tw:opacity-50' : 'tw:cursor-pointer'}`}
-                        title="Delete"
+                        title={t('common.delete')}
                         onClick={() => handleDelete(user)}
                         disabled={currentUser?.id === user.id}
                       >
@@ -171,9 +173,11 @@ const UsersPage: React.FC = () => {
           isOpen={!!userToDelete}
           onClose={() => setUserToDelete(null)}
           onConfirm={confirmDelete}
-          title="Delete User"
-          message={`Are you sure you want to delete the user "${userToDelete.username}"? This action cannot be undone.`}
-          confirmText="Delete User"
+          title={t('users.deleteTitle')}
+          message={t('users.deleteMessage', {
+            username: userToDelete.username,
+          })}
+          confirmText={t('users.deleteConfirm')}
           isDangerous={true}
         />
       )}

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 
+import { useTranslation } from '../../i18n';
 import type { Server } from '../../types';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
@@ -20,6 +21,7 @@ const CreateBackupModal: React.FC<CreateBackupModalProps> = ({
   servers,
   defaultServerId,
 }) => {
+  const { t } = useTranslation();
   const [name, setName] = useState('');
   const [selectedServer, setSelectedServer] = useState(defaultServerId || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -58,11 +60,11 @@ const CreateBackupModal: React.FC<CreateBackupModalProps> = ({
   const isTargetRunning = targetServer?.status === 'RUNNING';
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Create Backup">
+    <Modal isOpen={isOpen} onClose={onClose} title={t('backups.createBackup')}>
       <form onSubmit={handleSubmit}>
         {showServerSelect && (
           <ServerIconSelect
-            label="Server"
+            label={t('common.server')}
             value={selectedServer}
             onChange={setSelectedServer}
             servers={servers}
@@ -70,9 +72,8 @@ const CreateBackupModal: React.FC<CreateBackupModalProps> = ({
         )}
 
         {isTargetRunning && (
-          <div className="tw:mb-3.5 tw:rounded-lg tw:border tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:px-3.5 tw:py-2.5 tw:text-xs tw:text-emerald-200">
-            Online backup enabled: this server is currently running and will be
-            backed up safely without stopping.
+          <div className="tw:mb-3.5 tw:rounded-lg tw:border tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:px-3.5 tw:py-2.5 tw:text-xs tw:text-[var(--badge-emerald-text)]">
+            {t('backups.onlineBackupNotice')}
           </div>
         )}
 
@@ -81,18 +82,18 @@ const CreateBackupModal: React.FC<CreateBackupModalProps> = ({
             htmlFor="create-backup-name"
             className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted tw:max-[769px]:mb-1.5 tw:max-[769px]:text-[0.85rem]"
           >
-            Backup Name{' '}
+            {t('backups.backupName')}{' '}
             <span className="tw:text-[0.8em] tw:text-text-muted">
-              (Optional)
+              {t('common.optional')}
             </span>
           </label>
           <input
             id="create-backup-name"
             type="text"
-            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:max-[769px]:px-3 tw:max-[769px]:py-2.5 tw:max-[769px]:text-base"
+            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-text-main tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-primary tw:focus:shadow-[0_0_0_3px_rgba(79,70,229,0.18)] tw:placeholder:text-text-muted tw:max-[769px]:px-3 tw:max-[769px]:py-2.5 tw:max-[769px]:text-base"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Defaults to timestamp"
+            placeholder={t('backups.backupNamePlaceholder')}
           />
         </div>
 
@@ -103,10 +104,10 @@ const CreateBackupModal: React.FC<CreateBackupModalProps> = ({
             onClick={onClose}
             disabled={isSubmitting}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button type="submit" disabled={isSubmitting || !selectedServer}>
-            {isSubmitting ? 'Creating...' : 'Create'}
+            {isSubmitting ? t('common.creating') : t('common.create')}
           </Button>
         </div>
       </form>

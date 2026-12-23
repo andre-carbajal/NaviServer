@@ -2,12 +2,22 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 
 	"naviserver/internal/domain"
 )
+
+func writeFileError(w http.ResponseWriter, err error) {
+	if errors.Is(err, os.ErrNotExist) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "file not found"})
+		return
+	}
+	http.Error(w, err.Error(), http.StatusInternalServerError)
+}
 
 type FilesHandler struct {
 	*BaseHandler
@@ -26,7 +36,7 @@ func (h *FilesHandler) HandleListFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	files, err := h.Manager.ListFiles(id, path)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeFileError(w, err)
 		return
 	}
 
@@ -48,7 +58,7 @@ func (h *FilesHandler) HandleGetFileContent(w http.ResponseWriter, r *http.Reque
 	}
 	content, err := h.Manager.ReadFile(id, path)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeFileError(w, err)
 		return
 	}
 
@@ -178,7 +188,7 @@ func (h *FilesHandler) HandleDownloadFile(w http.ResponseWriter, r *http.Request
 
 	fileReader, err := h.Manager.DownloadFile(id, path)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeFileError(w, err)
 		return
 	}
 	defer fileReader.Close()

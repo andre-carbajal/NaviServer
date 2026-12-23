@@ -345,17 +345,19 @@ const SecurityPage: React.FC = () => {
             <span
               className={`tw:rounded-full tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold ${
                 twoFactorStatus?.enabled
-                  ? 'tw:bg-emerald-500/15 tw:text-emerald-300'
-                  : 'tw:bg-white/8 tw:text-text-muted'
+                  ? 'tw:bg-emerald-500/15 tw:text-[var(--badge-emerald-text)]'
+                  : 'tw:bg-[var(--bg-elevated)] tw:text-text-muted'
               }`}
             >
-              {twoFactorStatus?.enabled ? 'Enabled' : 'Disabled'}
+              {twoFactorStatus?.enabled
+                ? t('common.enabled')
+                : t('common.disabled')}
             </span>
           </div>
 
           {!twoFactorStatus?.enabled && !setupData && (
             <Button onClick={handleStart2FASetup} disabled={twoFactorBusy}>
-              Enable 2FA
+              {t('security.enable2FA')}
             </Button>
           )}
           {twoFactorStatus?.enabled && !showDisableForm && (
@@ -366,17 +368,16 @@ const SecurityPage: React.FC = () => {
                 setTwoFactorError('');
               }}
             >
-              Disable 2FA
+              {t('security.disable2FA')}
             </Button>
           )}
         </div>
 
         <p className="tw:mt-2 tw:text-sm tw:text-text-muted">
-          Protect your account with a TOTP authenticator app (Google
-          Authenticator, Authy, 1Password, Bitwarden).
+          {t('security.twoFactorDescription')}
           {twoFactorStatus?.enabled && (
             <span className="tw:ml-2 tw:text-text-main">
-              Recovery codes remaining:{' '}
+              {t('security.recoveryCodesRemaining')}{' '}
               <strong>{twoFactorStatus.recovery_codes_remaining}</strong>
             </span>
           )}
@@ -392,28 +393,32 @@ const SecurityPage: React.FC = () => {
         )}
 
         {setupData && (
-          <div className="tw:mt-4 tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-black/25 tw:p-4">
+          <div className="tw:mt-4 tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:p-4">
             <div>
               <div className="tw:mb-1.5 tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
-                1. Add this secret to your authenticator app
+                {t('security.stepAddSecret')}
               </div>
               <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                <code className="tw:rounded-md tw:border tw:border-border tw:bg-bg-dark tw:px-3 tw:py-2 tw:font-mono tw:text-sm tw:text-white">
+                <code className="tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:font-mono tw:text-sm tw:text-text-main">
                   {setupData.secret}
                 </code>
-                <CopyButton text={setupData.secret}>Copy Secret</CopyButton>
+                <CopyButton text={setupData.secret}>
+                  {t('security.copySecret')}
+                </CopyButton>
               </div>
             </div>
 
             <div>
               <div className="tw:mb-1.5 tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
-                OTPAuth URI
+                {t('security.otpauthUri')}
               </div>
               <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                <code className="tw:max-w-full tw:overflow-x-auto tw:rounded-md tw:border tw:border-border tw:bg-bg-dark tw:px-3 tw:py-2 tw:font-mono tw:text-xs tw:text-text-muted">
+                <code className="tw:max-w-full tw:overflow-x-auto tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:font-mono tw:text-xs tw:text-text-muted">
                   {setupData.otpauth_url}
                 </code>
-                <CopyButton text={setupData.otpauth_url}>Copy URI</CopyButton>
+                <CopyButton text={setupData.otpauth_url}>
+                  {t('security.copyUri')}
+                </CopyButton>
               </div>
             </div>
 
@@ -426,7 +431,7 @@ const SecurityPage: React.FC = () => {
                   htmlFor="security-2fa-verify-code"
                   className="tw:mb-1.5 tw:block tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase"
                 >
-                  2. Enter 6-digit verification code
+                  {t('security.stepVerifyCode')}
                 </label>
                 <input
                   id="security-2fa-verify-code"
@@ -435,7 +440,7 @@ const SecurityPage: React.FC = () => {
                   placeholder="123456"
                   value={enableCode}
                   onChange={(e) => setEnableCode(e.target.value)}
-                  className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:font-mono tw:text-sm tw:text-white tw:outline-none tw:focus:border-primary"
+                  className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2.5 tw:font-mono tw:text-sm tw:text-text-main tw:outline-none tw:focus:border-primary"
                   required
                 />
               </div>
@@ -443,7 +448,9 @@ const SecurityPage: React.FC = () => {
                 type="submit"
                 disabled={twoFactorBusy || !enableCode.trim()}
               >
-                {twoFactorBusy ? 'Enabling...' : 'Verify & Enable'}
+                {twoFactorBusy
+                  ? t('security.enabling')
+                  : t('security.verifyAndEnable')}
               </Button>
               <Button
                 type="button"
@@ -454,7 +461,7 @@ const SecurityPage: React.FC = () => {
                   setTwoFactorError('');
                 }}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
             </form>
           </div>
@@ -582,48 +589,51 @@ const SecurityPage: React.FC = () => {
 
         {sessions.length === 0 ? (
           <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-            No active sessions found.
+            {t('security.noActiveSessions')}
           </p>
         ) : (
           <div className="tw:overflow-x-auto">
-            <table className="tw:w-full tw:border-collapse tw:text-sm tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:px-3 tw:[&_th]:py-2.5 tw:[&_th]:text-left tw:[&_th]:text-xs tw:[&_th]:font-semibold tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border tw:[&_td]:px-3 tw:[&_td]:py-3 tw:[&_tr:last-child_td]:border-b-0">
+            <table className="tw:w-full tw:table-auto tw:border-collapse tw:text-sm tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:px-2.5 tw:[&_th]:py-2 tw:[&_th]:text-left tw:[&_th]:text-xs tw:[&_th]:font-semibold tw:[&_th]:whitespace-nowrap tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border tw:[&_td]:px-2.5 tw:[&_td]:py-2.5 tw:[&_tr:last-child_td]:border-b-0">
               <thead>
                 <tr>
-                  <th>Device / User Agent</th>
-                  <th>IP Address</th>
-                  <th>Created</th>
-                  <th>Last Used</th>
-                  <th className="tw:text-right">Action</th>
+                  <th>{t('security.deviceUserAgent')}</th>
+                  <th>{t('security.ipAddress')}</th>
+                  <th>{t('security.created')}</th>
+                  <th>{t('security.lastUsed')}</th>
+                  <th className="tw:text-right">{t('common.action')}</th>
                 </tr>
               </thead>
               <tbody>
                 {sessions.map((session) => (
                   <tr key={session.id}>
-                    <td>
-                      <div className="tw:flex tw:items-center tw:gap-2">
-                        <span className="tw:max-w-[320px] tw:truncate">
-                          {session.user_agent || 'Unknown device'}
+                    <td className="tw:max-w-[220px]">
+                      <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-2">
+                        <span
+                          className="tw:min-w-0 tw:truncate"
+                          title={session.user_agent || t('security.unknownDevice')}
+                        >
+                          {session.user_agent || t('security.unknownDevice')}
                         </span>
                         {session.current && (
                           <span className="tw:shrink-0 tw:rounded-full tw:bg-primary/20 tw:px-2 tw:py-0.5 tw:text-[0.7rem] tw:font-semibold tw:text-primary">
-                            Current
+                            {t('security.current')}
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="tw:font-mono tw:text-xs">
+                    <td className="tw:whitespace-nowrap tw:font-mono tw:text-xs">
                       {session.ip_address || '-'}
                     </td>
-                    <td className="tw:text-xs tw:text-text-muted">
+                    <td className="tw:whitespace-nowrap tw:text-xs tw:text-text-muted">
                       {formatDateTime(session.created_at)}
                     </td>
-                    <td className="tw:text-xs tw:text-text-muted">
+                    <td className="tw:whitespace-nowrap tw:text-xs tw:text-text-muted">
                       {formatDateTime(session.last_used_at)}
                     </td>
-                    <td className="tw:text-right">
+                    <td className="tw:whitespace-nowrap tw:text-right">
                       {session.current ? (
                         <span className="tw:text-xs tw:text-text-muted">
-                          Active now
+                          {t('security.activeNow')}
                         </span>
                       ) : (
                         <Button
@@ -631,7 +641,7 @@ const SecurityPage: React.FC = () => {
                           onClick={() => setSessionToRevoke(session)}
                           className="tw:px-2.5 tw:py-1 tw:text-xs"
                         >
-                          Revoke
+                          {t('security.revoke')}
                         </Button>
                       )}
                     </td>
@@ -663,7 +673,7 @@ const SecurityPage: React.FC = () => {
               }}
             >
               <Plus size={16} />
-              Create API Key
+              {t('security.createApiKey')}
             </Button>
           )}
         </div>
@@ -797,27 +807,27 @@ const SecurityPage: React.FC = () => {
 
         {apiKeys.length === 0 ? (
           <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-            No personal API keys created yet.
+            {t('security.noApiKeys')}
           </p>
         ) : (
           <div className="tw:overflow-x-auto">
-            <table className="tw:w-full tw:border-collapse tw:text-sm tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:px-3 tw:[&_th]:py-2.5 tw:[&_th]:text-left tw:[&_th]:text-xs tw:[&_th]:font-semibold tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border tw:[&_td]:px-3 tw:[&_td]:py-3 tw:[&_tr:last-child_td]:border-b-0">
+            <table className="tw:w-full tw:table-auto tw:border-collapse tw:text-sm tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:px-2.5 tw:[&_th]:py-2 tw:[&_th]:text-left tw:[&_th]:text-xs tw:[&_th]:font-semibold tw:[&_th]:whitespace-nowrap tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border tw:[&_td]:px-2.5 tw:[&_td]:py-2.5 tw:[&_tr:last-child_td]:border-b-0">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Prefix</th>
-                  <th>Scopes</th>
-                  <th>Expires</th>
-                  <th>Last Used</th>
-                  <th className="tw:text-right">Action</th>
+                  <th>{t('common.name')}</th>
+                  <th>{t('security.prefix')}</th>
+                  <th>{t('security.scopes')}</th>
+                  <th>{t('security.expires')}</th>
+                  <th>{t('security.lastUsed')}</th>
+                  <th className="tw:text-right">{t('common.action')}</th>
                 </tr>
               </thead>
               <tbody>
                 {apiKeys.map((apiKey) => (
                   <tr key={apiKey.id}>
                     <td className="tw:font-medium">{apiKey.name}</td>
-                    <td>
-                      <code className="tw:rounded tw:bg-black/30 tw:px-2 tw:py-0.5 tw:font-mono tw:text-xs tw:text-text-main">
+                    <td className="tw:whitespace-nowrap">
+                      <code className="tw:rounded tw:bg-[var(--bg-elevated)] tw:px-2 tw:py-0.5 tw:font-mono tw:text-xs tw:text-text-main">
                         {apiKey.prefix}...
                       </code>
                     </td>
@@ -833,21 +843,21 @@ const SecurityPage: React.FC = () => {
                         ))}
                       </div>
                     </td>
-                    <td className="tw:text-xs tw:text-text-muted">
+                    <td className="tw:whitespace-nowrap tw:text-xs tw:text-text-muted">
                       {formatDateTime(apiKey.expires_at)}
                     </td>
-                    <td className="tw:text-xs tw:text-text-muted">
+                    <td className="tw:whitespace-nowrap tw:text-xs tw:text-text-muted">
                       {formatDateTime(apiKey.last_used_at)}
                     </td>
-                    <td className="tw:text-right">
+                    <td className="tw:whitespace-nowrap tw:text-right">
                       <button
                         type="button"
                         onClick={() => setKeyToRevoke(apiKey)}
-                        className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-md tw:border tw:border-transparent tw:bg-transparent tw:px-2 tw:py-1 tw:text-xs tw:text-text-muted tw:transition-colors tw:hover:bg-red-500/15 tw:hover:text-red-400"
+                        className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-md tw:border tw:border-transparent tw:bg-transparent tw:px-2 tw:py-1 tw:text-xs tw:text-text-muted tw:transition-colors tw:hover:bg-red-500/15 tw:hover:text-danger"
                         title={`Revoke ${apiKey.name}`}
                       >
                         <Trash2 size={14} />
-                        Revoke
+                        {t('security.revoke')}
                       </button>
                     </td>
                   </tr>
@@ -878,20 +888,19 @@ const SecurityPage: React.FC = () => {
               }}
             >
               <Plus size={16} />
-              Add SSH Key
+              {t('security.addSshKey')}
             </Button>
           )}
         </div>
 
         <p className="tw:mt-0 tw:mb-3 tw:text-sm tw:text-text-muted">
-          Add OpenSSH public keys (Ed25519, RSA, ECDSA) to authenticate with the
-          embedded SFTP server without a password.
+          {t('security.sshKeysDescription')}
         </p>
 
         {sshKeyError && (
           <div
             role="alert"
-            className="tw:mb-3 tw:rounded-lg tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:p-3 tw:text-sm tw:text-red-300"
+            className="tw:mb-3 tw:rounded-lg tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:p-3 tw:text-sm tw:text-[var(--badge-red-text)]"
           >
             {sshKeyError}
           </div>
@@ -900,14 +909,14 @@ const SecurityPage: React.FC = () => {
         {showAddSSHKeyForm && (
           <form
             onSubmit={handleAddSSHKey}
-            className="tw:mb-4 tw:flex tw:flex-col tw:gap-3 tw:rounded-xl tw:border tw:border-border tw:bg-black/25 tw:p-4"
+            className="tw:mb-4 tw:flex tw:flex-col tw:gap-3 tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:p-4"
           >
             <div>
               <label
                 htmlFor="ssh-key-name"
                 className="tw:mb-1 tw:block tw:text-xs tw:text-text-muted"
               >
-                Key Name
+                {t('security.keyName')}
               </label>
               <input
                 id="ssh-key-name"
@@ -915,7 +924,7 @@ const SecurityPage: React.FC = () => {
                 placeholder="Work Laptop"
                 value={newSSHKeyName}
                 onChange={(e) => setNewSSHKeyName(e.target.value)}
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-white tw:outline-none tw:focus:border-primary"
+                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-text-main tw:outline-none tw:focus:border-primary"
                 required
               />
             </div>
@@ -925,7 +934,7 @@ const SecurityPage: React.FC = () => {
                 htmlFor="ssh-key-public-key"
                 className="tw:mb-1 tw:block tw:text-xs tw:text-text-muted"
               >
-                OpenSSH Public Key
+                {t('security.openSshPublicKey')}
               </label>
               <textarea
                 id="ssh-key-public-key"
@@ -933,7 +942,7 @@ const SecurityPage: React.FC = () => {
                 placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA... user@host"
                 value={newSSHPublicKey}
                 onChange={(e) => setNewSSHPublicKey(e.target.value)}
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:font-mono tw:text-xs tw:text-white tw:outline-none tw:focus:border-primary"
+                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2.5 tw:font-mono tw:text-xs tw:text-text-main tw:outline-none tw:focus:border-primary"
                 required
               />
             </div>
@@ -947,10 +956,10 @@ const SecurityPage: React.FC = () => {
                   setSshKeyError('');
                 }}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={sshKeyBusy}>
-                {sshKeyBusy ? 'Adding...' : 'Save SSH Key'}
+                {sshKeyBusy ? t('security.adding') : t('security.saveSshKey')}
               </Button>
             </div>
           </form>
@@ -958,44 +967,49 @@ const SecurityPage: React.FC = () => {
 
         {sshKeys.length === 0 ? (
           <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-            No SSH keys added yet.
+            {t('security.noSshKeys')}
           </p>
         ) : (
           <div className="tw:overflow-x-auto">
-            <table className="tw:w-full tw:border-collapse tw:text-sm tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:px-3 tw:[&_th]:py-2.5 tw:[&_th]:text-left tw:[&_th]:text-xs tw:[&_th]:font-semibold tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border tw:[&_td]:px-3 tw:[&_td]:py-3 tw:[&_tr:last-child_td]:border-b-0">
+            <table className="tw:w-full tw:table-auto tw:border-collapse tw:text-sm tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:px-2.5 tw:[&_th]:py-2 tw:[&_th]:text-left tw:[&_th]:text-xs tw:[&_th]:font-semibold tw:[&_th]:whitespace-nowrap tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border tw:[&_td]:px-2.5 tw:[&_td]:py-2.5 tw:[&_tr:last-child_td]:border-b-0">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>SHA-256 Fingerprint</th>
-                  <th>Last Used</th>
-                  <th>Added</th>
-                  <th className="tw:text-right">Action</th>
+                  <th>{t('common.name')}</th>
+                  <th>{t('security.fingerprint')}</th>
+                  <th>{t('security.lastUsed')}</th>
+                  <th>{t('security.added')}</th>
+                  <th className="tw:text-right">{t('common.action')}</th>
                 </tr>
               </thead>
               <tbody>
                 {sshKeys.map((sshKey) => (
                   <tr key={sshKey.id}>
-                    <td className="tw:font-medium">{sshKey.name}</td>
-                    <td>
-                      <code className="tw:rounded tw:bg-black/30 tw:px-2 tw:py-0.5 tw:font-mono tw:text-xs tw:text-text-main">
+                    <td className="tw:max-w-[140px] tw:truncate tw:font-medium">
+                      {sshKey.name}
+                    </td>
+                    <td className="tw:max-w-[260px]">
+                      <code
+                        className="tw:block tw:truncate tw:break-all tw:rounded tw:bg-[var(--bg-elevated)] tw:px-2 tw:py-0.5 tw:font-mono tw:text-xs tw:text-text-main"
+                        title={sshKey.fingerprint}
+                      >
                         {sshKey.fingerprint}
                       </code>
                     </td>
-                    <td className="tw:text-xs tw:text-text-muted">
+                    <td className="tw:whitespace-nowrap tw:text-xs tw:text-text-muted">
                       {formatDateTime(sshKey.last_used_at)}
                     </td>
-                    <td className="tw:text-xs tw:text-text-muted">
+                    <td className="tw:whitespace-nowrap tw:text-xs tw:text-text-muted">
                       {formatDateTime(sshKey.created_at)}
                     </td>
-                    <td className="tw:text-right">
+                    <td className="tw:whitespace-nowrap tw:text-right">
                       <button
                         type="button"
                         onClick={() => setSshKeyToDelete(sshKey)}
-                        className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-md tw:border tw:border-transparent tw:bg-transparent tw:px-2 tw:py-1 tw:text-xs tw:text-text-muted tw:transition-colors tw:hover:bg-red-500/15 tw:hover:text-red-400"
+                        className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-md tw:border tw:border-transparent tw:bg-transparent tw:px-2 tw:py-1 tw:text-xs tw:text-text-muted tw:transition-colors tw:hover:bg-red-500/15 tw:hover:text-danger"
                         title={`Delete ${sshKey.name}`}
                       >
                         <Trash2 size={14} />
-                        Delete
+                        {t('common.delete')}
                       </button>
                     </td>
                   </tr>

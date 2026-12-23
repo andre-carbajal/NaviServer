@@ -49,7 +49,7 @@ import type {
 import type { OperationAccepted } from '../types/plugins';
 import { resolveApiBaseUrl, resolveWsBaseUrl } from '../utils/apiUrls';
 
-const API_BASE_URL = resolveApiBaseUrl(import.meta.env, window.location);
+export const API_BASE_URL = resolveApiBaseUrl(import.meta.env, window.location);
 export const WS_BASE_URL = resolveWsBaseUrl(API_BASE_URL, import.meta.env);
 const NETWORK_OUTAGE_GRACE_MS = 8000;
 const UPLOAD_CHUNK_TIMEOUT_MS = 60000;

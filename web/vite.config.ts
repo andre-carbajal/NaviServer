@@ -10,5 +10,15 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    proxy: {
+      '/api/docs': {
+        target: 'http://localhost:23009',
+        changeOrigin: true,
+      },
+      '/api/openapi.yaml': {
+        target: 'http://localhost:23009',
+        changeOrigin: true,
+      },
+    },
   },
 });

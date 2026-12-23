@@ -148,151 +148,162 @@ const Layout: React.FC = () => {
           </button>
         </div>
         <nav
-          className="tw:box-border tw:flex tw:w-full tw:flex-col tw:gap-1 tw:p-2.5 tw:min-[769px]:h-auto tw:min-[769px]:gap-[5px] tw:min-[769px]:px-2.5 tw:min-[769px]:py-5"
+          className="tw:box-border tw:flex tw:w-full tw:flex-1 tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:p-2.5 tw:min-[769px]:px-2.5 tw:min-[769px]:py-3"
           aria-label={t('nav.primaryAriaLabel')}
         >
+          <div className="tw:px-3 tw:pt-0.5 tw:pb-1 tw:text-[10px] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+            {t('nav.sectionOperations')}
+          </div>
           <NavLink
             to="/"
             onClick={closeMobileMenu}
             className={({ isActive }) =>
-              `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
+              `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
                 isActive
                   ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
                   : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
               }`
             }
           >
-            <LayoutDashboard size={20} />
+            <LayoutDashboard size={18} />
             <span>{t('nav.dashboard')}</span>
           </NavLink>
           <NavLink
             to="/servers/backups/all"
             onClick={closeMobileMenu}
             className={({ isActive }) =>
-              `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
+              `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
                 isActive
                   ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
                   : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
               }`
             }
           >
-            <DatabaseBackup size={20} />
+            <DatabaseBackup size={18} />
             <span>{t('nav.backups')}</span>
           </NavLink>
+
+          {user?.role === 'admin' && (
+            <>
+              <div className="tw:mt-2.5 tw:px-3 tw:pb-1 tw:text-[10px] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+                {t('nav.sectionPlatform')}
+              </div>
+              <NavLink
+                to="/plugins"
+                onClick={closeMobileMenu}
+                className={({ isActive }) =>
+                  `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
+                    isActive
+                      ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                      : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
+                  }`
+                }
+              >
+                <Puzzle size={18} />
+                <span>{t('nav.plugins')}</span>
+              </NavLink>
+              <NavLink
+                to="/tunnels"
+                onClick={closeMobileMenu}
+                className={({ isActive }) =>
+                  `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
+                    isActive
+                      ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                      : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
+                  }`
+                }
+              >
+                <Globe size={18} />
+                <span>{t('nav.tunnels')}</span>
+              </NavLink>
+              <NavLink
+                to="/webhooks"
+                onClick={closeMobileMenu}
+                className={({ isActive }) =>
+                  `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
+                    isActive
+                      ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                      : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
+                  }`
+                }
+              >
+                <Webhook size={18} />
+                <span>{t('nav.webhooks')}</span>
+              </NavLink>
+              <PluginNavigation onNavigate={closeMobileMenu} />
+
+              <div className="tw:mt-2.5 tw:px-3 tw:pb-1 tw:text-[10px] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+                {t('nav.sectionAdmin')}
+              </div>
+              <NavLink
+                to="/users"
+                onClick={closeMobileMenu}
+                className={({ isActive }) =>
+                  `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
+                    isActive
+                      ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                      : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
+                  }`
+                }
+              >
+                <Users size={18} />
+                <span>{t('nav.users')}</span>
+              </NavLink>
+              <NavLink
+                to="/audit-logs"
+                onClick={closeMobileMenu}
+                className={({ isActive }) =>
+                  `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
+                    isActive
+                      ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                      : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
+                  }`
+                }
+              >
+                <ScrollText size={18} />
+                <span>{t('nav.auditLogs')}</span>
+              </NavLink>
+              <NavLink
+                to="/settings"
+                onClick={closeMobileMenu}
+                className={({ isActive }) =>
+                  `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
+                    isActive
+                      ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                      : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
+                  }`
+                }
+              >
+                <Settings size={18} />
+                <span>{t('nav.settings')}</span>
+              </NavLink>
+            </>
+          )}
+
+          {user?.role !== 'admin' && (
+            <PluginNavigation onNavigate={closeMobileMenu} />
+          )}
+
+          <div className="tw:mt-2.5 tw:px-3 tw:pb-1 tw:text-[10px] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+            {t('nav.sectionAccount')}
+          </div>
           <NavLink
             to="/security"
             onClick={closeMobileMenu}
             className={({ isActive }) =>
-              `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
+              `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
                 isActive
                   ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
                   : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
               }`
             }
           >
-            <Shield size={20} />
+            <Shield size={18} />
             <span>{t('nav.security')}</span>
           </NavLink>
-          {user?.role === 'admin' && (
-            <NavLink
-              to="/audit-logs"
-              onClick={closeMobileMenu}
-              className={({ isActive }) =>
-                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
-                  isActive
-                    ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-                }`
-              }
-            >
-              <ScrollText size={20} />
-              <span>{t('nav.auditLogs')}</span>
-            </NavLink>
-          )}
-          {user?.role === 'admin' && (
-            <NavLink
-              to="/webhooks"
-              onClick={closeMobileMenu}
-              className={({ isActive }) =>
-                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
-                  isActive
-                    ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-                }`
-              }
-            >
-              <Webhook size={20} />
-              <span>{t('nav.webhooks')}</span>
-            </NavLink>
-          )}
-          {user?.role === 'admin' && (
-            <NavLink
-              to="/tunnels"
-              onClick={closeMobileMenu}
-              className={({ isActive }) =>
-                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
-                  isActive
-                    ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-                }`
-              }
-            >
-              <Globe size={20} />
-              <span>{t('nav.tunnels')}</span>
-            </NavLink>
-          )}
-          {user?.role === 'admin' && (
-            <NavLink
-              to="/users"
-              onClick={closeMobileMenu}
-              className={({ isActive }) =>
-                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
-                  isActive
-                    ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-                }`
-              }
-            >
-              <Users size={20} />
-              <span>{t('nav.users')}</span>
-            </NavLink>
-          )}
-          {user?.role === 'admin' && (
-            <NavLink
-              to="/settings"
-              onClick={closeMobileMenu}
-              className={({ isActive }) =>
-                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
-                  isActive
-                    ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-                }`
-              }
-            >
-              <Settings size={20} />
-              <span>{t('nav.settings')}</span>
-            </NavLink>
-          )}
-          {user?.role === 'admin' && (
-            <NavLink
-              to="/plugins"
-              onClick={closeMobileMenu}
-              className={({ isActive }) =>
-                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
-                  isActive
-                    ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-                }`
-              }
-            >
-              <Puzzle size={20} />
-              <span>{t('nav.plugins')}</span>
-            </NavLink>
-          )}
-          <PluginNavigation onNavigate={closeMobileMenu} />
         </nav>
-        <div className="tw:mt-auto tw:shrink-0 tw:border-t tw:border-border tw:bg-bg-dark/40 tw:p-4">
-          <div className="tw:mb-3 tw:flex tw:items-center tw:justify-between tw:gap-2">
+        <div className="tw:mt-auto tw:shrink-0 tw:border-t tw:border-border tw:bg-bg-dark/60 tw:p-3">
+          <div className="tw:mb-2.5 tw:flex tw:items-center tw:justify-between tw:gap-2">
             <div
               className="tw:inline-flex tw:items-center tw:rounded-lg tw:border tw:border-border tw:bg-bg-card tw:p-0.5"
               role="group"
@@ -342,25 +353,25 @@ const Layout: React.FC = () => {
               })}
             </div>
           </div>
-          <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-3 tw:text-text-muted">
-            <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-1">
+          <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-2.5 tw:text-text-muted">
+            <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-0.5">
               <div className="tw:flex tw:items-center tw:gap-2">
-                <span className="tw:min-w-0 tw:overflow-hidden tw:text-[0.9rem] tw:font-medium tw:text-ellipsis tw:whitespace-nowrap tw:text-text-main">
+                <span className="tw:min-w-0 tw:overflow-hidden tw:text-[0.875rem] tw:font-medium tw:text-ellipsis tw:whitespace-nowrap tw:text-text-main">
                   {user?.username}
                 </span>
-                <span className="tw:rounded-sm tw:bg-primary/10 tw:px-1.5 tw:py-0.5 tw:text-[0.7rem] tw:font-semibold tw:text-primary tw:uppercase">
+                <span className="tw:rounded-sm tw:bg-primary/15 tw:px-1.5 tw:py-0.5 tw:text-[0.68rem] tw:font-semibold tw:text-primary tw:uppercase">
                   {user?.role}
                 </span>
               </div>
-              <div className="tw:flex tw:items-center tw:gap-1.5 tw:text-[0.8rem] tw:text-text-muted">
-                {version}
+              <div className="tw:flex tw:items-center tw:gap-1.5 tw:text-[0.78rem] tw:text-text-muted">
+                <span>{version}</span>
                 {updateAvailable && (
                   <a
                     href={releaseUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     title={t('nav.updateAvailable')}
-                    className="tw:ml-1 tw:flex tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-sm tw:bg-amber-400/10 tw:px-1.5 tw:py-0.5 tw:text-xs tw:font-semibold tw:text-amber-300 tw:no-underline"
+                    className="tw:ml-0.5 tw:flex tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-sm tw:bg-amber-500/15 tw:px-1.5 tw:py-0.5 tw:text-[0.72rem] tw:font-semibold tw:text-[var(--badge-amber-text)] tw:no-underline"
                   >
                     <AlertTriangle size={12} />
                     {t('nav.update')}

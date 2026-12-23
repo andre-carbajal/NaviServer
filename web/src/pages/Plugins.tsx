@@ -13,7 +13,7 @@ import type { ConfigurationResult, PluginRecord } from '../types/plugins';
 import { getApiErrorMessage } from '../utils/apiError';
 
 const input =
-  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-[0.95rem] tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary';
+  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2.5 tw:text-[0.95rem] tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary';
 export default function Plugins() {
   const { user } = useAuth();
   const { t } = useTranslation();
@@ -32,18 +32,18 @@ export default function Plugins() {
       void Promise.resolve()
         .then(load)
         .catch((error) =>
-          setMessage(getApiErrorMessage(error, 'Could not load plugins.')),
+          setMessage(getApiErrorMessage(error, t('plugins.loadFailed'))),
         );
-  }, [load, user?.role]);
+  }, [load, t, user?.role]);
   async function action(fn: () => Promise<unknown>) {
     setBusy(true);
     setMessage('');
     try {
       await fn();
       await load();
-      setMessage('Operation completed.');
+      setMessage(t('plugins.operationCompleted'));
     } catch (error) {
-      setMessage(getApiErrorMessage(error, 'Plugin operation failed.'));
+      setMessage(getApiErrorMessage(error, t('plugins.operationFailed')));
     } finally {
       setBusy(false);
     }
@@ -52,9 +52,9 @@ export default function Plugins() {
     return (
       <p
         role="alert"
-        className="tw:m-0 tw:rounded-xl tw:border tw:border-danger/40 tw:bg-danger/10 tw:p-4 tw:text-sm tw:text-red-200"
+        className="tw:m-0 tw:rounded-xl tw:border tw:border-danger/40 tw:bg-danger/10 tw:p-4 tw:text-sm tw:text-[var(--badge-red-text)]"
       >
-        Plugin management requires an administrator.
+        {t('plugins.adminRequired')}
       </p>
     );
   return (
@@ -86,11 +86,11 @@ export default function Plugins() {
         }}
       >
         <h2 className="tw:m-0 tw:text-lg tw:font-semibold">
-          Install from GitHub Releases
+          {t('plugins.installTitle')}
         </h2>
         <div className="tw:grid tw:grid-cols-2 tw:gap-4 tw:max-[769px]:grid-cols-1">
           <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-[0.9rem] tw:text-text-muted">
-            Repository URL
+            {t('plugins.repoUrl')}
             <input
               className={input}
               type="url"
@@ -101,7 +101,7 @@ export default function Plugins() {
             />
           </label>
           <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-[0.9rem] tw:text-text-muted">
-            Release tag (blank for latest stable)
+            {t('plugins.releaseTag')}
             <input
               className={input}
               value={version}
@@ -110,7 +110,7 @@ export default function Plugins() {
           </label>
         </div>
         <Button type="submit" className="tw:self-start" disabled={busy}>
-          Install plugin
+          {t('plugins.installButton')}
         </Button>
       </form>
       <div className="tw:grid tw:gap-4">
@@ -124,7 +124,7 @@ export default function Plugins() {
         ))}
         {!records.length && (
           <p className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5 tw:text-sm tw:text-text-muted">
-            No plugins installed.
+            {t('plugins.empty')}
           </p>
         )}
       </div>
@@ -140,6 +140,7 @@ function PluginCard({
   busy: boolean;
   action: (fn: () => Promise<unknown>) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [auto, setAuto] = useState(record.updatePolicy.automatic);
   const [hours, setHours] = useState(record.updatePolicy.intervalHours);
   const [version, setVersion] = useState('');
@@ -176,10 +177,10 @@ function PluginCard({
         </span>
       </h2>
       <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-        {record.source || 'Bundled plugin'} · {record.status}
+        {record.source || t('plugins.bundled')} · {record.status}
       </p>
       <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-        Supported hosts:{' '}
+        {t('plugins.supportedHosts')}{' '}
         {record.manifest.platforms
           .map((platform) => `${platform.os}/${platform.arch}`)
           .join(', ')}
@@ -187,9 +188,9 @@ function PluginCard({
       {record.deferred && (
         <p
           role="status"
-          className="tw:m-0 tw:rounded-lg tw:border tw:border-amber-400/35 tw:bg-amber-400/10 tw:px-3.5 tw:py-2 tw:text-sm tw:text-amber-200"
+          className="tw:m-0 tw:rounded-lg tw:border tw:border-amber-400/35 tw:bg-amber-400/10 tw:px-3.5 tw:py-2 tw:text-sm tw:text-[var(--badge-amber-text)]"
         >
-          Update deferred: {record.deferred}
+          {t('plugins.updateDeferred')} {record.deferred}
         </p>
       )}
       {hasConfiguration && (
@@ -200,7 +201,9 @@ function PluginCard({
             disabled={busy}
             onClick={toggleConfiguration}
           >
-            {configurationOpen ? 'Hide configuration' : 'Configure plugin'}
+            {configurationOpen
+              ? t('plugins.hideConfiguration')
+              : t('plugins.configurePlugin')}
           </Button>
           {configurationOpen && configuration && (
             <form
@@ -221,7 +224,8 @@ function PluginCard({
               }}
             >
               <h3 className="tw:m-0 tw:text-base tw:font-semibold">
-                {configuration.schema?.title ?? 'Plugin configuration'}
+                {configuration.schema?.title ??
+                  t('plugins.pluginConfiguration')}
               </h3>
               {configuration.schema?.description && (
                 <p className="tw:m-0 tw:text-sm tw:text-text-muted">
@@ -242,7 +246,7 @@ function PluginCard({
                 className="tw:justify-self-start"
                 disabled={busy}
               >
-                Save configuration
+                {t('plugins.saveConfiguration')}
               </Button>
             </form>
           )}
@@ -262,10 +266,10 @@ function PluginCard({
             checked={auto}
             onChange={(event) => setAuto(event.target.checked)}
           />
-          <span>Automatic compatible stable updates</span>
+          <span>{t('plugins.autoUpdates')}</span>
         </label>
         <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-xs tw:text-text-muted">
-          Check interval (hours)
+          {t('plugins.checkInterval')}
           <input
             className={`${input} tw:w-28`}
             type="number"
@@ -276,14 +280,14 @@ function PluginCard({
           />
         </label>
         <Button type="submit" disabled={busy}>
-          Save policy
+          {t('plugins.savePolicy')}
         </Button>
       </form>
       <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2.5">
         <input
           className={`${input} tw:min-w-[220px] tw:flex-1`}
           aria-label={`Update version for ${record.manifest.name}`}
-          placeholder="Release tag (latest if blank)"
+          placeholder={t('plugins.releaseTagPlaceholder')}
           value={version}
           onChange={(event) => setVersion(event.target.value)}
         />
@@ -293,7 +297,7 @@ function PluginCard({
             void action(() => pluginsApi.update(record.manifest.id, version))
           }
         >
-          Update
+          {t('plugins.update')}
         </Button>
         <Button
           variant="danger"
@@ -301,18 +305,17 @@ function PluginCard({
           onClick={() => {
             if (
               window.confirm(
-                `Remove ${record.manifest.name}? Associated servers must be removed first. Game files are not removed by this action.`,
+                t('plugins.removeConfirm', { name: record.manifest.name }),
               )
             )
               void action(() => pluginsApi.remove(record.manifest.id));
           }}
         >
-          Remove
+          {t('plugins.remove')}
         </Button>
       </div>
       <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-        Updates wait for all associated servers to stop. Removal is blocked
-        while any associated server exists.
+        {t('plugins.footerHint')}
       </p>
     </article>
   );

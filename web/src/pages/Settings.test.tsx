@@ -259,6 +259,6 @@ describe('Settings port pool', () => {
     const apiDocsLink = screen.getByRole('link', {
       name: 'API Docs (OpenAPI)',
     }) as HTMLAnchorElement;
-    expect(apiDocsLink.getAttribute('href')).toBe('/api/docs');
+    expect(apiDocsLink.getAttribute('href')).toMatch(/\/api\/docs$/);
   });
 });

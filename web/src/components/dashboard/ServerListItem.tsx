@@ -13,6 +13,7 @@ import { Link } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 
 import { useCopy } from '../../hooks/useCopy';
+import { useTranslation } from '../../i18n';
 import { api } from '../../services/api';
 import type { Server, ServerStats } from '../../types';
 import {
@@ -42,6 +43,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
     typeof window !== 'undefined' ? window.location.hostname : 'localhost',
   );
   const { copy } = useCopy(1200);
+  const { t } = useTranslation();
 
   useEffect(() => {
     const fetchPublicIP = async () => {
@@ -73,11 +75,11 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
 
   if (server.status === 'CREATING') {
     return (
-      <div className="tw:flex tw:min-h-0 tw:flex-col tw:items-start tw:justify-between tw:gap-3 tw:rounded-lg tw:border tw:border-border tw:bg-bg-card tw:px-4 tw:py-3 tw:transition-colors tw:duration-200 tw:hover:bg-white/5 tw:min-[1350px]:min-h-[72px] tw:min-[1350px]:flex-row tw:min-[1350px]:items-center tw:min-[1350px]:px-5 tw:min-[1350px]:py-4">
+      <div className="tw:flex tw:min-h-0 tw:flex-col tw:items-start tw:justify-between tw:gap-3 tw:rounded-lg tw:border tw:border-border tw:bg-bg-card tw:px-4 tw:py-3 tw:transition-colors tw:duration-200 tw:hover:bg-[var(--bg-elevated)] tw:min-[1350px]:min-h-[72px] tw:min-[1350px]:flex-row tw:min-[1350px]:items-center tw:min-[1350px]:px-5 tw:min-[1350px]:py-4">
         <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-4 tw:max-[1349px]:w-full">
           <div className="tw:h-2.5 tw:w-2.5 tw:shrink-0 tw:animate-pulse tw:rounded-full tw:bg-blue-500"></div>
 
-          <div className="tw:box-border tw:flex tw:aspect-square tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-sm tw:bg-white/10 tw:text-base tw:font-semibold tw:text-text-muted">
+          <div className="tw:box-border tw:flex tw:aspect-square tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-sm tw:bg-[var(--bg-elevated)] tw:text-base tw:font-semibold tw:text-text-muted">
             {server.name.charAt(0).toUpperCase()}
           </div>
 
@@ -88,7 +90,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
               </span>
             </div>
             <div className="tw:flex tw:items-center tw:gap-1.5 tw:text-[0.85rem] tw:text-text-muted">
-              Creating...
+              {t('dashboard.creating')}
             </div>
           </div>
         </div>
@@ -96,7 +98,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
           <div className="tw:rounded-sm tw:bg-blue-500/10 tw:px-3 tw:py-1 tw:font-mono tw:text-[0.9rem] tw:text-blue-500">
             {server.steps && server.steps.length > 0
               ? server.steps[server.steps.length - 1].label
-              : 'Initializing...'}
+              : t('dashboard.initializing')}
           </div>
         </div>
       </div>
@@ -106,7 +108,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
   const isRunning = server.status === 'RUNNING';
 
   return (
-    <div className="tw:flex tw:min-h-0 tw:flex-col tw:items-start tw:justify-between tw:gap-3 tw:rounded-lg tw:border tw:border-border tw:bg-bg-card tw:px-4 tw:py-3 tw:transition-colors tw:duration-200 tw:hover:bg-white/5 tw:min-[1350px]:min-h-[72px] tw:min-[1350px]:flex-row tw:min-[1350px]:items-center tw:min-[1350px]:px-5 tw:min-[1350px]:py-4">
+    <div className="tw:flex tw:min-h-0 tw:flex-col tw:items-start tw:justify-between tw:gap-3 tw:rounded-lg tw:border tw:border-border tw:bg-bg-card tw:px-4 tw:py-3 tw:transition-colors tw:duration-200 tw:hover:bg-[var(--bg-elevated)] tw:min-[1350px]:min-h-[72px] tw:min-[1350px]:flex-row tw:min-[1350px]:items-center tw:min-[1350px]:px-5 tw:min-[1350px]:py-4">
       <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-4 tw:max-[1349px]:w-full tw:min-[1350px]:flex-1">
         <div
           className={`tw:h-2.5 tw:w-2.5 tw:shrink-0 tw:rounded-full ${isRunning ? 'tw:bg-emerald-500 tw:shadow-[0_0_10px_rgba(16,185,129,0.4)]' : 'tw:bg-red-500'}`}
@@ -120,7 +122,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
             className="tw:aspect-square tw:h-9 tw:w-9 tw:shrink-0 tw:rounded-sm tw:bg-black/20 tw:object-contain [image-rendering:pixelated]"
           />
         ) : (
-          <div className="tw:box-border tw:flex tw:aspect-square tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-sm tw:bg-white/10 tw:text-base tw:font-semibold tw:text-text-muted">
+          <div className="tw:box-border tw:flex tw:aspect-square tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-sm tw:bg-[var(--bg-elevated)] tw:text-base tw:font-semibold tw:text-text-muted">
             {server.name.charAt(0).toUpperCase()}
           </div>
         )}
@@ -142,7 +144,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
             <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-1.5 tw:whitespace-nowrap tw:max-[481px]:w-full">
               {primaryEndpoint ? (
                 <>
-                  <div className="tw:inline-flex tw:h-6 tw:min-w-0 tw:max-w-[180px] tw:flex-1 tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-[7px] tw:border tw:border-white/10 tw:bg-white/4 tw:px-2 tw:max-[481px]:max-w-none">
+                  <div className="tw:inline-flex tw:h-6 tw:min-w-0 tw:max-w-[180px] tw:flex-1 tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-[7px] tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2 tw:max-[481px]:max-w-none">
                     <ServerIcon
                       size={15}
                       aria-hidden="true"
@@ -151,12 +153,12 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
                     <button
                       type="button"
                       onClick={handleCopyAddress}
-                      aria-label="Copiar dirección"
+                      aria-label={t('dashboard.copyAddress')}
                       className="tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-[0.78rem] tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-text-muted tw:transition-colors tw:duration-150 tw:hover:text-text-main tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-indigo-500/70"
                       title={
                         endpoints.length > 1
                           ? extraEndpointsTitle
-                          : 'Click to copy'
+                          : t('dashboard.clickToCopy')
                       }
                     >
                       {address}
@@ -165,7 +167,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
                   {endpoints.length > 1 && (
                     <span
                       title={extraEndpointsTitle}
-                      className="tw:rounded-md tw:border tw:border-white/10 tw:bg-white/4 tw:px-1.5 tw:py-0.5 tw:font-mono tw:text-[0.7rem] tw:text-text-muted"
+                      className="tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-1.5 tw:py-0.5 tw:font-mono tw:text-[0.7rem] tw:text-text-muted"
                     >
                       +{endpoints.length - 1}
                     </span>
@@ -173,15 +175,15 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
 
                   <CopyButton
                     text={address}
-                    aria-label="Copiar dirección"
+                    aria-label={t('dashboard.copyAddress')}
                     variant="secondary"
-                    title="Copy to clipboard"
-                    className="tw:inline-flex tw:!h-6 tw:!min-h-6 tw:!w-6 tw:!min-w-0 tw:!p-0 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-visible tw:rounded-md tw:border tw:border-white/4 tw:bg-white/2 tw:text-text-muted tw:transition-none tw:hover:border-white/8 tw:hover:bg-white/6 tw:hover:text-white tw:focus:outline-2 tw:focus:outline-offset-2 tw:focus:outline-primary/20"
+                    title={t('dashboard.copyToClipboard')}
+                    className="tw:inline-flex tw:!h-6 tw:!min-h-6 tw:!w-6 tw:!min-w-0 tw:!p-0 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-visible tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:text-[var(--text-secondary)] tw:transition-none tw:hover:bg-[var(--bg-elevated-hover)] tw:hover:text-[var(--text-primary)] tw:focus:outline-2 tw:focus:outline-offset-2 tw:focus:outline-primary/20"
                   />
                 </>
               ) : (
                 <span className="tw:text-xs tw:text-text-muted">
-                  No public endpoints
+                  {t('dashboard.noPublicEndpoints')}
                 </span>
               )}
             </div>
@@ -193,16 +195,16 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
         <div className="tw:flex tw:min-w-0 tw:flex-col tw:items-center tw:gap-1 tw:border-r tw:border-border tw:pr-3 tw:min-[1350px]:min-w-[70px]">
           <Cpu size={22} aria-hidden="true" className="tw:text-text-muted" />
           <div className="tw:text-[0.65rem] tw:font-medium tw:tracking-[0.02em] tw:text-text-muted tw:uppercase tw:min-[1350px]:text-xs">
-            CPU
+            {t('dashboard.cpu')}
           </div>
           <div className="tw:font-mono tw:text-[0.75rem] tw:font-semibold tw:text-text-main tw:min-[1350px]:text-[0.95rem]">
             {isRunning
               ? stats
                 ? `${stats.cpu.toFixed(1)}%`
-                : 'Unavailable'
+                : t('dashboard.unavailable')
               : server.status === 'STOPPED'
                 ? '0.0%'
-                : 'Unavailable'}
+                : t('dashboard.unavailable')}
           </div>
         </div>
 
@@ -213,16 +215,16 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
             className="tw:text-text-muted"
           />
           <div className="tw:text-[0.65rem] tw:font-medium tw:tracking-[0.02em] tw:text-text-muted tw:uppercase tw:min-[1350px]:text-xs">
-            Memory
+            {t('dashboard.memory')}
           </div>
           <div className="tw:font-mono tw:text-[0.75rem] tw:font-semibold tw:text-text-main tw:min-[1350px]:text-[0.95rem]">
             {isRunning
               ? stats
                 ? `${formatBytes(stats.ram)} / ${formatBytes(server.ram * 1024 * 1024)}`
-                : `Unavailable / ${formatBytes(server.ram * 1024 * 1024)}`
+                : `${t('dashboard.unavailable')} / ${formatBytes(server.ram * 1024 * 1024)}`
               : server.status === 'STOPPED'
                 ? `0 B / ${formatBytes(server.ram * 1024 * 1024)}`
-                : `Unavailable / ${formatBytes(server.ram * 1024 * 1024)}`}
+                : `${t('dashboard.unavailable')} / ${formatBytes(server.ram * 1024 * 1024)}`}
           </div>
         </div>
 
@@ -233,14 +235,14 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
             className="tw:text-text-muted"
           />
           <div className="tw:text-[0.65rem] tw:font-medium tw:tracking-[0.02em] tw:text-text-muted tw:uppercase tw:min-[1350px]:text-xs">
-            Disk
+            {t('dashboard.disk')}
           </div>
           <div className="tw:font-mono tw:text-[0.75rem] tw:font-semibold tw:text-text-main tw:min-[1350px]:text-[0.95rem]">
             {stats
               ? formatBytes(stats.disk)
               : server.status === 'STOPPED'
                 ? '0 B'
-                : 'Unavailable'}
+                : t('dashboard.unavailable')}
           </div>
         </div>
 
@@ -252,16 +254,16 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
               className="tw:text-text-muted"
             />
             <div className="tw:text-[0.65rem] tw:font-medium tw:tracking-[0.02em] tw:text-text-muted tw:uppercase tw:min-[1350px]:text-xs">
-              Players
+              {t('dashboard.players')}
             </div>
             <div className="tw:font-mono tw:text-[0.75rem] tw:font-semibold tw:text-text-main tw:min-[1350px]:text-[0.95rem]">
               {isRunning
                 ? stats
                   ? `${stats.onlinePlayers} / ${stats.maxPlayers}`
-                  : 'Unavailable'
+                  : t('dashboard.unavailable')
                 : server.status === 'STOPPED'
                   ? '0 / 0'
-                  : 'Unavailable'}
+                  : t('dashboard.unavailable')}
             </div>
           </div>
         )}
@@ -273,7 +275,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
                 {metric.name}:{' '}
                 {isRunning && stats?.additional?.[metric.id] !== undefined
                   ? `${String(stats.additional[metric.id])}${metric.unit ? ` ${metric.unit}` : ''}`
-                  : 'Unavailable'}
+                  : t('dashboard.unavailable')}
               </span>
             ))}
           </div>
@@ -287,7 +289,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
                 onClick={() => onStop(server.id)}
                 className="tw:max-[1349px]:h-14 tw:max-[1349px]:flex-1 tw:max-[1349px]:text-base"
               >
-                <Square size={20} fill="currentColor" /> Stop
+                <Square size={20} fill="currentColor" /> {t('common.stop')}
               </Button>
             ) : (
               <Button
@@ -295,7 +297,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
                 disabled={server.status !== 'STOPPED'}
                 className="tw:max-[1349px]:h-14 tw:max-[1349px]:flex-1 tw:max-[1349px]:text-base"
               >
-                <Play size={20} /> Start
+                <Play size={20} /> {t('common.start')}
               </Button>
             ))}
 
@@ -308,9 +310,9 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
           ]) && (
             <Link
               to={`/servers/${server.id}`}
-              aria-label="Ver detalles del servidor"
-              className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-sm tw:border-0 tw:bg-white/10 tw:p-0 tw:text-white tw:transition-all tw:duration-200 tw:hover:bg-white/20 tw:max-[1349px]:h-14 tw:max-[1349px]:w-14 tw:max-[1349px]:rounded-lg"
-              title="Open server dashboard"
+              aria-label={t('dashboard.viewServerDetails')}
+              className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-sm tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:p-0 tw:text-[var(--text-primary)] tw:transition-all tw:duration-200 tw:hover:bg-[var(--bg-elevated-hover)] tw:max-[1349px]:h-14 tw:max-[1349px]:w-14 tw:max-[1349px]:rounded-lg"
+              title={t('dashboard.openServerDashboard')}
             >
               <BarChart3 size={24} />
             </Link>

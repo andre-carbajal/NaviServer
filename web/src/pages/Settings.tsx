@@ -23,7 +23,11 @@ import {
 } from '../hooks/useGlobalSettings';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { type Locale, useTranslation } from '../i18n';
+import { API_BASE_URL } from '../services/api';
 import { humanSize } from '../utils/format';
+
+const INPUT_CLASS =
+  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-text-main tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-primary tw:focus:shadow-[0_0_0_3px_rgba(79,70,229,0.18)] tw:placeholder:text-text-muted tw:max-[769px]:px-3 tw:max-[769px]:py-2.5 tw:max-[769px]:text-base';
 
 const Settings: React.FC = () => {
   const { showAlert, showConfirm, modalDialog } = useModalDialog();
@@ -177,10 +181,10 @@ const Settings: React.FC = () => {
             <span>{t('settings.apiDocsDescription')}</span>
           </div>
           <a
-            href="/api/docs"
+            href={API_BASE_URL ? `${API_BASE_URL}/api/docs` : '/api/docs'}
             target="_blank"
             rel="noopener noreferrer"
-            className="tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2 tw:text-sm tw:font-semibold tw:text-primary tw:no-underline tw:transition-colors tw:hover:border-primary tw:hover:bg-primary/10"
+            className="tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-lg tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-3.5 tw:py-2 tw:text-sm tw:font-semibold tw:text-primary tw:no-underline tw:transition-colors tw:hover:border-primary tw:hover:bg-primary/10"
           >
             <span>{t('nav.apiDocs')}</span>
             <ExternalLink size={14} />
@@ -212,7 +216,7 @@ const Settings: React.FC = () => {
               aria-describedby={
                 portRangeMessage ? 'settings-port-range-error' : undefined
               }
-              className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:max-[769px]:px-3 tw:max-[769px]:py-2.5 tw:max-[769px]:text-base"
+              className={INPUT_CLASS}
               value={portRange.start}
               onChange={handleChange}
             />
@@ -236,7 +240,7 @@ const Settings: React.FC = () => {
               aria-describedby={
                 portRangeMessage ? 'settings-port-range-error' : undefined
               }
-              className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:max-[769px]:px-3 tw:max-[769px]:py-2.5 tw:max-[769px]:text-base"
+              className={INPUT_CLASS}
               value={portRange.end}
               onChange={handleChange}
             />
@@ -278,15 +282,15 @@ const Settings: React.FC = () => {
             htmlFor="settings-public-address"
             className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
           >
-            Public Address
+            {t('settings.publicAddressTitle')}
           </label>
           <select
             id="settings-public-address"
-            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:max-[769px]:px-3 tw:max-[769px]:py-2.5 tw:max-[769px]:text-base"
+            className={INPUT_CLASS}
             value={publicIP}
             onChange={(e) => setPublicIP(e.target.value)}
           >
-            <option value="localhost">localhost (default)</option>
+            <option value="localhost">{t('settings.publicAddressDefault')}</option>
             {networkInterfaces.map((ip) => (
               <option key={ip} value={ip}>
                 {ip}
@@ -294,7 +298,9 @@ const Settings: React.FC = () => {
             ))}
             {publicIP !== 'localhost' &&
               !networkInterfaces.includes(publicIP) && (
-                <option value={publicIP}>{publicIP} (unavailable)</option>
+                <option value={publicIP}>
+                  {publicIP} ({t('settings.publicAddressUnavailable')})
+                </option>
               )}
           </select>
         </div>
@@ -303,43 +309,43 @@ const Settings: React.FC = () => {
             onClick={handleSavePublicIP}
             disabled={isSavingPublicIP || publicIP === initialPublicIP}
           >
-            {isSavingPublicIP ? 'Saving...' : 'Save'}
+            {isSavingPublicIP ? t('settings.saving') : t('settings.save')}
           </Button>
         </div>
       </div>
 
       <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-        <h2>Console Log Buffer</h2>
-        <p>
-          Define how many lines of console logs should be kept in memory per
-          server while it is running.
-        </p>
+        <h2>{t('settings.consoleLogBufferTitle')}</h2>
+        <p>{t('settings.consoleLogBufferDescription')}</p>
         <div className="tw:mb-[15px]">
           <label
             htmlFor="settings-log-buffer-size"
             className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
           >
-            Lines to keep in memory{' '}
-            <small className="tw:font-normal">(use 0 to disable)</small>
+            {t('settings.linesToKeep')}{' '}
+            <small className="tw:font-normal">
+              {t('settings.useZeroToDisable')}
+            </small>
           </label>
           <input
             id="settings-log-buffer-size"
             type="number"
             min={0}
             step={1}
-            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:max-[769px]:px-3 tw:max-[769px]:py-2.5 tw:max-[769px]:text-base"
+            className={INPUT_CLASS}
             value={logBufferSize || ''}
             onChange={handleLogBufferChange}
           />
           {logBufferError && (
             <div className="tw:mt-1.5 tw:text-red-500">{logBufferError}</div>
           )}
-          <div className="tw:mt-2 tw:text-[#555]">
-            <strong>Estimated memory usage:</strong> {humanSize(estimatedBytes)}
+          <div className="tw:mt-2 tw:text-text-muted">
+            <strong>{t('settings.estimatedMemory')}</strong>{' '}
+            {humanSize(estimatedBytes)}
             <div className="tw:mt-1 tw:text-xs">
-              (Based on ~{BYTES_PER_LINE_ESTIMATE} bytes per line. This is an
-              estimate and represents the memory used by the buffer in RAM while
-              the server is running.)
+              {t('settings.estimatedMemoryNote', {
+                bytes: BYTES_PER_LINE_ESTIMATE,
+              })}
             </div>
           </div>
         </div>
@@ -352,7 +358,7 @@ const Settings: React.FC = () => {
               !!logBufferError
             }
           >
-            {isSavingLogBuffer ? 'Saving...' : 'Save'}
+            {isSavingLogBuffer ? t('settings.saving') : t('settings.save')}
           </Button>
         </div>
       </div>
@@ -368,12 +374,12 @@ const Settings: React.FC = () => {
             aria-pressed={backupStorage.provider === 'local'}
             className={`tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:px-4 tw:py-2.5 tw:text-sm tw:font-medium tw:transition-colors ${
               backupStorage.provider === 'local'
-                ? 'tw:border-primary tw:bg-primary/15 tw:text-white'
-                : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-white'
+                ? 'tw:border-primary tw:bg-primary/15 tw:text-text-main'
+                : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-text-main'
             }`}
           >
             <HardDrive size={16} />
-            Local
+            {t('settings.backupLocal')}
           </button>
           <button
             type="button"
@@ -381,12 +387,12 @@ const Settings: React.FC = () => {
             aria-pressed={backupStorage.provider === 's3'}
             className={`tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:px-4 tw:py-2.5 tw:text-sm tw:font-medium tw:transition-colors ${
               backupStorage.provider === 's3'
-                ? 'tw:border-primary tw:bg-primary/15 tw:text-white'
-                : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-white'
+                ? 'tw:border-primary tw:bg-primary/15 tw:text-text-main'
+                : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-text-main'
             }`}
           >
             <Cloud size={16} />
-            S3-Compatible
+            {t('settings.backupS3')}
           </button>
         </div>
 
@@ -397,12 +403,12 @@ const Settings: React.FC = () => {
                 htmlFor="settings-backup-endpoint"
                 className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
               >
-                Endpoint URL
+                {t('settings.backupEndpointUrl')}
               </label>
               <input
                 id="settings-backup-endpoint"
                 type="text"
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+                className={INPUT_CLASS}
                 value={backupStorage.endpoint}
                 onChange={(e) =>
                   setBackupStorageField?.('endpoint', e.target.value)
@@ -416,12 +422,12 @@ const Settings: React.FC = () => {
                 htmlFor="settings-backup-region"
                 className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
               >
-                Region
+                {t('settings.backupRegion')}
               </label>
               <input
                 id="settings-backup-region"
                 type="text"
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+                className={INPUT_CLASS}
                 value={backupStorage.region}
                 onChange={(e) =>
                   setBackupStorageField?.('region', e.target.value)
@@ -435,12 +441,12 @@ const Settings: React.FC = () => {
                 htmlFor="settings-backup-bucket"
                 className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
               >
-                Bucket
+                {t('settings.backupBucket')}
               </label>
               <input
                 id="settings-backup-bucket"
                 type="text"
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+                className={INPUT_CLASS}
                 value={backupStorage.bucket}
                 onChange={(e) =>
                   setBackupStorageField?.('bucket', e.target.value)
@@ -454,12 +460,13 @@ const Settings: React.FC = () => {
                 htmlFor="settings-backup-prefix"
                 className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
               >
-                Key Prefix <small className="tw:font-normal">(Optional)</small>
+                {t('settings.backupKeyPrefix')}{' '}
+                <small className="tw:font-normal">{t('common.optional')}</small>
               </label>
               <input
                 id="settings-backup-prefix"
                 type="text"
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+                className={INPUT_CLASS}
                 value={backupStorage.prefix}
                 onChange={(e) =>
                   setBackupStorageField?.('prefix', e.target.value)
@@ -473,12 +480,12 @@ const Settings: React.FC = () => {
                 htmlFor="settings-backup-access-key"
                 className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
               >
-                Access Key ID
+                {t('settings.backupAccessKeyId')}
               </label>
               <input
                 id="settings-backup-access-key"
                 type="text"
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+                className={INPUT_CLASS}
                 value={backupStorage.access_key_id}
                 onChange={(e) =>
                   setBackupStorageField?.('access_key_id', e.target.value)
@@ -492,18 +499,18 @@ const Settings: React.FC = () => {
                 htmlFor="settings-backup-secret-key"
                 className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
               >
-                Secret Access Key
+                {t('settings.backupSecretAccessKey')}
               </label>
               <input
                 id="settings-backup-secret-key"
                 type="password"
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+                className={INPUT_CLASS}
                 value={backupSecretAccessKey}
                 onChange={(e) => setBackupSecretAccessKey?.(e.target.value)}
                 placeholder={
                   backupStorage.has_secret_key
-                    ? 'Configured — leave blank to keep'
-                    : 'Enter secret access key'
+                    ? t('settings.backupSecretConfigured')
+                    : t('settings.backupSecretPlaceholder')
                 }
               />
             </div>
@@ -518,10 +525,7 @@ const Settings: React.FC = () => {
                     setBackupStorageField?.('use_path_style', e.target.checked)
                   }
                 />
-                <span>
-                  Use path-style addressing (recommended for MinIO and
-                  self-hosted S3 endpoints)
-                </span>
+                <span>{t('settings.backupPathStyle')}</span>
               </label>
             </div>
           </div>
@@ -534,8 +538,11 @@ const Settings: React.FC = () => {
         )}
 
         {backupStorageSaved && (
-          <p role="status" className="tw:mb-3 tw:text-sm tw:text-emerald-300">
-            Backup storage settings saved.
+          <p
+            role="status"
+            className="tw:mb-3 tw:text-sm tw:text-[var(--badge-emerald-text)]"
+          >
+            {t('settings.backupSaved')}
           </p>
         )}
 
@@ -544,8 +551,8 @@ const Settings: React.FC = () => {
             role={backupStorageTestResult.ok ? 'status' : 'alert'}
             className={`tw:mb-3 tw:rounded-lg tw:border tw:px-3.5 tw:py-2.5 tw:text-sm ${
               backupStorageTestResult.ok
-                ? 'tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:text-emerald-300'
-                : 'tw:border-red-500/30 tw:bg-red-500/10 tw:text-red-300'
+                ? 'tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:text-[var(--badge-emerald-text)]'
+                : 'tw:border-red-500/30 tw:bg-red-500/10 tw:text-[var(--badge-red-text)]'
             }`}
           >
             {backupStorageTestResult.message}
@@ -557,7 +564,9 @@ const Settings: React.FC = () => {
             onClick={() => void saveBackupStorage?.()}
             disabled={isSavingBackupStorage || !backupStorageChanged}
           >
-            {isSavingBackupStorage ? 'Saving...' : 'Save Backup Storage'}
+            {isSavingBackupStorage
+              ? t('settings.saving')
+              : t('settings.backupSave')}
           </Button>
           {backupStorage.provider === 's3' && (
             <Button
@@ -565,7 +574,9 @@ const Settings: React.FC = () => {
               onClick={() => void testBackupStorage?.()}
               disabled={isTestingBackupStorage}
             >
-              {isTestingBackupStorage ? 'Testing...' : 'Test Connection'}
+              {isTestingBackupStorage
+                ? t('settings.backupTesting')
+                : t('settings.backupTest')}
             </Button>
           )}
         </div>
@@ -575,22 +586,21 @@ const Settings: React.FC = () => {
         <div className="tw:mb-2 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
           <h2 className="tw:m-0 tw:flex tw:items-center tw:gap-2">
             <Terminal size={20} className="tw:text-primary" />
-            Embedded SFTP Server
+            {t('settings.sftpTitle')}
           </h2>
           <span
             className={`tw:rounded-full tw:border tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold ${
               sftpSettings.running
-                ? 'tw:border-emerald-500/30 tw:bg-emerald-500/15 tw:text-emerald-300'
-                : 'tw:border-border tw:bg-white/5 tw:text-text-muted'
+                ? 'tw:border-emerald-500/30 tw:bg-emerald-500/15 tw:text-[var(--badge-emerald-text)]'
+                : 'tw:border-border tw:bg-[var(--bg-elevated)] tw:text-text-muted'
             }`}
           >
-            {sftpSettings.running ? 'Running' : 'Stopped'}
+            {sftpSettings.running
+              ? t('settings.sftpRunning')
+              : t('settings.sftpStopped')}
           </span>
         </div>
-        <p>
-          Allow authorized users to browse and transfer server files over SFTP
-          using their NaviServer credentials or SSH public keys.
-        </p>
+        <p>{t('settings.sftpDescription')}</p>
 
         <div className="tw:mb-4">
           <label className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:text-sm tw:text-text-main">
@@ -600,7 +610,7 @@ const Settings: React.FC = () => {
               checked={sftpSettings.enabled}
               onChange={(e) => setSFTPField?.('enabled', e.target.checked)}
             />
-            <span>Enable embedded SFTP server</span>
+            <span>{t('settings.sftpEnable')}</span>
           </label>
         </div>
 
@@ -610,12 +620,12 @@ const Settings: React.FC = () => {
               htmlFor="settings-sftp-bind-address"
               className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
             >
-              Bind Address
+              {t('settings.sftpBindAddress')}
             </label>
             <input
               id="settings-sftp-bind-address"
               type="text"
-              className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+              className={INPUT_CLASS}
               value={sftpSettings.bind_address}
               onChange={(e) => setSFTPField?.('bind_address', e.target.value)}
               placeholder="0.0.0.0"
@@ -627,7 +637,7 @@ const Settings: React.FC = () => {
               htmlFor="settings-sftp-port"
               className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
             >
-              SFTP Port
+              {t('settings.sftpPort')}
             </label>
             <input
               id="settings-sftp-port"
@@ -635,7 +645,7 @@ const Settings: React.FC = () => {
               min={1}
               max={65535}
               step={1}
-              className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+              className={INPUT_CLASS}
               value={Number.isNaN(sftpSettings.port) ? '' : sftpSettings.port}
               onChange={(e) =>
                 setSFTPField?.(
@@ -650,17 +660,17 @@ const Settings: React.FC = () => {
         {sftpSettings.host_fingerprint && (
           <div className="tw:mb-4 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/70 tw:p-3">
             <div className="tw:mb-1.5 tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
-              Host Key Fingerprint
+              {t('settings.sftpHostFingerprint')}
             </div>
             <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-              <code className="tw:max-w-full tw:overflow-x-auto tw:rounded tw:bg-black/30 tw:px-2.5 tw:py-1 tw:font-mono tw:text-xs tw:text-text-main">
+              <code className="tw:max-w-full tw:overflow-x-auto tw:rounded tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-1 tw:font-mono tw:text-xs tw:text-text-main">
                 {sftpSettings.host_fingerprint}
               </code>
               <CopyButton
                 text={sftpSettings.host_fingerprint}
                 className="tw:px-2.5 tw:py-1 tw:text-xs"
               >
-                Copy Fingerprint
+                {t('settings.sftpCopyFingerprint')}
               </CopyButton>
             </div>
           </div>
@@ -673,8 +683,11 @@ const Settings: React.FC = () => {
         )}
 
         {sftpSaved && (
-          <p role="status" className="tw:mb-3 tw:text-sm tw:text-emerald-300">
-            SFTP settings saved.
+          <p
+            role="status"
+            className="tw:mb-3 tw:text-sm tw:text-[var(--badge-emerald-text)]"
+          >
+            {t('settings.sftpSaved')}
           </p>
         )}
 
@@ -683,7 +696,7 @@ const Settings: React.FC = () => {
             onClick={() => void saveSFTPSettings?.()}
             disabled={isSavingSFTP || !sftpChanged}
           >
-            {isSavingSFTP ? 'Saving...' : 'Save SFTP Settings'}
+            {isSavingSFTP ? t('settings.saving') : t('settings.sftpSave')}
           </Button>
         </div>
       </div>
