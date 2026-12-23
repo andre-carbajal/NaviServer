@@ -17,6 +17,7 @@ import {
   Play,
   PowerOff,
   RotateCcw,
+  ScrollText,
   Settings2,
   Share2,
   Shield,
@@ -50,6 +51,7 @@ import React, {
   useState,
 } from 'react';
 
+import { AuditLogsViewer } from '../components/audit/AuditLogsViewer';
 import AddonsPanel from '../components/server-detail/AddonsPanel';
 import { ConsolePanel } from '../components/server-detail/ConsolePanel';
 import {
@@ -86,6 +88,7 @@ import type {
   ServerVersionUpdateResult,
 } from '../types';
 import { getApiErrorMessage } from '../utils/apiError';
+import { hasServerPermission } from '../utils/permissions';
 import {
   FALLBACK_RAM_MAX_MB,
   MANAGED_JAVA_VERSIONS,
@@ -154,6 +157,7 @@ type DetailTab =
   | 'players'
   | 'files'
   | 'addons'
+  | 'audit'
   | 'settings';
 
 const JAVA_DETAIL_TABS = [
@@ -437,7 +441,15 @@ const ServerDetail: React.FC = () => {
   }, [activeTab, loading]);
 
   const fetchSettingsData = useCallback(async () => {
-    if (!id || user?.role !== 'admin') return;
+    if (
+      !id ||
+      !hasServerPermission(
+        server?.permissions,
+        'settings.edit',
+        user?.role === 'admin',
+      )
+    )
+      return;
     try {
       setIsLoadingSettings(true);
       const [settingsRes, versionsRes, resourcesRes] = await Promise.all([
@@ -531,14 +543,22 @@ const ServerDetail: React.FC = () => {
   }, [fetchServer, fetchSettingsData, versionUpdateJob]);
 
   useEffect(() => {
-    if (activeTab !== 'settings' || user?.role !== 'admin') return;
+    if (
+      activeTab !== 'settings' ||
+      !hasServerPermission(
+        server?.permissions,
+        'settings.edit',
+        user?.role === 'admin',
+      )
+    )
+      return;
 
     const fetchSettingsTimeout = window.setTimeout(() => {
       void fetchSettingsData();
     }, 0);
 
     return () => window.clearTimeout(fetchSettingsTimeout);
-  }, [activeTab, fetchSettingsData, user?.role]);
+  }, [activeTab, fetchSettingsData, server?.permissions, user?.role]);
 
   const handleSaveSettings = async () => {
     if (!server || !settingsDraft) return;
@@ -840,7 +860,42 @@ const ServerDetail: React.FC = () => {
     [selectedRangeMs],
   );
 
-  const canEditSettings = user?.role === 'admin';
+  const isAdmin = user?.role === 'admin';
+  const canControlPower = hasServerPermission(
+    server?.permissions,
+    'power.control',
+    isAdmin,
+  );
+  const canReadConsole = hasServerPermission(
+    server?.permissions,
+    'console.read',
+    isAdmin,
+  );
+  const canWriteConsole = hasServerPermission(
+    server?.permissions,
+    'console.write',
+    isAdmin,
+  );
+  const canReadFiles = hasServerPermission(
+    server?.permissions,
+    'files.read',
+    isAdmin,
+  );
+  const canManageAddons = hasServerPermission(
+    server?.permissions,
+    'addons.manage',
+    isAdmin,
+  );
+  const canManageLinks = hasServerPermission(
+    server?.permissions,
+    'links.manage',
+    isAdmin,
+  );
+  const canEditSettings = hasServerPermission(
+    server?.permissions,
+    'settings.edit',
+    isAdmin,
+  );
   const isServerStopped = server?.status === 'STOPPED';
   const canApplySettings = canEditSettings && isServerStopped;
   const supportsAddons = ['paper', 'fabric', 'forge', 'neoforge'].includes(
@@ -1046,7 +1101,7 @@ const ServerDetail: React.FC = () => {
   };
 
   const players = useMemo(() => stats.players ?? [], [stats.players]);
-  const canModeratePlayers = Boolean(server?.permissions?.canViewConsole);
+  const canModeratePlayers = canWriteConsole;
   const {
     onlineItems,
     operatorItems,
@@ -1181,8 +1236,7 @@ const ServerDetail: React.FC = () => {
               </div>
             }
           >
-          {(server.permissions?.canControlPower ||
-            server.permissions?.canViewConsole) &&
+          {canControlPower &&
             (isStoppedLike ? (
               <Button
                 onClick={handleStart}
@@ -1244,7 +1298,7 @@ const ServerDetail: React.FC = () => {
               </div>
             ))}
 
-          {server.permissions?.canViewConsole && (
+          {canManageLinks && (
             <Button
               variant="secondary"
               onClick={() => setIsShareModalOpen(true)}
@@ -1260,12 +1314,16 @@ const ServerDetail: React.FC = () => {
           <ServerDetailNavigation
             active={activeTab}
             items={[
-              ...JAVA_DETAIL_TABS.map(([value, label, Icon]) => ({
+              ...JAVA_DETAIL_TABS.filter(([value]) => {
+                if (value === 'console') return canReadConsole;
+                if (value === 'files') return canReadFiles;
+                return true;
+              }).map(([value, label, Icon]) => ({
                 value,
                 label,
                 icon: <Icon size={16} />,
               })),
-              ...(supportsAddons
+              ...(supportsAddons && canManageAddons
                 ? [
                     {
                       value: 'addons',
@@ -1275,10 +1333,19 @@ const ServerDetail: React.FC = () => {
                   ]
                 : []),
               {
-                value: 'settings',
-                label: 'Settings',
-                icon: <Settings2 size={16} />,
+                value: 'audit',
+                label: 'Audit Logs',
+                icon: <ScrollText size={16} />,
               },
+              ...(canEditSettings
+                ? [
+                    {
+                      value: 'settings',
+                      label: 'Settings',
+                      icon: <Settings2 size={16} />,
+                    },
+                  ]
+                : []),
             ]}
             onSelect={(value) => setActiveTab(value as DetailTab)}
           />
@@ -1513,13 +1580,14 @@ const ServerDetail: React.FC = () => {
             </div>
           )}
 
-          {activeTab === 'console' && (
+          {activeTab === 'console' && canReadConsole && (
             <ConsolePanel
               command={commandInput}
               connected={isConnected}
               commandError={commandError}
               logs={logs}
               serverStatus={server.status}
+              canWrite={canWriteConsole}
               onCommandChange={setCommandInput}
               onKeyDown={handleKeyDown}
               onSubmit={handleCommandSubmit}
@@ -1563,7 +1631,7 @@ const ServerDetail: React.FC = () => {
             />
           )}
 
-          {activeTab === 'files' && (
+          {activeTab === 'files' && canReadFiles && (
             <Suspense
               fallback={
                 <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
@@ -1575,10 +1643,10 @@ const ServerDetail: React.FC = () => {
             </Suspense>
           )}
 
-          {activeTab === 'addons' && supportsAddons && (
+          {activeTab === 'addons' && supportsAddons && canManageAddons && (
             <AddonsPanel
               server={server}
-              canManage={canModeratePlayers}
+              canManage={canManageAddons}
               confirmAction={(title, message, confirmText) =>
                 showConfirm({
                   title,
@@ -1589,6 +1657,8 @@ const ServerDetail: React.FC = () => {
               }
             />
           )}
+
+          {activeTab === 'audit' && <AuditLogsViewer serverId={server.id} />}
 
           {activeTab === 'settings' && (
             <div className="tw:flex tw:flex-col tw:gap-4">

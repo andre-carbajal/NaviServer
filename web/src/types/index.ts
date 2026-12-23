@@ -73,10 +73,24 @@ export interface PlayerInfo {
   id: string;
 }
 
+export type PermissionKey =
+  | 'console.read'
+  | 'console.write'
+  | 'power.control'
+  | 'files.read'
+  | 'files.write'
+  | 'backups.read'
+  | 'backups.manage'
+  | 'addons.manage'
+  | 'settings.edit'
+  | 'schedules.manage'
+  | 'links.manage';
+
 export interface User {
   id: string;
   username: string;
   role: string;
+  totp_enabled?: boolean;
 }
 
 export interface Permission {
@@ -84,6 +98,86 @@ export interface Permission {
   serverId: string;
   canViewConsole: boolean;
   canControlPower: boolean;
+  permissions?: PermissionKey[];
+}
+
+export interface TwoFactorStatus {
+  enabled: boolean;
+  recovery_codes_remaining: number;
+}
+
+export interface TwoFactorSetupResponse {
+  secret: string;
+  otpauth_url: string;
+}
+
+export interface TwoFactorEnableResponse {
+  recovery_codes: string[];
+}
+
+export interface LoginResponse {
+  user?: User;
+  token?: string;
+  requires_2fa?: boolean;
+  challenge_token?: string;
+}
+
+export interface ActiveSession {
+  id: string;
+  user_agent: string;
+  ip_address: string;
+  created_at: string;
+  last_used_at?: string;
+  current: boolean;
+}
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  expires_at?: string | null;
+  last_used_at?: string | null;
+  created_at: string;
+}
+
+export interface CreateApiKeyRequest {
+  name: string;
+  scopes: string[];
+  expires_in_days?: number;
+}
+
+export interface CreateApiKeyResponse {
+  api_key: ApiKey;
+  key: string;
+}
+
+export interface AuditLog {
+  id: string;
+  timestamp: string;
+  actor_user_id?: string;
+  actor_username?: string;
+  actor_ip?: string;
+  action: string;
+  resource_type?: string;
+  resource_id?: string;
+  server_id?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface AuditLogQueryParams {
+  limit?: number;
+  offset?: number;
+  action?: string;
+  actor?: string;
+  server_id?: string;
+}
+
+export interface AuditLogListResponse {
+  logs: AuditLog[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 export interface FileEntry {

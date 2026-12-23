@@ -5,7 +5,9 @@ import {
   LogOut,
   Menu,
   Puzzle,
+  ScrollText,
   Settings,
+  Shield,
   Users,
   X,
 } from 'lucide-react';
@@ -153,6 +155,36 @@ const Layout: React.FC = () => {
             <DatabaseBackup size={20} />
             <span>Backups</span>
           </NavLink>
+          <NavLink
+            to="/security"
+            onClick={closeMobileMenu}
+            className={({ isActive }) =>
+              `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
+                isActive
+                  ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                  : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+              }`
+            }
+          >
+            <Shield size={20} />
+            <span>Security</span>
+          </NavLink>
+          {user?.role === 'admin' && (
+            <NavLink
+              to="/audit-logs"
+              onClick={closeMobileMenu}
+              className={({ isActive }) =>
+                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
+                  isActive
+                    ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                }`
+              }
+            >
+              <ScrollText size={20} />
+              <span>Audit Logs</span>
+            </NavLink>
+          )}
           {user?.role === 'admin' && (
             <NavLink
               to="/users"

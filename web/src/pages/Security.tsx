@@ -1,0 +1,817 @@
+import {
+  AlertTriangle,
+  KeyRound,
+  Laptop,
+  Plus,
+  Shield,
+  ShieldCheck,
+  ShieldOff,
+  Trash2,
+} from 'lucide-react';
+
+import React, { useCallback, useEffect, useState } from 'react';
+
+import ConfirmationModal from '../components/ConfirmationModal';
+import { Button } from '../components/ui/Button';
+import { CopyButton } from '../components/ui/CopyButton';
+import { api } from '../services/api';
+import type {
+  ActiveSession,
+  ApiKey,
+  TwoFactorSetupResponse,
+  TwoFactorStatus,
+} from '../types';
+import { getApiErrorMessage } from '../utils/apiError';
+import { ALL_PERMISSION_KEYS } from '../utils/permissions';
+
+const API_KEY_SCOPE_OPTIONS = [
+  { value: '*', label: 'Full Access (*)' },
+  ...ALL_PERMISSION_KEYS.map((key) => ({ value: key, label: key })),
+];
+
+const EXPIRATION_OPTIONS = [
+  { value: '', label: 'Never expires' },
+  { value: '7', label: '7 days' },
+  { value: '30', label: '30 days' },
+  { value: '90', label: '90 days' },
+  { value: '365', label: '1 year' },
+];
+
+const formatDateTime = (value?: string | null) => {
+  if (!value) return 'Never';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleString();
+};
+
+const SecurityPage: React.FC = () => {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  // 2FA state
+  const [twoFactorStatus, setTwoFactorStatus] =
+    useState<TwoFactorStatus | null>(null);
+  const [setupData, setSetupData] = useState<TwoFactorSetupResponse | null>(
+    null,
+  );
+  const [enableCode, setEnableCode] = useState('');
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [showDisableForm, setShowDisableForm] = useState(false);
+  const [disablePassword, setDisablePassword] = useState('');
+  const [disableCode, setDisableCode] = useState('');
+  const [twoFactorBusy, setTwoFactorBusy] = useState(false);
+  const [twoFactorError, setTwoFactorError] = useState('');
+
+  // Sessions state
+  const [sessions, setSessions] = useState<ActiveSession[]>([]);
+  const [sessionToRevoke, setSessionToRevoke] = useState<ActiveSession | null>(
+    null,
+  );
+  const [sessionsError, setSessionsError] = useState('');
+
+  // API Keys state
+  const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
+  const [showCreateKeyForm, setShowCreateKeyForm] = useState(false);
+  const [newKeyName, setNewKeyName] = useState('');
+  const [newKeyScopes, setNewKeyScopes] = useState<string[]>([
+    'console.read',
+    'files.read',
+  ]);
+  const [newKeyExpiresDays, setNewKeyExpiresDays] = useState('90');
+  const [createdPlaintextKey, setCreatedPlaintextKey] = useState<string | null>(
+    null,
+  );
+  const [apiKeyBusy, setApiKeyBusy] = useState(false);
+  const [apiKeyError, setApiKeyError] = useState('');
+  const [keyToRevoke, setKeyToRevoke] = useState<ApiKey | null>(null);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [statusRes, sessionsRes, keysRes] = await Promise.all([
+        api.get2FAStatus(),
+        api.listSessions(),
+        api.listApiKeys(),
+      ]);
+      setTwoFactorStatus(statusRes.data);
+      setSessions(Array.isArray(sessionsRes.data) ? sessionsRes.data : []);
+      setApiKeys(Array.isArray(keysRes.data) ? keysRes.data : []);
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Failed to load security settings.'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const handleStart2FASetup = async () => {
+    setTwoFactorBusy(true);
+    setTwoFactorError('');
+    try {
+      const response = await api.setup2FA();
+      setSetupData(response.data);
+      setEnableCode('');
+      setRecoveryCodes(null);
+    } catch (err) {
+      setTwoFactorError(
+        getApiErrorMessage(err, 'Failed to initialize 2FA setup.'),
+      );
+    } finally {
+      setTwoFactorBusy(false);
+    }
+  };
+
+  const handleEnable2FA = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!enableCode.trim()) return;
+    setTwoFactorBusy(true);
+    setTwoFactorError('');
+    try {
+      const response = await api.enable2FA(enableCode.trim());
+      setRecoveryCodes(response.data.recovery_codes || []);
+      setSetupData(null);
+      setEnableCode('');
+      const statusRes = await api.get2FAStatus();
+      setTwoFactorStatus(statusRes.data);
+    } catch (err) {
+      setTwoFactorError(
+        getApiErrorMessage(err, 'Invalid code. Could not enable 2FA.'),
+      );
+    } finally {
+      setTwoFactorBusy(false);
+    }
+  };
+
+  const handleDisable2FA = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setTwoFactorBusy(true);
+    setTwoFactorError('');
+    try {
+      await api.disable2FA(disablePassword, disableCode.trim());
+      setShowDisableForm(false);
+      setDisablePassword('');
+      setDisableCode('');
+      setRecoveryCodes(null);
+      const statusRes = await api.get2FAStatus();
+      setTwoFactorStatus(statusRes.data);
+    } catch (err) {
+      setTwoFactorError(
+        getApiErrorMessage(err, 'Failed to disable 2FA. Check credentials.'),
+      );
+    } finally {
+      setTwoFactorBusy(false);
+    }
+  };
+
+  const handleConfirmRevokeSession = async () => {
+    if (!sessionToRevoke) return;
+    setSessionsError('');
+    try {
+      await api.revokeSession(sessionToRevoke.id);
+      setSessions((prev) => prev.filter((s) => s.id !== sessionToRevoke.id));
+    } catch (err) {
+      setSessionsError(getApiErrorMessage(err, 'Failed to revoke session.'));
+    } finally {
+      setSessionToRevoke(null);
+    }
+  };
+
+  const toggleKeyScope = (scope: string) => {
+    setNewKeyScopes((prev) => {
+      if (scope === '*') {
+        return prev.includes('*') ? [] : ['*'];
+      }
+      const withoutWildcard = prev.filter((s) => s !== '*');
+      return withoutWildcard.includes(scope)
+        ? withoutWildcard.filter((s) => s !== scope)
+        : [...withoutWildcard, scope];
+    });
+  };
+
+  const handleCreateApiKey = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!newKeyName.trim()) {
+      setApiKeyError('API key name is required.');
+      return;
+    }
+    if (newKeyScopes.length === 0) {
+      setApiKeyError('Select at least one scope.');
+      return;
+    }
+
+    setApiKeyBusy(true);
+    setApiKeyError('');
+    try {
+      const payload = {
+        name: newKeyName.trim(),
+        scopes: newKeyScopes,
+        ...(newKeyExpiresDays
+          ? { expires_in_days: Number(newKeyExpiresDays) }
+          : {}),
+      };
+      const response = await api.createApiKey(payload);
+      setCreatedPlaintextKey(response.data.key);
+      if (response.data.api_key) {
+        setApiKeys((prev) => [response.data.api_key, ...prev]);
+      }
+      setNewKeyName('');
+      setShowCreateKeyForm(false);
+    } catch (err) {
+      setApiKeyError(getApiErrorMessage(err, 'Failed to create API key.'));
+    } finally {
+      setApiKeyBusy(false);
+    }
+  };
+
+  const handleConfirmRevokeKey = async () => {
+    if (!keyToRevoke) return;
+    setApiKeyError('');
+    try {
+      await api.revokeApiKey(keyToRevoke.id);
+      setApiKeys((prev) => prev.filter((k) => k.id !== keyToRevoke.id));
+    } catch (err) {
+      setApiKeyError(getApiErrorMessage(err, 'Failed to revoke API key.'));
+    } finally {
+      setKeyToRevoke(null);
+    }
+  };
+
+  if (loading) {
+    return <div>Loading security settings...</div>;
+  }
+
+  return (
+    <div className="tw:flex tw:flex-col tw:gap-5">
+      <div className="tw:flex tw:items-center tw:gap-3">
+        <Shield size={26} className="tw:text-primary" />
+        <h1 className="tw:m-0">Security & Account</h1>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="tw:rounded-xl tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:p-4 tw:text-sm tw:text-red-300"
+        >
+          {error}
+        </div>
+      )}
+
+      {/* Two-Factor Authentication */}
+      <section
+        aria-labelledby="security-2fa-heading"
+        className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5"
+      >
+        <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
+          <div className="tw:flex tw:items-center tw:gap-2.5">
+            {twoFactorStatus?.enabled ? (
+              <ShieldCheck size={20} className="tw:text-emerald-400" />
+            ) : (
+              <ShieldOff size={20} className="tw:text-text-muted" />
+            )}
+            <h2 id="security-2fa-heading" className="tw:m-0 tw:text-lg">
+              Two-Factor Authentication (2FA)
+            </h2>
+            <span
+              className={`tw:rounded-full tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold ${
+                twoFactorStatus?.enabled
+                  ? 'tw:bg-emerald-500/15 tw:text-emerald-300'
+                  : 'tw:bg-white/8 tw:text-text-muted'
+              }`}
+            >
+              {twoFactorStatus?.enabled ? 'Enabled' : 'Disabled'}
+            </span>
+          </div>
+
+          {!twoFactorStatus?.enabled && !setupData && (
+            <Button onClick={handleStart2FASetup} disabled={twoFactorBusy}>
+              Enable 2FA
+            </Button>
+          )}
+          {twoFactorStatus?.enabled && !showDisableForm && (
+            <Button
+              variant="danger"
+              onClick={() => {
+                setShowDisableForm(true);
+                setTwoFactorError('');
+              }}
+            >
+              Disable 2FA
+            </Button>
+          )}
+        </div>
+
+        <p className="tw:mt-2 tw:text-sm tw:text-text-muted">
+          Protect your account with a TOTP authenticator app (Google
+          Authenticator, Authy, 1Password, Bitwarden).
+          {twoFactorStatus?.enabled && (
+            <span className="tw:ml-2 tw:text-text-main">
+              Recovery codes remaining:{' '}
+              <strong>{twoFactorStatus.recovery_codes_remaining}</strong>
+            </span>
+          )}
+        </p>
+
+        {twoFactorError && (
+          <div
+            role="alert"
+            className="tw:mt-3 tw:rounded-lg tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:p-3 tw:text-sm tw:text-red-300"
+          >
+            {twoFactorError}
+          </div>
+        )}
+
+        {setupData && (
+          <div className="tw:mt-4 tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-black/25 tw:p-4">
+            <div>
+              <div className="tw:mb-1.5 tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+                1. Add this secret to your authenticator app
+              </div>
+              <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                <code className="tw:rounded-md tw:border tw:border-border tw:bg-bg-dark tw:px-3 tw:py-2 tw:font-mono tw:text-sm tw:text-white">
+                  {setupData.secret}
+                </code>
+                <CopyButton text={setupData.secret}>Copy Secret</CopyButton>
+              </div>
+            </div>
+
+            <div>
+              <div className="tw:mb-1.5 tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+                OTPAuth URI
+              </div>
+              <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                <code className="tw:max-w-full tw:overflow-x-auto tw:rounded-md tw:border tw:border-border tw:bg-bg-dark tw:px-3 tw:py-2 tw:font-mono tw:text-xs tw:text-text-muted">
+                  {setupData.otpauth_url}
+                </code>
+                <CopyButton text={setupData.otpauth_url}>Copy URI</CopyButton>
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleEnable2FA}
+              className="tw:flex tw:flex-wrap tw:items-end tw:gap-3"
+            >
+              <div className="tw:min-w-[220px] tw:flex-1">
+                <label
+                  htmlFor="security-2fa-verify-code"
+                  className="tw:mb-1.5 tw:block tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase"
+                >
+                  2. Enter 6-digit verification code
+                </label>
+                <input
+                  id="security-2fa-verify-code"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="123456"
+                  value={enableCode}
+                  onChange={(e) => setEnableCode(e.target.value)}
+                  className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:font-mono tw:text-sm tw:text-white tw:outline-none tw:focus:border-primary"
+                  required
+                />
+              </div>
+              <Button
+                type="submit"
+                disabled={twoFactorBusy || !enableCode.trim()}
+              >
+                {twoFactorBusy ? 'Enabling...' : 'Verify & Enable'}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setSetupData(null);
+                  setEnableCode('');
+                  setTwoFactorError('');
+                }}
+              >
+                Cancel
+              </Button>
+            </form>
+          </div>
+        )}
+
+        {recoveryCodes && recoveryCodes.length > 0 && (
+          <div
+            role="status"
+            className="tw:mt-4 tw:rounded-xl tw:border tw:border-amber-500/35 tw:bg-amber-500/10 tw:p-4"
+          >
+            <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+              <div className="tw:flex tw:items-center tw:gap-2 tw:font-semibold tw:text-amber-200">
+                <AlertTriangle size={18} />
+                Save Your Recovery Codes
+              </div>
+              <div className="tw:flex tw:items-center tw:gap-2">
+                <CopyButton text={recoveryCodes.join('\n')}>
+                  Copy All
+                </CopyButton>
+                <Button
+                  variant="secondary"
+                  onClick={() => setRecoveryCodes(null)}
+                >
+                  Done
+                </Button>
+              </div>
+            </div>
+            <p className="tw:mt-1.5 tw:text-xs tw:text-amber-100/80">
+              Each recovery code can only be used once. Store them in a safe
+              place — they will not be shown again.
+            </p>
+            <div className="tw:mt-3 tw:grid tw:grid-cols-2 tw:gap-2 tw:sm:grid-cols-4">
+              {recoveryCodes.map((code) => (
+                <code
+                  key={code}
+                  className="tw:rounded-md tw:border tw:border-amber-500/25 tw:bg-black/30 tw:px-2.5 tw:py-1.5 tw:text-center tw:font-mono tw:text-sm tw:text-white"
+                >
+                  {code}
+                </code>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {showDisableForm && (
+          <form
+            onSubmit={handleDisable2FA}
+            className="tw:mt-4 tw:flex tw:flex-col tw:gap-3 tw:rounded-xl tw:border tw:border-red-500/25 tw:bg-black/25 tw:p-4"
+          >
+            <div className="tw:grid tw:grid-cols-2 tw:gap-3 tw:max-[640px]:grid-cols-1">
+              <div>
+                <label
+                  htmlFor="disable-2fa-password"
+                  className="tw:mb-1 tw:block tw:text-xs tw:text-text-muted"
+                >
+                  Current Password
+                </label>
+                <input
+                  id="disable-2fa-password"
+                  type="password"
+                  value={disablePassword}
+                  onChange={(e) => setDisablePassword(e.target.value)}
+                  className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-white tw:outline-none tw:focus:border-primary"
+                  required
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="disable-2fa-code"
+                  className="tw:mb-1 tw:block tw:text-xs tw:text-text-muted"
+                >
+                  6-digit TOTP or Recovery Code
+                </label>
+                <input
+                  id="disable-2fa-code"
+                  type="text"
+                  value={disableCode}
+                  onChange={(e) => setDisableCode(e.target.value)}
+                  className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:font-mono tw:text-sm tw:text-white tw:outline-none tw:focus:border-primary"
+                  required
+                />
+              </div>
+            </div>
+            <div className="tw:flex tw:justify-end tw:gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setShowDisableForm(false);
+                  setDisablePassword('');
+                  setDisableCode('');
+                  setTwoFactorError('');
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" variant="danger" disabled={twoFactorBusy}>
+                {twoFactorBusy ? 'Disabling...' : 'Confirm Disable 2FA'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </section>
+
+      {/* Active Sessions */}
+      <section
+        aria-labelledby="security-sessions-heading"
+        className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5"
+      >
+        <div className="tw:mb-3 tw:flex tw:items-center tw:gap-2.5">
+          <Laptop size={20} className="tw:text-primary" />
+          <h2 id="security-sessions-heading" className="tw:m-0 tw:text-lg">
+            Active Sessions
+          </h2>
+        </div>
+
+        {sessionsError && (
+          <div
+            role="alert"
+            className="tw:mb-3 tw:rounded-lg tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:p-3 tw:text-sm tw:text-red-300"
+          >
+            {sessionsError}
+          </div>
+        )}
+
+        {sessions.length === 0 ? (
+          <p className="tw:m-0 tw:text-sm tw:text-text-muted">
+            No active sessions found.
+          </p>
+        ) : (
+          <div className="tw:overflow-x-auto">
+            <table className="tw:w-full tw:border-collapse tw:text-sm tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:px-3 tw:[&_th]:py-2.5 tw:[&_th]:text-left tw:[&_th]:text-xs tw:[&_th]:font-semibold tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border tw:[&_td]:px-3 tw:[&_td]:py-3 tw:[&_tr:last-child_td]:border-b-0">
+              <thead>
+                <tr>
+                  <th>Device / User Agent</th>
+                  <th>IP Address</th>
+                  <th>Created</th>
+                  <th>Last Used</th>
+                  <th className="tw:text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sessions.map((session) => (
+                  <tr key={session.id}>
+                    <td>
+                      <div className="tw:flex tw:items-center tw:gap-2">
+                        <span className="tw:max-w-[320px] tw:truncate">
+                          {session.user_agent || 'Unknown device'}
+                        </span>
+                        {session.current && (
+                          <span className="tw:shrink-0 tw:rounded-full tw:bg-primary/20 tw:px-2 tw:py-0.5 tw:text-[0.7rem] tw:font-semibold tw:text-primary">
+                            Current
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="tw:font-mono tw:text-xs">
+                      {session.ip_address || '-'}
+                    </td>
+                    <td className="tw:text-xs tw:text-text-muted">
+                      {formatDateTime(session.created_at)}
+                    </td>
+                    <td className="tw:text-xs tw:text-text-muted">
+                      {formatDateTime(session.last_used_at)}
+                    </td>
+                    <td className="tw:text-right">
+                      {session.current ? (
+                        <span className="tw:text-xs tw:text-text-muted">
+                          Active now
+                        </span>
+                      ) : (
+                        <Button
+                          variant="danger"
+                          onClick={() => setSessionToRevoke(session)}
+                          className="tw:px-2.5 tw:py-1 tw:text-xs"
+                        >
+                          Revoke
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Personal API Keys */}
+      <section
+        aria-labelledby="security-api-keys-heading"
+        className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5"
+      >
+        <div className="tw:mb-3 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
+          <div className="tw:flex tw:items-center tw:gap-2.5">
+            <KeyRound size={20} className="tw:text-primary" />
+            <h2 id="security-api-keys-heading" className="tw:m-0 tw:text-lg">
+              Personal API Keys
+            </h2>
+          </div>
+          {!showCreateKeyForm && (
+            <Button
+              onClick={() => {
+                setShowCreateKeyForm(true);
+                setApiKeyError('');
+              }}
+            >
+              <Plus size={16} />
+              Create API Key
+            </Button>
+          )}
+        </div>
+
+        {apiKeyError && (
+          <div
+            role="alert"
+            className="tw:mb-3 tw:rounded-lg tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:p-3 tw:text-sm tw:text-red-300"
+          >
+            {apiKeyError}
+          </div>
+        )}
+
+        {createdPlaintextKey && (
+          <div
+            role="status"
+            className="tw:mb-4 tw:rounded-xl tw:border tw:border-emerald-500/35 tw:bg-emerald-500/10 tw:p-4"
+          >
+            <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+              <strong className="tw:text-sm tw:text-emerald-200">
+                New API Key Created — Copy It Now
+              </strong>
+              <Button
+                variant="secondary"
+                onClick={() => setCreatedPlaintextKey(null)}
+                className="tw:px-2.5 tw:py-1 tw:text-xs"
+              >
+                Dismiss
+              </Button>
+            </div>
+            <p className="tw:mt-1 tw:text-xs tw:text-emerald-100/80">
+              For your security, this key will only be displayed once.
+            </p>
+            <div className="tw:mt-2.5 tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+              <code className="tw:max-w-full tw:overflow-x-auto tw:rounded-md tw:border tw:border-emerald-500/30 tw:bg-black/35 tw:px-3 tw:py-2 tw:font-mono tw:text-sm tw:text-white">
+                {createdPlaintextKey}
+              </code>
+              <CopyButton text={createdPlaintextKey}>Copy Key</CopyButton>
+            </div>
+          </div>
+        )}
+
+        {showCreateKeyForm && (
+          <form
+            onSubmit={handleCreateApiKey}
+            className="tw:mb-4 tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-black/25 tw:p-4"
+          >
+            <div className="tw:grid tw:grid-cols-2 tw:gap-3 tw:max-[640px]:grid-cols-1">
+              <div>
+                <label
+                  htmlFor="api-key-name"
+                  className="tw:mb-1 tw:block tw:text-xs tw:text-text-muted"
+                >
+                  Key Name
+                </label>
+                <input
+                  id="api-key-name"
+                  type="text"
+                  placeholder="CI Deployments"
+                  value={newKeyName}
+                  onChange={(e) => setNewKeyName(e.target.value)}
+                  className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-white tw:outline-none tw:focus:border-primary"
+                  required
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="api-key-expiration"
+                  className="tw:mb-1 tw:block tw:text-xs tw:text-text-muted"
+                >
+                  Expiration
+                </label>
+                <select
+                  id="api-key-expiration"
+                  value={newKeyExpiresDays}
+                  onChange={(e) => setNewKeyExpiresDays(e.target.value)}
+                  className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-white tw:outline-none tw:focus:border-primary"
+                >
+                  {EXPIRATION_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <div className="tw:mb-2 tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+                Scopes
+              </div>
+              <div className="tw:flex tw:flex-wrap tw:gap-2">
+                {API_KEY_SCOPE_OPTIONS.map((opt) => {
+                  const selected = newKeyScopes.includes(opt.value);
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => toggleKeyScope(opt.value)}
+                      aria-pressed={selected}
+                      className={`tw:cursor-pointer tw:rounded-md tw:border tw:px-2.5 tw:py-1 tw:font-mono tw:text-xs tw:transition-colors ${
+                        selected
+                          ? 'tw:border-primary tw:bg-primary/20 tw:text-white'
+                          : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="tw:flex tw:justify-end tw:gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setShowCreateKeyForm(false);
+                  setApiKeyError('');
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={apiKeyBusy}>
+                {apiKeyBusy ? 'Creating...' : 'Generate Key'}
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {apiKeys.length === 0 ? (
+          <p className="tw:m-0 tw:text-sm tw:text-text-muted">
+            No personal API keys created yet.
+          </p>
+        ) : (
+          <div className="tw:overflow-x-auto">
+            <table className="tw:w-full tw:border-collapse tw:text-sm tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:px-3 tw:[&_th]:py-2.5 tw:[&_th]:text-left tw:[&_th]:text-xs tw:[&_th]:font-semibold tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border tw:[&_td]:px-3 tw:[&_td]:py-3 tw:[&_tr:last-child_td]:border-b-0">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Prefix</th>
+                  <th>Scopes</th>
+                  <th>Expires</th>
+                  <th>Last Used</th>
+                  <th className="tw:text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {apiKeys.map((apiKey) => (
+                  <tr key={apiKey.id}>
+                    <td className="tw:font-medium">{apiKey.name}</td>
+                    <td>
+                      <code className="tw:rounded tw:bg-black/30 tw:px-2 tw:py-0.5 tw:font-mono tw:text-xs tw:text-text-main">
+                        {apiKey.prefix}...
+                      </code>
+                    </td>
+                    <td>
+                      <div className="tw:flex tw:flex-wrap tw:gap-1">
+                        {(apiKey.scopes || []).map((scope) => (
+                          <span
+                            key={scope}
+                            className="tw:rounded tw:bg-primary/15 tw:px-1.5 tw:py-0.5 tw:font-mono tw:text-[0.7rem] tw:text-primary"
+                          >
+                            {scope}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="tw:text-xs tw:text-text-muted">
+                      {formatDateTime(apiKey.expires_at)}
+                    </td>
+                    <td className="tw:text-xs tw:text-text-muted">
+                      {formatDateTime(apiKey.last_used_at)}
+                    </td>
+                    <td className="tw:text-right">
+                      <button
+                        type="button"
+                        onClick={() => setKeyToRevoke(apiKey)}
+                        className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-md tw:border tw:border-transparent tw:bg-transparent tw:px-2 tw:py-1 tw:text-xs tw:text-text-muted tw:transition-colors tw:hover:bg-red-500/15 tw:hover:text-red-400"
+                        title={`Revoke ${apiKey.name}`}
+                      >
+                        <Trash2 size={14} />
+                        Revoke
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <ConfirmationModal
+        isOpen={!!sessionToRevoke}
+        onClose={() => setSessionToRevoke(null)}
+        onConfirm={handleConfirmRevokeSession}
+        title="Revoke Session"
+        message={`Revoke the session from "${sessionToRevoke?.ip_address || 'unknown IP'}"? That device will be signed out immediately.`}
+        confirmText="Revoke Session"
+        isDangerous={true}
+      />
+
+      <ConfirmationModal
+        isOpen={!!keyToRevoke}
+        onClose={() => setKeyToRevoke(null)}
+        onConfirm={handleConfirmRevokeKey}
+        title="Revoke API Key"
+        message={`Revoke API key "${keyToRevoke?.name}"? Any scripts or integrations using it will stop working immediately.`}
+        confirmText="Revoke Key"
+        isDangerous={true}
+      />
+    </div>
+  );
+};
+
+export default SecurityPage;

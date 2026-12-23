@@ -9,12 +9,14 @@ import UploadTray from './components/uploads/UploadTray';
 import { AuthProvider } from './context/AuthContext';
 import { ServerProvider } from './context/ServerContext';
 import { UploadProvider } from './context/UploadContext';
+import AuditLogsPage from './pages/AuditLogs';
 import Backups from './pages/Backups';
 import CreatePluginServer from './pages/CreatePluginServer';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
 import Plugins from './pages/Plugins';
 import PublicServer from './pages/PublicServer';
+import SecurityPage from './pages/Security';
 import ServerDetail from './pages/ServerDetail';
 import Settings from './pages/Settings';
 import UsersPage from './pages/Users';
@@ -88,6 +90,8 @@ const App = () => {
                   <Route path="servers/:id" element={<ServerDetail />} />
                   <Route path="servers/:id/backups" element={<Backups />} />
                   <Route path="users" element={<UsersPage />} />
+                  <Route path="security" element={<SecurityPage />} />
+                  <Route path="audit-logs" element={<AuditLogsPage />} />
                   <Route path="settings" element={<Settings />} />
                   <Route path="plugins" element={<Plugins />} />
                   <Route

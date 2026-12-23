@@ -10,6 +10,7 @@ interface ConsolePanelProps {
   commandError: string;
   logs: string[];
   serverStatus: Server['status'];
+  canWrite?: boolean;
   onCommandChange: (value: string) => void;
   onKeyDown: KeyboardEventHandler<HTMLInputElement>;
   onSubmit: FormEventHandler<HTMLFormElement>;
@@ -21,6 +22,7 @@ export const ConsolePanel = ({
   commandError,
   logs,
   serverStatus,
+  canWrite = true,
   onCommandChange,
   onKeyDown,
   onSubmit,
@@ -70,12 +72,18 @@ export const ConsolePanel = ({
         onChange={(event) => onCommandChange(event.target.value)}
         onKeyDown={onKeyDown}
         className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base tw:min-w-0"
-        placeholder="Type a command..."
-        disabled={!connected || serverStatus !== 'RUNNING'}
+        placeholder={
+          canWrite
+            ? 'Type a command...'
+            : 'Read-only console access (console.write required)'
+        }
+        disabled={!canWrite || !connected || serverStatus !== 'RUNNING'}
       />
       <Button
         type="submit"
-        disabled={!connected || serverStatus !== 'RUNNING' || !command.trim()}
+        disabled={
+          !canWrite || !connected || serverStatus !== 'RUNNING' || !command.trim()
+        }
         className="tw:shrink-0 tw:max-[1024px]:min-w-[72px] tw:max-[1024px]:px-2.5"
       >
         Send

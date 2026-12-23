@@ -5,6 +5,7 @@ import {
   MemoryStick,
   Puzzle,
   RotateCcw,
+  ScrollText,
   Settings2,
   Share2,
   Skull,
@@ -14,6 +15,7 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { type KeyboardEvent, Suspense, lazy, useEffect, useState } from 'react';
 
+import { AuditLogsViewer } from '../components/audit/AuditLogsViewer';
 import { PluginIcon } from '../components/plugins/PluginIcon';
 import { PluginScreen } from '../components/plugins/PluginScreen';
 import { SchemaForm } from '../components/plugins/SchemaForm';
@@ -33,6 +35,7 @@ import { pluginsApi } from '../services/plugins';
 import type { Server, ServerStats } from '../types';
 import type { ConfigurationResult, ServerType } from '../types/plugins';
 import { getApiErrorMessage } from '../utils/apiError';
+import { hasServerPermission } from '../utils/permissions';
 import { supportsCapabilities } from '../utils/pluginCapabilities';
 
 const FileExplorer = lazy(
@@ -85,8 +88,32 @@ export default function PluginServerDetail({
       : undefined;
   const caps = server.capabilities;
   const admin = user?.role === 'admin';
-  const canPower = admin || server.permissions?.canControlPower;
-  const canConsole = admin || server.permissions?.canViewConsole;
+  const canPower = hasServerPermission(
+    server.permissions,
+    'power.control',
+    admin,
+  );
+  const canConsole = hasServerPermission(
+    server.permissions,
+    'console.read',
+    admin,
+  );
+  const canConsoleWrite = hasServerPermission(
+    server.permissions,
+    'console.write',
+    admin,
+  );
+  const canFiles = hasServerPermission(server.permissions, 'files.read', admin);
+  const canManageLinks = hasServerPermission(
+    server.permissions,
+    'links.manage',
+    admin,
+  );
+  const canEditSettings = hasServerPermission(
+    server.permissions,
+    'settings.edit',
+    admin,
+  );
   const schema = config?.schema ?? serverType?.configuration ?? null;
   const typeName = serverType?.name ?? humanizeType(server.typeId);
   const iconPluginId =
@@ -189,10 +216,10 @@ export default function PluginServerDetail({
     ...(caps?.console && canConsole
       ? [{ value: 'console', label: 'Console', icon: <Terminal size={16} /> }]
       : []),
-    ...(caps?.files && admin
+    ...(caps?.files && canFiles
       ? [{ value: 'files', label: 'Files', icon: <HardDrive size={16} /> }]
       : []),
-    ...(admin && schema
+    ...(canEditSettings && schema
       ? [
           {
             value: 'configuration',
@@ -201,6 +228,11 @@ export default function PluginServerDetail({
           },
         ]
       : []),
+    {
+      value: 'audit',
+      label: 'Audit Logs',
+      icon: <ScrollText size={16} />,
+    },
     ...extensions.map((ui) => ({
       value: `extension:${ui.id}`,
       label: ui.title,
@@ -269,7 +301,7 @@ export default function PluginServerDetail({
               </Button>
             </>
           )}
-          {canConsole && (
+          {canManageLinks && (
             <Button variant="secondary" onClick={() => setShareOpen(true)}>
               <Share2 size={16} />
               Share
@@ -376,10 +408,12 @@ export default function PluginServerDetail({
           commandError={consoleState.commandError}
           logs={consoleState.logs}
           serverStatus={server.status}
+          canWrite={canConsoleWrite}
           onCommandChange={setCommand}
           onKeyDown={handleConsoleKeyDown}
           onSubmit={(event) => {
             event.preventDefault();
+            if (!canConsoleWrite) return;
             const trimmed = command.trim();
             if (!trimmed) return;
             consoleState.sendCommand(trimmed);
@@ -393,7 +427,7 @@ export default function PluginServerDetail({
           }}
         />
       )}
-      {tab === 'files' && caps?.files && admin && (
+      {tab === 'files' && caps?.files && canFiles && (
         <Suspense
           fallback={
             <p className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4 tw:text-sm tw:text-text-muted">
@@ -404,7 +438,7 @@ export default function PluginServerDetail({
           <FileExplorer serverId={server.id} />
         </Suspense>
       )}
-      {tab === 'configuration' && admin && schema && config && (
+      {tab === 'configuration' && canEditSettings && schema && config && (
         <form
           className="tw:grid tw:gap-4 tw:rounded-2xl tw:border tw:border-border tw:bg-bg-card tw:p-5"
           onSubmit={(event) => {
@@ -438,6 +472,7 @@ export default function PluginServerDetail({
           </Button>
         </form>
       )}
+      {tab === 'audit' && <AuditLogsViewer serverId={server.id} />}
       {modalDialog}
       {shareOpen && (
         <ShareModal
