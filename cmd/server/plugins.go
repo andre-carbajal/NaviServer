@@ -19,6 +19,7 @@ import (
 	"naviserver/internal/storage"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 func configurePlugins(ctx context.Context, root string, manager *server.Manager, supervisor *runner.Supervisor, backups *backup.Manager, store *storage.GormStore) (*plugins.Manager, error) {
@@ -118,6 +119,67 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 	}
 
 	backups.AcquireStopped = supervisor.AcquireStopped
+	backups.IsServerRunning = supervisor.IsRunning
+	backups.SendCommand = supervisor.SendCommand
+	backups.PrepareOnlineBackup = func(ctx context.Context, record *domain.Server) error {
+		if record.PluginID != "" {
+			if host, err := platform.Get(record.PluginID); err == nil {
+				res, handled, hookErr := host.PrepareOnlineBackup(ctx, supervisor.Context(record))
+				if hookErr != nil {
+					return hookErr
+				}
+				if handled {
+					for _, cmd := range res.Commands {
+						if err := supervisor.SendCommand(record.ID, cmd); err != nil {
+							return err
+						}
+					}
+					if res.WaitMilliseconds > 0 {
+						timer := time.NewTimer(time.Duration(res.WaitMilliseconds) * time.Millisecond)
+						defer timer.Stop()
+						select {
+						case <-ctx.Done():
+							return ctx.Err()
+						case <-timer.C:
+						}
+					}
+					return nil
+				}
+			}
+		}
+		if record.PluginID == "" || record.PluginID == java.ID {
+			if err := supervisor.SendCommand(record.ID, "save-off"); err != nil {
+				return err
+			}
+			if err := supervisor.SendCommand(record.ID, "save-all flush"); err != nil {
+				_ = supervisor.SendCommand(record.ID, "save-on")
+				return err
+			}
+		}
+		return nil
+	}
+	backups.FinalizeOnlineBackup = func(ctx context.Context, record *domain.Server) error {
+		if record.PluginID != "" {
+			if host, err := platform.Get(record.PluginID); err == nil {
+				res, handled, hookErr := host.FinalizeOnlineBackup(ctx, supervisor.Context(record))
+				if hookErr != nil {
+					return hookErr
+				}
+				if handled {
+					for _, cmd := range res.Commands {
+						if err := supervisor.SendCommand(record.ID, cmd); err != nil {
+							return err
+						}
+					}
+					return nil
+				}
+			}
+		}
+		if record.PluginID == "" || record.PluginID == java.ID {
+			return supervisor.SendCommand(record.ID, "save-on")
+		}
+		return nil
+	}
 	backups.AcquirePlugin = platform.Acquire
 	backups.BeforeReplace = func(ctx context.Context, target *domain.Server, metadata backup.RestoreMetadata) error {
 		return supervisor.PrepareContainerForRestore(ctx, target.ID, metadata.ExecutionBackend, metadata.ContainerImageDigest)

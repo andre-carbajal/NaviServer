@@ -39,6 +39,7 @@ type Supervisor struct {
 	JVM                  *jvm.Manager
 	HubManager           *ws.HubManager
 	ServersPath          string
+	OnEvent              func(event, serverID string, data map[string]any)
 	processes            map[string]*ActiveProcess
 	mu                   sync.Mutex
 }
@@ -431,8 +432,7 @@ func (s *Supervisor) StartServer(serverID string) error {
 	}()
 
 	done := make(chan struct{})
-	s.mu.Lock()
-	s.processes[serverID] = &ActiveProcess{
+	activeProc := &ActiveProcess{
 		StopCommand: stopCommand,
 		StopTimeout: time.Duration(stopPlan.TimeoutSeconds) * time.Second,
 		Container:   managedContainer,
@@ -442,23 +442,32 @@ func (s *Supervisor) StartServer(serverID string) error {
 		StartedAt:   time.Now(),
 		Done:        done,
 	}
+	s.mu.Lock()
+	s.processes[serverID] = activeProc
 
 	s.mu.Unlock()
 	launched = true
-	go func(id string, c *exec.Cmd, cancelFunc context.CancelFunc, container *containerSession) {
+	if s.OnEvent != nil && readyPattern == "" {
+		s.OnEvent(domain.WebhookEventServerStarted, serverID, map[string]any{
+			"server_name": srv.Name,
+		})
+	}
+	go func(id, serverName string, proc *ActiveProcess, c *exec.Cmd, cancelFunc context.CancelFunc, container *containerSession) {
 		err := c.Wait()
 		hub.StopCommandSession(commands)
 		s.stopContainerAfterAttach(container, err)
 		cancelFunc()
 
 		s.mu.Lock()
+		requestedStop := proc.stopRequested || proc.killRequested
 		delete(s.processes, id)
 		delete(s.endpointReservations, id)
 		s.mu.Unlock()
 
+		exitCode := 0
 		if err != nil {
 			if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
-				_ = exitErr.ExitCode()
+				exitCode = exitErr.ExitCode()
 			} else {
 				slog.Warn("server process exited with an unexpected error", "server", id, "error", err)
 			}
@@ -467,8 +476,22 @@ func (s *Supervisor) StartServer(serverID string) error {
 		if uerr := s.Store.UpdateStatus(id, "STOPPED"); uerr != nil {
 			slog.Warn("could not update status to STOPPED", "error", uerr)
 		}
+		if s.OnEvent != nil {
+			if err != nil && !requestedStop {
+				s.OnEvent(domain.WebhookEventServerCrashed, id, map[string]any{
+					"server_name": serverName,
+					"exit_code":   exitCode,
+					"error":       err.Error(),
+				})
+			} else {
+				s.OnEvent(domain.WebhookEventServerStopped, id, map[string]any{
+					"server_name": serverName,
+					"exit_code":   exitCode,
+				})
+			}
+		}
 		close(done)
-	}(serverID, cmd, cancel, managedContainer)
+	}(serverID, srv.Name, activeProc, cmd, cancel, managedContainer)
 
 	if readyPattern != "" {
 		markReady := func() error {
@@ -478,7 +501,15 @@ func (s *Supervisor) StartServer(serverID string) error {
 			if active == nil || active.stopRequested || active.killRequested {
 				return fmt.Errorf("server stopped before becoming ready")
 			}
-			return s.Store.UpdateStatus(serverID, "RUNNING")
+			if err := s.Store.UpdateStatus(serverID, "RUNNING"); err != nil {
+				return err
+			}
+			if s.OnEvent != nil {
+				s.OnEvent(domain.WebhookEventServerStarted, serverID, map[string]any{
+					"server_name": srv.Name,
+				})
+			}
+			return nil
 		}
 		if readinessTimeoutSeconds > 0 {
 			timer := time.NewTimer(time.Duration(readinessTimeoutSeconds) * time.Second)

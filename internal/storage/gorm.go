@@ -87,14 +87,15 @@ type PublicLink struct {
 }
 
 type Backup struct {
-	ID         string `gorm:"primaryKey"`
-	Name       string `gorm:"uniqueIndex"`
-	FileName   string
-	ServerID   string `gorm:"index"`
-	ServerName string `gorm:"column:server_name;->"`
-	Size       int64
-	CreatedAt  time.Time
-	CreatedBy  string
+	ID             string `gorm:"primaryKey"`
+	Name           string `gorm:"uniqueIndex"`
+	FileName       string
+	ServerID       string `gorm:"index"`
+	ServerName     string `gorm:"column:server_name;->"`
+	Size           int64
+	StorageBackend string `gorm:"not null;default:'local'"`
+	CreatedAt      time.Time
+	CreatedBy      string
 }
 
 type GormStore struct {
@@ -153,7 +154,7 @@ func NewGormStore(path string) (*GormStore, error) {
 		return nil, err
 	}
 
-	err = db.AutoMigrate(&Server{}, &Setting{}, &PluginConfiguration{}, &User{}, &Permission{}, &PublicLink{}, &Backup{}, &PluginInventory{}, &OperationRecord{}, &OperationIdempotencyRecord{}, &ContainerExecutionRecord{}, &UserSession{}, &UserAPIKey{}, &ActivityLogRecord{})
+	err = db.AutoMigrate(&Server{}, &Setting{}, &PluginConfiguration{}, &User{}, &Permission{}, &PublicLink{}, &Backup{}, &PluginInventory{}, &OperationRecord{}, &OperationIdempotencyRecord{}, &ContainerExecutionRecord{}, &UserSession{}, &UserAPIKey{}, &ActivityLogRecord{}, &ScheduleRecord{}, &ScheduleTaskRecord{}, &ScheduleRunRecord{}, &WebhookRecord{}, &WebhookDeliveryRecord{})
 	if err != nil {
 		return nil, fmt.Errorf("error migrating database: %w", err)
 	}
@@ -681,15 +682,25 @@ func (s *GormStore) SetLogBufferSize(size int) error {
 	return s.SetSetting("log_buffer_size", fmt.Sprintf("%d", size))
 }
 
+func normalizeStorageBackend(backend string) string {
+	if backend == "" {
+		return "local"
+	}
+	return backend
+}
+
 func (s *GormStore) SaveBackup(backup *domain.Backup) error {
+	backend := normalizeStorageBackend(backup.StorageBackend)
+	backup.StorageBackend = backend
 	gormBackup := &Backup{
-		ID:        backup.ID,
-		Name:      backup.Name,
-		FileName:  backup.FileName,
-		ServerID:  backup.ServerID,
-		Size:      backup.Size,
-		CreatedAt: backup.CreatedAt,
-		CreatedBy: backup.CreatedBy,
+		ID:             backup.ID,
+		Name:           backup.Name,
+		FileName:       backup.FileName,
+		ServerID:       backup.ServerID,
+		Size:           backup.Size,
+		StorageBackend: backend,
+		CreatedAt:      backup.CreatedAt,
+		CreatedBy:      backup.CreatedBy,
 	}
 	return s.db.Save(gormBackup).Error
 }
@@ -749,14 +760,15 @@ func (s *GormStore) ListBackups(serverID, userID, role string) ([]domain.Backup,
 	var backups []domain.Backup
 	for _, b := range gormBackups {
 		backups = append(backups, domain.Backup{
-			ID:         b.ID,
-			Name:       b.Name,
-			FileName:   b.FileName,
-			ServerID:   b.ServerID,
-			ServerName: b.ServerName,
-			Size:       b.Size,
-			CreatedAt:  b.CreatedAt,
-			CreatedBy:  b.CreatedBy,
+			ID:             b.ID,
+			Name:           b.Name,
+			FileName:       b.FileName,
+			ServerID:       b.ServerID,
+			ServerName:     b.ServerName,
+			Size:           b.Size,
+			StorageBackend: normalizeStorageBackend(b.StorageBackend),
+			CreatedAt:      b.CreatedAt,
+			CreatedBy:      b.CreatedBy,
 		})
 	}
 	return backups, nil
@@ -771,13 +783,14 @@ func (s *GormStore) GetBackupByName(name string) (*domain.Backup, error) {
 		return nil, err
 	}
 	return &domain.Backup{
-		ID:        b.ID,
-		Name:      b.Name,
-		FileName:  b.FileName,
-		ServerID:  b.ServerID,
-		Size:      b.Size,
-		CreatedAt: b.CreatedAt,
-		CreatedBy: b.CreatedBy,
+		ID:             b.ID,
+		Name:           b.Name,
+		FileName:       b.FileName,
+		ServerID:       b.ServerID,
+		Size:           b.Size,
+		StorageBackend: normalizeStorageBackend(b.StorageBackend),
+		CreatedAt:      b.CreatedAt,
+		CreatedBy:      b.CreatedBy,
 	}, nil
 }
 
@@ -799,14 +812,15 @@ func (s *GormStore) ListAllBackups() ([]domain.Backup, error) {
 	var backups []domain.Backup
 	for _, b := range gormBackups {
 		backups = append(backups, domain.Backup{
-			ID:         b.ID,
-			Name:       b.Name,
-			FileName:   b.FileName,
-			ServerID:   b.ServerID,
-			ServerName: b.ServerName,
-			Size:       b.Size,
-			CreatedAt:  b.CreatedAt,
-			CreatedBy:  b.CreatedBy,
+			ID:             b.ID,
+			Name:           b.Name,
+			FileName:       b.FileName,
+			ServerID:       b.ServerID,
+			ServerName:     b.ServerName,
+			Size:           b.Size,
+			StorageBackend: normalizeStorageBackend(b.StorageBackend),
+			CreatedAt:      b.CreatedAt,
+			CreatedBy:      b.CreatedBy,
 		})
 	}
 	return backups, nil
@@ -824,14 +838,15 @@ func (s *GormStore) ListBackupsByServerID(serverID string) ([]domain.Backup, err
 	backups := make([]domain.Backup, 0, len(gormBackups))
 	for _, b := range gormBackups {
 		backups = append(backups, domain.Backup{
-			ID:         b.ID,
-			Name:       b.Name,
-			FileName:   b.FileName,
-			ServerID:   b.ServerID,
-			ServerName: b.ServerName,
-			Size:       b.Size,
-			CreatedAt:  b.CreatedAt,
-			CreatedBy:  b.CreatedBy,
+			ID:             b.ID,
+			Name:           b.Name,
+			FileName:       b.FileName,
+			ServerID:       b.ServerID,
+			ServerName:     b.ServerName,
+			Size:           b.Size,
+			StorageBackend: normalizeStorageBackend(b.StorageBackend),
+			CreatedAt:      b.CreatedAt,
+			CreatedBy:      b.CreatedBy,
 		})
 	}
 

@@ -496,8 +496,9 @@ func TestPluginWideConfigurationRejectsInvalidAndStaleWrites(t *testing.T) {
 		}
 	}
 }
-func TestPluginBackupActiveRejectedBeforeAsyncJob(t *testing.T) {
+func TestPluginBackupActiveAcceptedOnlineJob(t *testing.T) {
 	h, _ := pluginHandlerFixture(t)
+	h.BackupManager.OnlineBackupSettleDelay = 0
 	if err := h.Store.UpdateStatus("allowed", "RUNNING"); err != nil {
 		t.Fatal(err)
 	}
@@ -506,9 +507,11 @@ func TestPluginBackupActiveRejectedBeforeAsyncJob(t *testing.T) {
 	r.SetPathValue("id", "allowed")
 	rec := httptest.NewRecorder()
 	serverHandler.HandleBackupServer(rec, r)
-	if rec.Code < 400 {
-		t.Fatalf("active backup accepted: %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("expected 202 for online backup, got %d %s", rec.Code, rec.Body.String())
 	}
+	// Allow async job goroutine to finish before test store closes.
+	time.Sleep(100 * time.Millisecond)
 }
 
 func TestPluginCreationOperationScope(t *testing.T) {

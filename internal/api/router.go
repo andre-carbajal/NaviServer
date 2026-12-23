@@ -7,9 +7,11 @@ import (
 	"naviserver/internal/backup"
 	"naviserver/internal/config"
 	"naviserver/internal/runner"
+	"naviserver/internal/scheduler"
 	"naviserver/internal/server"
 	"naviserver/internal/storage"
 	"naviserver/internal/upload"
+	"naviserver/internal/webhooks"
 	"naviserver/internal/ws"
 	"net"
 	"net/http"
@@ -27,6 +29,8 @@ type Server struct {
 	BackupManager   *backup.Manager
 	AddonsManager   *addons.Manager
 	UploadManager   *upload.Manager
+	Scheduler       *scheduler.Scheduler
+	Webhooks        *webhooks.Dispatcher
 	Config          *config.Config
 	RateLimiter     *RateLimiter
 	RateLimitConfig *RateLimitConfig
@@ -97,6 +101,8 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	})
 
 	baseHandler := handlers.NewBaseHandler(api.Manager, api.Supervisor, api.Store, api.HubManager, api.BackupManager, api.AddonsManager, api.Config)
+	baseHandler.Scheduler = api.Scheduler
+	baseHandler.Webhooks = api.Webhooks
 
 	authHandler := &handlers.AuthHandler{BaseHandler: baseHandler}
 	auditHandler := &handlers.AuditHandler{BaseHandler: baseHandler}
@@ -110,6 +116,8 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	wsHandler := &handlers.WSHandler{BaseHandler: baseHandler}
 	loadersHandler := &handlers.LoadersHandler{BaseHandler: baseHandler}
 	addonsHandler := &handlers.AddonsHandler{BaseHandler: baseHandler}
+	schedulesHandler := &handlers.SchedulesHandler{BaseHandler: baseHandler}
+	webhooksHandler := &handlers.WebhooksHandler{BaseHandler: baseHandler}
 	uploadHandler := &handlers.UploadHandler{
 		BaseHandler:   baseHandler,
 		UploadManager: api.UploadManager,
@@ -260,6 +268,30 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("PUT /settings/log-buffer-size", protect(settingsHandler.HandleSetLogBufferSize, "admin"))
 	mux.Handle("GET /settings/public-ip", protect(settingsHandler.HandleGetPublicIP, ""))
 	mux.Handle("PUT /settings/public-ip", protect(settingsHandler.HandleSetPublicIP, "admin"))
+	mux.Handle("GET /settings/backup-storage", protect(settingsHandler.HandleGetBackupStorage, "admin"))
+	mux.Handle("PUT /settings/backup-storage", protect(settingsHandler.HandleSetBackupStorage, "admin"))
+	mux.Handle("POST /settings/backup-storage/test", protect(settingsHandler.HandleTestBackupStorage, "admin"))
+
+	mux.Handle("GET /servers/{id}/schedules", protect(schedulesHandler.HandleListSchedules, ""))
+	mux.Handle("POST /servers/{id}/schedules", protect(schedulesHandler.HandleCreateSchedule, ""))
+	mux.Handle("PUT /servers/{id}/schedules/{scheduleId}", protect(schedulesHandler.HandleUpdateSchedule, ""))
+	mux.Handle("DELETE /servers/{id}/schedules/{scheduleId}", protect(schedulesHandler.HandleDeleteSchedule, ""))
+	mux.Handle("POST /servers/{id}/schedules/{scheduleId}/run", protect(schedulesHandler.HandleRunSchedule, ""))
+	mux.Handle("GET /servers/{id}/schedules/{scheduleId}/runs", protect(schedulesHandler.HandleListScheduleRuns, ""))
+
+	mux.Handle("GET /webhooks", protect(webhooksHandler.HandleListGlobalWebhooks, "admin"))
+	mux.Handle("POST /webhooks", protect(webhooksHandler.HandleCreateGlobalWebhook, "admin"))
+	mux.Handle("PUT /webhooks/{id}", protect(webhooksHandler.HandleUpdateGlobalWebhook, "admin"))
+	mux.Handle("DELETE /webhooks/{id}", protect(webhooksHandler.HandleDeleteGlobalWebhook, "admin"))
+	mux.Handle("POST /webhooks/{id}/test", protect(webhooksHandler.HandleTestGlobalWebhook, "admin"))
+	mux.Handle("GET /webhooks/{id}/deliveries", protect(webhooksHandler.HandleListGlobalDeliveries, "admin"))
+
+	mux.Handle("GET /servers/{id}/webhooks", protect(webhooksHandler.HandleListServerWebhooks, ""))
+	mux.Handle("POST /servers/{id}/webhooks", protect(webhooksHandler.HandleCreateServerWebhook, ""))
+	mux.Handle("PUT /servers/{id}/webhooks/{webhookId}", protect(webhooksHandler.HandleUpdateServerWebhook, ""))
+	mux.Handle("DELETE /servers/{id}/webhooks/{webhookId}", protect(webhooksHandler.HandleDeleteServerWebhook, ""))
+	mux.Handle("POST /servers/{id}/webhooks/{webhookId}/test", protect(webhooksHandler.HandleTestServerWebhook, ""))
+	mux.Handle("GET /servers/{id}/webhooks/{webhookId}/deliveries", protect(webhooksHandler.HandleListServerDeliveries, ""))
 
 	mux.Handle("GET /system/interfaces", protect(systemHandler.HandleGetNetworkInterfaces, "admin"))
 	mux.Handle("GET /system/resources", protect(systemHandler.HandleGetSystemResources, "admin"))

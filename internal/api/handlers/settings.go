@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	backupstorage "naviserver/internal/backup/storage"
 	"naviserver/internal/config"
 	"net/http"
 	"strconv"
@@ -119,4 +120,65 @@ func (h *SettingsHandler) HandleSetPublicIP(w http.ResponseWriter, r *http.Reque
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Write([]byte(`{"status":"updated"}`))
+}
+
+func (h *SettingsHandler) HandleGetBackupStorage(w http.ResponseWriter, r *http.Request) {
+	if h.BackupManager == nil {
+		http.Error(w, "Backup manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	cfg, err := h.BackupManager.GetStorageConfig()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(cfg.ToPublic())
+}
+
+func (h *SettingsHandler) HandleSetBackupStorage(w http.ResponseWriter, r *http.Request) {
+	if h.BackupManager == nil {
+		http.Error(w, "Backup manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var req backupstorage.Config
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+	if err := h.BackupManager.SetStorageConfig(req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	cfg, err := h.BackupManager.GetStorageConfig()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	h.recordAudit(r, "settings.backup_storage.update", "setting", "backup_storage_config", "", map[string]any{
+		"provider": cfg.Provider,
+		"bucket":   cfg.Bucket,
+	})
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(cfg.ToPublic())
+}
+
+func (h *SettingsHandler) HandleTestBackupStorage(w http.ResponseWriter, r *http.Request) {
+	if h.BackupManager == nil {
+		http.Error(w, "Backup manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if err := h.BackupManager.TestStorageConnectivity(r.Context()); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":      false,
+			"message": err.Error(),
+		})
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":      true,
+		"message": "Connection succeeded",
+	})
 }

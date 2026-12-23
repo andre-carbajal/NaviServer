@@ -146,6 +146,11 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 			"username": req.Username,
 			"reason":   "invalid_credentials",
 		})
+		h.emitWebhook(domain.WebhookEventAuthLoginFailed, "", map[string]any{
+			"username": req.Username,
+			"reason":   "invalid_credentials",
+			"ip":       audit.ClientIP(r, h.trustProxy()),
+		})
 		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
 		return
 	}
@@ -154,6 +159,11 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		h.recordAuditWithActor(r, user.ID, user.Username, "auth.login_failed", "user", user.ID, "", map[string]any{
 			"username": req.Username,
 			"reason":   "invalid_credentials",
+		})
+		h.emitWebhook(domain.WebhookEventAuthLoginFailed, "", map[string]any{
+			"username": req.Username,
+			"reason":   "invalid_credentials",
+			"ip":       audit.ClientIP(r, h.trustProxy()),
 		})
 		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
 		return
@@ -183,6 +193,11 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 			h.recordAuditWithActor(r, user.ID, user.Username, "auth.login_failed", "user", user.ID, "", map[string]any{
 				"username": user.Username,
 				"reason":   "invalid_2fa_code",
+			})
+			h.emitWebhook(domain.WebhookEventAuthLoginFailed, "", map[string]any{
+				"username": user.Username,
+				"reason":   "invalid_2fa_code",
+				"ip":       audit.ClientIP(r, h.trustProxy()),
 			})
 			http.Error(w, "Invalid 2FA code", http.StatusUnauthorized)
 			return
@@ -557,6 +572,11 @@ func (h *AuthHandler) Handle2FAVerify(w http.ResponseWriter, r *http.Request) {
 		h.recordAuditWithActor(r, user.ID, user.Username, "auth.login_failed", "user", user.ID, "", map[string]any{
 			"username": user.Username,
 			"reason":   "invalid_2fa_code",
+		})
+		h.emitWebhook(domain.WebhookEventAuthLoginFailed, "", map[string]any{
+			"username": user.Username,
+			"reason":   "invalid_2fa_code",
+			"ip":       audit.ClientIP(r, h.trustProxy()),
 		})
 		http.Error(w, "Invalid 2FA code", http.StatusUnauthorized)
 		return

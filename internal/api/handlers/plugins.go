@@ -109,6 +109,13 @@ func (h *PluginHandler) Management(w http.ResponseWriter, r *http.Request) {
 				pluginError(w, err)
 				return
 			}
+			h.recordAudit(r, "plugin.update", "plugin", record.Manifest.ID, "", map[string]any{
+				"version": record.Version,
+			})
+			h.emitWebhook(domain.WebhookEventPluginUpdated, "", map[string]any{
+				"plugin_id": record.Manifest.ID,
+				"version":   record.Version,
+			})
 			pluginJSON(w, record)
 		}
 	}

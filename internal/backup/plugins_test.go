@@ -362,23 +362,30 @@ func TestCanceledBackupArchivePreservesPreviousBackupAndWorld(t *testing.T) {
 	}
 }
 
-func TestPluginScheduledActiveDefersWithoutLastRun(t *testing.T) {
+func TestPluginScheduledActiveRunsOnlineAndStartingDefers(t *testing.T) {
 	m, s := backupPluginFixture(t)
+	m.OnlineBackupSettleDelay = 0
 	old := time.Now().Add(-time.Hour)
 	if err := m.Store.UpdateServerAutoBackupConfig(s.ID, true, 5, "minute", 1, &old); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Store.UpdateStatus(s.ID, "RUNNING"); err != nil {
+	// Transitional STARTING state should still defer auto-backup without advancing last-run.
+	if err := m.Store.UpdateStatus(s.ID, "STARTING"); err != nil {
 		t.Fatal(err)
 	}
 	m.runAutoBackupCycle(context.Background())
-	time.Sleep(50 * time.Millisecond)
+	time.Sleep(30 * time.Millisecond)
 	record, err := m.Store.GetServerByID(s.ID)
 	if err != nil || record.AutoBackupLastRunAt == nil || !record.AutoBackupLastRunAt.Equal(old) {
-		t.Fatal("deferred scheduler advanced last-run")
+		t.Fatal("deferred scheduler advanced last-run while STARTING")
 	}
-	if _, err = m.CreateBackup(context.Background(), s.ID, "manual", "user", nil); err == nil {
-		t.Fatal("manual active backup accepted")
+
+	// RUNNING state now supports online manual backup.
+	if err := m.Store.UpdateStatus(s.ID, "RUNNING"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.CreateBackup(context.Background(), s.ID, "manual-online", "user", nil); err != nil {
+		t.Fatalf("expected online backup to succeed while RUNNING, got: %v", err)
 	}
 }
 func TestPluginStoppedLeaseAndSelectionValidation(t *testing.T) {

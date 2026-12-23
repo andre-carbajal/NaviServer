@@ -238,6 +238,19 @@ type BackupPolicy struct {
 	Before   []Action `json:"before,omitempty"`
 	After    []Action `json:"after,omitempty"`
 }
+
+const (
+	MethodPrepareOnlineBackup  = "backup.prepare_online"
+	MethodFinalizeOnlineBackup = "backup.finalize_online"
+)
+
+// OnlineBackupHookResult describes optional quiesce/resume console commands
+// returned by a game plugin for online (hot) backups.
+type OnlineBackupHookResult struct {
+	Handled          bool     `json:"handled"`
+	Commands         []string `json:"commands,omitempty"`
+	WaitMilliseconds int      `json:"waitMilliseconds,omitempty"`
+}
 type Action struct {
 	Method string          `json:"method"`
 	Params json.RawMessage `json:"params,omitempty"`

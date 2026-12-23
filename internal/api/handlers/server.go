@@ -894,12 +894,15 @@ func (h *ServerHandler) HandleBackupServer(w http.ResponseWriter, r *http.Reques
 		claims := userCtx.(map[string]string)
 		userID = claims["id"]
 	}
-	release, err := h.BackupManager.StoppedLease(id)
+	srv, err := h.Store.GetServerByID(id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusConflict)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	release()
+	if srv == nil {
+		http.Error(w, "Server not found", http.StatusNotFound)
+		return
+	}
 	if req.RequestID == "" {
 		req.RequestID = uuid.NewString()
 	}

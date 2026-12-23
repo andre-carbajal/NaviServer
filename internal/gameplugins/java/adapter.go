@@ -401,6 +401,17 @@ func Handle(ctx context.Context, method string, raw json.RawMessage) (any, error
 		return sdk.ProvisionResult{Version: c.Version, Configuration: conf}, nil
 	case "backup.policy":
 		return sdk.BackupPolicy{Includes: []string{"."}, Excludes: []string{"logs", "crash-reports", ".naviserver"}}, nil
+	case sdk.MethodPrepareOnlineBackup:
+		return sdk.OnlineBackupHookResult{
+			Handled:          true,
+			Commands:         []string{"save-off", "save-all flush"},
+			WaitMilliseconds: 1500,
+		}, nil
+	case sdk.MethodFinalizeOnlineBackup:
+		return sdk.OnlineBackupHookResult{
+			Handled:  true,
+			Commands: []string{"save-on"},
+		}, nil
 	case "metrics", "players":
 		server, err := mcstatus.NewJavaServer(fmt.Sprintf("127.0.0.1:%d", c.Port))
 		if err != nil {

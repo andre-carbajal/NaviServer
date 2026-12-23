@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"mime/multipart"
+	backupstorage "naviserver/internal/backup/storage"
 	"naviserver/internal/domain"
 	"naviserver/internal/server"
 	"naviserver/internal/storage"
@@ -24,18 +25,25 @@ import (
 )
 
 type Manager struct {
-	AcquirePlugin     func(string) func()
-	PrepareNewRuntime func(context.Context, *domain.Server, string, RestoreMetadata) error
-	PrepareRestore    func(context.Context, *domain.Server, string, RestoreMetadata) error
-	ValidateRuntime   func(context.Context, *domain.Server, RestoreMetadata) error
-	BeforeReplace     func(context.Context, *domain.Server, RestoreMetadata) error
-	AcquireStopped    func(string) (func(), error)
-	Policy            func(context.Context, *domain.Server) (BackupSelection, error)
-	ValidateRestore   func(context.Context, *domain.Server) error
-	instanceLocks     sync.Map
-	ServersPath       string
-	BackupsPath       string
-	Store             *storage.GormStore
+	AcquirePlugin           func(string) func()
+	PrepareNewRuntime       func(context.Context, *domain.Server, string, RestoreMetadata) error
+	PrepareRestore          func(context.Context, *domain.Server, string, RestoreMetadata) error
+	ValidateRuntime         func(context.Context, *domain.Server, RestoreMetadata) error
+	BeforeReplace           func(context.Context, *domain.Server, RestoreMetadata) error
+	AcquireStopped          func(string) (func(), error)
+	Policy                  func(context.Context, *domain.Server) (BackupSelection, error)
+	ValidateRestore         func(context.Context, *domain.Server) error
+	PrepareOnlineBackup     func(context.Context, *domain.Server) error
+	FinalizeOnlineBackup    func(context.Context, *domain.Server) error
+	IsServerRunning         func(string) bool
+	SendCommand             func(string, string) error
+	OnlineBackupSettleDelay time.Duration
+	OnEvent                 func(event, serverID string, data map[string]any)
+	StorageAdapterOverride  backupstorage.BackupStorageAdapter
+	instanceLocks           sync.Map
+	ServersPath             string
+	BackupsPath             string
+	Store                   *storage.GormStore
 
 	activeBackups   map[string]context.CancelFunc
 	activeBackupsMu sync.Mutex
@@ -46,12 +54,112 @@ type Manager struct {
 
 func NewManager(serversPath, backupsPath string, store *storage.GormStore) *Manager {
 	return &Manager{
-		ServersPath:       serversPath,
-		BackupsPath:       backupsPath,
-		Store:             store,
-		activeBackups:     make(map[string]context.CancelFunc),
-		activeAutoBackups: make(map[string]struct{}),
+		ServersPath:             serversPath,
+		BackupsPath:             backupsPath,
+		Store:                   store,
+		OnlineBackupSettleDelay: 500 * time.Millisecond,
+		activeBackups:           make(map[string]context.CancelFunc),
+		activeAutoBackups:       make(map[string]struct{}),
 	}
+}
+
+const backupStorageSettingKey = "backup_storage_config"
+
+func (m *Manager) GetStorageConfig() (backupstorage.Config, error) {
+	cfg := backupstorage.Config{Provider: backupstorage.ProviderLocal}
+	if m == nil || m.Store == nil {
+		return cfg, nil
+	}
+	raw, err := m.Store.GetSetting(backupStorageSettingKey)
+	if err != nil || strings.TrimSpace(raw) == "" {
+		return cfg, nil
+	}
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		return backupstorage.Config{Provider: backupstorage.ProviderLocal}, err
+	}
+	if cfg.Provider == "" {
+		cfg.Provider = backupstorage.ProviderLocal
+	}
+	return cfg, nil
+}
+
+func (m *Manager) SetStorageConfig(cfg backupstorage.Config) error {
+	if m == nil || m.Store == nil {
+		return errors.New("store is unavailable")
+	}
+	if cfg.Provider == "" {
+		cfg.Provider = backupstorage.ProviderLocal
+	}
+	if cfg.Provider != backupstorage.ProviderLocal && cfg.Provider != backupstorage.ProviderS3 {
+		return fmt.Errorf("unsupported backup storage provider %q", cfg.Provider)
+	}
+	existing, _ := m.GetStorageConfig()
+	if strings.TrimSpace(cfg.SecretAccessKey) == "" {
+		cfg.SecretAccessKey = existing.SecretAccessKey
+	}
+	if cfg.Provider == backupstorage.ProviderS3 {
+		if _, err := backupstorage.NewS3Adapter(cfg); err != nil {
+			return err
+		}
+	}
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	return m.Store.SetSetting(backupStorageSettingKey, string(raw))
+}
+
+func (m *Manager) ActiveStorageAdapter() (backupstorage.BackupStorageAdapter, error) {
+	if m.StorageAdapterOverride != nil {
+		return m.StorageAdapterOverride, nil
+	}
+	cfg, err := m.GetStorageConfig()
+	if err != nil {
+		return backupstorage.NewLocalAdapter(m.BackupsPath), nil
+	}
+	if cfg.Provider == backupstorage.ProviderS3 {
+		return backupstorage.NewS3Adapter(cfg)
+	}
+	return backupstorage.NewLocalAdapter(m.BackupsPath), nil
+}
+
+func (m *Manager) AdapterForBackend(backend string) (backupstorage.BackupStorageAdapter, error) {
+	if m.StorageAdapterOverride != nil && (backend == "" || backend == m.StorageAdapterOverride.Provider()) {
+		return m.StorageAdapterOverride, nil
+	}
+	if backend == backupstorage.ProviderS3 {
+		cfg, err := m.GetStorageConfig()
+		if err != nil {
+			return nil, err
+		}
+		return backupstorage.NewS3Adapter(cfg)
+	}
+	return backupstorage.NewLocalAdapter(m.BackupsPath), nil
+}
+
+func (m *Manager) TestStorageConnectivity(ctx context.Context) error {
+	adapter, err := m.ActiveStorageAdapter()
+	if err != nil {
+		return err
+	}
+	return adapter.TestConnectivity(ctx)
+}
+
+func (m *Manager) OpenBackup(ctx context.Context, name string) (io.ReadCloser, int64, error) {
+	if strings.Contains(name, "..") {
+		return nil, 0, fmt.Errorf("invalid backup name")
+	}
+	backend := backupstorage.ProviderLocal
+	if m.Store != nil {
+		if b, err := m.Store.GetBackupByName(name); err == nil && b != nil && b.StorageBackend != "" {
+			backend = b.StorageBackend
+		}
+	}
+	adapter, err := m.AdapterForBackend(backend)
+	if err != nil {
+		return nil, 0, err
+	}
+	return adapter.Download(ctx, name)
 }
 
 const (
@@ -147,7 +255,7 @@ func (m *Manager) runAutoBackupCycle(ctx context.Context) {
 
 	now := time.Now().UTC()
 	for _, srv := range servers {
-		if !srv.AutoBackupEnabled || srv.Status != "STOPPED" {
+		if !srv.AutoBackupEnabled || (srv.Status != "STOPPED" && srv.Status != "RUNNING") {
 			continue
 		}
 
@@ -503,6 +611,23 @@ func (m *Manager) DeleteBackup(name string) error {
 	if strings.Contains(name, "..") {
 		return fmt.Errorf("invalid backup name")
 	}
+	backend := backupstorage.ProviderLocal
+	if m.Store != nil {
+		if b, err := m.Store.GetBackupByName(name); err == nil && b != nil && b.StorageBackend != "" {
+			backend = b.StorageBackend
+		}
+	}
+	if backend == backupstorage.ProviderS3 {
+		adapter, err := m.AdapterForBackend(backend)
+		if err != nil {
+			return err
+		}
+		if err := adapter.Delete(context.Background(), name); err != nil {
+			return err
+		}
+		return m.Store.DeleteBackup(name)
+	}
+
 	backupPath := filepath.Join(m.BackupsPath, name)
 	if _, err := os.Stat(backupPath); os.IsNotExist(err) {
 		_ = m.Store.DeleteBackup(name)
@@ -560,6 +685,11 @@ func (m *Manager) SyncBackups() error {
 	dbMap := make(map[string]bool)
 	for _, b := range dbBackups {
 		dbMap[b.FileName] = true
+
+		// Do not prune remote S3 backups during local disk sync.
+		if b.StorageBackend == backupstorage.ProviderS3 {
+			continue
+		}
 
 		// Cleanup logic: If DB record exists but file is gone, delete from DB
 		if !fileMap[b.FileName] {
@@ -672,8 +802,79 @@ func (m *Manager) CancelBackup(requestID string) {
 	}
 }
 
+func (m *Manager) isOnlineServer(srv *domain.Server) bool {
+	if srv == nil {
+		return false
+	}
+	if m.IsServerRunning != nil && m.IsServerRunning(srv.ID) {
+		return true
+	}
+	return srv.Status == "RUNNING"
+}
+
+func (m *Manager) prepareOnlineBackup(ctx context.Context, srv *domain.Server) error {
+	if m.PrepareOnlineBackup != nil {
+		return m.PrepareOnlineBackup(ctx, srv)
+	}
+	// Fallback console command quiesce for Minecraft Java when running
+	if (srv.PluginID == "" || srv.PluginID == "minecraft-java") && m.SendCommand != nil {
+		if err := m.SendCommand(srv.ID, "save-off"); err != nil {
+			return fmt.Errorf("send save-off: %w", err)
+		}
+		if err := m.SendCommand(srv.ID, "save-all flush"); err != nil {
+			// Ensure save-on is attempted if save-all flush fails
+			_ = m.SendCommand(srv.ID, "save-on")
+			return fmt.Errorf("send save-all flush: %w", err)
+		}
+		if m.OnlineBackupSettleDelay > 0 {
+			timer := time.NewTimer(m.OnlineBackupSettleDelay)
+			defer timer.Stop()
+			select {
+			case <-ctx.Done():
+				_ = m.SendCommand(srv.ID, "save-on")
+				return ctx.Err()
+			case <-timer.C:
+			}
+		}
+	}
+	return nil
+}
+
+func (m *Manager) finalizeOnlineBackup(ctx context.Context, srv *domain.Server) error {
+	if m.FinalizeOnlineBackup != nil {
+		return m.FinalizeOnlineBackup(ctx, srv)
+	}
+	if (srv.PluginID == "" || srv.PluginID == "minecraft-java") && m.SendCommand != nil {
+		if err := m.SendCommand(srv.ID, "save-on"); err != nil {
+			return fmt.Errorf("send save-on: %w", err)
+		}
+	}
+	return nil
+}
+
 func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName string, userID string, progressChan chan<- domain.ProgressEvent) (backupPath string, resultErr error) {
-	release, err := m.StoppedLease(serverID)
+	var createdBackupName string
+	var createdSize int64
+	var storageBackend string
+	defer func() {
+		if m.OnEvent == nil {
+			return
+		}
+		if resultErr != nil {
+			m.OnEvent(domain.WebhookEventBackupFailed, serverID, map[string]any{
+				"backup_name": backupName,
+				"error":       resultErr.Error(),
+			})
+		} else {
+			m.OnEvent(domain.WebhookEventBackupCompleted, serverID, map[string]any{
+				"backup_name":     createdBackupName,
+				"size":            createdSize,
+				"storage_backend": storageBackend,
+			})
+		}
+	}()
+
+	release, err := m.AcquireBackupLease(serverID)
 	if err != nil {
 		return "", err
 	}
@@ -684,6 +885,20 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 	}
 	if srv == nil {
 		return "", fmt.Errorf("server with ID '%s' not found in database", serverID)
+	}
+
+	isOnline := m.isOnlineServer(srv)
+	if isOnline {
+		if err := m.prepareOnlineBackup(ctx, srv); err != nil {
+			return "", fmt.Errorf("prepare online backup: %w", err)
+		}
+		defer func() {
+			finalizeCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if finErr := m.finalizeOnlineBackup(finalizeCtx, srv); finErr != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("finalize online backup: %w", finErr))
+			}
+		}()
 	}
 
 	selection := BackupSelection{}
@@ -790,6 +1005,9 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 
 	err = filepath.Walk(serverDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
+			if isOnline && os.IsNotExist(err) {
+				return nil
+			}
 			return err
 		}
 
@@ -805,6 +1023,10 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 		}
 
 		if relPath == "." || filepath.ToSlash(relPath) == backupMetadataName {
+			return nil
+		}
+
+		if isOnline && filepath.Base(relPath) == "session.lock" {
 			return nil
 		}
 
@@ -834,6 +1056,9 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 		if !info.IsDir() {
 			file, err := os.Open(path)
 			if err != nil {
+				if isOnline && os.IsNotExist(err) {
+					return nil
+				}
 				return err
 			}
 			_, err = io.Copy(writer, file)
@@ -881,22 +1106,56 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 		return "", err
 	}
 
-	if err := os.Rename(tempBackupFilePath, backupFilePath); err != nil {
-		return "", fmt.Errorf("error renaming temp file: %w", err)
+	adapter, err := m.ActiveStorageAdapter()
+	if err != nil {
+		_ = os.Remove(tempBackupFilePath)
+		return "", fmt.Errorf("backup storage adapter: %w", err)
 	}
 
-	info, _ := os.Stat(backupFilePath)
+	info, err := os.Stat(tempBackupFilePath)
+	if err != nil {
+		_ = os.Remove(tempBackupFilePath)
+		return "", err
+	}
+	createdSize = info.Size()
+	createdBackupName = backupFileName
+	storageBackend = adapter.Provider()
+
+	if adapter.Provider() == backupstorage.ProviderS3 {
+		f, openErr := os.Open(tempBackupFilePath)
+		if openErr != nil {
+			_ = os.Remove(tempBackupFilePath)
+			return "", fmt.Errorf("open temp backup for s3 upload: %w", openErr)
+		}
+		uploadErr := adapter.Upload(ctx, backupFileName, f, info.Size())
+		_ = f.Close()
+		_ = os.Remove(tempBackupFilePath)
+		if uploadErr != nil {
+			return "", fmt.Errorf("upload backup to s3: %w", uploadErr)
+		}
+		backupFilePath = backupFileName
+	} else {
+		if err := os.Rename(tempBackupFilePath, backupFilePath); err != nil {
+			return "", fmt.Errorf("error renaming temp file: %w", err)
+		}
+	}
+
 	backup := &domain.Backup{
-		ID:        uuid.New().String(),
-		Name:      backupFileName,
-		FileName:  backupFileName,
-		ServerID:  serverID,
-		Size:      info.Size(),
-		CreatedAt: time.Now(),
-		CreatedBy: userID,
+		ID:             uuid.New().String(),
+		Name:           backupFileName,
+		FileName:       backupFileName,
+		ServerID:       serverID,
+		Size:           createdSize,
+		StorageBackend: storageBackend,
+		CreatedAt:      time.Now(),
+		CreatedBy:      userID,
 	}
 	if err := m.Store.SaveBackup(backup); err != nil {
-		_ = os.Remove(backupFilePath)
+		if storageBackend == backupstorage.ProviderS3 {
+			_ = adapter.Delete(context.Background(), backupFileName)
+		} else {
+			_ = os.Remove(backupFilePath)
+		}
 		return "", err
 	}
 	if err := m.applyBackupLimit(serverID); err != nil {
@@ -925,7 +1184,34 @@ func (m *Manager) RestoreBackup(backupName string, targetServerID string, newSer
 		return err
 	}
 	defer os.RemoveAll(stage)
-	if err = unarchive(filepath.Join(m.BackupsPath, backupName), stage); err != nil {
+	archivePath := filepath.Join(m.BackupsPath, backupName)
+	if m.Store != nil {
+		if b, bErr := m.Store.GetBackupByName(backupName); bErr == nil && b != nil && b.StorageBackend == backupstorage.ProviderS3 {
+			adapter, aErr := m.AdapterForBackend(backupstorage.ProviderS3)
+			if aErr != nil {
+				return fmt.Errorf("s3 adapter for restore: %w", aErr)
+			}
+			rc, _, dErr := adapter.Download(context.Background(), backupName)
+			if dErr != nil {
+				return fmt.Errorf("download s3 backup for restore: %w", dErr)
+			}
+			tmpArchive, tErr := os.CreateTemp(m.ServersPath, ".restore-s3-*.zip")
+			if tErr != nil {
+				_ = rc.Close()
+				return tErr
+			}
+			tmpPath := tmpArchive.Name()
+			defer os.Remove(tmpPath)
+			_, cErr := io.Copy(tmpArchive, rc)
+			_ = rc.Close()
+			closeErr := tmpArchive.Close()
+			if cErr != nil || closeErr != nil {
+				return errors.Join(cErr, closeErr)
+			}
+			archivePath = tmpPath
+		}
+	}
+	if err = unarchive(archivePath, stage); err != nil {
 		return fmt.Errorf("failed to validate/extract backup: %w", err)
 	}
 	meta, err := readArchiveMetadata(stage)
@@ -1300,6 +1586,24 @@ func (m *Manager) applyBackupLimit(serverID string) error {
 func (m *Manager) deleteBackupFileAndRecord(name string) error {
 	if name == "" {
 		return fmt.Errorf("invalid backup name")
+	}
+
+	backend := backupstorage.ProviderLocal
+	if m.Store != nil {
+		if b, err := m.Store.GetBackupByName(name); err == nil && b != nil && b.StorageBackend != "" {
+			backend = b.StorageBackend
+		}
+	}
+
+	if backend == backupstorage.ProviderS3 {
+		adapter, err := m.AdapterForBackend(backend)
+		if err != nil {
+			return err
+		}
+		if err := adapter.Delete(context.Background(), name); err != nil {
+			return err
+		}
+		return m.Store.DeleteBackup(name)
 	}
 
 	backupPath := filepath.Join(m.BackupsPath, name)

@@ -84,6 +84,27 @@ func (m *Manager) StoppedLease(id string) (func(), error) {
 	return mutex.Unlock, nil
 }
 
+// AcquireBackupLease serializes concurrent backups for the same server without
+// requiring the server to be STOPPED (enabling online/hot backups).
+func (m *Manager) AcquireBackupLease(id string) (func(), error) {
+	if m == nil || m.Store == nil {
+		return nil, errors.New("server assignment state is unavailable")
+	}
+	lock, _ := m.instanceLocks.LoadOrStore(id, &sync.Mutex{})
+	mutex := lock.(*sync.Mutex)
+	mutex.Lock()
+	srv, err := m.Store.GetServerByID(id)
+	if err != nil {
+		mutex.Unlock()
+		return nil, err
+	}
+	if srv == nil {
+		mutex.Unlock()
+		return nil, fmt.Errorf("server with ID '%s' not found in database", id)
+	}
+	return mutex.Unlock, nil
+}
+
 const backupMetadataName = ".naviserver-backup.json"
 
 type archiveMetadata struct {

@@ -3,8 +3,11 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	backupstorage "naviserver/internal/backup/storage"
 	"naviserver/internal/domain"
 	"net/http"
+	"strconv"
 )
 
 type BackupHandler struct {
@@ -89,6 +92,23 @@ func (h *BackupHandler) HandleDownloadBackup(w http.ResponseWriter, r *http.Requ
 			return
 		}
 	}
+	if backup != nil && backup.StorageBackend == backupstorage.ProviderS3 {
+		rc, size, err := h.BackupManager.OpenBackup(r.Context(), name)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		defer rc.Close()
+
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", name))
+		w.Header().Set("Content-Type", "application/zip")
+		if size > 0 {
+			w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+		}
+		_, _ = io.Copy(w, rc)
+		return
+	}
+
 	path, err := h.BackupManager.GetBackupFilePath(name)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)

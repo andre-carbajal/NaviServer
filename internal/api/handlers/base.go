@@ -9,8 +9,10 @@ import (
 	"naviserver/internal/config"
 	"naviserver/internal/domain"
 	"naviserver/internal/runner"
+	"naviserver/internal/scheduler"
 	"naviserver/internal/server"
 	"naviserver/internal/storage"
+	"naviserver/internal/webhooks"
 	"naviserver/internal/ws"
 )
 
@@ -21,6 +23,8 @@ type BaseHandler struct {
 	HubManager    *ws.HubManager
 	BackupManager *backup.Manager
 	AddonsManager *addons.Manager
+	Scheduler     *scheduler.Scheduler
+	Webhooks      *webhooks.Dispatcher
 	Config        *config.Config
 	Audit         *audit.Logger
 }
@@ -48,6 +52,12 @@ func NewBaseHandler(
 		AddonsManager: addonsManager,
 		Config:        cfg,
 		Audit:         auditLogger,
+	}
+}
+
+func (h *BaseHandler) emitWebhook(event, serverID string, data map[string]any) {
+	if h != nil && h.Webhooks != nil {
+		h.Webhooks.Emit(event, serverID, data)
 	}
 }
 

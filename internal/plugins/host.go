@@ -261,6 +261,34 @@ func (h *Host) CallOperation(ctx context.Context, method string, input, result a
 	}
 	return c.Call(ctx, method, input, result)
 }
+
+// PrepareOnlineBackup invokes the optional plugin hook to quiesce a running server before archiving.
+// Returns (result, false, nil) if the plugin does not implement the hook.
+func (h *Host) PrepareOnlineBackup(ctx context.Context, srvCtx sdk.ServerContext) (sdk.OnlineBackupHookResult, bool, error) {
+	return h.callOptionalOnlineBackupHook(ctx, sdk.MethodPrepareOnlineBackup, srvCtx)
+}
+
+// FinalizeOnlineBackup invokes the optional plugin hook to resume a running server after archiving.
+// Returns (result, false, nil) if the plugin does not implement the hook.
+func (h *Host) FinalizeOnlineBackup(ctx context.Context, srvCtx sdk.ServerContext) (sdk.OnlineBackupHookResult, bool, error) {
+	return h.callOptionalOnlineBackupHook(ctx, sdk.MethodFinalizeOnlineBackup, srvCtx)
+}
+
+func (h *Host) callOptionalOnlineBackupHook(ctx context.Context, method string, srvCtx sdk.ServerContext) (sdk.OnlineBackupHookResult, bool, error) {
+	var result sdk.OnlineBackupHookResult
+	err := h.Call(ctx, method, srvCtx, &result)
+	if err != nil {
+		var rpcErr *sdk.RPCError
+		if errors.As(err, &rpcErr) && rpcErr.Code == -32601 {
+			return sdk.OnlineBackupHookResult{}, false, nil
+		}
+		if err.Error() != "" && (bytes.Contains([]byte(err.Error()), []byte("unsupported method")) || bytes.Contains([]byte(err.Error()), []byte("method not found"))) {
+			return sdk.OnlineBackupHookResult{}, false, nil
+		}
+		return sdk.OnlineBackupHookResult{}, false, err
+	}
+	return result, result.Handled || len(result.Commands) > 0, nil
+}
 func (h *Host) Close() error {
 	h.cancel() // Also interrupts a startup/handshake before acquiring its mutex.
 	h.startMu.Lock()

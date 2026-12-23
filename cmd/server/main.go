@@ -25,11 +25,13 @@ import (
 	"naviserver/internal/config"
 	"naviserver/internal/jvm"
 	"naviserver/internal/runner"
+	"naviserver/internal/scheduler"
 	"naviserver/internal/server"
 	"naviserver/internal/singleinstance"
 	"naviserver/internal/storage"
 	"naviserver/internal/updater"
 	"naviserver/internal/upload"
+	"naviserver/internal/webhooks"
 	"naviserver/internal/ws"
 
 	"github.com/emersion/go-autostart"
@@ -293,6 +295,15 @@ func startDaemonService(ctx context.Context) {
 
 	backupManager.StartAutoBackupScheduler(ctx)
 
+	webhookDispatcher := webhooks.NewDispatcher(store)
+	webhookDispatcher.Start(ctx)
+	supervisor.OnEvent = webhookDispatcher.Emit
+	backupManager.OnEvent = webhookDispatcher.Emit
+
+	sched := scheduler.NewScheduler(store, supervisor, backupManager)
+	sched.OnEvent = webhookDispatcher.Emit
+	sched.Start(ctx)
+
 	apiServer := api.NewAPIServer(
 		srvMgr,
 		supervisor,
@@ -303,6 +314,8 @@ func startDaemonService(ctx context.Context) {
 		uploadManager,
 		cfg,
 	)
+	apiServer.Scheduler = sched
+	apiServer.Webhooks = webhookDispatcher
 	listenAddr := net.JoinHostPort(cfg.API.Host, strconv.Itoa(cfg.API.Port))
 
 	httpServer := apiServer.CreateHTTPServer(listenAddr)
@@ -326,8 +339,14 @@ func startDaemonService(ctx context.Context) {
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		log.Printf("HTTP Shutdown error: %v", err)
 	}
+	if err := sched.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Scheduler shutdown error: %v", err)
+	}
 	if err := supervisor.Shutdown(context.Background()); err != nil {
 		log.Printf("Server shutdown error: %v", err)
+	}
+	if err := webhookDispatcher.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Webhook dispatcher shutdown error: %v", err)
 	}
 
 	log.Println("Daemon stopped cleanly.")
