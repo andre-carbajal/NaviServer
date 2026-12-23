@@ -110,13 +110,14 @@ Generated from [`router.go`](../../internal/api/router.go). SPA fallback `/` is 
 | `GET /users` | Admin | [`HandleListUsers`](../../internal/api/handlers/users.go) |
 | `POST /users` | Admin | [`HandleCreateUser`](../../internal/api/handlers/users.go) |
 | `PUT /users/permissions` | Admin | [`HandleUpdatePermissions`](../../internal/api/handlers/users.go) |
+| `PUT /users/{id}/permissions` | Admin | [`HandleUpdatePermissions`](../../internal/api/handlers/users.go) |
 | `GET /users/{id}/permissions` | Admin | [`HandleGetPermissions`](../../internal/api/handlers/users.go) |
 | `DELETE /users/{id}` | Admin | [`HandleDeleteUser`](../../internal/api/handlers/users.go) |
 | `PUT /users/{id}/password` | Authenticated | [`HandleUpdatePassword`](../../internal/api/handlers/users.go) |
 | `POST /public-links` | Authenticated | [`HandleCreatePublicLink`](../../internal/api/handlers/links.go) |
 | `GET /servers/{id}/public-link` | Authenticated | [`HandleGetPublicLink`](../../internal/api/handlers/links.go) |
 
-The route table covers 98 registered method/path pairs (86 baseline routes plus 12 Fase 1 security/audit routes). The SPA fallback is separate. CORS middleware responds to OPTIONS with 200, advertises GET/POST/PUT/OPTIONS/DELETE, credentials and Content-Type/Content-Range/Authorization/X-Requested-With headers; it does not itself grant authorization.
+The route table covers 99 registered method/path pairs (86 baseline routes plus 13 Fase 1 security/RBAC/audit routes). The SPA fallback is separate. CORS middleware responds to OPTIONS with 200, advertises GET/POST/PUT/OPTIONS/DELETE, credentials and Content-Type/Content-Range/Authorization/X-Requested-With headers; it does not itself grant authorization.
 
 ## Inputs declared by handlers
 
@@ -185,12 +186,12 @@ This extraction lists JSON-tagged request fields, query keys and multipart form 
   - `DELETE /auth/api-keys/{id}` -> revokes the key.
   - Requests using `Authorization: Bearer nvs_...` are authorized against both the key's `scopes` and the owning user's RBAC permissions; insufficient scope or permission returns `403`.
 - **Granular RBAC**:
-  - `GET /users/{id}/permissions` and `PUT /users/permissions` expose `permissions: string[]` using the 11 canonical keys (`console.read`, `console.write`, `power.control`, `files.read`, `files.write`, `backups.read`, `backups.manage`, `addons.manage`, `settings.edit`, `schedules.manage`, `links.manage`) while keeping legacy `canViewConsole` / `canControlPower` synchronized.
+  - `GET /users/{id}/permissions`, `PUT /users/permissions`, and `PUT /users/{id}/permissions` expose `permissions: string[]` using the 11 canonical keys (`console.read`, `console.write`, `power.control`, `files.read`, `files.write`, `backups.read`, `backups.manage`, `addons.manage`, `settings.edit`, `schedules.manage`, `links.manage`) while keeping legacy `canViewConsole` / `canControlPower` synchronized.
 - **Rate limiting**:
   - `POST /auth/login`, `POST /auth/setup`, `POST /auth/2fa/verify`, `GET /public-links/{token}`, and `POST /public-links/{token}/access` return `429 Too Many Requests` with `Retry-After` (seconds) when the in-memory limit is exceeded.
 - **Audit / Activity logs**:
-  - `GET /audit-logs?limit=&offset=&action=&actor=&server_id=` (admin only; non-admin receives `403`) returns persisted `ActivityLog` entries.
-  - `GET /servers/{id}/audit-logs?limit=&offset=&action=` (admin or user with `console.read` / `settings.edit` on `{id}`) returns server-scoped `ActivityLog` entries.
+  - `GET /audit-logs?limit=&offset=&action=&actor=&server_id=` (admin only; non-admin receives `403`) returns `{ "logs": ActivityLog[], "total": int, "limit": int, "offset": int }`.
+  - `GET /servers/{id}/audit-logs?limit=&offset=&action=` (admin or user with `console.read` / `settings.edit` on `{id}`) returns `{ "logs": ActivityLog[], "total": int, "limit": int, "offset": int }`.
 
 ### Provisioning and lifecycle
 
@@ -456,10 +457,11 @@ Source: [user.go](../../internal/domain/user.go).
 
 ```go
 type User struct {
-	ID       string `json:"id"`
-	Username string `json:"username"`
-	Password string `json:"-"`
-	Role     string `json:"role"`
+	ID          string `json:"id"`
+	Username    string `json:"username"`
+	Password    string `json:"-"`
+	Role        string `json:"role"`
+	TOTPEnabled bool   `json:"totp_enabled"`
 }
 ```
 
@@ -514,16 +516,16 @@ Source: `internal/audit/`.
 
 ```go
 type ActivityLog struct {
-	ID            string    `json:"id"`
-	Timestamp     time.Time `json:"timestamp"`
-	ActorUserID   string    `json:"actor_user_id"`
-	ActorUsername string    `json:"actor_username"`
-	ActorIP       string    `json:"actor_ip"`
-	Action        string    `json:"action"`
-	ResourceType  string    `json:"resource_type"`
-	ResourceID    string    `json:"resource_id"`
-	ServerID      string    `json:"server_id,omitempty"`
-	Metadata      string    `json:"metadata,omitempty"`
+	ID            string         `json:"id"`
+	Timestamp     time.Time      `json:"timestamp"`
+	ActorUserID   string         `json:"actor_user_id"`
+	ActorUsername string         `json:"actor_username"`
+	ActorIP       string         `json:"actor_ip"`
+	Action        string         `json:"action"`
+	ResourceType  string         `json:"resource_type"`
+	ResourceID    string         `json:"resource_id"`
+	ServerID      string         `json:"server_id,omitempty"`
+	Metadata      map[string]any `json:"metadata,omitempty"`
 }
 ```
 
