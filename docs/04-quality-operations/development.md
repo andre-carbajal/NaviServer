@@ -85,6 +85,16 @@ When modifying cron schedules, online/S3 backups, plugin backup hooks, or webhoo
 - **Webhooks dispatcher (`internal/webhooks`, `internal/api/handlers`)**: verify HMAC-SHA256 `X-NaviServer-Signature-256` signing and `X-NaviServer-Event` headers on `json` payloads, Discord Embed formatting on `discord` payloads, bounded retries (max 3 attempts with backoff on network/`5xx`, no infinite retry loops), delivery history recording (`WebhookDelivery`), secret redaction/preservation (`has_secret`), and RBAC (`admin` for `/webhooks*`, `settings.edit` or `admin` for `/servers/{id}/webhooks*`).
 - **Frontend Fase 2 flows (`web/`)**: run `cd web && npm test && npm run build && npm run lint` to verify Vitest coverage for `SchedulesPanel.tsx`, `WebhooksPanel.tsx`, and S3 Backup Storage settings in `Settings.tsx`.
 
+### SFTP, SSH keys, and tunnel security test expectations (Fase 4)
+
+When modifying user SSH keys, the embedded SFTP server, or pluggable tunnel providers, verify all of the following test suites pass (`go vet ./...` and `go test -count=1 -race ./internal/sftp/... ./internal/tunnel/... ./internal/api/... ./internal/storage/... ./internal/domain/...`):
+
+- **User SSH keys (`internal/storage`, `internal/api/handlers`)**: verify `ssh.ParseAuthorizedKey` validation (rejecting malformed keys with `400` and duplicates with `409`), SHA-256 `fingerprint` computation, strict ownership isolation (a user cannot delete another user's SSH key), `last_used_at` updates on SFTP key login, and `ActivityLog` entries (`ssh_key.create`, `ssh_key.delete`).
+- **Embedded SFTP chroot & symlink escape prevention (`internal/sftp`)**: run real loopback SSH+SFTP client tests (`golang.org/x/crypto/ssh` + `github.com/pkg/sftp`) confirming that lexical traversal (`../../etc/passwd`) **and** symlinks inside the server directory pointing outside `serverRoot` are blocked via `filepath.Clean` + `filepath.EvalSymlinks`.
+- **SFTP RBAC & non-SFTP subsystem rejection (`internal/sftp`)**: confirm read-only users (`files.read` only) can list/read files but are denied on write, mkdir, rename, delete, and setstat; confirm read-write users (`files.write` or `admin`) succeed; confirm users without `files.read` are denied login; confirm interactive `shell`, `exec`, and `tcpip-forward` (port forwarding) requests are rejected while only the `sftp` subsystem is permitted; confirm audit logs (`sftp.login`, `sftp.login_failed`, `sftp.file_write`, `sftp.file_delete`, `sftp.file_rename`) are recorded.
+- **Pluggable tunnels lifecycle & secret redaction (`internal/tunnel`, `internal/api/handlers`)**: verify provider command construction (`cloudflared`, `playit`, `frp`), live `public_address` parsing from stdout/stderr, bounded 200-line log ring buffer, start/stop/delete lifecycle with mock command runners, `tunnel_address` inclusion on `GET /public-links/{token}` when a server tunnel is running, RBAC (`admin` on `/tunnels*`, `admin` or `console.read`/`settings.edit` on `/servers/{id}/tunnels`), and secret redaction (`GET` returns `has_secret` only and never leaks raw `secret`; `PUT` preserves existing `secret` when omitted/empty).
+- **Frontend Fase 4 flows (`web/`)**: run `cd web && npm test && npm run build && npm run lint` to verify Vitest coverage for SSH keys in `Security.test.tsx`, SFTP settings & File Explorer connection info, `TunnelsPanel.test.tsx`, and `tunnel_address` in `PublicServer.tsx`.
+
 For packaged local output, [`build.sh`](../../build.sh) builds web/server/CLI and places the frontend in `dist/web_dist`. **It deletes `dist` first** and may create native packages; do not use it to diagnose one frontend change. A standalone `npm run build` writes `web/dist`, whereas the daemon locates `web_dist` next to the executable, in macOS Resources, or relative to the working directory. `go run` does not automatically serve `web/dist`; use Vite during development.
 
 ## Where to change behavior
@@ -98,6 +108,8 @@ For packaged local output, [`build.sh`](../../build.sh) builds web/server/CLI an
 | Persistence | `internal/storage`, `internal/domain` | Schema compatibility and full-data restore |
 | Backups/uploads/add-ons | `internal/backup` (`internal/backup/storage`), `internal/upload`, `internal/addons` | Unit tests (including online quiesce & S3 `httptest` mocks) plus actual archive/transfer/provider |
 | Schedules & webhooks | `internal/scheduler`, `internal/webhooks`, `internal/api/handlers` | Cron/chain, HMAC/Discord, retry, and RBAC unit/handler tests |
+| Embedded SFTP & SSH keys | `internal/sftp`, `internal/storage/ssh_keys.go`, `internal/api/handlers/ssh_keys.go` | Loopback SSH+SFTP chroot, symlink escape, RBAC, non-SFTP rejection, and key ownership tests |
+| Pluggable tunnel providers | `internal/tunnel`, `internal/storage/tunnels.go`, `internal/api/handlers/tunnels.go` | Provider CLI args, URL parsing, secret redaction, lifecycle, and RBAC tests |
 | Browser UI | `web/src/pages`, components, contexts, hooks, services | Component tests, build and browser flow |
 | CLI | `cmd/cli`, `internal/cli/cmd`, `pkg/sdk` | Non-interactive SDK/API client |
 

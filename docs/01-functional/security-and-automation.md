@@ -2,11 +2,13 @@
 
 ## Status and scope
 
-This document specifies **NaviServer v3 Fase 1 (Security, Granular RBAC, 2FA/TOTP, Rate Limiting, Personal API Keys, Session Revocation, and Audit Logs)** and **NaviServer v3 Fase 2 (Cron/Schedules Engine, Online Backups + S3-Compatible Storage Adapter, and Webhooks Dispatcher)** — both implemented in v3 — and outlines the **planned Fase 3–5 roadmap** for execution/access expansion and ecosystem polish.
+This document specifies **NaviServer v3 Fase 1 (Security, Granular RBAC, 2FA/TOTP, Rate Limiting, Personal API Keys, Session Revocation, and Audit Logs)**, **NaviServer v3 Fase 2 (Cron/Schedules Engine, Online Backups + S3-Compatible Storage Adapter, and Webhooks Dispatcher)**, and **NaviServer v3 Fase 4 (User SSH Keys, Embedded SFTP Server, and Pluggable Tunnel Providers)** — all implemented in v3 — and outlines the **deferred Fase 3** and **planned Fase 5 / ecosystem roadmap**.
 
 - **Fase 1** items below describe implemented v3 security capabilities backed by [ADR-005](../02-architecture/adr/005-security-rbac-and-audit.md) and [technical contracts](../02-architecture/contracts.md).
 - **Fase 2** items below describe implemented v3 automation, off-host backup, and webhook capabilities backed by [ADR-006](../02-architecture/adr/006-scheduler-webhooks-and-backup-adapters.md), [plugin architecture](../02-architecture/plugins.md), and [technical contracts](../02-architecture/contracts.md).
-- **Fase 3–5** items describe planned architectural direction and are **not yet implemented**; they do not imply runtime availability or delivery dates.
+- **Fase 3** (rootless Podman/Docker container execution and G-03 certification) is **deferred / on hold** by project decision and is **not implemented**.
+- **Fase 4** items below describe implemented v3 remote-access and file-transfer capabilities backed by [ADR-007](../02-architecture/adr/007-embedded-sftp-and-tunnel-providers.md) and [technical contracts](../02-architecture/contracts.md).
+- **Fase 5 & ecosystem polish** items describe planned architectural direction and are **not yet implemented**; they do not imply runtime availability or delivery dates.
 
 ---
 
@@ -177,21 +179,67 @@ NaviServer dispatches asynchronous outbound webhook notifications for operationa
 
 ---
 
-## Planned Roadmap — Fases 3 to 5 (PROPOSED)
+## Fase 4 — User SSH keys, embedded SFTP server, and pluggable tunnel providers
 
-The following phases build on the Fase 1 (security/RBAC/audit) and Fase 2 (schedules/online+S3 backups/webhooks) foundations. None of Fases 3–5 are implemented yet.
+> [!NOTE]
+> **Fase 3 (Container Execution — Podman/Docker)** is **deferred / on hold** by project decision. Fase 4 was implemented directly on top of Fase 1 and Fase 2.
 
-| Phase | Focus | Planned capabilities | Primary dependencies |
+### 1. User SSH Keys (`UserSSHKey`)
+
+- Authenticated users can register and manage their own OpenSSH public keys (e.g., `ssh-ed25519`, `ssh-rsa`) for passwordless SFTP authentication via the **Security** page or `/auth/ssh-keys`:
+  - `GET /auth/ssh-keys` — lists the current user's keys (`id`, `user_id`, `name`, `public_key`, `fingerprint`, `last_used_at`, `created_at`).
+  - `POST /auth/ssh-keys` `{ name, public_key }` — parses and validates the key via `ssh.ParseAuthorizedKey`, computes its SHA-256 `fingerprint`, rejects invalid (`400`) or duplicate (`409`) keys, and returns `201`.
+  - `DELETE /auth/ssh-keys/{id}` — deletes a key owned by the authenticated user (ownership isolation prevents deleting another user's key).
+- Key creation and deletion are recorded in `ActivityLog` (`ssh_key.create`, `ssh_key.delete`).
+
+### 2. Embedded SFTP Server
+
+- NaviServer embeds a pure-Go SSH/SFTP-only server (`golang.org/x/crypto/ssh` + `github.com/pkg/sftp`, disabled by default) persisted with an auto-generated Ed25519 host key at `<configDir>/.naviserver_sftp_host_key` (`0600` permissions).
+- **Connection & authentication**:
+  - Clients connect using username `<username>.<serverId>` on the configured SFTP port (default `2022`) and authenticate with either their NaviServer account password (bcrypt) or a registered `UserSSHKey` (which updates `last_used_at`).
+  - **SFTP-only subsystem**: Interactive shell, `exec`, and TCP port-forwarding (`tcpip-forward`) channels are explicitly rejected.
+- **RBAC & strict chroot**:
+  - Connecting requires `admin` or `files.read` on `<serverId>`.
+  - Write operations (upload/edit, `mkdir`, `rename`, `remove`, `setstat`) require `admin` or `files.write` on `<serverId>`; read-only users receive permission denied.
+  - Virtual `/` maps strictly to the server's directory; `filepath.Clean` + `filepath.EvalSymlinks` blocks both `..` path traversal and symlinks pointing outside the server root.
+- **Configuration & client info**:
+  - Administrators configure SFTP live via `GET /settings/sftp` and `PUT /settings/sftp` (`enabled`, `bind_address`, `port`, live `running` state, and `host_fingerprint`), with optional environment overrides (`NAVISERVER_SFTP_ENABLED`, `NAVISERVER_SFTP_PORT`, `NAVISERVER_SFTP_BIND_ADDRESS`).
+  - Authorized operators (`admin` or `files.read`) retrieve ready-to-copy connection details (host, port, `<username>.<serverId>`, `can_write`, `host_fingerprint`) via `GET /servers/{id}/sftp-info` and the File Explorer **SFTP Connection** panel.
+- **Audit trail**: SFTP logins, failed logins, file writes/deletes/renames, and SFTP settings updates emit `ActivityLog` entries (`sftp.login`, `sftp.login_failed`, `sftp.file_write`, `sftp.file_delete`, `sftp.file_rename`).
+
+### 3. Pluggable Tunnel Providers (`cloudflared`, `playit`, `frp`)
+
+- Administrators can configure and supervise external tunnel processes through a pluggable `Provider` manager (`internal/tunnel/`) supporting **`cloudflared`** (Cloudflare Tunnel), **`playit`** (Playit.gg), and **`frp`** (`frpc`) without hard-coding a single third-party SaaS.
+- **Panel & server tunnels**: A `Tunnel` may target either the NaviServer HTTP panel (`server_id` empty) or a specific game server (`server_id` set), specifying `local_port`, optional `binary_path`, `hostname`, extra `args`, `enabled`, `auto_start`, and write-only `secret`.
+- **Supervision, logs & public links**:
+  - Managed via `/tunnels*` (`admin` only: CRUD, `/start`, `/stop`, `/logs` returning the bounded 200-line ring buffer) and `GET /servers/{id}/tunnels` (`admin` or `console.read` / `settings.edit`).
+  - Parses live `public_address` from provider output (e.g., `https://*.trycloudflare.com`, configured hostname, or Playit.gg address). When a server has a running tunnel with a `public_address`, `GET /public-links/{token}` includes it as optional `tunnel_address`.
+  - **Secret handling**: `GET` responses expose `has_secret: bool` and **never** return the raw `secret`; omitting or leaving `secret` empty on `PUT` preserves the stored secret.
+  - All tunnel CRUD and start/stop actions are recorded in `ActivityLog`, and running tunnels are stopped cleanly on daemon shutdown.
+
+### Fase 4 functional requirements
+
+| ID | Requirement | Status | Verification |
 |---|---|---|---|
-| **Fase 3** | Execution & Access Expansion | Rootless Podman container executor completion and runtime certification (G-03 gate from [game platform](../02-architecture/game-platform.md)), embedded SFTP server bound to `files.read`/`files.write` RBAC and personal credentials, and optional managed tunnels for NAT/remote access without exposing raw LAN ports. | Fase 1 RBAC & API keys, G-03 container gate |
-| **Fase 4** | Ecosystem & Polish | Machine-readable OpenAPI 3.x specification generated/verified against `contracts.md`, full UI internationalization (`i18n`), and `naviserver-cli` parity for API keys, sessions, 2FA, audit logs, schedules, and webhooks. | Stable v3 HTTP contracts |
-| **Fase 5** | Scale & Hardening | Optional S3 multipart uploads for multi-gigabyte archives, audit/delivery log retention pruning policies, and envelope encryption / external secret-store integration for secrets at rest in `manager.db`. | Fase 1 & Fase 2 persistence models |
+| RF-210 | Support per-user OpenSSH public key registration (`GET/POST /auth/ssh-keys`, `DELETE /auth/ssh-keys/{id}`) with `ssh.ParseAuthorizedKey` validation, SHA-256 fingerprint, ownership isolation, `last_used_at` tracking, and audit logging. | Implemented (v3 Fase 4) | Go SSH key CRUD/ownership tests; Vitest `Security.test.tsx` SSH keys tests |
+| RF-211 | Provide an embedded SFTP-only server (`<username>.<serverId>`, password & SSH key auth, persisted Ed25519 host key, live `/settings/sftp` & `/servers/{id}/sftp-info`) enforcing `files.read`/`files.write` RBAC, rejecting shell/exec/port-forwarding, and blocking `..` and symlink escapes outside the server directory. | Implemented (v3 Fase 4) | Real loopback Go SSH+SFTP security/RBAC/chroot/symlink tests; Vitest SFTP settings & FileExplorer info tests |
+| RF-212 | Supervise pluggable tunnel providers (`cloudflared`, `playit`, `frp`) via `/tunnels*` and `/servers/{id}/tunnels` with bounded 200-line logs, live `public_address` parsing, optional `tunnel_address` on public links, `auto_start`, and write-only secret redaction (`has_secret`). | Implemented (v3 Fase 4) | Go tunnel provider/manager/handler/redaction tests; Vitest `TunnelsPanel.test.tsx` & `PublicServer` tests |
+
+---
+
+## Deferred & Planned Roadmap
+
+| Phase | Focus | Status | Capabilities / Notes | Primary dependencies |
+|---|---|---|---|---|
+| **Fase 3** | Container Execution | **Deferred / On Hold** | Rootless Podman/Docker container executor completion and runtime certification (G-03 gate from [game platform](../02-architecture/game-platform.md)). Placed on hold by project decision; not implemented. | G-03 container gate |
+| **Fase 5** | Scale, Hardening & Ecosystem Polish | **Planned (Not Implemented)** | Machine-readable OpenAPI 3.x specification generated/verified against `contracts.md`, full UI internationalization (`i18n`), `naviserver-cli` parity for v3 APIs (API keys, sessions, 2FA, SSH keys, audit logs, schedules, webhooks, SFTP, tunnels), S3 multipart uploads for multi-gigabyte archives, audit/delivery log retention pruning, and envelope encryption / external secret-store integration for secrets at rest in `manager.db`. | Stable v3 HTTP contracts & persistence models |
 
 ## Related documentation
 
 - [ADR-005 — Security, RBAC, and audit trail](../02-architecture/adr/005-security-rbac-and-audit.md)
 - [ADR-006 — Scheduler, online/S3 backups, and webhooks](../02-architecture/adr/006-scheduler-webhooks-and-backup-adapters.md)
-- [Technical contracts — Auth, 2FA, Sessions, API Keys, RBAC, Audit Logs, Schedules, Backups, Webhooks](../02-architecture/contracts.md)
+- [ADR-007 — Embedded SFTP server, user SSH keys, and pluggable tunnel providers](../02-architecture/adr/007-embedded-sftp-and-tunnel-providers.md)
+- [Technical contracts — Auth, 2FA, Sessions, API Keys, SSH Keys, RBAC, Audit Logs, Schedules, Backups, Webhooks, SFTP, Tunnels](../02-architecture/contracts.md)
 - [Plugin architecture — Online backup quiesce hooks](../02-architecture/plugins.md)
 - [Functionality baseline](index.md)
 - [Development and testing guide](../04-quality-operations/development.md)
