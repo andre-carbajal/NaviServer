@@ -66,6 +66,7 @@ require (
 	github.com/andre-carbajal/NaviServer/plugin-sdk v0.0.0
 	github.com/pkg/sftp v1.13.13
 	golang.org/x/sys v0.51.0
+	gopkg.in/yaml.v3 v3.0.1
 )
 
 replace github.com/andre-carbajal/NaviServer/plugin-sdk => ./plugin-sdk

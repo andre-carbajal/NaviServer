@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	openapispec "naviserver/api"
 	"naviserver/internal/addons"
 	"naviserver/internal/api/handlers"
 	"naviserver/internal/backup"
@@ -68,6 +69,16 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
+	mux.HandleFunc("GET /api/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(openapispec.OpenAPISpec)
+	})
+	mux.HandleFunc("GET /api/docs", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(openAPIDocsHTML))
 	})
 
 	ex, err := os.Executable()
@@ -160,6 +171,7 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	}
 
 	pluginHandler := &handlers.PluginHandler{BaseHandler: baseHandler}
+	recipesHandler := &handlers.RecipesHandler{BaseHandler: baseHandler}
 	for _, route := range []string{"POST /plugins", "DELETE /plugins/{id}", "POST /plugins/{id}/update", "PUT /plugins/{id}/policy", "GET /plugins/github-credentials", "PUT /plugins/github-credentials", "DELETE /plugins/github-credentials"} {
 		mux.Handle(route, protect(pluginHandler.Management, "admin"))
 	}
@@ -176,6 +188,7 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("GET /server-types", protect(pluginHandler.Types, ""))
 	mux.Handle("GET /recipes", protect(pluginHandler.Recipes, "admin"))
 	mux.Handle("POST /recipes", protect(pluginHandler.Recipes, "admin"))
+	mux.Handle("POST /recipes/import-egg", protect(recipesHandler.HandleImportEgg, "admin"))
 	mux.Handle("GET /recipes/{id}/{version}/terms", protect(pluginHandler.RecipeTerms, "admin"))
 	mux.Handle("GET /plugin-contributions", protect(pluginHandler.Contributions, ""))
 	mux.Handle("POST /plugin-servers", protect(pluginHandler.Provision, "admin"))
@@ -229,6 +242,7 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 		getServerAPI.ServeHTTP(w, r)
 	})
 	mux.Handle("GET /servers/{id}/stats", protect(serverHandler.HandleGetServerStats, ""))
+	mux.Handle("GET /servers/{id}/stats/history", protect(serverHandler.HandleGetServerStatsHistory, ""))
 	mux.Handle("GET /servers/{id}/settings", protect(serverHandler.HandleGetServerSettings, ""))
 	mux.Handle("PUT /servers/{id}/settings", protect(serverHandler.HandleUpdateServerSettings, ""))
 	mux.Handle("PUT /servers/{id}/auto-backup", protect(serverHandler.HandleUpdateServerAutoBackup, ""))

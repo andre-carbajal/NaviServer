@@ -161,3 +161,154 @@ type Permission struct {
 	CanViewConsole  bool   `json:"canViewConsole"`
 	CanControlPower bool   `json:"canControlPower"`
 }
+
+type AuditLog struct {
+	ID            string         `json:"id"`
+	Timestamp     time.Time      `json:"timestamp"`
+	ActorUserID   string         `json:"actor_user_id"`
+	ActorUsername string         `json:"actor_username"`
+	ActorIP       string         `json:"actor_ip"`
+	Action        string         `json:"action"`
+	ResourceType  string         `json:"resource_type"`
+	ResourceID    string         `json:"resource_id"`
+	ServerID      string         `json:"server_id"`
+	Metadata      map[string]any `json:"metadata,omitempty"`
+}
+
+type AuditLogFilter struct {
+	Limit    int
+	Offset   int
+	Action   string
+	Actor    string
+	ServerID string
+}
+
+type AuditLogListResponse struct {
+	Logs   []AuditLog `json:"logs"`
+	Total  int64      `json:"total"`
+	Limit  int        `json:"limit"`
+	Offset int        `json:"offset"`
+}
+
+type ScheduleTask struct {
+	ID                string `json:"id"`
+	ScheduleID        string `json:"schedule_id"`
+	SequenceOrder     int    `json:"sequence_order"`
+	Action            string `json:"action"`
+	Payload           string `json:"payload"`
+	ContinueOnFailure bool   `json:"continue_on_failure"`
+}
+
+type Schedule struct {
+	ID             string         `json:"id"`
+	ServerID       string         `json:"server_id"`
+	Name           string         `json:"name"`
+	CronExpression string         `json:"cron_expression"`
+	Enabled        bool           `json:"enabled"`
+	OnlyWhenOnline bool           `json:"only_when_online"`
+	LastRunAt      *time.Time     `json:"last_run_at"`
+	NextRunAt      *time.Time     `json:"next_run_at"`
+	LastStatus     string         `json:"last_status"`
+	Tasks          []ScheduleTask `json:"tasks"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+}
+
+type ScheduleTaskRequest struct {
+	ID                string `json:"id,omitempty"`
+	SequenceOrder     int    `json:"sequence_order"`
+	Action            string `json:"action"`
+	Payload           string `json:"payload"`
+	ContinueOnFailure bool   `json:"continue_on_failure"`
+}
+
+type CreateScheduleRequest struct {
+	Name           string                `json:"name"`
+	CronExpression string                `json:"cron_expression"`
+	Enabled        *bool                 `json:"enabled,omitempty"`
+	OnlyWhenOnline bool                  `json:"only_when_online"`
+	Tasks          []ScheduleTaskRequest `json:"tasks"`
+}
+
+type ScheduleRun struct {
+	ID            string     `json:"id"`
+	ScheduleID    string     `json:"schedule_id"`
+	ServerID      string     `json:"server_id"`
+	Status        string     `json:"status"`
+	Trigger       string     `json:"trigger"`
+	StartedAt     time.Time  `json:"started_at"`
+	FinishedAt    *time.Time `json:"finished_at"`
+	ErrorMessage  string     `json:"error_message"`
+	TasksExecuted int        `json:"tasks_executed"`
+}
+
+type Webhook struct {
+	ID        string    `json:"id"`
+	ServerID  *string   `json:"server_id"`
+	Name      string    `json:"name"`
+	URL       string    `json:"url"`
+	Format    string    `json:"format"`
+	Events    []string  `json:"events"`
+	Enabled   bool      `json:"enabled"`
+	HasSecret bool      `json:"has_secret"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type CreateWebhookRequest struct {
+	Name    string   `json:"name"`
+	URL     string   `json:"url"`
+	Format  string   `json:"format,omitempty"`
+	Events  []string `json:"events"`
+	Enabled *bool    `json:"enabled,omitempty"`
+	Secret  *string  `json:"secret,omitempty"`
+}
+
+type WebhookDelivery struct {
+	ID           string    `json:"id"`
+	WebhookID    string    `json:"webhook_id"`
+	Event        string    `json:"event"`
+	StatusCode   int       `json:"status_code"`
+	Success      bool      `json:"success"`
+	Attempts     int       `json:"attempts"`
+	ErrorMessage string    `json:"error_message"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+type Tunnel struct {
+	ID         string    `json:"id"`
+	Name       string    `json:"name"`
+	Provider   string    `json:"provider"`
+	ServerID   *string   `json:"server_id"`
+	BinaryPath string    `json:"binary_path"`
+	LocalPort  int       `json:"local_port"`
+	Hostname   string    `json:"hostname"`
+	Args       []string  `json:"args"`
+	Enabled    bool      `json:"enabled"`
+	AutoStart  bool      `json:"auto_start"`
+	HasSecret  bool      `json:"has_secret"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+type TunnelView struct {
+	Tunnel
+	Status        string     `json:"status"`
+	PublicAddress string     `json:"public_address"`
+	LastError     string     `json:"last_error"`
+	StartedAt     *time.Time `json:"started_at,omitempty"`
+}
+
+type SFTPStatus struct {
+	Enabled         bool   `json:"enabled"`
+	BindAddress     string `json:"bind_address"`
+	Port            int    `json:"port"`
+	Running         bool   `json:"running"`
+	HostFingerprint string `json:"host_fingerprint"`
+}
+
+type EggImportResult struct {
+	Recipe          map[string]any `json:"recipe"`
+	Warnings        []string       `json:"warnings"`
+	ConvertedFields []string       `json:"converted_fields"`
+}

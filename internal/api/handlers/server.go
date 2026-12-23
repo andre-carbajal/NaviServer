@@ -646,6 +646,9 @@ func (h *ServerHandler) HandleDeleteServer(w http.ResponseWriter, r *http.Reques
 	if h.HubManager != nil {
 		h.HubManager.RemoveHub(id)
 	}
+	if h.Supervisor != nil {
+		h.Supervisor.ClearServerStatsHistory(id)
+	}
 
 	h.recordAudit(r, "server.delete", "server", id, id, map[string]any{
 		"name": srv.Name,
@@ -809,6 +812,29 @@ func (h *ServerHandler) HandleGetServerStats(w http.ResponseWriter, r *http.Requ
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(stats)
+}
+
+func (h *ServerHandler) HandleGetServerStatsHistory(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "Missing ID", http.StatusBadRequest)
+		return
+	}
+
+	if !h.hasAnyPermission(r, id, domain.PermConsoleRead, domain.PermPowerControl) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
+	samples := []domain.ServerStatsSample{}
+	if h.Supervisor != nil {
+		samples = h.Supervisor.GetServerStatsHistory(id)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"samples": samples,
+	})
 }
 
 func (h *ServerHandler) HandleGetAllServerStats(w http.ResponseWriter, r *http.Request) {

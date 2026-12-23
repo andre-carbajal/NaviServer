@@ -67,3 +67,12 @@ type Player struct {
 	Name string `json:"name"`
 	ID   string `json:"id"`
 }
+
+type ServerStatsSample struct {
+	Timestamp     time.Time `json:"timestamp"`
+	CPUPercent    float64   `json:"cpu_percent"`
+	MemoryBytes   uint64    `json:"memory_bytes"`
+	DiskBytes     uint64    `json:"disk_bytes"`
+	PlayersOnline int       `json:"players_online"`
+	PlayersMax    int       `json:"players_max"`
+}

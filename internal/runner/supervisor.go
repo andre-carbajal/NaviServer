@@ -42,6 +42,48 @@ type Supervisor struct {
 	OnEvent              func(event, serverID string, data map[string]any)
 	processes            map[string]*ActiveProcess
 	mu                   sync.Mutex
+	statsHistory         map[string]*statsRingBuffer
+	statsMu              sync.RWMutex
+}
+
+const StatsHistoryCapacity = 120
+
+type statsRingBuffer struct {
+	samples []domain.ServerStatsSample
+	head    int
+	count   int
+	cap     int
+}
+
+func newStatsRingBuffer(capacity int) *statsRingBuffer {
+	if capacity <= 0 {
+		capacity = StatsHistoryCapacity
+	}
+	return &statsRingBuffer{
+		samples: make([]domain.ServerStatsSample, capacity),
+		cap:     capacity,
+	}
+}
+
+func (b *statsRingBuffer) add(sample domain.ServerStatsSample) {
+	if b.count < b.cap {
+		b.samples[(b.head+b.count)%b.cap] = sample
+		b.count++
+		return
+	}
+	b.samples[b.head] = sample
+	b.head = (b.head + 1) % b.cap
+}
+
+func (b *statsRingBuffer) list() []domain.ServerStatsSample {
+	if b == nil || b.count == 0 {
+		return []domain.ServerStatsSample{}
+	}
+	out := make([]domain.ServerStatsSample, b.count)
+	for i := 0; i < b.count; i++ {
+		out[i] = b.samples[(b.head+i)%b.cap]
+	}
+	return out
 }
 
 type ActiveProcess struct {
@@ -65,12 +107,73 @@ const (
 
 func NewSupervisor(store *storage.GormStore, jvm *jvm.Manager, hubManager *ws.HubManager, serversPath string) *Supervisor {
 	return &Supervisor{
-		Store:       store,
-		JVM:         jvm,
-		HubManager:  hubManager,
-		ServersPath: serversPath,
-		processes:   make(map[string]*ActiveProcess),
+		Store:        store,
+		JVM:          jvm,
+		HubManager:   hubManager,
+		ServersPath:  serversPath,
+		processes:    make(map[string]*ActiveProcess),
+		statsHistory: make(map[string]*statsRingBuffer),
 	}
+}
+
+func (s *Supervisor) RecordStatsSample(serverID string, sample domain.ServerStatsSample) {
+	if s == nil || serverID == "" {
+		return
+	}
+	if sample.Timestamp.IsZero() {
+		sample.Timestamp = time.Now().UTC()
+	}
+	s.statsMu.Lock()
+	defer s.statsMu.Unlock()
+	if s.statsHistory == nil {
+		s.statsHistory = make(map[string]*statsRingBuffer)
+	}
+	buf, ok := s.statsHistory[serverID]
+	if !ok {
+		buf = newStatsRingBuffer(StatsHistoryCapacity)
+		s.statsHistory[serverID] = buf
+	}
+	buf.add(sample)
+}
+
+func (s *Supervisor) GetServerStatsHistory(serverID string) []domain.ServerStatsSample {
+	if s == nil || serverID == "" {
+		return []domain.ServerStatsSample{}
+	}
+	s.statsMu.RLock()
+	defer s.statsMu.RUnlock()
+	buf, ok := s.statsHistory[serverID]
+	if !ok {
+		return []domain.ServerStatsSample{}
+	}
+	return buf.list()
+}
+
+func (s *Supervisor) ClearServerStatsHistory(serverID string) {
+	if s == nil || serverID == "" {
+		return
+	}
+	s.statsMu.Lock()
+	defer s.statsMu.Unlock()
+	delete(s.statsHistory, serverID)
+}
+
+func (s *Supervisor) recordStatsSnapshot(serverID string, stats *domain.ServerStats) {
+	if s == nil || stats == nil || serverID == "" {
+		return
+	}
+	var diskBytes uint64
+	if stats.Disk > 0 {
+		diskBytes = uint64(stats.Disk)
+	}
+	s.RecordStatsSample(serverID, domain.ServerStatsSample{
+		Timestamp:     time.Now().UTC(),
+		CPUPercent:    stats.CPU,
+		MemoryBytes:   stats.RAM,
+		DiskBytes:     diskBytes,
+		PlayersOnline: stats.OnlinePlayers,
+		PlayersMax:    stats.MaxPlayers,
+	})
 }
 
 func (s *Supervisor) IsRunning(serverID string) bool {
@@ -783,6 +886,7 @@ func (s *Supervisor) GetServerStats(serverID string) (*domain.ServerStats, error
 				}
 			}
 		}
+		s.recordStatsSnapshot(serverID, stats)
 		return stats, nil
 	}
 
@@ -835,6 +939,7 @@ func (s *Supervisor) GetServerStats(serverID string) (*domain.ServerStats, error
 		}
 
 	}
+	s.recordStatsSnapshot(serverID, stats)
 	return stats, nil
 }
 

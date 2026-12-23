@@ -1,0 +1,1786 @@
+openapi: "3.1.0"
+info:
+  title: NaviServer v3 API
+  version: "3.0.0"
+  description: |
+    HTTP API for NaviServer v3 game server management daemon.
+    Supports cookie/JWT sessions, scoped API keys (`Authorization: Bearer <key>`),
+    and local CLI authentication headers.
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:8080
+    description: Local NaviServer daemon
+tags:
+  - name: Health
+    description: Service health and OpenAPI documentation
+  - name: Auth
+    description: Authentication, 2FA, sessions, API keys, and SSH keys
+  - name: Users
+    description: User management and RBAC permissions
+  - name: Servers
+    description: Server lifecycle, power actions, live stats, and metrics history
+  - name: Files
+    description: Server file manager and chunked uploads
+  - name: Backups
+    description: Backup archives, restore jobs, and S3 storage configuration
+  - name: Addons
+    description: Mods, plugins, and addon management
+  - name: Schedules
+    description: Cron-based scheduled tasks and run history
+  - name: Webhooks
+    description: Global and server-scoped event webhooks
+  - name: SFTP
+    description: Embedded SFTP server configuration and connection details
+  - name: Tunnels
+    description: Reverse tunnel management (cloudflared, playit, frp)
+  - name: Public Links
+    description: Shareable read-only server status links
+  - name: Audit Logs
+    description: Activity and security audit trail
+  - name: Plugins
+    description: Game plugin registry, jobs, and server provisioning
+  - name: Recipes
+    description: Data-only game recipes and assisted Egg importer
+  - name: System
+    description: System resources, settings, and loader metadata
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: JWT session token or scoped NaviServer API key (`ns_...`).
+    CookieAuth:
+      type: apiKey
+      in: cookie
+      name: auth_token
+      description: HttpOnly session cookie issued by `/auth/login`.
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+    StatusResponse:
+      type: object
+      properties:
+        status:
+          type: string
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        username: { type: string }
+        role: { type: string, enum: [admin, user] }
+    Permission:
+      type: object
+      properties:
+        userId: { type: string }
+        serverId: { type: string }
+        canViewConsole: { type: boolean }
+        canControlPower: { type: boolean }
+        scopes:
+          type: array
+          items: { type: string }
+    Server:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        folderName: { type: string }
+        version: { type: string }
+        loader: { type: string }
+        port: { type: integer }
+        ram: { type: integer }
+        status: { type: string }
+        customArgs: { type: string }
+        pluginId: { type: string }
+        typeId: { type: string }
+        recipeId: { type: string }
+        recipeVersion: { type: string }
+        recipeDigest: { type: string }
+        created_at: { type: string, format: date-time }
+    ServerStats:
+      type: object
+      properties:
+        cpu: { type: number }
+        ram: { type: integer }
+        disk: { type: integer }
+        onlinePlayers: { type: integer }
+        maxPlayers: { type: integer }
+        uptimeSeconds: { type: integer }
+        players:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              id: { type: string }
+    ServerStatsSample:
+      type: object
+      required: [timestamp, cpu_percent, memory_bytes, disk_bytes, players_online, players_max]
+      properties:
+        timestamp: { type: string, format: date-time }
+        cpu_percent: { type: number }
+        memory_bytes: { type: integer }
+        disk_bytes: { type: integer }
+        players_online: { type: integer }
+        players_max: { type: integer }
+    ServerStatsHistoryResponse:
+      type: object
+      required: [samples]
+      properties:
+        samples:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServerStatsSample"
+    ScheduleTask:
+      type: object
+      properties:
+        id: { type: string }
+        schedule_id: { type: string }
+        sequence_order: { type: integer }
+        action: { type: string, enum: [send_command, power_action, create_backup, delay] }
+        payload: { type: string }
+        continue_on_failure: { type: boolean }
+    Schedule:
+      type: object
+      properties:
+        id: { type: string }
+        server_id: { type: string }
+        name: { type: string }
+        cron_expression: { type: string }
+        enabled: { type: boolean }
+        only_when_online: { type: boolean }
+        last_run_at: { type: [string, "null"], format: date-time }
+        next_run_at: { type: [string, "null"], format: date-time }
+        last_status: { type: string }
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScheduleTask"
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ScheduleRun:
+      type: object
+      properties:
+        id: { type: string }
+        schedule_id: { type: string }
+        server_id: { type: string }
+        status: { type: string }
+        trigger: { type: string }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+        error_message: { type: string }
+        tasks_executed: { type: integer }
+    Webhook:
+      type: object
+      properties:
+        id: { type: string }
+        server_id: { type: [string, "null"] }
+        name: { type: string }
+        url: { type: string, format: uri }
+        format: { type: string, enum: [json, discord] }
+        events:
+          type: array
+          items: { type: string }
+        enabled: { type: boolean }
+        has_secret: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    WebhookDelivery:
+      type: object
+      properties:
+        id: { type: string }
+        webhook_id: { type: string }
+        event: { type: string }
+        status_code: { type: integer }
+        success: { type: boolean }
+        attempts: { type: integer }
+        error_message: { type: string }
+        created_at: { type: string, format: date-time }
+    TunnelView:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        provider: { type: string, enum: [cloudflared, playit, frp] }
+        server_id: { type: [string, "null"] }
+        binary_path: { type: string }
+        local_port: { type: integer }
+        hostname: { type: string }
+        args:
+          type: array
+          items: { type: string }
+        enabled: { type: boolean }
+        auto_start: { type: boolean }
+        has_secret: { type: boolean }
+        status: { type: string, enum: [stopped, starting, running, error] }
+        public_address: { type: string }
+        last_error: { type: string }
+        started_at: { type: [string, "null"], format: date-time }
+    SFTPStatus:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        bind_address: { type: string }
+        port: { type: integer }
+        running: { type: boolean }
+        host_fingerprint: { type: string }
+    AuditLog:
+      type: object
+      properties:
+        id: { type: string }
+        timestamp: { type: string, format: date-time }
+        actor_user_id: { type: string }
+        actor_username: { type: string }
+        actor_ip: { type: string }
+        action: { type: string }
+        resource_type: { type: string }
+        resource_id: { type: string }
+        server_id: { type: string }
+        metadata: { type: object }
+    GameRecipe:
+      type: object
+      properties:
+        schemaVersion: { type: integer, enum: [1, 2] }
+        id: { type: string }
+        name: { type: string }
+        version: { type: string }
+        platforms: { type: array, items: { type: object } }
+        capabilities: { type: object }
+        configuration: { type: object }
+        terms: { type: array, items: { type: object } }
+        artifact: { type: object }
+        files: { type: array, items: { type: object } }
+        execution: { type: object }
+    EggImportRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          description: Raw Pterodactyl (PTDL_v1/v2 JSON) or Pelican (PLCN_v3 JSON/YAML) egg document.
+        format:
+          type: string
+          enum: [json, yaml]
+          description: Optional explicit input format; auto-detected when omitted.
+    EggImportResponse:
+      type: object
+      required: [recipe, warnings, converted_fields]
+      properties:
+        recipe:
+          $ref: "#/components/schemas/GameRecipe"
+        warnings:
+          type: array
+          items: { type: string }
+        converted_fields:
+          type: array
+          items: { type: string }
+security:
+  - BearerAuth: []
+  - CookieAuth: []
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Health check
+      security: []
+      responses:
+        "200":
+          description: Daemon is healthy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatusResponse" }
+  /api/openapi.yaml:
+    get:
+      tags: [Health]
+      summary: Download OpenAPI 3.1 YAML specification
+      security: []
+      responses:
+        "200":
+          description: OpenAPI 3.1 YAML document
+          content:
+            application/yaml:
+              schema: { type: string }
+  /api/docs:
+    get:
+      tags: [Health]
+      summary: Interactive OpenAPI HTML documentation
+      security: []
+      responses:
+        "200":
+          description: Self-contained HTML API reference page
+          content:
+            text/html:
+              schema: { type: string }
+  /auth/setup:
+    get:
+      tags: [Auth]
+      summary: Check whether initial admin setup is required
+      security: []
+      responses:
+        "200": { description: Setup status }
+    post:
+      tags: [Auth]
+      summary: Create initial admin account
+      security: []
+      responses:
+        "201": { description: Admin account created }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Authenticate user and issue session
+      security: []
+      responses:
+        "200": { description: Authenticated or 2FA challenge required }
+        "401": { description: Invalid credentials }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: End current session
+      responses:
+        "200": { description: Logged out }
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current authenticated user
+      responses:
+        "200":
+          description: Current user profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+  /auth/2fa/verify:
+    post:
+      tags: [Auth]
+      summary: Complete TOTP 2FA verification
+      security: []
+      responses:
+        "200": { description: 2FA verified and session issued }
+  /auth/2fa/status:
+    get:
+      tags: [Auth]
+      summary: Get 2FA status for current user
+      responses:
+        "200": { description: 2FA status }
+  /auth/2fa/setup:
+    post:
+      tags: [Auth]
+      summary: Initialize TOTP 2FA secret and provisioning URI
+      responses:
+        "200": { description: TOTP secret generated }
+  /auth/2fa/enable:
+    post:
+      tags: [Auth]
+      summary: Confirm and enable 2FA
+      responses:
+        "200": { description: 2FA enabled }
+  /auth/2fa/disable:
+    post:
+      tags: [Auth]
+      summary: Disable 2FA for current user
+      responses:
+        "200": { description: 2FA disabled }
+  /auth/sessions:
+    get:
+      tags: [Auth]
+      summary: List active user sessions
+      responses:
+        "200": { description: Active sessions }
+  /auth/sessions/{id}:
+    delete:
+      tags: [Auth]
+      summary: Revoke a user session
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Session revoked }
+  /auth/api-keys:
+    get:
+      tags: [Auth]
+      summary: List API keys for current user
+      responses:
+        "200": { description: API key metadata list }
+    post:
+      tags: [Auth]
+      summary: Create a scoped API key
+      responses:
+        "201": { description: Created API key (plaintext token returned once) }
+  /auth/api-keys/{id}:
+    delete:
+      tags: [Auth]
+      summary: Revoke an API key
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: API key deleted }
+  /auth/ssh-keys:
+    get:
+      tags: [Auth]
+      summary: List SSH public keys for SFTP authentication
+      responses:
+        "200": { description: SSH keys list }
+    post:
+      tags: [Auth]
+      summary: Register an SSH public key
+      responses:
+        "201": { description: SSH key added }
+  /auth/ssh-keys/{id}:
+    delete:
+      tags: [Auth]
+      summary: Remove an SSH public key
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: SSH key removed }
+  /users:
+    get:
+      tags: [Users]
+      summary: List all users (admin)
+      responses:
+        "200": { description: Users list }
+    post:
+      tags: [Users]
+      summary: Create a user (admin)
+      responses:
+        "201": { description: User created }
+  /users/{id}:
+    delete:
+      tags: [Users]
+      summary: Delete a user (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204": { description: User deleted }
+  /users/{id}/permissions:
+    get:
+      tags: [Users]
+      summary: Get user server permissions (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: User permissions }
+    put:
+      tags: [Users]
+      summary: Update user server permissions (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Permissions updated }
+  /users/{id}/password:
+    put:
+      tags: [Users]
+      summary: Update user password
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Password updated }
+  /servers:
+    get:
+      tags: [Servers]
+      summary: List accessible servers
+      responses:
+        "200":
+          description: Server list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Server" }
+    post:
+      tags: [Servers]
+      summary: Create a new server (admin)
+      responses:
+        "202": { description: Server creation started }
+  /servers-stats:
+    get:
+      tags: [Servers]
+      summary: Get current stats for all servers
+      responses:
+        "200": { description: Map of server ID to stats }
+  /servers/{id}:
+    get:
+      tags: [Servers]
+      summary: Get server details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Server details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Server" }
+    put:
+      tags: [Servers]
+      summary: Update server metadata
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Server updated }
+    delete:
+      tags: [Servers]
+      summary: Delete a stopped server (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204": { description: Server deleted }
+  /servers/{id}/stats:
+    get:
+      tags: [Servers]
+      summary: Get current CPU, memory, disk, and player metrics for a server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Current server stats
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerStats" }
+  /servers/{id}/stats/history:
+    get:
+      tags: [Servers]
+      summary: Get rolling metrics history ring-buffer (up to 120 samples) for a server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Chronological server metrics samples
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerStatsHistoryResponse" }
+        "403": { description: Forbidden }
+  /servers/{id}/settings:
+    get:
+      tags: [Servers]
+      summary: Get server configuration properties
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Server settings }
+    put:
+      tags: [Servers]
+      summary: Update server configuration properties
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Server settings updated }
+  /servers/{id}/auto-backup:
+    put:
+      tags: [Servers]
+      summary: Configure automatic backups for a server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Auto-backup settings updated }
+  /servers/{id}/version-options:
+    get:
+      tags: [Servers]
+      summary: List available version update targets (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Version options }
+  /servers/{id}/version-update:
+    post:
+      tags: [Servers]
+      summary: Update server game/loader version (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Server version updated }
+  /servers/{id}/icon:
+    get:
+      tags: [Servers]
+      summary: Download server icon
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Server icon image }
+    post:
+      tags: [Servers]
+      summary: Upload server icon (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Icon uploaded }
+  /servers/{id}/start:
+    post:
+      tags: [Servers]
+      summary: Start server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Server starting }
+  /servers/{id}/stop:
+    post:
+      tags: [Servers]
+      summary: Gracefully stop server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Server stopping }
+  /servers/{id}/restart:
+    post:
+      tags: [Servers]
+      summary: Restart server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Server restarting }
+  /servers/{id}/kill:
+    post:
+      tags: [Servers]
+      summary: Forcefully kill server process
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Server killed }
+  /servers/{id}/eula:
+    post:
+      tags: [Servers]
+      summary: Accept Minecraft Java EULA
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: EULA accepted }
+  /servers/{id}/backup:
+    post:
+      tags: [Backups]
+      summary: Start a backup job for a server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "202": { description: Backup job started }
+  /servers/{id}/files:
+    get:
+      tags: [Files]
+      summary: List directory entries in a server workspace
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: path
+          in: query
+          schema: { type: string }
+      responses:
+        "200": { description: Directory listing }
+    delete:
+      tags: [Files]
+      summary: Delete a file or directory
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Deleted }
+  /servers/{id}/files/content:
+    get:
+      tags: [Files]
+      summary: Read text file content
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: File content }
+    put:
+      tags: [Files]
+      summary: Save text file content
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: File saved }
+  /servers/{id}/files/directory:
+    post:
+      tags: [Files]
+      summary: Create directory
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: Directory created }
+  /servers/{id}/files/download:
+    get:
+      tags: [Files]
+      summary: Download file
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: File stream }
+  /servers/{id}/files/upload:
+    post:
+      tags: [Files]
+      summary: Upload file via multipart form
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: File uploaded }
+  /uploads:
+    post:
+      tags: [Files]
+      summary: Create a resumable chunked upload session
+      responses:
+        "201": { description: Upload session created }
+  /uploads/{id}:
+    get:
+      tags: [Files]
+      summary: Get chunked upload session status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Upload session status }
+    delete:
+      tags: [Files]
+      summary: Cancel and delete an upload session
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204": { description: Upload cancelled }
+  /uploads/{id}/chunk:
+    put:
+      tags: [Files]
+      summary: Upload a byte-range chunk
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Chunk accepted }
+  /uploads/{id}/complete:
+    post:
+      tags: [Files]
+      summary: Finalize and commit a chunked upload
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Upload completed }
+  /backups:
+    get:
+      tags: [Backups]
+      summary: List all backups
+      responses:
+        "200": { description: Backups list }
+  /servers/{id}/backups:
+    get:
+      tags: [Backups]
+      summary: List backups for a specific server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Server backups list }
+  /backups/upload:
+    post:
+      tags: [Backups]
+      summary: Upload a backup archive
+      responses:
+        "200": { description: Backup uploaded }
+  /backups/{name}:
+    put:
+      tags: [Backups]
+      summary: Rename or update backup metadata (admin)
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Backup updated }
+    delete:
+      tags: [Backups]
+      summary: Delete a backup archive
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Backup deleted }
+  /backups/{name}/download:
+    get:
+      tags: [Backups]
+      summary: Download backup archive
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Backup archive stream }
+  /backups/{name}/restore:
+    post:
+      tags: [Backups]
+      summary: Restore a backup into an existing or new server
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Backup restored }
+  /backups/progress/{id}:
+    delete:
+      tags: [Backups]
+      summary: Cancel an in-progress backup job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Backup cancelled }
+  /settings/backup-storage:
+    get:
+      tags: [Backups]
+      summary: Get S3/local backup storage configuration (admin)
+      responses:
+        "200": { description: Backup storage configuration }
+    put:
+      tags: [Backups]
+      summary: Update S3/local backup storage configuration (admin)
+      responses:
+        "200": { description: Backup storage updated }
+  /settings/backup-storage/test:
+    post:
+      tags: [Backups]
+      summary: Test S3 backup storage connectivity (admin)
+      responses:
+        "200": { description: Connectivity test result }
+  /servers/{id}/addons:
+    get:
+      tags: [Addons]
+      summary: List installed server addons
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Installed addons }
+  /servers/{id}/addons/sync:
+    post:
+      tags: [Addons]
+      summary: Synchronize addon inventory from disk
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Addons synced }
+  /servers/{id}/addons/search:
+    post:
+      tags: [Addons]
+      summary: Search addon catalogs
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Search results }
+  /servers/{id}/addons/versions:
+    post:
+      tags: [Addons]
+      summary: List compatible versions for an addon
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Compatible versions }
+  /servers/{id}/addons/install-preview:
+    post:
+      tags: [Addons]
+      summary: Preview addon installation and dependency plan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Install preview }
+  /servers/{id}/addons/install:
+    post:
+      tags: [Addons]
+      summary: Install an addon
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Addon installed }
+  /servers/{id}/addons/update-all:
+    post:
+      tags: [Addons]
+      summary: Update all installed addons
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Update results }
+  /servers/{id}/addons/{addonId}/update:
+    post:
+      tags: [Addons]
+      summary: Update a single addon
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: addonId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Addon updated }
+  /servers/{id}/addons/{addonId}/disabled:
+    post:
+      tags: [Addons]
+      summary: Enable or disable an addon
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: addonId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Addon state updated }
+  /servers/{id}/addons/{addonId}:
+    delete:
+      tags: [Addons]
+      summary: Delete an installed addon
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: addonId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Addon deleted }
+  /servers/{id}/schedules:
+    get:
+      tags: [Schedules]
+      summary: List schedules for a server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Schedules list }
+    post:
+      tags: [Schedules]
+      summary: Create a schedule for a server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: Schedule created }
+  /servers/{id}/schedules/{scheduleId}:
+    put:
+      tags: [Schedules]
+      summary: Update a schedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: scheduleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Schedule updated }
+    delete:
+      tags: [Schedules]
+      summary: Delete a schedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: scheduleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Schedule deleted }
+  /servers/{id}/schedules/{scheduleId}/run:
+    post:
+      tags: [Schedules]
+      summary: Manually trigger a schedule run
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: scheduleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "202": { description: Schedule run triggered }
+  /servers/{id}/schedules/{scheduleId}/runs:
+    get:
+      tags: [Schedules]
+      summary: List execution history for a schedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: scheduleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Schedule runs }
+  /webhooks:
+    get:
+      tags: [Webhooks]
+      summary: List global webhooks (admin)
+      responses:
+        "200": { description: Global webhooks }
+    post:
+      tags: [Webhooks]
+      summary: Create a global webhook (admin)
+      responses:
+        "201": { description: Webhook created }
+  /webhooks/{id}:
+    put:
+      tags: [Webhooks]
+      summary: Update a global webhook (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Webhook updated }
+    delete:
+      tags: [Webhooks]
+      summary: Delete a global webhook (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Webhook deleted }
+  /webhooks/{id}/test:
+    post:
+      tags: [Webhooks]
+      summary: Send a test delivery to a global webhook (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Test delivery result }
+  /webhooks/{id}/deliveries:
+    get:
+      tags: [Webhooks]
+      summary: List delivery logs for a global webhook (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Delivery logs }
+  /servers/{id}/webhooks:
+    get:
+      tags: [Webhooks]
+      summary: List webhooks scoped to a server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Server webhooks }
+    post:
+      tags: [Webhooks]
+      summary: Create a server-scoped webhook
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: Webhook created }
+  /servers/{id}/webhooks/{webhookId}:
+    put:
+      tags: [Webhooks]
+      summary: Update a server-scoped webhook
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: webhookId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Webhook updated }
+    delete:
+      tags: [Webhooks]
+      summary: Delete a server-scoped webhook
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: webhookId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Webhook deleted }
+  /servers/{id}/webhooks/{webhookId}/test:
+    post:
+      tags: [Webhooks]
+      summary: Send a test delivery to a server-scoped webhook
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: webhookId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Test delivery result }
+  /servers/{id}/webhooks/{webhookId}/deliveries:
+    get:
+      tags: [Webhooks]
+      summary: List delivery logs for a server-scoped webhook
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: webhookId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Delivery logs }
+  /settings/sftp:
+    get:
+      tags: [SFTP]
+      summary: Get embedded SFTP server status and settings (admin)
+      responses:
+        "200":
+          description: SFTP status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SFTPStatus" }
+    put:
+      tags: [SFTP]
+      summary: Update embedded SFTP server settings (admin)
+      responses:
+        "200":
+          description: Updated SFTP status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SFTPStatus" }
+  /servers/{id}/sftp-info:
+    get:
+      tags: [SFTP]
+      summary: Get SFTP connection details for a server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: SFTP connection info }
+  /tunnels:
+    get:
+      tags: [Tunnels]
+      summary: List configured reverse tunnels (admin)
+      responses:
+        "200": { description: Tunnel views }
+    post:
+      tags: [Tunnels]
+      summary: Create a reverse tunnel (admin)
+      responses:
+        "201": { description: Tunnel created }
+  /tunnels/{id}:
+    put:
+      tags: [Tunnels]
+      summary: Update a reverse tunnel (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Tunnel updated }
+    delete:
+      tags: [Tunnels]
+      summary: Delete a reverse tunnel (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Tunnel deleted }
+  /tunnels/{id}/start:
+    post:
+      tags: [Tunnels]
+      summary: Start a reverse tunnel (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Tunnel started }
+  /tunnels/{id}/stop:
+    post:
+      tags: [Tunnels]
+      summary: Stop a reverse tunnel (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Tunnel stopped }
+  /tunnels/{id}/logs:
+    get:
+      tags: [Tunnels]
+      summary: Get recent log lines for a tunnel (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Tunnel logs }
+  /servers/{id}/tunnels:
+    get:
+      tags: [Tunnels]
+      summary: List tunnels attached to a server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Server tunnels }
+  /public-links:
+    post:
+      tags: [Public Links]
+      summary: Create a public status link for a server
+      responses:
+        "201": { description: Public link created }
+  /public-links/{token}:
+    get:
+      tags: [Public Links]
+      summary: Get public server info for a link token
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Public server info }
+    delete:
+      tags: [Public Links]
+      summary: Delete a public link
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Public link deleted }
+  /public-links/{token}/access:
+    post:
+      tags: [Public Links]
+      summary: Access a password-protected public link
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Access granted }
+  /servers/{id}/public-link:
+    get:
+      tags: [Public Links]
+      summary: Get active public link for a server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Public link metadata }
+  /audit-logs:
+    get:
+      tags: [Audit Logs]
+      summary: Query global activity audit logs (admin)
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+        - name: action
+          in: query
+          schema: { type: string }
+        - name: actor
+          in: query
+          schema: { type: string }
+        - name: server_id
+          in: query
+          schema: { type: string }
+      responses:
+        "200": { description: Paginated audit logs }
+  /servers/{id}/audit-logs:
+    get:
+      tags: [Audit Logs]
+      summary: Query activity audit logs for a specific server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+        - name: action
+          in: query
+          schema: { type: string }
+      responses:
+        "200": { description: Paginated server audit logs }
+  /plugins:
+    get:
+      tags: [Plugins]
+      summary: List installed plugins (admin)
+      responses:
+        "200": { description: Installed plugins }
+    post:
+      tags: [Plugins]
+      summary: Install a plugin (admin)
+      responses:
+        "201": { description: Plugin installed }
+  /plugins/{id}:
+    delete:
+      tags: [Plugins]
+      summary: Uninstall a plugin (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Plugin uninstalled }
+  /plugins/{id}/update:
+    post:
+      tags: [Plugins]
+      summary: Update a plugin (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Plugin updated }
+  /plugins/{id}/policy:
+    put:
+      tags: [Plugins]
+      summary: Update plugin trust policy (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Policy updated }
+  /plugins/{id}/configuration:
+    get:
+      tags: [Plugins]
+      summary: Get global plugin configuration (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Plugin configuration }
+    put:
+      tags: [Plugins]
+      summary: Update global plugin configuration (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Plugin configuration saved }
+  /plugins/{id}/consent-requirements:
+    get:
+      tags: [Plugins]
+      summary: Get plugin terms/consent requirements (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Consent requirements }
+  /plugins/{id}/operations:
+    post:
+      tags: [Plugins]
+      summary: Invoke a declared plugin operation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Operation result }
+  /plugins/github-credentials:
+    get:
+      tags: [Plugins]
+      summary: Get GitHub plugin registry credential status (admin)
+      responses:
+        "200": { description: Credential status }
+    put:
+      tags: [Plugins]
+      summary: Save GitHub token for plugin registry (admin)
+      responses:
+        "200": { description: Credentials saved }
+    delete:
+      tags: [Plugins]
+      summary: Delete GitHub plugin credentials (admin)
+      responses:
+        "200": { description: Credentials removed }
+  /server-types:
+    get:
+      tags: [Plugins]
+      summary: List available plugin and recipe server types
+      responses:
+        "200": { description: Server types }
+  /plugin-contributions:
+    get:
+      tags: [Plugins]
+      summary: List plugin UI contributions
+      responses:
+        "200": { description: UI contributions }
+  /plugin-servers:
+    post:
+      tags: [Plugins]
+      summary: Provision a plugin or recipe-backed server (admin)
+      responses:
+        "202": { description: Provisioning job started }
+  /plugin-jobs/{id}:
+    get:
+      tags: [Plugins]
+      summary: Get status of an asynchronous plugin job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Job status }
+    delete:
+      tags: [Plugins]
+      summary: Cancel a running plugin job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "202": { description: Cancellation requested }
+  /servers/{id}/configuration:
+    get:
+      tags: [Plugins]
+      summary: Get plugin-managed server configuration (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Server configuration }
+    put:
+      tags: [Plugins]
+      summary: Update plugin-managed server configuration (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Configuration updated }
+  /recipes:
+    get:
+      tags: [Recipes]
+      summary: List imported game recipes (admin)
+      responses:
+        "200": { description: Imported recipe revisions }
+    post:
+      tags: [Recipes]
+      summary: Import a validated game recipe JSON document (admin)
+      responses:
+        "201": { description: Recipe imported }
+  /recipes/{id}/{version}/terms:
+    get:
+      tags: [Recipes]
+      summary: Get pinned terms for a recipe revision (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: version
+          in: path
+          required: true
+          schema: { type: string }
+        - name: digest
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Recipe terms }
+  /recipes/import-egg:
+    post:
+      tags: [Recipes]
+      summary: Convert a Pterodactyl or Pelican egg into a data-only Game Recipe v2 draft (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EggImportRequest" }
+      responses:
+        "200":
+          description: Converted Game Recipe v2 draft and actionable warnings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EggImportResponse" }
+        "400": { description: Invalid egg content or format }
+  /settings/port-range:
+    get:
+      tags: [System]
+      summary: Get server port allocation range (admin)
+      responses:
+        "200": { description: Port range }
+    put:
+      tags: [System]
+      summary: Set server port allocation range (admin)
+      responses:
+        "200": { description: Port range updated }
+  /settings/log-buffer-size:
+    get:
+      tags: [System]
+      summary: Get console log buffer size (admin)
+      responses:
+        "200": { description: Log buffer size }
+    put:
+      tags: [System]
+      summary: Set console log buffer size (admin)
+      responses:
+        "200": { description: Log buffer size updated }
+  /settings/public-ip:
+    get:
+      tags: [System]
+      summary: Get configured public IP/hostname
+      responses:
+        "200": { description: Public IP }
+    put:
+      tags: [System]
+      summary: Set public IP/hostname (admin)
+      responses:
+        "200": { description: Public IP updated }
+  /system/interfaces:
+    get:
+      tags: [System]
+      summary: List host network interfaces (admin)
+      responses:
+        "200": { description: Network interfaces }
+  /system/resources:
+    get:
+      tags: [System]
+      summary: Get host CPU, RAM, and disk metrics (admin)
+      responses:
+        "200": { description: Host resources }
+  /system/restart:
+    post:
+      tags: [System]
+      summary: Restart NaviServer daemon (admin)
+      responses:
+        "200": { description: Restart scheduled }
+  /updates:
+    get:
+      tags: [System]
+      summary: Check for NaviServer updates (admin)
+      responses:
+        "200": { description: Update status }
+  /version:
+    get:
+      tags: [System]
+      summary: Get running NaviServer version
+      responses:
+        "200": { description: Version info }
+  /loaders:
+    get:
+      tags: [System]
+      summary: List supported Minecraft server loaders
+      responses:
+        "200": { description: Loaders list }
+  /loaders/{name}/versions:
+    get:
+      tags: [System]
+      summary: List versions for a loader
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Loader versions }
+  /loaders/{name}/metadata:
+    get:
+      tags: [System]
+      summary: Get metadata for a loader
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Loader metadata }
