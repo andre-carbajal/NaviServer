@@ -21,6 +21,9 @@ vi.mock('../services/api', () => ({
     listApiKeys: vi.fn(),
     createApiKey: vi.fn(),
     revokeApiKey: vi.fn(),
+    listSSHKeys: vi.fn(),
+    createSSHKey: vi.fn(),
+    deleteSSHKey: vi.fn(),
   },
 }));
 
@@ -60,6 +63,21 @@ beforeEach(() => {
         last_used_at: null,
       },
     ],
+  } as never);
+  vi.mocked(api.listSSHKeys).mockResolvedValue({
+    data: {
+      ssh_keys: [
+        {
+          id: 'ssh-1',
+          user_id: 'user-1',
+          name: 'MacBook Pro',
+          public_key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey user@mac',
+          fingerprint: 'SHA256:abcdef1234567890',
+          last_used_at: '2026-02-01T12:00:00Z',
+          created_at: '2026-01-15T08:00:00Z',
+        },
+      ],
+    },
   } as never);
 });
 
@@ -114,7 +132,9 @@ describe('SecurityPage (2FA, Active Sessions, API Keys)', () => {
     const sessionsSection = screen.getByRole('region', {
       name: 'Active Sessions',
     });
-    fireEvent.click(within(sessionsSection).getByRole('button', { name: 'Revoke' }));
+    fireEvent.click(
+      within(sessionsSection).getByRole('button', { name: 'Revoke' }),
+    );
 
     const confirmBtn = await screen.findByRole('button', {
       name: 'Revoke Session',
@@ -160,6 +180,68 @@ describe('SecurityPage (2FA, Active Sessions, API Keys)', () => {
       name: 'CI Runner',
       scopes: ['console.read', 'files.read'],
       expires_in_days: 90,
+    });
+  });
+
+  it('lists, adds, and deletes SSH keys for SFTP', async () => {
+    vi.mocked(api.createSSHKey).mockResolvedValue({
+      data: {
+        ssh_key: {
+          id: 'ssh-2',
+          user_id: 'user-1',
+          name: 'Work Desktop',
+          public_key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINewKey dev@work',
+          fingerprint: 'SHA256:newhash999',
+          last_used_at: null,
+          created_at: '2026-02-02T10:00:00Z',
+        },
+      },
+    } as never);
+    vi.mocked(api.deleteSSHKey).mockResolvedValue({
+      data: { deleted: true },
+    } as never);
+
+    render(<SecurityPage />);
+
+    const sshSection = await screen.findByRole('region', {
+      name: 'SSH Keys (for SFTP)',
+    });
+    expect(within(sshSection).getByText('MacBook Pro')).toBeTruthy();
+    expect(
+      within(sshSection).getByText('SHA256:abcdef1234567890'),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      within(sshSection).getByRole('button', { name: /Add SSH Key/i }),
+    );
+    fireEvent.change(within(sshSection).getByLabelText('Key Name'), {
+      target: { value: 'Work Desktop' },
+    });
+    fireEvent.change(within(sshSection).getByLabelText('OpenSSH Public Key'), {
+      target: {
+        value: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINewKey dev@work',
+      },
+    });
+    fireEvent.click(
+      within(sshSection).getByRole('button', { name: 'Save SSH Key' }),
+    );
+
+    expect(await within(sshSection).findByText('Work Desktop')).toBeTruthy();
+    expect(within(sshSection).getByText('SHA256:newhash999')).toBeTruthy();
+    expect(api.createSSHKey).toHaveBeenCalledWith({
+      name: 'Work Desktop',
+      public_key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINewKey dev@work',
+    });
+
+    fireEvent.click(within(sshSection).getByTitle('Delete MacBook Pro'));
+    const confirmBtn = await screen.findByRole('button', {
+      name: 'Delete SSH Key',
+    });
+    fireEvent.click(confirmBtn);
+
+    await vi.waitFor(() => {
+      expect(api.deleteSSHKey).toHaveBeenCalledWith('ssh-1');
+      expect(within(sshSection).queryByText('MacBook Pro')).toBeNull();
     });
   });
 });

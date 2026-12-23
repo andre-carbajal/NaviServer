@@ -16,22 +16,29 @@ import type {
   BackupStorageTestResponse,
   CreateApiKeyRequest,
   CreateApiKeyResponse,
+  CreateUserSSHKeyRequest,
   FileEntry,
   LoginResponse,
   Permission,
+  SFTPSettings,
   Schedule,
   ScheduleInput,
   ScheduleRun,
   Server,
+  ServerSFTPInfo,
   ServerSettings,
   ServerStats,
   ServerVersionUpdateResult,
+  Tunnel,
+  TunnelInput,
   TwoFactorEnableResponse,
   TwoFactorSetupResponse,
   TwoFactorStatus,
   UpdateBackupStorageRequest,
+  UpdateSFTPSettingsRequest,
   UploadStatusResponse,
   UploadTarget,
+  UserSSHKey,
   Webhook,
   WebhookDelivery,
   WebhookInput,
@@ -187,6 +194,41 @@ export const api = {
       data ?? {},
       { timeout: 15000 },
     ),
+  getSFTPSettings: () => apiInstance.get<SFTPSettings>('/settings/sftp'),
+  updateSFTPSettings: (data: UpdateSFTPSettingsRequest) =>
+    apiInstance.put<SFTPSettings>('/settings/sftp', data),
+  getServerSFTPInfo: (serverId: string) =>
+    apiInstance.get<ServerSFTPInfo>(
+      `/servers/${encodeURIComponent(serverId)}/sftp-info`,
+    ),
+  listTunnels: () => apiInstance.get<{ tunnels: Tunnel[] }>('/tunnels'),
+  createTunnel: (data: TunnelInput) =>
+    apiInstance.post<{ tunnel: Tunnel }>('/tunnels', data),
+  updateTunnel: (id: string, data: TunnelInput) =>
+    apiInstance.put<{ tunnel: Tunnel }>(
+      `/tunnels/${encodeURIComponent(id)}`,
+      data,
+    ),
+  deleteTunnel: (id: string) =>
+    apiInstance.delete<{ deleted: boolean }>(
+      `/tunnels/${encodeURIComponent(id)}`,
+    ),
+  startTunnel: (id: string) =>
+    apiInstance.post<{ tunnel: Tunnel }>(
+      `/tunnels/${encodeURIComponent(id)}/start`,
+    ),
+  stopTunnel: (id: string) =>
+    apiInstance.post<{ tunnel: Tunnel }>(
+      `/tunnels/${encodeURIComponent(id)}/stop`,
+    ),
+  getTunnelLogs: (id: string) =>
+    apiInstance.get<{ logs: string[] }>(
+      `/tunnels/${encodeURIComponent(id)}/logs`,
+    ),
+  listServerTunnels: (serverId: string) =>
+    apiInstance.get<{ tunnels: Tunnel[] }>(
+      `/servers/${encodeURIComponent(serverId)}/tunnels`,
+    ),
   listSchedules: (serverId: string) =>
     apiInstance.get<{ schedules: Schedule[] }>(
       `/servers/${encodeURIComponent(serverId)}/schedules`,
@@ -196,11 +238,7 @@ export const api = {
       `/servers/${encodeURIComponent(serverId)}/schedules`,
       data,
     ),
-  updateSchedule: (
-    serverId: string,
-    scheduleId: string,
-    data: ScheduleInput,
-  ) =>
+  updateSchedule: (serverId: string, scheduleId: string, data: ScheduleInput) =>
     apiInstance.put<{ schedule: Schedule }>(
       `/servers/${encodeURIComponent(serverId)}/schedules/${encodeURIComponent(scheduleId)}`,
       data,
@@ -517,6 +555,14 @@ export const api = {
     apiInstance.post<CreateApiKeyResponse>('/auth/api-keys', data),
   revokeApiKey: (id: string) =>
     apiInstance.delete(`/auth/api-keys/${encodeURIComponent(id)}`),
+  listSSHKeys: () =>
+    apiInstance.get<{ ssh_keys: UserSSHKey[] }>('/auth/ssh-keys'),
+  createSSHKey: (data: CreateUserSSHKeyRequest) =>
+    apiInstance.post<{ ssh_key: UserSSHKey }>('/auth/ssh-keys', data),
+  deleteSSHKey: (id: string) =>
+    apiInstance.delete<{ deleted: boolean }>(
+      `/auth/ssh-keys/${encodeURIComponent(id)}`,
+    ),
   listAuditLogs: (params?: AuditLogQueryParams) =>
     apiInstance.get<AuditLog[] | AuditLogListResponse>('/audit-logs', {
       params,
@@ -565,6 +611,7 @@ export const api = {
       loader: string;
       status: string;
       id: string;
+      tunnel_address?: string;
     }>(`/public-links/${token}`),
   accessPublicLink: (token: string, action: 'start' | 'stop') =>
     apiInstance.post(`/public-links/${token}/access`, { action }),

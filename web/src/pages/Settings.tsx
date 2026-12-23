@@ -1,11 +1,13 @@
-import { Cloud, HardDrive } from 'lucide-react';
+import { Cloud, HardDrive, Terminal } from 'lucide-react';
 
 import React from 'react';
 
 import { Button } from '../components/ui/Button';
+import { CopyButton } from '../components/ui/CopyButton';
 import {
   BYTES_PER_LINE_ESTIMATE,
   DEFAULT_BACKUP_STORAGE,
+  DEFAULT_SFTP_SETTINGS,
   useGlobalSettings,
 } from '../hooks/useGlobalSettings';
 import { useModalDialog } from '../hooks/useModalDialog';
@@ -44,6 +46,13 @@ const Settings: React.FC = () => {
     isTestingBackupStorage = false,
     backupStorageTestResult = null,
     testBackupStorage,
+    sftpSettings = DEFAULT_SFTP_SETTINGS,
+    setSFTPField,
+    sftpChanged = false,
+    isSavingSFTP = false,
+    sftpError = null,
+    sftpSaved = false,
+    saveSFTPSettings,
     isRestarting,
   } = settings;
   const portRangeMessage = portRangeError || portRangeSaveError;
@@ -346,8 +355,7 @@ const Settings: React.FC = () => {
                 htmlFor="settings-backup-prefix"
                 className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
               >
-                Key Prefix{' '}
-                <small className="tw:font-normal">(Optional)</small>
+                Key Prefix <small className="tw:font-normal">(Optional)</small>
               </label>
               <input
                 id="settings-backup-prefix"
@@ -461,6 +469,123 @@ const Settings: React.FC = () => {
               {isTestingBackupStorage ? 'Testing...' : 'Test Connection'}
             </Button>
           )}
+        </div>
+      </div>
+
+      <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
+        <div className="tw:mb-2 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+          <h2 className="tw:m-0 tw:flex tw:items-center tw:gap-2">
+            <Terminal size={20} className="tw:text-primary" />
+            Embedded SFTP Server
+          </h2>
+          <span
+            className={`tw:rounded-full tw:border tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold ${
+              sftpSettings.running
+                ? 'tw:border-emerald-500/30 tw:bg-emerald-500/15 tw:text-emerald-300'
+                : 'tw:border-border tw:bg-white/5 tw:text-text-muted'
+            }`}
+          >
+            {sftpSettings.running ? 'Running' : 'Stopped'}
+          </span>
+        </div>
+        <p>
+          Allow authorized users to browse and transfer server files over SFTP
+          using their NaviServer credentials or SSH public keys.
+        </p>
+
+        <div className="tw:mb-4">
+          <label className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:text-sm tw:text-text-main">
+            <input
+              id="settings-sftp-enabled"
+              type="checkbox"
+              checked={sftpSettings.enabled}
+              onChange={(e) => setSFTPField?.('enabled', e.target.checked)}
+            />
+            <span>Enable embedded SFTP server</span>
+          </label>
+        </div>
+
+        <div className="tw:mb-4 tw:grid tw:grid-cols-1 tw:gap-4 tw:md:grid-cols-2">
+          <div>
+            <label
+              htmlFor="settings-sftp-bind-address"
+              className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
+            >
+              Bind Address
+            </label>
+            <input
+              id="settings-sftp-bind-address"
+              type="text"
+              className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+              value={sftpSettings.bind_address}
+              onChange={(e) => setSFTPField?.('bind_address', e.target.value)}
+              placeholder="0.0.0.0"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="settings-sftp-port"
+              className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
+            >
+              SFTP Port
+            </label>
+            <input
+              id="settings-sftp-port"
+              type="number"
+              min={1}
+              max={65535}
+              step={1}
+              className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+              value={Number.isNaN(sftpSettings.port) ? '' : sftpSettings.port}
+              onChange={(e) =>
+                setSFTPField?.(
+                  'port',
+                  e.target.value === '' ? Number.NaN : Number(e.target.value),
+                )
+              }
+            />
+          </div>
+        </div>
+
+        {sftpSettings.host_fingerprint && (
+          <div className="tw:mb-4 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/70 tw:p-3">
+            <div className="tw:mb-1.5 tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+              Host Key Fingerprint
+            </div>
+            <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+              <code className="tw:max-w-full tw:overflow-x-auto tw:rounded tw:bg-black/30 tw:px-2.5 tw:py-1 tw:font-mono tw:text-xs tw:text-text-main">
+                {sftpSettings.host_fingerprint}
+              </code>
+              <CopyButton
+                text={sftpSettings.host_fingerprint}
+                className="tw:px-2.5 tw:py-1 tw:text-xs"
+              >
+                Copy Fingerprint
+              </CopyButton>
+            </div>
+          </div>
+        )}
+
+        {sftpError && (
+          <p role="alert" className="tw:mb-3 tw:text-sm tw:text-danger">
+            {sftpError}
+          </p>
+        )}
+
+        {sftpSaved && (
+          <p role="status" className="tw:mb-3 tw:text-sm tw:text-emerald-300">
+            SFTP settings saved.
+          </p>
+        )}
+
+        <div>
+          <Button
+            onClick={() => void saveSFTPSettings?.()}
+            disabled={isSavingSFTP || !sftpChanged}
+          >
+            {isSavingSFTP ? 'Saving...' : 'Save SFTP Settings'}
+          </Button>
         </div>
       </div>
 

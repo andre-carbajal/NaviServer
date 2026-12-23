@@ -20,6 +20,13 @@ vi.mock('../hooks/useGlobalSettings', () => ({
     has_secret_key: false,
     use_path_style: false,
   },
+  DEFAULT_SFTP_SETTINGS: {
+    enabled: false,
+    bind_address: '0.0.0.0',
+    port: 2022,
+    running: false,
+    host_fingerprint: '',
+  },
   useGlobalSettings: mockUseGlobalSettings,
 }));
 vi.mock('../hooks/useModalDialog', () => ({
@@ -170,5 +177,73 @@ describe('Settings port pool', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Test Connection' }));
     expect(testBackupStorage).toHaveBeenCalledOnce();
+  });
+
+  it('renders embedded SFTP server settings, live status badge, fingerprint, and save action', () => {
+    const setSFTPField = vi.fn();
+    const saveSFTPSettings = vi.fn();
+
+    mockUseGlobalSettings.mockReturnValue({
+      loading: false,
+      portRange: { start: 25565, end: 25575 },
+      setPortRange: vi.fn(),
+      portRangeError: null,
+      portsChanged: false,
+      isSaving: false,
+      savePorts: vi.fn(),
+      publicIP: 'localhost',
+      setPublicIP: vi.fn(),
+      initialPublicIP: 'localhost',
+      networkInterfaces: [],
+      publicIPWarning: null,
+      isSavingPublicIP: false,
+      savePublicIP: vi.fn(),
+      logBufferSize: 1000,
+      initialLogBufferSize: 1000,
+      logBufferError: null,
+      isSavingLogBuffer: false,
+      changeLogBuffer: vi.fn(),
+      saveLogBuffer: vi.fn(),
+      sftpSettings: {
+        enabled: true,
+        bind_address: '0.0.0.0',
+        port: 2022,
+        running: true,
+        host_fingerprint: 'SHA256:hostkeyfingerprint123',
+      },
+      setSFTPField,
+      sftpChanged: true,
+      isSavingSFTP: false,
+      sftpError: null,
+      sftpSaved: false,
+      saveSFTPSettings,
+      isRestarting: false,
+      restart: vi.fn(),
+    });
+
+    render(<Settings />);
+
+    expect(
+      screen.getByRole('heading', { name: 'Embedded SFTP Server' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Running')).toBeTruthy();
+    expect(screen.getByText('SHA256:hostkeyfingerprint123')).toBeTruthy();
+    expect(
+      (screen.getByLabelText('Bind Address') as HTMLInputElement).value,
+    ).toBe('0.0.0.0');
+    expect((screen.getByLabelText('SFTP Port') as HTMLInputElement).value).toBe(
+      '2022',
+    );
+
+    fireEvent.click(screen.getByLabelText('Enable embedded SFTP server'));
+    expect(setSFTPField).toHaveBeenCalledWith('enabled', false);
+
+    fireEvent.change(screen.getByLabelText('SFTP Port'), {
+      target: { value: '2222' },
+    });
+    expect(setSFTPField).toHaveBeenCalledWith('port', 2222);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save SFTP Settings' }));
+    expect(saveSFTPSettings).toHaveBeenCalledOnce();
   });
 });

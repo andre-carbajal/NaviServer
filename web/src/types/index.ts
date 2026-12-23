@@ -87,10 +87,7 @@ export interface BackupStorageTestResponse {
 }
 
 export type ScheduleTaskAction =
-  | 'send_command'
-  | 'power_action'
-  | 'create_backup'
-  | 'delay';
+  'send_command' | 'power_action' | 'create_backup' | 'delay';
 
 export type ScheduleStatus = 'idle' | 'running' | 'success' | 'failed';
 
@@ -281,6 +278,81 @@ export interface CreateApiKeyRequest {
 export interface CreateApiKeyResponse {
   api_key: ApiKey;
   key: string;
+}
+
+export interface UserSSHKey {
+  id: string;
+  user_id: string;
+  name: string;
+  public_key: string;
+  fingerprint: string;
+  last_used_at?: string | null;
+  created_at: string;
+}
+
+export interface CreateUserSSHKeyRequest {
+  name: string;
+  public_key: string;
+}
+
+export interface SFTPSettings {
+  enabled: boolean;
+  bind_address: string;
+  port: number;
+  running: boolean;
+  host_fingerprint: string;
+}
+
+export interface UpdateSFTPSettingsRequest {
+  enabled: boolean;
+  bind_address: string;
+  port: number;
+}
+
+export interface ServerSFTPInfo {
+  enabled: boolean;
+  host: string;
+  port: number;
+  username: string;
+  can_write: boolean;
+  host_fingerprint: string;
+}
+
+export type TunnelProvider = 'cloudflared' | 'playit' | 'frp';
+
+export type TunnelStatus = 'stopped' | 'starting' | 'running' | 'error';
+
+export interface Tunnel {
+  id: string;
+  name: string;
+  provider: TunnelProvider;
+  server_id?: string | null;
+  binary_path?: string;
+  local_port: number;
+  hostname?: string;
+  args?: string[];
+  enabled: boolean;
+  auto_start: boolean;
+  has_secret: boolean;
+  status: TunnelStatus;
+  public_address?: string;
+  last_error?: string;
+  started_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TunnelInput {
+  name: string;
+  provider: TunnelProvider;
+  server_id?: string | null;
+  binary_path?: string;
+  local_port: number;
+  hostname?: string;
+  args?: string[];
+  enabled: boolean;
+  auto_start: boolean;
+  secret?: string;
 }
 
 export interface AuditLog {

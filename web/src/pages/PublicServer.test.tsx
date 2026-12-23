@@ -59,4 +59,21 @@ describe('public server capability summary', () => {
     expect(await screen.findByText('3 / 10')).toBeTruthy();
     expect(screen.getByText('Players Online')).toBeTruthy();
   });
+
+  it('displays tunnel_address with a copy button when present', async () => {
+    vi.mocked(api.getPublicServerInfo).mockResolvedValue({
+      data: { ...info, tunnel_address: 'play.naviserver.gg:25565' },
+    } as never);
+    renderPage();
+
+    expect(await screen.findByText('play.naviserver.gg:25565')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
+  });
+
+  it('omits tunnel_address section when not present', async () => {
+    renderPage();
+
+    expect(await screen.findByText('RUNNING')).toBeTruthy();
+    expect(screen.queryByText('Server Address')).toBeNull();
+  });
 });

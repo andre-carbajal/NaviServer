@@ -6,6 +6,7 @@ import {
   Shield,
   ShieldCheck,
   ShieldOff,
+  Terminal,
   Trash2,
 } from 'lucide-react';
 
@@ -20,6 +21,7 @@ import type {
   ApiKey,
   TwoFactorSetupResponse,
   TwoFactorStatus,
+  UserSSHKey,
 } from '../types';
 import { getApiErrorMessage } from '../utils/apiError';
 import { ALL_PERMISSION_KEYS } from '../utils/permissions';
@@ -85,18 +87,35 @@ const SecurityPage: React.FC = () => {
   const [apiKeyError, setApiKeyError] = useState('');
   const [keyToRevoke, setKeyToRevoke] = useState<ApiKey | null>(null);
 
+  // SSH Keys (for SFTP) state
+  const [sshKeys, setSshKeys] = useState<UserSSHKey[]>([]);
+  const [showAddSSHKeyForm, setShowAddSSHKeyForm] = useState(false);
+  const [newSSHKeyName, setNewSSHKeyName] = useState('');
+  const [newSSHPublicKey, setNewSSHPublicKey] = useState('');
+  const [sshKeyBusy, setSshKeyBusy] = useState(false);
+  const [sshKeyError, setSshKeyError] = useState('');
+  const [sshKeyToDelete, setSshKeyToDelete] = useState<UserSSHKey | null>(null);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [statusRes, sessionsRes, keysRes] = await Promise.all([
+      const [statusRes, sessionsRes, keysRes, sshKeysRes] = await Promise.all([
         api.get2FAStatus(),
         api.listSessions(),
         api.listApiKeys(),
+        api.listSSHKeys
+          ? api.listSSHKeys().catch(() => ({ data: { ssh_keys: [] } }))
+          : Promise.resolve({ data: { ssh_keys: [] } }),
       ]);
       setTwoFactorStatus(statusRes.data);
       setSessions(Array.isArray(sessionsRes.data) ? sessionsRes.data : []);
       setApiKeys(Array.isArray(keysRes.data) ? keysRes.data : []);
+      setSshKeys(
+        Array.isArray(sshKeysRes.data?.ssh_keys)
+          ? sshKeysRes.data.ssh_keys
+          : [],
+      );
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to load security settings.'));
     } finally {
@@ -237,6 +256,52 @@ const SecurityPage: React.FC = () => {
       setApiKeyError(getApiErrorMessage(err, 'Failed to revoke API key.'));
     } finally {
       setKeyToRevoke(null);
+    }
+  };
+
+  const handleAddSSHKey = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const trimmedName = newSSHKeyName.trim();
+    const trimmedPublicKey = newSSHPublicKey.trim();
+    if (!trimmedName) {
+      setSshKeyError('SSH key name is required.');
+      return;
+    }
+    if (!trimmedPublicKey) {
+      setSshKeyError('OpenSSH public key is required.');
+      return;
+    }
+
+    setSshKeyBusy(true);
+    setSshKeyError('');
+    try {
+      const response = await api.createSSHKey({
+        name: trimmedName,
+        public_key: trimmedPublicKey,
+      });
+      if (response.data?.ssh_key) {
+        setSshKeys((prev) => [response.data.ssh_key, ...prev]);
+      }
+      setNewSSHKeyName('');
+      setNewSSHPublicKey('');
+      setShowAddSSHKeyForm(false);
+    } catch (err) {
+      setSshKeyError(getApiErrorMessage(err, 'Failed to add SSH key.'));
+    } finally {
+      setSshKeyBusy(false);
+    }
+  };
+
+  const handleConfirmDeleteSSHKey = async () => {
+    if (!sshKeyToDelete) return;
+    setSshKeyError('');
+    try {
+      await api.deleteSSHKey(sshKeyToDelete.id);
+      setSshKeys((prev) => prev.filter((k) => k.id !== sshKeyToDelete.id));
+    } catch (err) {
+      setSshKeyError(getApiErrorMessage(err, 'Failed to delete SSH key.'));
+    } finally {
+      setSshKeyToDelete(null);
     }
   };
 
@@ -791,6 +856,154 @@ const SecurityPage: React.FC = () => {
         )}
       </section>
 
+      {/* SSH Keys (for SFTP) */}
+      <section
+        aria-labelledby="security-ssh-keys-heading"
+        className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5"
+      >
+        <div className="tw:mb-3 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
+          <div className="tw:flex tw:items-center tw:gap-2.5">
+            <Terminal size={20} className="tw:text-primary" />
+            <h2 id="security-ssh-keys-heading" className="tw:m-0 tw:text-lg">
+              SSH Keys (for SFTP)
+            </h2>
+          </div>
+          {!showAddSSHKeyForm && (
+            <Button
+              onClick={() => {
+                setShowAddSSHKeyForm(true);
+                setSshKeyError('');
+              }}
+            >
+              <Plus size={16} />
+              Add SSH Key
+            </Button>
+          )}
+        </div>
+
+        <p className="tw:mt-0 tw:mb-3 tw:text-sm tw:text-text-muted">
+          Add OpenSSH public keys (Ed25519, RSA, ECDSA) to authenticate with the
+          embedded SFTP server without a password.
+        </p>
+
+        {sshKeyError && (
+          <div
+            role="alert"
+            className="tw:mb-3 tw:rounded-lg tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:p-3 tw:text-sm tw:text-red-300"
+          >
+            {sshKeyError}
+          </div>
+        )}
+
+        {showAddSSHKeyForm && (
+          <form
+            onSubmit={handleAddSSHKey}
+            className="tw:mb-4 tw:flex tw:flex-col tw:gap-3 tw:rounded-xl tw:border tw:border-border tw:bg-black/25 tw:p-4"
+          >
+            <div>
+              <label
+                htmlFor="ssh-key-name"
+                className="tw:mb-1 tw:block tw:text-xs tw:text-text-muted"
+              >
+                Key Name
+              </label>
+              <input
+                id="ssh-key-name"
+                type="text"
+                placeholder="Work Laptop"
+                value={newSSHKeyName}
+                onChange={(e) => setNewSSHKeyName(e.target.value)}
+                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-white tw:outline-none tw:focus:border-primary"
+                required
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="ssh-key-public-key"
+                className="tw:mb-1 tw:block tw:text-xs tw:text-text-muted"
+              >
+                OpenSSH Public Key
+              </label>
+              <textarea
+                id="ssh-key-public-key"
+                rows={3}
+                placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA... user@host"
+                value={newSSHPublicKey}
+                onChange={(e) => setNewSSHPublicKey(e.target.value)}
+                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:font-mono tw:text-xs tw:text-white tw:outline-none tw:focus:border-primary"
+                required
+              />
+            </div>
+
+            <div className="tw:flex tw:justify-end tw:gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setShowAddSSHKeyForm(false);
+                  setSshKeyError('');
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={sshKeyBusy}>
+                {sshKeyBusy ? 'Adding...' : 'Save SSH Key'}
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {sshKeys.length === 0 ? (
+          <p className="tw:m-0 tw:text-sm tw:text-text-muted">
+            No SSH keys added yet.
+          </p>
+        ) : (
+          <div className="tw:overflow-x-auto">
+            <table className="tw:w-full tw:border-collapse tw:text-sm tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:px-3 tw:[&_th]:py-2.5 tw:[&_th]:text-left tw:[&_th]:text-xs tw:[&_th]:font-semibold tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border tw:[&_td]:px-3 tw:[&_td]:py-3 tw:[&_tr:last-child_td]:border-b-0">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>SHA-256 Fingerprint</th>
+                  <th>Last Used</th>
+                  <th>Added</th>
+                  <th className="tw:text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sshKeys.map((sshKey) => (
+                  <tr key={sshKey.id}>
+                    <td className="tw:font-medium">{sshKey.name}</td>
+                    <td>
+                      <code className="tw:rounded tw:bg-black/30 tw:px-2 tw:py-0.5 tw:font-mono tw:text-xs tw:text-text-main">
+                        {sshKey.fingerprint}
+                      </code>
+                    </td>
+                    <td className="tw:text-xs tw:text-text-muted">
+                      {formatDateTime(sshKey.last_used_at)}
+                    </td>
+                    <td className="tw:text-xs tw:text-text-muted">
+                      {formatDateTime(sshKey.created_at)}
+                    </td>
+                    <td className="tw:text-right">
+                      <button
+                        type="button"
+                        onClick={() => setSshKeyToDelete(sshKey)}
+                        className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-md tw:border tw:border-transparent tw:bg-transparent tw:px-2 tw:py-1 tw:text-xs tw:text-text-muted tw:transition-colors tw:hover:bg-red-500/15 tw:hover:text-red-400"
+                        title={`Delete ${sshKey.name}`}
+                      >
+                        <Trash2 size={14} />
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       <ConfirmationModal
         isOpen={!!sessionToRevoke}
         onClose={() => setSessionToRevoke(null)}
@@ -808,6 +1021,16 @@ const SecurityPage: React.FC = () => {
         title="Revoke API Key"
         message={`Revoke API key "${keyToRevoke?.name}"? Any scripts or integrations using it will stop working immediately.`}
         confirmText="Revoke Key"
+        isDangerous={true}
+      />
+
+      <ConfirmationModal
+        isOpen={!!sshKeyToDelete}
+        onClose={() => setSshKeyToDelete(null)}
+        onConfirm={handleConfirmDeleteSSHKey}
+        title="Delete SSH Key"
+        message={`Delete SSH key "${sshKeyToDelete?.name}"? SFTP clients using this key will no longer be able to authenticate.`}
+        confirmText="Delete SSH Key"
         isDangerous={true}
       />
     </div>

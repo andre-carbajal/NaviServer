@@ -12,6 +12,7 @@ import { useParams } from 'react-router-dom';
 
 import React, { useCallback, useEffect, useState } from 'react';
 
+import { CopyButton } from '../components/ui/CopyButton';
 import { api } from '../services/api';
 
 interface PublicServerInfo {
@@ -24,6 +25,7 @@ interface PublicServerInfo {
   id: string;
   onlinePlayers: number;
   maxPlayers: number;
+  tunnel_address?: string;
 }
 
 const PublicServer: React.FC = () => {
@@ -157,6 +159,25 @@ const PublicServer: React.FC = () => {
                 {info.maxPlayers ?? 'Unavailable'}
               </span>
               <span>Players Online</span>
+            </div>
+          )}
+
+          {info.tunnel_address && (
+            <div className="tw:mb-4 tw:w-full tw:rounded-xl tw:border tw:border-white/10 tw:bg-white/5 tw:p-3 tw:text-left">
+              <div className="tw:mb-1 tw:text-[0.7rem] tw:font-semibold tw:tracking-wider tw:text-gray-400 tw:uppercase">
+                Server Address
+              </div>
+              <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
+                <code className="tw:truncate tw:font-mono tw:text-sm tw:text-white">
+                  {info.tunnel_address}
+                </code>
+                <CopyButton
+                  text={info.tunnel_address}
+                  className="tw:shrink-0 tw:px-2.5 tw:py-1 tw:text-xs"
+                >
+                  Copy
+                </CopyButton>
+              </div>
             </div>
           )}
         </div>
