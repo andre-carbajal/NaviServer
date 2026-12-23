@@ -11,7 +11,9 @@ import (
 	"naviserver/internal/runner"
 	"naviserver/internal/scheduler"
 	"naviserver/internal/server"
+	"naviserver/internal/sftp"
 	"naviserver/internal/storage"
+	"naviserver/internal/tunnel"
 	"naviserver/internal/webhooks"
 	"naviserver/internal/ws"
 )
@@ -25,6 +27,8 @@ type BaseHandler struct {
 	AddonsManager *addons.Manager
 	Scheduler     *scheduler.Scheduler
 	Webhooks      *webhooks.Dispatcher
+	SFTPServer    *sftp.Server
+	TunnelManager *tunnel.Manager
 	Config        *config.Config
 	Audit         *audit.Logger
 }

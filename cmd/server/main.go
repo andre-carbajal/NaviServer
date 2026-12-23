@@ -21,14 +21,17 @@ import (
 
 	"naviserver/internal/addons"
 	"naviserver/internal/api"
+	"naviserver/internal/audit"
 	"naviserver/internal/backup"
 	"naviserver/internal/config"
 	"naviserver/internal/jvm"
 	"naviserver/internal/runner"
 	"naviserver/internal/scheduler"
 	"naviserver/internal/server"
+	"naviserver/internal/sftp"
 	"naviserver/internal/singleinstance"
 	"naviserver/internal/storage"
+	"naviserver/internal/tunnel"
 	"naviserver/internal/updater"
 	"naviserver/internal/upload"
 	"naviserver/internal/webhooks"
@@ -241,6 +244,7 @@ func startDaemonService(ctx context.Context) {
 		log.Printf("Fatal DB Error: %v", err)
 		return
 	}
+	store.SetSecretKey(cfg.JWTSecret)
 	defer func() {
 		if err := store.Close(); err != nil {
 			log.Printf("Database close error: %v", err)
@@ -304,6 +308,17 @@ func startDaemonService(ctx context.Context) {
 	sched.OnEvent = webhookDispatcher.Emit
 	sched.Start(ctx)
 
+	auditLogger := audit.NewLogger(store, cfg.API.TrustProxy)
+	sftpServer, err := sftp.NewServer(store, cfg.ServersPath, configDir, auditLogger)
+	if err != nil {
+		log.Printf("Warning initializing SFTP server: %v", err)
+	} else if err := sftpServer.StartIfEnabled(); err != nil {
+		log.Printf("Warning starting SFTP server: %v", err)
+	}
+
+	tunnelManager := tunnel.NewManager(store, cfg.API.Port)
+	tunnelManager.StartAutoStart(ctx)
+
 	apiServer := api.NewAPIServer(
 		srvMgr,
 		supervisor,
@@ -316,6 +331,8 @@ func startDaemonService(ctx context.Context) {
 	)
 	apiServer.Scheduler = sched
 	apiServer.Webhooks = webhookDispatcher
+	apiServer.SFTPServer = sftpServer
+	apiServer.TunnelManager = tunnelManager
 	listenAddr := net.JoinHostPort(cfg.API.Host, strconv.Itoa(cfg.API.Port))
 
 	httpServer := apiServer.CreateHTTPServer(listenAddr)
@@ -338,6 +355,14 @@ func startDaemonService(ctx context.Context) {
 
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		log.Printf("HTTP Shutdown error: %v", err)
+	}
+	if sftpServer != nil {
+		if err := sftpServer.Stop(); err != nil {
+			log.Printf("SFTP Shutdown error: %v", err)
+		}
+	}
+	if err := tunnelManager.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Tunnel manager shutdown error: %v", err)
 	}
 	if err := sched.Shutdown(shutdownCtx); err != nil {
 		log.Printf("Scheduler shutdown error: %v", err)

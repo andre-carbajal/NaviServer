@@ -167,6 +167,12 @@ func (h *LinksHandler) HandleGetPublicServerInfo(w http.ResponseWriter, r *http.
 		}
 	}
 
+	if h.TunnelManager != nil {
+		if addr := h.TunnelManager.GetRunningPublicAddressForServer(srv.ID); addr != "" {
+			response["tunnel_address"] = addr
+		}
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
 }

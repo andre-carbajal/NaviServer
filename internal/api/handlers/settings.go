@@ -6,8 +6,12 @@ import (
 	"io"
 	backupstorage "naviserver/internal/backup/storage"
 	"naviserver/internal/config"
+	"naviserver/internal/domain"
+	"naviserver/internal/sftp"
+	"net"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 type SettingsHandler struct {
@@ -198,5 +202,144 @@ func (h *SettingsHandler) HandleTestBackupStorage(w http.ResponseWriter, r *http
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":      true,
 		"message": "Connection succeeded",
+	})
+}
+
+func (h *SettingsHandler) HandleGetSFTPSettings(w http.ResponseWriter, r *http.Request) {
+	if h.SFTPServer == nil {
+		http.Error(w, "SFTP server unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(h.SFTPServer.Status())
+}
+
+func (h *SettingsHandler) HandleSetSFTPSettings(w http.ResponseWriter, r *http.Request) {
+	if h.SFTPServer == nil {
+		http.Error(w, "SFTP server unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
+	var req struct {
+		Enabled     bool   `json:"enabled"`
+		BindAddress string `json:"bind_address"`
+		Port        int    `json:"port"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	bindAddr := strings.TrimSpace(req.BindAddress)
+	if bindAddr == "" {
+		bindAddr = sftp.DefaultBindAddress
+	}
+	port := req.Port
+	if port == 0 {
+		port = sftp.DefaultPort
+	}
+	if port < 1 || port > 65535 {
+		http.Error(w, "port must be between 1 and 65535", http.StatusBadRequest)
+		return
+	}
+
+	cfg := sftp.Config{
+		Enabled:     req.Enabled,
+		BindAddress: bindAddr,
+		Port:        port,
+	}
+
+	if err := h.SFTPServer.ApplyConfig(cfg); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := h.SFTPServer.SaveConfig(cfg); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	h.recordAudit(r, "settings.sftp.update", "setting", "sftp", "", map[string]any{
+		"enabled":      cfg.Enabled,
+		"bind_address": cfg.BindAddress,
+		"port":         cfg.Port,
+	})
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(h.SFTPServer.Status())
+}
+
+func (h *SettingsHandler) HandleGetServerSFTPInfo(w http.ResponseWriter, r *http.Request) {
+	serverID := r.PathValue("id")
+	if serverID == "" {
+		http.Error(w, "Missing server ID", http.StatusBadRequest)
+		return
+	}
+
+	if !h.hasPermission(r, serverID, domain.PermFilesRead) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
+	if h.Store != nil {
+		srv, err := h.Store.GetServerByID(serverID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if srv == nil {
+			http.Error(w, "Server not found", http.StatusNotFound)
+			return
+		}
+	}
+
+	username := ""
+	if claims, ok := r.Context().Value(domain.UserContextKey).(map[string]string); ok {
+		username = claims["username"]
+		if username == "" && claims["id"] != "" && h.Store != nil {
+			if u, err := h.Store.GetUserByID(claims["id"]); err == nil && u != nil {
+				username = u.Username
+			}
+		}
+	}
+
+	status := sftp.Status{
+		Enabled:     false,
+		BindAddress: sftp.DefaultBindAddress,
+		Port:        sftp.DefaultPort,
+	}
+	if h.SFTPServer != nil {
+		status = h.SFTPServer.Status()
+	}
+
+	host := ""
+	if h.Store != nil {
+		if pubIP, err := h.Store.GetSetting("public_ip"); err == nil && strings.TrimSpace(pubIP) != "" {
+			host = strings.TrimSpace(pubIP)
+		}
+	}
+	if host == "" {
+		if status.BindAddress != "" && status.BindAddress != "0.0.0.0" && status.BindAddress != "::" {
+			host = status.BindAddress
+		} else if r.Host != "" {
+			if parsedHost, _, err := net.SplitHostPort(r.Host); err == nil && parsedHost != "" {
+				host = parsedHost
+			} else {
+				host = r.Host
+			}
+		} else {
+			host = "localhost"
+		}
+	}
+
+	canWrite := h.hasPermission(r, serverID, domain.PermFilesWrite)
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"enabled":          status.Enabled,
+		"host":             host,
+		"port":             status.Port,
+		"username":         username + "." + serverID,
+		"can_write":        canWrite,
+		"host_fingerprint": status.HostFingerprint,
 	})
 }

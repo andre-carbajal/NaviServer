@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/glebarez/sqlite"
@@ -99,7 +100,19 @@ type Backup struct {
 }
 
 type GormStore struct {
-	db *gorm.DB
+	db        *gorm.DB
+	secretMu  sync.RWMutex
+	secretKey []byte
+}
+
+func (s *GormStore) SetSecretKey(key string) {
+	s.secretMu.Lock()
+	defer s.secretMu.Unlock()
+	if key == "" {
+		s.secretKey = nil
+		return
+	}
+	s.secretKey = []byte(key)
 }
 
 func (s *GormStore) Close() error {
@@ -154,7 +167,7 @@ func NewGormStore(path string) (*GormStore, error) {
 		return nil, err
 	}
 
-	err = db.AutoMigrate(&Server{}, &Setting{}, &PluginConfiguration{}, &User{}, &Permission{}, &PublicLink{}, &Backup{}, &PluginInventory{}, &OperationRecord{}, &OperationIdempotencyRecord{}, &ContainerExecutionRecord{}, &UserSession{}, &UserAPIKey{}, &ActivityLogRecord{}, &ScheduleRecord{}, &ScheduleTaskRecord{}, &ScheduleRunRecord{}, &WebhookRecord{}, &WebhookDeliveryRecord{})
+	err = db.AutoMigrate(&Server{}, &Setting{}, &PluginConfiguration{}, &User{}, &Permission{}, &PublicLink{}, &Backup{}, &PluginInventory{}, &OperationRecord{}, &OperationIdempotencyRecord{}, &ContainerExecutionRecord{}, &UserSession{}, &UserAPIKey{}, &UserSSHKeyRecord{}, &ActivityLogRecord{}, &ScheduleRecord{}, &ScheduleTaskRecord{}, &ScheduleRunRecord{}, &WebhookRecord{}, &WebhookDeliveryRecord{}, &TunnelRecord{})
 	if err != nil {
 		return nil, fmt.Errorf("error migrating database: %w", err)
 	}
@@ -198,9 +211,12 @@ func sqliteDSN(databasePath string) (string, error) {
 
 func (s *GormStore) initDefaultSettings() error {
 	defaults := map[string]string{
-		"port_range_start": "25565",
-		"port_range_end":   "25600",
-		"log_buffer_size":  strconv.Itoa(config.DefaultLogBufferSize),
+		"port_range_start":  "25565",
+		"port_range_end":    "25600",
+		"log_buffer_size":   strconv.Itoa(config.DefaultLogBufferSize),
+		"sftp_enabled":      "false",
+		"sftp_bind_address": "0.0.0.0",
+		"sftp_port":         "2022",
 	}
 
 	for key, value := range defaults {

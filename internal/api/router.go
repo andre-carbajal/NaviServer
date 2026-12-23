@@ -9,7 +9,9 @@ import (
 	"naviserver/internal/runner"
 	"naviserver/internal/scheduler"
 	"naviserver/internal/server"
+	"naviserver/internal/sftp"
 	"naviserver/internal/storage"
+	"naviserver/internal/tunnel"
 	"naviserver/internal/upload"
 	"naviserver/internal/webhooks"
 	"naviserver/internal/ws"
@@ -31,6 +33,8 @@ type Server struct {
 	UploadManager   *upload.Manager
 	Scheduler       *scheduler.Scheduler
 	Webhooks        *webhooks.Dispatcher
+	SFTPServer      *sftp.Server
+	TunnelManager   *tunnel.Manager
 	Config          *config.Config
 	RateLimiter     *RateLimiter
 	RateLimitConfig *RateLimitConfig
@@ -103,8 +107,12 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	baseHandler := handlers.NewBaseHandler(api.Manager, api.Supervisor, api.Store, api.HubManager, api.BackupManager, api.AddonsManager, api.Config)
 	baseHandler.Scheduler = api.Scheduler
 	baseHandler.Webhooks = api.Webhooks
+	baseHandler.SFTPServer = api.SFTPServer
+	baseHandler.TunnelManager = api.TunnelManager
 
 	authHandler := &handlers.AuthHandler{BaseHandler: baseHandler}
+	sshKeysHandler := &handlers.SSHKeysHandler{BaseHandler: baseHandler}
+	tunnelsHandler := &handlers.TunnelsHandler{BaseHandler: baseHandler}
 	auditHandler := &handlers.AuditHandler{BaseHandler: baseHandler}
 	serverHandler := &handlers.ServerHandler{BaseHandler: baseHandler}
 	filesHandler := &handlers.FilesHandler{BaseHandler: baseHandler}
@@ -191,6 +199,9 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("GET /auth/api-keys", protect(authHandler.HandleListAPIKeys, ""))
 	mux.Handle("POST /auth/api-keys", protect(authHandler.HandleCreateAPIKey, ""))
 	mux.Handle("DELETE /auth/api-keys/{id}", protect(authHandler.HandleDeleteAPIKey, ""))
+	mux.Handle("GET /auth/ssh-keys", protect(sshKeysHandler.HandleListSSHKeys, ""))
+	mux.Handle("POST /auth/ssh-keys", protect(sshKeysHandler.HandleCreateSSHKey, ""))
+	mux.Handle("DELETE /auth/ssh-keys/{id}", protect(sshKeysHandler.HandleDeleteSSHKey, ""))
 
 	mux.Handle("GET /audit-logs", protect(auditHandler.HandleListAuditLogs, "admin"))
 	mux.Handle("GET /servers/{id}/audit-logs", protect(auditHandler.HandleListServerAuditLogs, ""))
@@ -271,6 +282,18 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("GET /settings/backup-storage", protect(settingsHandler.HandleGetBackupStorage, "admin"))
 	mux.Handle("PUT /settings/backup-storage", protect(settingsHandler.HandleSetBackupStorage, "admin"))
 	mux.Handle("POST /settings/backup-storage/test", protect(settingsHandler.HandleTestBackupStorage, "admin"))
+	mux.Handle("GET /settings/sftp", protect(settingsHandler.HandleGetSFTPSettings, "admin"))
+	mux.Handle("PUT /settings/sftp", protect(settingsHandler.HandleSetSFTPSettings, "admin"))
+	mux.Handle("GET /servers/{id}/sftp-info", protect(settingsHandler.HandleGetServerSFTPInfo, ""))
+
+	mux.Handle("GET /tunnels", protect(tunnelsHandler.HandleListTunnels, "admin"))
+	mux.Handle("POST /tunnels", protect(tunnelsHandler.HandleCreateTunnel, "admin"))
+	mux.Handle("PUT /tunnels/{id}", protect(tunnelsHandler.HandleUpdateTunnel, "admin"))
+	mux.Handle("DELETE /tunnels/{id}", protect(tunnelsHandler.HandleDeleteTunnel, "admin"))
+	mux.Handle("POST /tunnels/{id}/start", protect(tunnelsHandler.HandleStartTunnel, "admin"))
+	mux.Handle("POST /tunnels/{id}/stop", protect(tunnelsHandler.HandleStopTunnel, "admin"))
+	mux.Handle("GET /tunnels/{id}/logs", protect(tunnelsHandler.HandleGetTunnelLogs, "admin"))
+	mux.Handle("GET /servers/{id}/tunnels", protect(tunnelsHandler.HandleListServerTunnels, ""))
 
 	mux.Handle("GET /servers/{id}/schedules", protect(schedulesHandler.HandleListSchedules, ""))
 	mux.Handle("POST /servers/{id}/schedules", protect(schedulesHandler.HandleCreateSchedule, ""))

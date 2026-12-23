@@ -1,0 +1,417 @@
+package handlers
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"naviserver/internal/domain"
+)
+
+type TunnelsHandler struct {
+	*BaseHandler
+}
+
+type tunnelRequest struct {
+	Name       string   `json:"name"`
+	Provider   string   `json:"provider"`
+	ServerID   *string  `json:"server_id"`
+	BinaryPath string   `json:"binary_path"`
+	LocalPort  int      `json:"local_port"`
+	Hostname   string   `json:"hostname"`
+	Args       []string `json:"args"`
+	Enabled    *bool    `json:"enabled"`
+	AutoStart  *bool    `json:"auto_start"`
+	Secret     *string  `json:"secret"`
+}
+
+func (h *TunnelsHandler) normalizeTunnelRequest(req tunnelRequest, isUpdate bool, existing *domain.Tunnel) (*domain.Tunnel, bool, string) {
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		return nil, false, "Tunnel name is required"
+	}
+
+	provider := strings.TrimSpace(req.Provider)
+	if !domain.IsValidTunnelProvider(provider) {
+		return nil, false, "Invalid tunnel provider (supported: cloudflared, playit, frp)"
+	}
+
+	if req.LocalPort < 0 || req.LocalPort > 65535 {
+		return nil, false, "local_port must be between 0 and 65535"
+	}
+
+	var serverID *string
+	if req.ServerID != nil {
+		trimmed := strings.TrimSpace(*req.ServerID)
+		if trimmed != "" {
+			if h.Store != nil {
+				srv, err := h.Store.GetServerByID(trimmed)
+				if err != nil || srv == nil {
+					return nil, false, "Referenced server not found"
+				}
+			}
+			serverID = &trimmed
+		}
+	}
+
+	enabled := true
+	if isUpdate && existing != nil {
+		enabled = existing.Enabled
+	}
+	if req.Enabled != nil {
+		enabled = *req.Enabled
+	}
+
+	autoStart := false
+	if isUpdate && existing != nil {
+		autoStart = existing.AutoStart
+	}
+	if req.AutoStart != nil {
+		autoStart = *req.AutoStart
+	}
+
+	args := req.Args
+	if args == nil {
+		args = []string{}
+	}
+
+	updateSecret := false
+	secret := ""
+	if req.Secret != nil && strings.TrimSpace(*req.Secret) != "" {
+		secret = strings.TrimSpace(*req.Secret)
+		updateSecret = true
+	}
+
+	t := &domain.Tunnel{
+		Name:       name,
+		Provider:   provider,
+		ServerID:   serverID,
+		BinaryPath: strings.TrimSpace(req.BinaryPath),
+		LocalPort:  req.LocalPort,
+		Hostname:   strings.TrimSpace(req.Hostname),
+		Args:       args,
+		Enabled:    enabled,
+		AutoStart:  autoStart,
+		Secret:     secret,
+	}
+	if isUpdate && existing != nil {
+		t.ID = existing.ID
+		t.CreatedAt = existing.CreatedAt
+	}
+	return t, updateSecret, ""
+}
+
+func (h *TunnelsHandler) HandleListTunnels(w http.ResponseWriter, r *http.Request) {
+	if h.TunnelManager == nil {
+		http.Error(w, "Tunnel manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
+	views, err := h.TunnelManager.ListViews()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if views == nil {
+		views = []domain.TunnelView{}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"tunnels": views,
+	})
+}
+
+func (h *TunnelsHandler) HandleListServerTunnels(w http.ResponseWriter, r *http.Request) {
+	serverID := r.PathValue("id")
+	if serverID == "" {
+		http.Error(w, "Missing server ID", http.StatusBadRequest)
+		return
+	}
+
+	if !h.hasAnyPermission(r, serverID, domain.PermConsoleRead, domain.PermSettingsEdit) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
+	if h.TunnelManager == nil {
+		http.Error(w, "Tunnel manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
+	views, err := h.TunnelManager.ListServerViews(serverID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if views == nil {
+		views = []domain.TunnelView{}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"tunnels": views,
+	})
+}
+
+func (h *TunnelsHandler) HandleCreateTunnel(w http.ResponseWriter, r *http.Request) {
+	if h.TunnelManager == nil {
+		http.Error(w, "Tunnel manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
+	var req tunnelRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	t, _, errMsg := h.normalizeTunnelRequest(req, false, nil)
+	if errMsg != "" {
+		http.Error(w, errMsg, http.StatusBadRequest)
+		return
+	}
+
+	if err := h.Store.CreateTunnel(t); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	view, err := h.TunnelManager.GetView(t.ID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	srvID := ""
+	if t.ServerID != nil {
+		srvID = *t.ServerID
+	}
+	h.recordAudit(r, "tunnel.create", "tunnel", t.ID, srvID, map[string]any{
+		"name":     t.Name,
+		"provider": t.Provider,
+	})
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"tunnel": view,
+	})
+}
+
+func (h *TunnelsHandler) HandleUpdateTunnel(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "Missing tunnel ID", http.StatusBadRequest)
+		return
+	}
+	if h.TunnelManager == nil {
+		http.Error(w, "Tunnel manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
+	existing, err := h.Store.GetTunnel(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if existing == nil {
+		http.Error(w, "Tunnel not found", http.StatusNotFound)
+		return
+	}
+
+	var req tunnelRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	t, updateSecret, errMsg := h.normalizeTunnelRequest(req, true, existing)
+	if errMsg != "" {
+		http.Error(w, errMsg, http.StatusBadRequest)
+		return
+	}
+
+	if err := h.Store.UpdateTunnel(t, updateSecret); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	view, err := h.TunnelManager.GetView(t.ID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	srvID := ""
+	if t.ServerID != nil {
+		srvID = *t.ServerID
+	}
+	h.recordAudit(r, "tunnel.update", "tunnel", t.ID, srvID, map[string]any{
+		"name":     t.Name,
+		"provider": t.Provider,
+	})
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"tunnel": view,
+	})
+}
+
+func (h *TunnelsHandler) HandleDeleteTunnel(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "Missing tunnel ID", http.StatusBadRequest)
+		return
+	}
+	if h.TunnelManager == nil {
+		http.Error(w, "Tunnel manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
+	existing, err := h.Store.GetTunnel(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if existing == nil {
+		http.Error(w, "Tunnel not found", http.StatusNotFound)
+		return
+	}
+
+	h.TunnelManager.DeleteRuntime(id)
+	if err := h.Store.DeleteTunnel(id); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	srvID := ""
+	if existing.ServerID != nil {
+		srvID = *existing.ServerID
+	}
+	h.recordAudit(r, "tunnel.delete", "tunnel", existing.ID, srvID, map[string]any{
+		"name":     existing.Name,
+		"provider": existing.Provider,
+	})
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]bool{
+		"deleted": true,
+	})
+}
+
+func (h *TunnelsHandler) HandleStartTunnel(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "Missing tunnel ID", http.StatusBadRequest)
+		return
+	}
+	if h.TunnelManager == nil {
+		http.Error(w, "Tunnel manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
+	existing, err := h.Store.GetTunnel(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if existing == nil {
+		http.Error(w, "Tunnel not found", http.StatusNotFound)
+		return
+	}
+
+	view, err := h.TunnelManager.Start(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	srvID := ""
+	if existing.ServerID != nil {
+		srvID = *existing.ServerID
+	}
+	h.recordAudit(r, "tunnel.start", "tunnel", existing.ID, srvID, map[string]any{
+		"name":     existing.Name,
+		"provider": existing.Provider,
+	})
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"tunnel": view,
+	})
+}
+
+func (h *TunnelsHandler) HandleStopTunnel(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "Missing tunnel ID", http.StatusBadRequest)
+		return
+	}
+	if h.TunnelManager == nil {
+		http.Error(w, "Tunnel manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
+	existing, err := h.Store.GetTunnel(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if existing == nil {
+		http.Error(w, "Tunnel not found", http.StatusNotFound)
+		return
+	}
+
+	view, err := h.TunnelManager.Stop(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	srvID := ""
+	if existing.ServerID != nil {
+		srvID = *existing.ServerID
+	}
+	h.recordAudit(r, "tunnel.stop", "tunnel", existing.ID, srvID, map[string]any{
+		"name":     existing.Name,
+		"provider": existing.Provider,
+	})
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"tunnel": view,
+	})
+}
+
+func (h *TunnelsHandler) HandleGetTunnelLogs(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "Missing tunnel ID", http.StatusBadRequest)
+		return
+	}
+	if h.TunnelManager == nil {
+		http.Error(w, "Tunnel manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
+	existing, err := h.Store.GetTunnel(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if existing == nil {
+		http.Error(w, "Tunnel not found", http.StatusNotFound)
+		return
+	}
+
+	logs := h.TunnelManager.Logs(id)
+	if logs == nil {
+		logs = []string{}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"logs": logs,
+	})
+}

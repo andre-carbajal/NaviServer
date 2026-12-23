@@ -36,6 +36,7 @@ require (
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
+	github.com/kr/fs v0.1.0 // indirect
 	github.com/lufia/plan9stats v0.0.0-20261101121723-be84dd9509a0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.2.1 // indirect
@@ -63,6 +64,7 @@ require (
 
 require (
 	github.com/andre-carbajal/NaviServer/plugin-sdk v0.0.0
+	github.com/pkg/sftp v1.13.13
 	golang.org/x/sys v0.51.0
 )
 
