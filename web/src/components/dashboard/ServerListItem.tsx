@@ -15,6 +15,10 @@ import React, { useEffect, useState } from 'react';
 import { useCopy } from '../../hooks/useCopy';
 import { api } from '../../services/api';
 import type { Server, ServerStats } from '../../types';
+import {
+  hasAnyServerPermission,
+  hasServerPermission,
+} from '../../utils/permissions';
 import { formatBytes } from '../../utils/format';
 import { getDisplayServerEndpoints } from '../../utils/serverEndpoints';
 import { Button } from '../ui/Button';
@@ -276,8 +280,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
         ) : null}
 
         <div className="tw:col-span-full tw:flex tw:w-full tw:min-w-0 tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-border tw:pt-3 tw:min-[1350px]:ml-3 tw:min-[1350px]:w-auto tw:min-[1350px]:min-w-[180px] tw:min-[1350px]:flex-nowrap tw:min-[1350px]:justify-start tw:min-[1350px]:border-t-0 tw:min-[1350px]:border-l tw:min-[1350px]:pt-0 tw:min-[1350px]:pl-3">
-          {(server.permissions?.canControlPower ||
-            server.permissions?.canViewConsole) &&
+          {hasServerPermission(server.permissions, 'power.control') &&
             (isRunning ? (
               <Button
                 variant="danger"
@@ -296,7 +299,13 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
               </Button>
             ))}
 
-          {server.permissions?.canViewConsole && (
+          {hasAnyServerPermission(server.permissions, [
+            'console.read',
+            'files.read',
+            'backups.read',
+            'addons.manage',
+            'settings.edit',
+          ]) && (
             <Link
               to={`/servers/${server.id}`}
               aria-label="Ver detalles del servidor"

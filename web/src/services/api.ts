@@ -2,17 +2,28 @@ import type { AxiosProgressEvent } from 'axios';
 import axios from 'axios';
 
 import type {
+  ActiveSession,
   AddonInstallPreviewResponse,
   AddonListResponse,
   AddonSearchResponse,
   AddonVersionsResponse,
+  ApiKey,
+  AuditLog,
+  AuditLogListResponse,
+  AuditLogQueryParams,
   Backup,
+  CreateApiKeyRequest,
+  CreateApiKeyResponse,
   FileEntry,
+  LoginResponse,
   Permission,
   Server,
   ServerSettings,
   ServerStats,
   ServerVersionUpdateResult,
+  TwoFactorEnableResponse,
+  TwoFactorSetupResponse,
+  TwoFactorStatus,
   UploadStatusResponse,
   UploadTarget,
 } from '../types';
@@ -383,7 +394,38 @@ export const api = {
       `/servers/${serverId}/addons/${encodeURIComponent(addonId)}`,
     ),
   login: (username: string, password: string) =>
-    apiInstance.post('/auth/login', { username, password }),
+    apiInstance.post<LoginResponse>('/auth/login', { username, password }),
+  verify2FA: (challengeToken: string, code: string) =>
+    apiInstance.post<LoginResponse>('/auth/2fa/verify', {
+      challenge_token: challengeToken,
+      code,
+    }),
+  get2FAStatus: () => apiInstance.get<TwoFactorStatus>('/auth/2fa/status'),
+  setup2FA: () => apiInstance.post<TwoFactorSetupResponse>('/auth/2fa/setup'),
+  enable2FA: (code: string) =>
+    apiInstance.post<TwoFactorEnableResponse>('/auth/2fa/enable', { code }),
+  disable2FA: (password: string, code: string) =>
+    apiInstance.post('/auth/2fa/disable', { password, code }),
+  listSessions: () => apiInstance.get<ActiveSession[]>('/auth/sessions'),
+  revokeSession: (id: string) =>
+    apiInstance.delete(`/auth/sessions/${encodeURIComponent(id)}`),
+  listApiKeys: () => apiInstance.get<ApiKey[]>('/auth/api-keys'),
+  createApiKey: (data: CreateApiKeyRequest) =>
+    apiInstance.post<CreateApiKeyResponse>('/auth/api-keys', data),
+  revokeApiKey: (id: string) =>
+    apiInstance.delete(`/auth/api-keys/${encodeURIComponent(id)}`),
+  listAuditLogs: (params?: AuditLogQueryParams) =>
+    apiInstance.get<AuditLog[] | AuditLogListResponse>('/audit-logs', {
+      params,
+    }),
+  listServerAuditLogs: (
+    serverId: string,
+    params?: Pick<AuditLogQueryParams, 'limit' | 'offset' | 'action'>,
+  ) =>
+    apiInstance.get<AuditLog[] | AuditLogListResponse>(
+      `/servers/${encodeURIComponent(serverId)}/audit-logs`,
+      { params },
+    ),
   logout: () => apiInstance.post('/auth/logout'),
   setup: (username: string, password: string) =>
     apiInstance.post('/auth/setup', { username, password }),
