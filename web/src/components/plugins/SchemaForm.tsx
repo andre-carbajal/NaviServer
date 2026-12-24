@@ -1,7 +1,9 @@
+import { Trash2 } from 'lucide-react';
+
 import type { Schema } from '../../types/plugins';
 
 const inputClass =
-  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-[0.95rem] tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary';
+  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2.5 tw:text-[0.95rem] tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary';
 export function SchemaForm({
   schema,
   value,
@@ -51,7 +53,6 @@ export function SchemaForm({
                   <input
                     id={id}
                     type="checkbox"
-                    className="tw:h-4 tw:w-4 tw:shrink-0 tw:cursor-pointer tw:accent-primary"
                     checked={current === true}
                     onChange={(event) => set(event.target.checked)}
                     aria-describedby={`${id}-help`}
@@ -165,26 +166,29 @@ export function SchemaForm({
                   />
                 )}
               </label>
-              <small
-                id={`${id}-help`}
-                className="tw:text-xs tw:text-text-muted"
-              >
-                {field.description}
-                {field.type === 'array' ? ' Enter a JSON array.' : ''}
-                {field.secret && current === '[REDACTED]'
-                  ? ' Saved value is hidden; leave blank to keep it.'
-                  : ''}
-              </small>
-              {field.secret && current === '[REDACTED]' && (
-                <button
-                  type="button"
-                  className="tw:cursor-pointer tw:justify-self-start tw:border-0 tw:bg-transparent tw:p-0 tw:text-sm tw:font-medium tw:text-primary tw:underline tw:hover:text-primary-hover"
-                  aria-label={`Clear saved value for ${field.title ?? key}`}
-                  onClick={() => set('')}
+              <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+                <small
+                  id={`${id}-help`}
+                  className="tw:text-xs tw:text-text-muted"
                 >
-                  Clear saved value
-                </button>
-              )}
+                  {field.description}
+                  {field.type === 'array' ? ' Enter a JSON array.' : ''}
+                  {field.secret && current === '[REDACTED]'
+                    ? ' Saved value is hidden; leave blank to keep it.'
+                    : ''}
+                </small>
+                {field.secret && current === '[REDACTED]' && (
+                  <button
+                    type="button"
+                    className="tw:inline-flex tw:shrink-0 tw:cursor-pointer tw:items-center tw:gap-1.5 tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:px-2.5 tw:py-1 tw:text-xs tw:font-medium tw:text-[var(--badge-red-text)] tw:transition-colors tw:hover:border-red-500/50 tw:hover:bg-red-500/20"
+                    aria-label={`Clear saved value for ${field.title ?? key}`}
+                    onClick={() => set('')}
+                  >
+                    <Trash2 size={13} />
+                    <span>Clear saved value</span>
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}
