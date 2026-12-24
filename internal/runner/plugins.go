@@ -6,7 +6,6 @@ import (
 	"fmt"
 	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"math"
-	"naviserver/internal/containerexec"
 	"naviserver/internal/domain"
 	gamerecipes "naviserver/internal/recipes"
 	"net"
@@ -52,10 +51,6 @@ func (s *Supervisor) AcquireStopped(id string) (func(), error) {
 		release()
 		return nil, fmt.Errorf("server must be STOPPED with no live process")
 	}
-	if err := s.ensureContainerStopped(id); err != nil {
-		release()
-		return nil, err
-	}
 	return release, nil
 }
 
@@ -69,10 +64,6 @@ func (s *Supervisor) AcquireStoppedUnderPluginLease(id string) (func(), error) {
 	if err != nil || srv == nil || srv.Status != "STOPPED" || s.IsRunning(id) {
 		lock.Unlock()
 		return nil, fmt.Errorf("server must be STOPPED with no live process")
-	}
-	if err := s.ensureContainerStopped(id); err != nil {
-		lock.Unlock()
-		return nil, err
 	}
 	return lock.Unlock, nil
 }
@@ -98,7 +89,6 @@ func (s *Supervisor) Context(srv *domain.Server) sdk.ServerContext {
 
 type pluginExecution struct {
 	Command                 *exec.Cmd
-	Container               *sdk.ContainerPlan
 	Endpoints               []sdk.Endpoint
 	Stop                    sdk.StopPlan
 	ReadyPattern            string
@@ -134,26 +124,6 @@ func (s *Supervisor) pluginCommand(srv *domain.Server, directory string) (plugin
 				return nil
 			}
 		}
-	}
-	if plan.Container != nil {
-		if err := containerexec.ValidatePlan(plan); err != nil {
-			return pluginExecution{}, fmt.Errorf("invalid container execution plan: %w", err)
-		}
-		endpoints := make([]sdk.Endpoint, 0, len(plan.Container.Endpoints))
-		for _, endpoint := range plan.Container.Endpoints {
-			endpoints = append(endpoints, sdk.Endpoint{Name: endpoint.Name, Protocol: endpoint.Protocol, Port: endpoint.HostPort})
-		}
-		if err := validateExecutionEndpoints(endpoints); err != nil {
-			return pluginExecution{}, err
-		}
-		if srv.Endpoints != nil && !sameEndpoints(srv.Endpoints, endpoints) {
-			return pluginExecution{}, fmt.Errorf("execution endpoints do not match the server's persisted allocation")
-		}
-		if err := s.Store.UpdateServerEndpoints(srv.ID, endpoints); err != nil {
-			return pluginExecution{}, err
-		}
-		srv.Endpoints = endpoints
-		return pluginExecution{Container: plan.Container, Endpoints: endpoints, Stop: plan.Stop, ReadyPattern: plan.ReadyPattern, ReadinessTimeoutSeconds: readinessTimeoutSeconds}, nil
 	}
 	if plan.Executable == "" {
 		return pluginExecution{}, fmt.Errorf("execution provider returned no executable")

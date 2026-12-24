@@ -221,7 +221,7 @@ sequenceDiagram
 
 ## Security, automation, remote access, and v3 capabilities
 
-See [security and automation](security-and-automation.md) for NaviServer v3 implemented capabilities across Fase 1 (granular RBAC, TOTP 2FA, rate limiting, `jti` session revocation, `nvs_` personal API keys, `ActivityLog` audit trail), Fase 2 (cron schedules, online/S3 backups, webhooks), Fase 4 (user SSH keys, embedded SFTP server, pluggable tunnels), and Fase 5 (OpenAPI 3.1 + `/api/docs`, metrics history, assisted Egg-to-Recipe v2 converter, CLI/SDK parity, i18n `en`/`es`, and `dark`/`light`/`system` themes), plus the deferred Fase 3 container execution status.
+See [security and automation](security-and-automation.md) for NaviServer v3 implemented capabilities across Fase 1 (granular RBAC, TOTP 2FA, rate limiting, `jti` session revocation, `nvs_` personal API keys, `ActivityLog` audit trail), Fase 2 (cron schedules, online/S3 backups, webhooks), Fase 4 (user SSH keys, embedded SFTP server, pluggable tunnels), and Fase 5 (OpenAPI 3.1 + `/api/docs`, metrics history, assisted Egg-to-Recipe v2 converter, CLI/SDK parity, i18n `en`/`es`, and `dark`/`light`/`system` themes). Per-game container execution (former Fase 3) was permanently removed in favor of host-native execution.
 
 ## Proposed recipe-based game architecture
 

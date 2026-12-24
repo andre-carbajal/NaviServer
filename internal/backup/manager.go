@@ -28,8 +28,6 @@ type Manager struct {
 	AcquirePlugin           func(string) func()
 	PrepareNewRuntime       func(context.Context, *domain.Server, string, RestoreMetadata) error
 	PrepareRestore          func(context.Context, *domain.Server, string, RestoreMetadata) error
-	ValidateRuntime         func(context.Context, *domain.Server, RestoreMetadata) error
-	BeforeReplace           func(context.Context, *domain.Server, RestoreMetadata) error
 	AcquireStopped          func(string) (func(), error)
 	Policy                  func(context.Context, *domain.Server) (BackupSelection, error)
 	ValidateRestore         func(context.Context, *domain.Server) error
@@ -990,17 +988,6 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 	metadata := metadataFor(srv)
 	metadata.Includes = selection.Includes
 	metadata.Excludes = selection.Excludes
-	containerExecution, err := m.Store.GetContainerExecution(srv.ID)
-	if err != nil {
-		return "", fmt.Errorf("read portable container metadata: %w", err)
-	}
-	if containerExecution != nil {
-		if !validImageDigest(containerExecution.ImageDigest) {
-			return "", fmt.Errorf("container execution journal has an invalid portable image digest")
-		}
-		metadata.ExecutionBackend = "podman-rootless"
-		metadata.ContainerImageDigest = containerExecution.ImageDigest
-	}
 
 	backupFile, err := os.Create(tempBackupFilePath)
 	if err != nil {
@@ -1246,7 +1233,6 @@ func (m *Manager) RestoreBackup(backupName string, targetServerID string, newSer
 		defer release()
 	}
 	var target *domain.Server
-	var originalTarget *domain.Server
 	if targetServerID != "" {
 		target, err = m.Store.GetServerByID(targetServerID)
 		if err != nil {
@@ -1255,8 +1241,6 @@ func (m *Manager) RestoreBackup(backupName string, targetServerID string, newSer
 		if target == nil {
 			return fmt.Errorf("server not found")
 		}
-		original := *target
-		originalTarget = &original
 		identity := metadataFor(target)
 		if identity.PluginID != meta.PluginID || identity.TypeID != meta.TypeID {
 			return fmt.Errorf("backup plugin/type is incompatible with target")
@@ -1319,14 +1303,6 @@ func (m *Manager) RestoreBackup(backupName string, targetServerID string, newSer
 			return fmt.Errorf("restored server validation: %w", err)
 		}
 	}
-	if meta.ExecutionBackend != "" {
-		if m.ValidateRuntime == nil {
-			return fmt.Errorf("container backup compatibility cannot be verified")
-		}
-		if err = m.ValidateRuntime(context.Background(), &validationTarget, meta); err != nil {
-			return fmt.Errorf("restored container runtime compatibility: %w", err)
-		}
-	}
 	if meta.PluginID == "minecraft-java" {
 		if err = server.UpdateServerProperties(stage, target.Port); err != nil {
 			return fmt.Errorf("failed to prepare Java properties: %w", err)
@@ -1334,11 +1310,6 @@ func (m *Manager) RestoreBackup(backupName string, targetServerID string, newSer
 	}
 	// Publish only after full extraction, compatibility and configuration validation.
 	oldDir := ""
-	if m.BeforeReplace != nil {
-		if err = m.BeforeReplace(context.Background(), target, meta); err != nil {
-			return fmt.Errorf("prepare owned runtime for data replacement: %w", err)
-		}
-	}
 	if targetServerID != "" {
 		oldDir, err = os.MkdirTemp(m.ServersPath, ".restore-old-")
 		if err != nil {
@@ -1375,31 +1346,6 @@ func (m *Manager) RestoreBackup(backupName string, targetServerID string, newSer
 	} else if m.PrepareRestore != nil {
 		if err = m.Store.RestorePluginSnapshots(target.PluginID, []domain.Server{*target}); err != nil {
 			return errors.Join(err, rollback())
-		}
-	}
-	if meta.ExecutionBackend == "podman-rootless" {
-		execution, loadErr := m.Store.GetContainerExecution(target.ID)
-		if loadErr != nil {
-			err = loadErr
-		} else {
-			if execution == nil {
-				execution = &storage.ContainerExecutionRecord{ServerID: target.ID, ExecutionID: uuid.NewString()}
-			}
-			execution.ContainerID = ""
-			execution.ImageDigest = meta.ContainerImageDigest
-			execution.State = "installed"
-			execution.InstallStage = ""
-			execution.InstallDigest = ""
-			err = m.Store.SaveContainerExecution(*execution)
-		}
-		if err != nil {
-			var cleanupErr error
-			if targetServerID == "" {
-				cleanupErr = m.Store.DeleteServer(target.ID)
-			} else if originalTarget != nil {
-				cleanupErr = m.Store.RestorePluginSnapshots(originalTarget.PluginID, []domain.Server{*originalTarget})
-			}
-			return errors.Join(fmt.Errorf("could not record portable container runtime: %w", err), cleanupErr, rollback())
 		}
 	}
 

@@ -31,7 +31,6 @@ import (
 
 type Supervisor struct {
 	Plugins              *plugins.Manager
-	containerEngine      containerRuntime
 	RuntimesPath         string
 	instances            sync.Map
 	endpointReservations map[string][]sdk.Endpoint
@@ -89,7 +88,6 @@ func (b *statsRingBuffer) list() []domain.ServerStatsSample {
 type ActiveProcess struct {
 	StopCommand   string
 	StopTimeout   time.Duration
-	Container     *containerSession
 	Cmd           *exec.Cmd
 	Stdin         io.WriteCloser
 	Cancel        context.CancelFunc
@@ -339,8 +337,6 @@ func (s *Supervisor) StartServer(serverID string) error {
 	}
 
 	var cmd *exec.Cmd
-	var containerPlan *sdk.ContainerPlan
-	var managedContainer *containerSession
 	stopCommand := "stop"
 	readyPattern := ""
 	readinessTimeoutSeconds := 0
@@ -355,7 +351,6 @@ func (s *Supervisor) StartServer(serverID string) error {
 			return err
 		}
 		cmd = execution.Command
-		containerPlan = execution.Container
 		stopPlan = execution.Stop
 		stopCommand = stopPlan.Command
 		readyPattern = execution.ReadyPattern
@@ -416,12 +411,6 @@ func (s *Supervisor) StartServer(serverID string) error {
 			releaseEndpoints()
 		}
 	}()
-	if containerPlan != nil {
-		cmd, managedContainer, err = s.prepareContainer(srv, *containerPlan)
-		if err != nil {
-			return err
-		}
-	}
 
 	prepareCommand(cmd)
 
@@ -477,26 +466,7 @@ func (s *Supervisor) StartServer(serverID string) error {
 
 	if err := cmd.Start(); err != nil {
 		cancel()
-		s.stopContainerAfterAttach(managedContainer, err)
 		return fmt.Errorf("failed to start: %w", err)
-	}
-	if managedContainer != nil {
-		managedContainer.record.State = "running"
-		if err := s.Store.SaveContainerExecution(managedContainer.record); err != nil {
-			ctx, stopCancel := context.WithTimeout(context.Background(), 15*time.Second)
-			killErr := managedContainer.runtime.Kill(ctx, managedContainer.record.ContainerID, managedContainer.owner)
-			stopCancel()
-			cancel()
-			if killErr != nil {
-				slog.Warn("could not stop container after journal update failure", "server", serverID, "error", killErr)
-			}
-			if processErr := cmd.Process.Kill(); processErr != nil && !errors.Is(processErr, os.ErrProcessDone) {
-				slog.Warn("could not stop console attachment after journal update failure", "server", serverID, "error", processErr)
-			}
-			_ = cmd.Wait()
-			s.stopContainerAfterAttach(managedContainer, err)
-			return fmt.Errorf("could not journal running container: %w", err)
-		}
 	}
 
 	initialStatus := "RUNNING"
@@ -504,19 +474,11 @@ func (s *Supervisor) StartServer(serverID string) error {
 		initialStatus = "STARTING"
 	}
 	if err := s.Store.UpdateStatus(serverID, initialStatus); err != nil {
-		if managedContainer != nil {
-			ctx, stopCancel := context.WithTimeout(context.Background(), 15*time.Second)
-			if killErr := managedContainer.runtime.Kill(ctx, managedContainer.record.ContainerID, managedContainer.owner); killErr != nil {
-				slog.Warn("could not stop container after status update failure", "error", killErr)
-			}
-			stopCancel()
-		}
 		cancel()
 		if killErr := cmd.Process.Kill(); killErr != nil {
 			slog.Warn("could not clean up process after status update failure", "error", killErr)
 		}
-		waitErr := cmd.Wait()
-		s.stopContainerAfterAttach(managedContainer, waitErr)
+		_ = cmd.Wait()
 		return fmt.Errorf("could not update status to RUNNING: %w", err)
 	}
 	commands := hub.StartCommandSession()
@@ -538,7 +500,6 @@ func (s *Supervisor) StartServer(serverID string) error {
 	activeProc := &ActiveProcess{
 		StopCommand: stopCommand,
 		StopTimeout: time.Duration(stopPlan.TimeoutSeconds) * time.Second,
-		Container:   managedContainer,
 		Cmd:         cmd,
 		Stdin:       stdin,
 		Cancel:      cancel,
@@ -555,10 +516,9 @@ func (s *Supervisor) StartServer(serverID string) error {
 			"server_name": srv.Name,
 		})
 	}
-	go func(id, serverName string, proc *ActiveProcess, c *exec.Cmd, cancelFunc context.CancelFunc, container *containerSession) {
+	go func(id, serverName string, proc *ActiveProcess, c *exec.Cmd, cancelFunc context.CancelFunc) {
 		err := c.Wait()
 		hub.StopCommandSession(commands)
-		s.stopContainerAfterAttach(container, err)
 		cancelFunc()
 
 		s.mu.Lock()
@@ -594,7 +554,7 @@ func (s *Supervisor) StartServer(serverID string) error {
 			}
 		}
 		close(done)
-	}(serverID, srv.Name, activeProc, cmd, cancel, managedContainer)
+	}(serverID, srv.Name, activeProc, cmd, cancel)
 
 	if readyPattern != "" {
 		markReady := func() error {
@@ -738,13 +698,6 @@ func (s *Supervisor) forceKillProcess(serverID string, proc *ActiveProcess) erro
 	}
 
 	var killErrors []error
-	if proc.Container != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		if err := proc.Container.runtime.Kill(ctx, proc.Container.record.ContainerID, proc.Container.owner); err != nil {
-			killErrors = append(killErrors, fmt.Errorf("failed to kill owned container: %w", err))
-		}
-		cancel()
-	}
 	if proc.Cancel != nil {
 		proc.Cancel()
 	}
@@ -890,17 +843,7 @@ func (s *Supervisor) GetServerStats(serverID string) (*domain.ServerStats, error
 		return stats, nil
 	}
 
-	if proc.Container != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		containerStats, err := proc.Container.runtime.Stats(ctx, proc.Container.record.ContainerID, proc.Container.owner)
-		cancel()
-		if err != nil {
-			slog.Warn("could not read owned container stats", "server", serverID, "error", err)
-		} else {
-			stats.CPU = containerStats.CPUPercent
-			stats.RAM = containerStats.MemoryBytes
-		}
-	} else if proc.Cmd != nil && proc.Cmd.Process != nil {
+	if proc.Cmd != nil && proc.Cmd.Process != nil {
 		p, err := process.NewProcess(int32(proc.Cmd.Process.Pid))
 		if err == nil {
 			if cpu, err := p.CPUPercent(); err == nil {

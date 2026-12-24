@@ -28,7 +28,7 @@ The [README](../../README.md) describes the end-user value and distribution choi
 - Use a localized (`en`/`es`) browser interface with `dark`/`light`/`system` theme switching served by the daemon, inspect the embedded OpenAPI 3.1 reference (`/api/docs`, `/api/openapi.yaml`), or run non-interactive commands with `naviserver-cli`.
 - Install as a native application/service or run in Docker; migrate legacy NaviServer 1.x data.
 
-**Deferred / on-hold capability:** Containerized game execution (rootless Podman/Docker, Fase 3 / G-03 gate) remains **deferred / on hold** by project decision and is not runtime-accepted.
+**Execution model decision:** Game servers execute exclusively as host processes supervised by the NaviServer daemon (including when NaviServer itself is distributed as a Docker image). Per-game containerized execution (Podman/Docker, former Fase 3 / G-03) was permanently removed by owner decision.
 
 **Boundary:** NaviServer orchestrates server processes and local data; the Minecraft game server itself and upstream loader/add-on/JDK providers are not owned by NaviServer. No accepted requirement for hosted SaaS, multi-tenant service operation, clustering, or high availability was found. These are **not recorded as out of scope**; they remain unaccepted options unless the owner decides otherwise.
 

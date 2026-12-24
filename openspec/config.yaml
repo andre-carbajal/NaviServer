@@ -10,13 +10,11 @@ context: |
   Installation uses versioned GitHub Releases packages; Go SDK is official but the contract is language-neutral.
   Reject unsupported OS/architecture. Block removal with associated servers. Update only when all associated servers are stopped.
   Preserve existing server IDs, folders, files, permissions, links, backup references and Java configuration during migration.
-  The owner authorizes local-only code and tests for the recipe/container slices in their respective OpenSpec changes on feature/game-recipes-platform. Preserve main; do not commit, push, deploy, publish, synchronize/archive, create a private remote, run Podman/BDS for this continuation, or modify live game data. G-03/TC-105 runtime acceptance remains open; the five plugin-platform changes remain independently incomplete.
+  Game servers execute exclusively as host processes supervised by the NaviServer daemon (per-game Podman/Docker container execution has been permanently removed by owner decision).
   Accepted: JSON-RPC process pipes, iframe plus authorized bridge, public/private GitHub, manual updates default and opt-in stable compatible minor/patch.
-  ALL backups require STOPPED and no live process: reject active manual attempts, defer scheduled work and never stop games automatically.
   Provider consent must be explicit; selecting the flow is not acceptance of any terms. Real client/world acceptance requires owner evidence.
-  Recipe v1 is strict JSON schemaVersion 1; use type IDs recipe.<id> under built-in game-recipes. It rejects secret values/credentialed recipes until a separately implemented encrypted vault exists; do not reuse plugin-sdk Secret for recipe credentials because it only redacts output.
-  The plugin-platform merge is local and its overlapping paths have been reconciled; Go/Web tests pass. Keep the merge uncommitted and do not treat it as real-game acceptance.
-  Keep each implementation scoped to its matching OpenSpec change. Local container-executor code is authorized; runtime acceptance remains gated by G-03 and separate authorization.
+  Recipe v1/v2 is strict JSON (data-only, no arbitrary embedded install scripts).
+  Keep each implementation scoped to its matching OpenSpec change.
 rules:
   proposal:
     - Link canonical DocTrail requirement IDs and explicitly name dependencies and non-goals.

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"naviserver/internal/domain"
 	"naviserver/internal/storage"
 	"os"
@@ -111,74 +110,6 @@ func TestPluginBackupSelectionMetadataAndRestore(t *testing.T) {
 	}
 }
 
-func TestContainerBackupStoresOnlyPortableRuntimePinAndRecreatesStoppedJournal(t *testing.T) {
-	m, s := backupPluginFixture(t)
-	imageDigest := "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	if err := m.Store.SaveContainerExecution(storage.ContainerExecutionRecord{ServerID: s.ID, ExecutionID: "execution-123", ContainerID: "0123456789abcdef0123456789abcdef", ImageDigest: imageDigest, State: "stopped"}); err != nil {
-		t.Fatal(err)
-	}
-	backupPath, err := m.CreateBackup(context.Background(), s.ID, "portable", "user", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	archive, err := zip.OpenReader(backupPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var raw []byte
-	for _, entry := range archive.File {
-		if entry.Name == backupMetadataName {
-			reader, openErr := entry.Open()
-			if openErr != nil {
-				t.Fatal(openErr)
-			}
-			raw, err = io.ReadAll(reader)
-			_ = reader.Close()
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	_ = archive.Close()
-	var metadata RestoreMetadata
-	if err := json.Unmarshal(raw, &metadata); err != nil {
-		t.Fatal(err)
-	}
-	if metadata.ExecutionBackend != "podman-rootless" || metadata.ContainerImageDigest != imageDigest {
-		t.Fatalf("portable runtime metadata = %#v", metadata)
-	}
-	if strings.Contains(string(raw), "execution-123") || strings.Contains(string(raw), "0123456789abcdef") || strings.Contains(string(raw), m.ServersPath) {
-		t.Fatalf("backup leaked host-specific container identity or path: %s", raw)
-	}
-	if err := os.WriteFile(filepath.Join(m.ServersPath, s.FolderName, "world.dat"), []byte("changed"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	beforeReplace := 0
-	m.ValidateRuntime = func(_ context.Context, _ *domain.Server, restored RestoreMetadata) error {
-		if restored.ContainerImageDigest != imageDigest {
-			return fmt.Errorf("unexpected image digest")
-		}
-		return nil
-	}
-	m.BeforeReplace = func(_ context.Context, _ *domain.Server, restored RestoreMetadata) error {
-		beforeReplace++
-		if restored.ExecutionBackend != "podman-rootless" {
-			return fmt.Errorf("missing container backend")
-		}
-		return nil
-	}
-	if err := m.RestoreBackup(filepath.Base(backupPath), s.ID, "", 0, "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if beforeReplace != 1 {
-		t.Fatalf("stopped runtime replacement callback count = %d", beforeReplace)
-	}
-	execution, err := m.Store.GetContainerExecution(s.ID)
-	if err != nil || execution == nil || execution.ContainerID != "" || execution.State != "installed" || execution.ImageDigest != imageDigest {
-		t.Fatalf("restored execution journal = %#v, err=%v", execution, err)
-	}
-	assertOriginalWorld(t, m, s)
-}
 func TestPluginRestoreFailureNeverErasesWorld(t *testing.T) {
 	for _, kind := range []string{"traversal", "incompatible", "invalid-metadata", "legacy-java"} {
 		t.Run(kind, func(t *testing.T) {

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
-	"naviserver/internal/containerexec"
 	"naviserver/internal/domain"
 	"naviserver/internal/plugins"
 	"naviserver/internal/server"
@@ -254,61 +253,6 @@ func TestPluginSupervisorTwoGamesSurviveCrashAndReconcile(t *testing.T) {
 			t.Fatal("cached stop failed")
 		}
 	}
-}
-
-func TestPluginContainerPlanIsValidatedAndNeverFallsBackToHostProcess(t *testing.T) {
-	t.Run("valid-container-plan-fails-closed-without-a-configured-test-runtime", func(t *testing.T) {
-		s, _ := pluginSupervisorFixture(t)
-		// An empty engine is deliberately injected so this test cannot touch the
-		// host's Podman service or any real container.
-		s.containerEngine = &containerexec.Engine{}
-		record, err := s.Store.GetServerByID("one")
-		if err != nil || record == nil {
-			t.Fatalf("load server: %v", err)
-		}
-		record.Configuration = containerPlanJSON(t)
-		if err := s.Store.UpdatePluginConfiguration("one", record.Configuration); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.StartServer("one"); !errors.Is(err, containerexec.ErrUnsupported) {
-			t.Fatalf("start error = %v, want fail-closed unsupported-runtime error", err)
-		}
-		if s.IsRunning("one") {
-			t.Fatal("container plan launched as a native host process")
-		}
-	})
-
-	t.Run("mixed-container-and-host-fields-are-rejected", func(t *testing.T) {
-		s, _ := pluginSupervisorFixture(t)
-		record, err := s.Store.GetServerByID("one")
-		if err != nil || record == nil {
-			t.Fatalf("load server: %v", err)
-		}
-		record.Configuration = json.RawMessage(`{"containerPlan":{"executable":"/bin/true","container":{"image":"docker.io/library/game","imageDigest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","dataMount":"/srv","uid":1000,"gid":1000,"runtime":{"command":["/srv/start"]},"endpoints":[{"name":"game","protocol":"tcp","hostPort":25565,"containerPort":25565}],"limits":{"cpuCores":2,"memoryBytes":1073741824,"pids":256}},"stop":{"command":"stop","timeoutSeconds":30}}}`)
-		if err := s.Store.UpdatePluginConfiguration("one", record.Configuration); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.StartServer("one"); err == nil || !strings.Contains(err.Error(), "native host execution fields") {
-			t.Fatalf("start error = %v, want mixed-plan rejection", err)
-		}
-		if s.IsRunning("one") {
-			t.Fatal("mixed plan launched as a native host process")
-		}
-	})
-
-	t.Run("unknown-container-option-is-rejected", func(t *testing.T) {
-		s, _ := pluginSupervisorFixture(t)
-		raw := json.RawMessage(`{"containerPlan":{"container":{"image":"docker.io/library/game","imageDigest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","dataMount":"/srv","uid":1000,"gid":1000,"runtime":{"command":["/srv/start"]},"endpoints":[{"name":"game","protocol":"tcp","hostPort":25565,"containerPort":25565}],"limits":{"cpuCores":2,"memoryBytes":1073741824,"pids":256},"privileged":true},"stop":{"command":"stop","timeoutSeconds":30}}}`)
-		if err := s.Store.UpdatePluginConfiguration("one", raw); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.StartServer("one"); err == nil || !strings.Contains(err.Error(), "unknown field") {
-			t.Fatalf("start error = %v, want unknown-option rejection", err)
-		}
-		if s.IsRunning("one") {
-			t.Fatal("unknown plan launched as a native host process")
-		}
-	})
 }
 
 func TestConfiguredSupervisorRequiresJavaEULABeforePluginExecutionPlan(t *testing.T) {

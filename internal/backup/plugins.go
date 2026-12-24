@@ -111,10 +111,8 @@ type archiveMetadata struct {
 	Loader               string          `json:"loader,omitempty"`
 	JavaVersion          int             `json:"javaVersion,omitempty"`
 	RAM                  int             `json:"ram,omitempty"`
-	Port                 int             `json:"port,omitempty"`
-	CustomArgs           string          `json:"customArgs,omitempty"`
-	ExecutionBackend     string          `json:"executionBackend,omitempty"`
-	ContainerImageDigest string          `json:"containerImageDigest,omitempty"`
+	Port          int             `json:"port,omitempty"`
+	CustomArgs    string          `json:"customArgs,omitempty"`
 }
 type RestoreMetadata = archiveMetadata
 
@@ -143,12 +141,6 @@ func readArchiveMetadata(stage string) (archiveMetadata, error) {
 	if meta.SchemaVersion != 1 || meta.PluginID == "" || meta.TypeID == "" {
 		return meta, fmt.Errorf("unsupported backup metadata")
 	}
-	if meta.ExecutionBackend != "" && (meta.ExecutionBackend != "podman-rootless" || !validImageDigest(meta.ContainerImageDigest)) {
-		return meta, fmt.Errorf("unsupported or invalid container execution metadata")
-	}
-	if meta.ExecutionBackend == "" && meta.ContainerImageDigest != "" {
-		return meta, fmt.Errorf("container image digest lacks its execution backend")
-	}
 	if err = ValidateSelection(BackupSelection{Includes: meta.Includes, Excludes: meta.Excludes}); err != nil {
 		return meta, err
 	}
@@ -156,18 +148,6 @@ func readArchiveMetadata(stage string) (archiveMetadata, error) {
 		return meta, err
 	}
 	return meta, nil
-}
-
-func validImageDigest(digest string) bool {
-	if !strings.HasPrefix(digest, "sha256:") || len(digest) != len("sha256:")+64 {
-		return false
-	}
-	for _, character := range digest[len("sha256:"):] {
-		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
-			return false
-		}
-	}
-	return true
 }
 
 func preserveUnselected(source, stage string, selection BackupSelection) error {

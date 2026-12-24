@@ -6,7 +6,7 @@ This document specifies **NaviServer v3 Fase 1 (Security, Granular RBAC, 2FA/TOT
 
 - **Fase 1** items below describe implemented v3 security capabilities backed by [ADR-005](../02-architecture/adr/005-security-rbac-and-audit.md) and [technical contracts](../02-architecture/contracts.md).
 - **Fase 2** items below describe implemented v3 automation, off-host backup, and webhook capabilities backed by [ADR-006](../02-architecture/adr/006-scheduler-webhooks-and-backup-adapters.md), [plugin architecture](../02-architecture/plugins.md), and [technical contracts](../02-architecture/contracts.md).
-- **Fase 3** (rootless Podman/Docker container execution and G-03 certification) is **deferred / on hold** by project decision and is **not implemented**.
+- **Fase 3** (per-game Podman/Docker container execution) was **permanently removed** by owner decision; NaviServer v3 executes all game servers directly on the host.
 - **Fase 4** items below describe implemented v3 remote-access and file-transfer capabilities backed by [ADR-007](../02-architecture/adr/007-embedded-sftp-and-tunnel-providers.md) and [technical contracts](../02-architecture/contracts.md).
 - **Fase 5** items below describe implemented v3 API documentation, observability, recipe-import, CLI/SDK parity, localization, and theming capabilities backed by [technical contracts](../02-architecture/contracts.md) and [recipe authoring](../02-architecture/recipe-authoring.md).
 
@@ -182,7 +182,7 @@ NaviServer dispatches asynchronous outbound webhook notifications for operationa
 ## Fase 4 — User SSH keys, embedded SFTP server, and pluggable tunnel providers
 
 > [!NOTE]
-> **Fase 3 (Container Execution — Podman/Docker)** is **deferred / on hold** by project decision. Fase 4 was implemented directly on top of Fase 1 and Fase 2.
+> **Fase 3 (Per-Game Container Execution — Podman/Docker)** was **permanently removed** by owner decision. NaviServer v3 runs all game servers natively on the host. Fase 4 was implemented directly on top of Fase 1 and Fase 2.
 
 ### 1. User SSH Keys (`UserSSHKey`)
 
@@ -283,7 +283,7 @@ NaviServer dispatches asynchronous outbound webhook notifications for operationa
 
 | Phase | Focus | Status | Capabilities / Notes | Primary dependencies |
 |---|---|---|---|---|
-| **Fase 3** | Container Execution | **Deferred / On Hold** | Rootless Podman/Docker container executor completion and runtime certification (G-03 gate from [game platform](../02-architecture/game-platform.md)). Placed on hold by project decision; not implemented. | G-03 container gate |
+| **Fase 3** | Container Execution | **Removed** | Per-game Podman/Docker container executor was permanently removed by owner decision; game servers run natively on the host. | Host-native execution |
 | **Post-v3** | Scale & Storage Hardening | **Backlog (Not Implemented)** | S3 multipart uploads for multi-gigabyte archives, automated audit/delivery log retention pruning, remaining CLI CRUD subcommands (`auth api-key`, `auth sessions`, `auth ssh-key`, `settings backup-storage`, `settings sftp`), and envelope encryption / external secret-store integration for secrets at rest in `manager.db`. | Stable v3 HTTP contracts & persistence models |
 
 ## Related documentation

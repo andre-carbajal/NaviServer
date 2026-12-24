@@ -2,7 +2,6 @@
 package pluginsdk
 
 import (
-	"bytes"
 	"encoding/json"
 	"net"
 	"strings"
@@ -181,51 +180,6 @@ type ExecutionPlan struct {
 	Endpoints    []Endpoint        `json:"endpoints"`
 	Stop         StopPlan          `json:"stop"`
 	ReadyPattern string            `json:"readyPattern,omitempty"`
-	Container    *ContainerPlan    `json:"container,omitempty"`
-}
-
-// ContainerPlan describes a core-owned rootless container execution. The host
-// data source and security policy are deliberately not provider-controlled.
-type ContainerPlan struct {
-	Image       string                  `json:"image"`
-	ImageDigest string                  `json:"imageDigest"`
-	DataMount   string                  `json:"dataMount"`
-	UID         uint32                  `json:"uid"`
-	GID         uint32                  `json:"gid"`
-	Installer   *ContainerCommand       `json:"installer,omitempty"`
-	Runtime     ContainerCommand        `json:"runtime"`
-	Endpoints   []ContainerEndpoint     `json:"endpoints"`
-	Limits      ContainerResourceLimits `json:"limits"`
-}
-
-type ContainerCommand struct {
-	Command []string          `json:"command"`
-	Env     map[string]string `json:"env,omitempty"`
-}
-
-type ContainerEndpoint struct {
-	Name          string `json:"name"`
-	Protocol      string `json:"protocol"`
-	HostPort      int    `json:"hostPort"`
-	ContainerPort int    `json:"containerPort"`
-}
-
-type ContainerResourceLimits struct {
-	CPUCores    float64 `json:"cpuCores"`
-	MemoryBytes uint64  `json:"memoryBytes"`
-	PIDs        uint32  `json:"pids"`
-}
-
-func (p *ContainerPlan) UnmarshalJSON(data []byte) error {
-	type containerPlan ContainerPlan
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	var decoded containerPlan
-	if err := decoder.Decode(&decoded); err != nil {
-		return err
-	}
-	*p = ContainerPlan(decoded)
-	return nil
 }
 
 type StopPlan struct {

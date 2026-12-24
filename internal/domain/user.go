@@ -1,10 +1,9 @@
 package domain
 
-import "slices"
-
-import "slices"
-
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 const (
 	PermConsoleRead     = "console.read"

@@ -183,12 +183,6 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 		return nil
 	}
 	backups.AcquirePlugin = platform.Acquire
-	backups.BeforeReplace = func(ctx context.Context, target *domain.Server, metadata backup.RestoreMetadata) error {
-		return supervisor.PrepareContainerForRestore(ctx, target.ID, metadata.ExecutionBackend, metadata.ContainerImageDigest)
-	}
-	backups.ValidateRuntime = func(ctx context.Context, target *domain.Server, metadata backup.RestoreMetadata) error {
-		return supervisor.ValidateContainerRuntime(ctx, target, metadata.ContainerImageDigest)
-	}
 	backups.Policy = func(ctx context.Context, record *domain.Server) (backup.BackupSelection, error) {
 		if record.PluginID == "" {
 			return backup.BackupSelection{}, nil

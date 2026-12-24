@@ -2,14 +2,14 @@
 
 ## Status and sources of truth
 
-Six completed spec-driven changes (covering 10 canonical capabilities synced under [`specs/`](specs/)) have been archived under `changes/archive/2026-12-13-*` on branch `v3`. One change remains active pending live runtime acceptance: [`container-game-execution`](changes/container-game-execution/proposal.md) (tasks `3.1` / `3.2` for live `TC-105` container runtime and stopped-rollback acceptance).
+Six completed spec-driven changes (covering 10 canonical capabilities synced under [`specs/`](specs/)) have been archived under `changes/archive/2026-12-13-*` on branch `v3`. There are no active OpenSpec changes (the former `container-game-execution` proposal was removed by owner decision in favor of host-native execution).
 
 - [DocTrail index](../docs/index.md) — project documentation baseline.
 - [Plugin context](../docs/00-context/plugins.md) — owner scope and source dispositions.
 - [Plugin requirements and traceability](../docs/01-functional/plugins.md) — canonical IDs, source, priority and acceptance links.
 - [Plugin architecture and ADRs](../docs/02-architecture/plugins.md) — boundaries and decision gates.
 - [Plugin quality and operations](../docs/04-quality-operations/plugins.md) — tests, recovery and author/admin workflows.
-- [Game platform docs](../docs/02-architecture/game-platform.md) — recipe and container execution boundaries.
+- [Game platform docs](../docs/02-architecture/game-platform.md) — recipe and host-native execution boundaries.
 
 OpenSpec scenarios own acceptance criteria; DocTrail owns product context/traceability and ADR rationale.
 
@@ -26,11 +26,9 @@ OpenSpec scenarios own acceptance criteria; DocTrail owns product context/tracea
 - [`recipe-execution`](specs/recipe-execution/spec.md)
 - [`recipe-extension-composition`](specs/recipe-extension-composition/spec.md)
 
-## Active change
+## Active changes
 
-| Change | Gate / status | Scope |
-|---|---|---|
-| [`container-game-execution`](changes/container-game-execution/proposal.md) | Local code slice and G-03 policy approved; `TC-105` runtime and stopped-rollback gates remain open | Optional per-game rootless containers; native execution remains available. |
+None. The former `container-game-execution` change was removed by owner decision; NaviServer v3 executes game servers exclusively as host processes.
 
 ## Archived changes (`changes/archive/`)
 
@@ -49,8 +47,5 @@ Initialized with `spec-driven` schema, English artifacts and skills under `.agen
 
 ```bash
 openspec list --json
-openspec status --change container-game-execution
 openspec validate --all --strict --no-interactive
 ```
-
-Do not run sync/archive on `container-game-execution` until its remaining tasks (`3.1` / `3.2`) and required `TC-105` evidence are complete.

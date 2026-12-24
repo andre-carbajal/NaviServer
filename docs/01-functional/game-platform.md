@@ -22,7 +22,7 @@ Acceptance scenarios live in the linked OpenSpec files; TC cases define verifica
 | RF-102 | Compose optional provider/UI extensions with recipes while preserving common services and game-native addon separation. | S1/S2; PROPOSED | P1 | [Composition scenarios](../../openspec/changes/archive/2026-12-13-recipe-based-game-platform/specs/recipe-extension-composition/spec.md); TC-102 |
 | RF-103 | Preserve existing Java instances and supported Web/CLI/API flows during migration. | S1/S2; PROPOSED | P0 | [Preservation scenarios](../../openspec/changes/archive/2026-12-13-recipe-based-game-platform/specs/recipe-execution/spec.md); TC-103 |
 | RF-104 | Apply recipe changes explicitly to stopped instances, with preflight, operation identity and recoverable staging. | S1/S2; PROPOSED | P1 | [Revision scenarios](../../openspec/changes/archive/2026-12-13-recipe-based-game-platform/specs/game-recipes/spec.md); TC-104 |
-| RF-105 | Run a game in an individually managed container, with verified limits, endpoint mappings and persistent files. | S1; PROPOSED; G-03 code-only approved, runtime gate open | P2 | [Container scenarios](../../openspec/changes/container-game-execution/specs/container-executor/spec.md); TC-105; candidate preflight tuple is rootless Podman Linux/amd64 >=5.8.9, not yet runtime-certified |
+| RF-105 | ~~Run a game in an individually managed container, with verified limits, endpoint mappings and persistent files.~~ | REMOVED (owner decision: host-native execution only) | — | Per-game container execution and `container-game-execution` were removed from `v3`. |
 
 ## Non-functional register
 
