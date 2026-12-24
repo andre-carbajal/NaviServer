@@ -133,6 +133,7 @@ export default function Plugins() {
             record={record}
             busy={busy}
             action={action}
+            onError={setMessage}
           />
         ))}
         {!records.length && (
@@ -148,10 +149,12 @@ function PluginCard({
   record,
   busy,
   action,
+  onError,
 }: {
   record: PluginRecord;
   busy: boolean;
   action: (fn: () => Promise<unknown>) => Promise<void>;
+  onError: (msg: string) => void;
 }) {
   const { t } = useTranslation();
   const [auto, setAuto] = useState(record.updatePolicy.automatic);
@@ -160,17 +163,26 @@ function PluginCard({
   const [configuration, setConfiguration] =
     useState<ConfigurationResult | null>(null);
   const [configurationOpen, setConfigurationOpen] = useState(false);
+  const [loadingConfiguration, setLoadingConfiguration] = useState(false);
   const hasConfiguration = !!record.manifest.pluginConfiguration;
   const toggleConfiguration = () => {
     if (configuration) {
       setConfigurationOpen(!configurationOpen);
       return;
     }
-    void action(async () => {
-      const response = await pluginsApi.pluginConfiguration(record.manifest.id);
-      setConfiguration(response.data);
-      setConfigurationOpen(true);
-    });
+    setLoadingConfiguration(true);
+    void pluginsApi
+      .pluginConfiguration(record.manifest.id)
+      .then((response) => {
+        setConfiguration(response.data);
+        setConfigurationOpen(true);
+      })
+      .catch((error) => {
+        onError(getApiErrorMessage(error, t('plugins.operationFailed')));
+      })
+      .finally(() => {
+        setLoadingConfiguration(false);
+      });
   };
   return (
     <article className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
@@ -213,7 +225,7 @@ function PluginCard({
           {hasConfiguration && (
             <Button
               variant="secondary"
-              disabled={busy}
+              disabled={busy || loadingConfiguration}
               onClick={toggleConfiguration}
             >
               <SlidersHorizontal size={15} />
