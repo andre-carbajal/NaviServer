@@ -260,6 +260,46 @@ func TestRemovalTombstoneAndPolicy(t *testing.T) {
 		t.Fatal("reinstalled tombstone")
 	}
 }
+func TestRequiredBuiltinCannotBeRemovedAndClearsTombstone(t *testing.T) {
+	root := t.TempDir()
+	m, e := NewManager(root)
+	if e != nil {
+		t.Fatal(e)
+	}
+	mf := sdk.Manifest{ID: "java", Version: "1.0.0"}
+	if e = m.RegisterBuiltin(mf, "builtin"); e != nil {
+		t.Fatal(e)
+	}
+	// Simulate an older install where the bundled plugin was removed.
+	if e = m.Remove("java"); e != nil {
+		t.Fatal(e)
+	}
+	m, e = NewManager(root)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = m.MarkRequired("java"); e != nil {
+		t.Fatal(e)
+	}
+	if e = m.RegisterBuiltin(mf, "builtin"); e != nil {
+		t.Fatal(e)
+	}
+	records := m.List()
+	if len(records) != 1 || !records[0].Required {
+		t.Fatalf("required builtin not restored: %+v", records)
+	}
+	m.CanRemove = nil
+	if e = m.Remove("java"); !errors.Is(e, ErrRequiredPlugin) {
+		t.Fatalf("required builtin removal not rejected: %v", e)
+	}
+	if len(m.List()) != 1 {
+		t.Fatal("required builtin removed")
+	}
+	raw, _ := os.ReadFile(root + "/inventory.json")
+	if bytes.Contains(raw, []byte(`"required"`)) {
+		t.Fatal("runtime-only required flag persisted to inventory")
+	}
+}
 func TestCredentialPersistenceAndRedaction(t *testing.T) {
 	root := t.TempDir()
 	m, _ := NewManager(root)

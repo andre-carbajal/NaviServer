@@ -1482,7 +1482,8 @@ paths:
           required: true
           schema: { type: string }
       responses:
-        "200": { description: Plugin uninstalled }
+        "204": { description: Plugin uninstalled }
+        "409": { description: Plugin is required or still has associated servers }
   /plugins/{id}/update:
     post:
       tags: [Plugins]

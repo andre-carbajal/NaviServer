@@ -1,5 +1,6 @@
 import {
   Download,
+  Lock,
   PackagePlus,
   RefreshCw,
   SlidersHorizontal,
@@ -195,6 +196,15 @@ function PluginCard({
               <span className="tw:rounded-full tw:border tw:border-emerald-500/30 tw:bg-emerald-500/15 tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold tw:text-[var(--badge-emerald-text)]">
                 {record.status}
               </span>
+              {record.required && (
+                <span
+                  className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-border tw:bg-bg-dark tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold tw:text-text-muted"
+                  title={t('plugins.requiredHint')}
+                >
+                  <Lock size={12} aria-hidden="true" />
+                  {t('plugins.required')}
+                </span>
+              )}
             </div>
             <p className="tw:m-0 tw:text-xs tw:text-text-muted">
               {record.source || t('plugins.bundled')}
@@ -221,21 +231,23 @@ function PluginCard({
                 : t('plugins.configurePlugin')}
             </Button>
           )}
-          <Button
-            variant="danger"
-            disabled={busy}
-            onClick={() => {
-              if (
-                window.confirm(
-                  t('plugins.removeConfirm', { name: record.manifest.name }),
+          {!record.required && (
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    t('plugins.removeConfirm', { name: record.manifest.name }),
+                  )
                 )
-              )
-                void action(() => pluginsApi.remove(record.manifest.id));
-            }}
-          >
-            <Trash2 size={15} />
-            {t('plugins.remove')}
-          </Button>
+                  void action(() => pluginsApi.remove(record.manifest.id));
+              }}
+            >
+              <Trash2 size={15} />
+              {t('plugins.remove')}
+            </Button>
+          )}
         </div>
       </div>
 

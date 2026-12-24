@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"naviserver/internal/backup"
 	"naviserver/internal/domain"
 	"naviserver/internal/gameplugins/bedrock"
@@ -132,8 +133,8 @@ func TestPluginStartupDefaultPackageHandshakeAndRemovalPersistence(t *testing.T)
 			t.Fatal(err)
 		}
 	}
-	if err = platform.Remove(java.ID); err != nil {
-		t.Fatal(err)
+	if err = platform.Remove(java.ID); !errors.Is(err, plugins.ErrRequiredPlugin) {
+		t.Fatalf("default Java plugin removal must be rejected as required, got %v", err)
 	}
 	cancel()
 	nextCtx := t.Context()
@@ -142,8 +143,12 @@ func TestPluginStartupDefaultPackageHandshakeAndRemovalPersistence(t *testing.T)
 		t.Fatal(err)
 	}
 	defer closeStartupPlatform(restarted)
-	if records := restarted.List(); len(records) != 1 || records[0].Manifest.ID != bedrock.ID {
-		t.Fatal("ordinary startup changed removed Java or lost default Bedrock")
+	records = restarted.List()
+	if len(records) != 2 || records[0].Manifest.ID != bedrock.ID || records[1].Manifest.ID != java.ID {
+		t.Fatalf("ordinary startup lost a default plugin: %+v", records)
+	}
+	if !records[1].Required || records[0].Required {
+		t.Fatal("only the default Java plugin should be reported as required")
 	}
 	payload, err := store.LoadPluginInventory()
 	if err != nil || len(payload) == 0 {

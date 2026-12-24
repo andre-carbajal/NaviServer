@@ -133,6 +133,29 @@ describe('plugin administrator management', () => {
     );
   });
 
+  it('hides removal for required bundled plugins', async () => {
+    vi.mocked(pluginsApi.list).mockResolvedValue({
+      data: [
+        {
+          ...plugin,
+          manifest: {
+            ...plugin.manifest,
+            id: 'minecraft-java',
+            name: 'Minecraft Java',
+          },
+          source: '',
+          required: true,
+          deferred: undefined,
+        },
+      ],
+    } as never);
+    render(<Plugins />);
+
+    expect(await screen.findByText('Minecraft Java')).toBeTruthy();
+    expect(screen.getByText('Required')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+  });
+
   it('installs a plugin from GitHub and reports a blocked removal', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const blockedRemoval = Object.assign(new Error('request failed'), {

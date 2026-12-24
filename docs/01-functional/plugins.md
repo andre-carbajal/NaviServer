@@ -43,11 +43,11 @@ Every row is an accepted owner constraint or a quality consequence explicitly ti
 
 | ID | Accepted invariant | Source | Related requirements | Verification |
 |---|---|---|---|---|
-| RN-007 | Plugin removal is blocked while any associated server record exists, even if stopped; Java follows the same rule. | Owner, 2026-10-04. | RF-014, RF-025 | TC-017, TC-019 |
+| RN-007 | Plugin removal is blocked while any associated server record exists, even if stopped; required bundled plugins (Minecraft Java) cannot be removed at all. | Owner, 2026-10-04 / updated 2026-12-24. | RF-014, RF-025 | TC-017, TC-019 |
 | RN-008 | Plugin activation/update waits until all associated servers are stopped; the updater does not stop them automatically. | Owner, 2026-10-04. | RF-015, RF-018 | TC-018, TC-019 |
 | RN-009 | Unsupported host installation is rejected; unsupported optional functions are hidden. | Owner, 2026-10-04. | RF-012, RF-013, RF-022, RF-026 | TC-016, TC-027, TC-031 |
 | RN-010 | Game state and plugin availability are independent; plugin recovery never duplicates game launch. | Owner, 2026-10-04. | RF-018, RF-027, RNF-007 | TC-022, TC-023 |
-| RN-011 | Java is default on fresh installation, removable when unused, and existing Java server data must be preserved. | Owner, 2026-10-04. | RF-014, RF-025, RNF-009 | TC-017, TC-030 |
+| RN-011 | Java is required and installed by default on fresh installations, cannot be removed, and existing Java server data must be preserved. | Owner, 2026-10-04 / updated 2026-12-24. | RF-014, RF-025, RNF-009 | TC-017, TC-030 |
 | RN-012 | Plugins run trusted code with daemon permissions; core/API/UI caller authorization remains required. | Owner trust decision and existing authorization boundary. | RF-013, RF-019, RF-023, RNF-008 | TC-015, TC-024, TC-028 |
 
 ## User stories

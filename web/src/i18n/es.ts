@@ -410,6 +410,9 @@ export const es: Record<TranslationKey, string> = {
   'plugins.installButton': 'Instalar plugin',
   'plugins.empty': 'No hay plugins instalados.',
   'plugins.bundled': 'Plugin integrado',
+  'plugins.required': 'Obligatorio',
+  'plugins.requiredHint':
+    'Plugin predeterminado incluido con NaviServer. No se puede eliminar.',
   'plugins.supportedHosts': 'Plataformas compatibles:',
   'plugins.updateDeferred': 'Actualización diferida:',
   'plugins.configurePlugin': 'Configurar plugin',

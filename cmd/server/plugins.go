@@ -80,6 +80,11 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 	cwd, _ := os.Getwd()
 	builtin := builtinJavaDirectory(executable, cwd, config.IsDev())
 	manifest := java.Manifest()
+	// The default Minecraft Java plugin is required: it cannot be removed and
+	// any tombstone left by earlier versions is cleared so it is restored.
+	if err = platform.MarkRequired(manifest.ID); err != nil {
+		return nil, fmt.Errorf("protect default Java plugin: %w", err)
+	}
 	if _, err = os.Stat(filepath.Join(builtin, manifest.EntryPoint)); err == nil {
 		if err = platform.RegisterBuiltin(manifest, builtin); err != nil {
 			return nil, err

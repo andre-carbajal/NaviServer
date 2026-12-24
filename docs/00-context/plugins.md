@@ -16,7 +16,7 @@ A **NaviServer plugin** adds a game-server type and optional integrations to the
 - Plugins can be removed only after their associated server records are removed. Manual and configurable automatic updates wait until every associated server is stopped.
 - Plugins are trusted code with daemon-level command/file access. Separate processes improve failure boundaries, not security isolation. Go is officially supported; other languages can implement the public contract.
 - When a plugin crashes, game servers keep running and NaviServer attempts to reconnect/recover plugin context without duplicate game launches. Daemon crash/restart recovery is a separate problem.
-- Minecraft Java becomes the installed-by-default plugin. Existing instances migrate without recreation or file moves. It is removable once no associated instances remain.
+- Minecraft Java is the required installed-by-default plugin. Existing instances migrate without recreation or file moves, and the daemon refuses to remove it.
 - Minecraft Bedrock is the first additional plugin used to validate non-Java execution and the reusable platform.
 
 ## Disposition of remaining ideas

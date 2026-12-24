@@ -86,6 +86,8 @@ export interface PluginRecord {
   source: string;
   version: string;
   status: string;
+  /** Bundled default plugin that the daemon refuses to remove. */
+  required?: boolean;
   deferred?: string;
   updatePolicy: { automatic: boolean; intervalHours: number };
   ui?: UIContribution[];

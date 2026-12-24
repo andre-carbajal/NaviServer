@@ -3,7 +3,7 @@
 ![GitHub release](https://img.shields.io/github/v/release/andre-carbajal/NaviServer?style=flat-square)
 ![License](https://img.shields.io/github/license/andre-carbajal/NaviServer?style=flat-square)
 
-NaviServer is a control panel and microkernel daemon for running game servers through versioned plugins and game recipes. It lets you create, configure, start, stop and monitor multiple server instances from one place, bundling removable default plugins for **Minecraft Java** (Vanilla, Paper, Fabric, Forge, NeoForge) and **Minecraft Bedrock** (`linux/amd64`, Ubuntu 22.04+ with NetherNet/RakNet and Endstone catalog support).
+NaviServer is a control panel and microkernel daemon for running game servers through versioned plugins and game recipes. It lets you create, configure, start, stop and monitor multiple server instances from one place, bundling a required default plugin for **Minecraft Java** (Vanilla, Paper, Fabric, Forge, NeoForge) and a removable default plugin for **Minecraft Bedrock** (`linux/amd64`, Ubuntu 22.04+ with NetherNet/RakNet and Endstone catalog support).
 
 It is designed for both personal servers and small self-hosted environments. Use the browser dashboard for everyday operations and the CLI for command-line administration or automation.
 

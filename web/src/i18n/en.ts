@@ -403,6 +403,9 @@ export const en = {
   'plugins.installButton': 'Install plugin',
   'plugins.empty': 'No plugins installed.',
   'plugins.bundled': 'Bundled plugin',
+  'plugins.required': 'Required',
+  'plugins.requiredHint':
+    'Default plugin included with NaviServer. It cannot be removed.',
   'plugins.supportedHosts': 'Supported hosts:',
   'plugins.updateDeferred': 'Update deferred:',
   'plugins.configurePlugin': 'Configure plugin',

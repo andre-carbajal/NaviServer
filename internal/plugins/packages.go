@@ -41,6 +41,9 @@ type Record struct {
 	Directory       string               `json:"directory,omitempty"`
 	DeferredVersion string               `json:"deferredVersion,omitempty"`
 	Deferred        string               `json:"deferred,omitempty"`
+	// Required is computed at runtime (never persisted) and marks bundled
+	// default plugins that the daemon refuses to remove.
+	Required bool `json:"required,omitempty"`
 }
 type TypeRegistration struct {
 	PluginID        string               `json:"pluginId"`
@@ -92,6 +95,7 @@ type Manager struct {
 	activationBlocked map[string]bool
 	recipeStore       *gamerecipes.Store
 	leases            map[string]*sync.Mutex
+	required          map[string]bool
 	token             string
 	ConfigureHost     func(*Host)
 	CanRemove         func(string) error
@@ -457,6 +461,7 @@ func (m *Manager) List() []Record {
 	defer m.mu.Unlock()
 	rs := []Record{}
 	for _, r := range m.state.Records {
+		r.Required = m.required[r.Manifest.ID]
 		rs = append(rs, r)
 	}
 	sort.Slice(rs, func(i, j int) bool { return rs[i].Manifest.ID < rs[j].Manifest.ID })
@@ -508,9 +513,44 @@ func (m *Manager) SetPolicy(id string, auto bool, hours int) error {
 	}
 	return nil
 }
+
+// ErrRequiredPlugin is returned when removing a bundled default plugin that
+// the daemon has marked as required.
+var ErrRequiredPlugin = errors.New("this bundled default plugin is required and cannot be removed")
+
+// MarkRequired protects a bundled default plugin from removal. It also clears
+// any removal tombstone left by earlier versions so the next RegisterBuiltin
+// call restores the plugin.
+func (m *Manager) MarkRequired(id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.required == nil {
+		m.required = map[string]bool{}
+	}
+	m.required[id] = true
+	if m.state.Removed[id] {
+		delete(m.state.Removed, id)
+		if err := m.save(); err != nil {
+			m.state.Removed[id] = true
+			return err
+		}
+	}
+	return nil
+}
+
+// IsRequired reports whether id is a protected bundled default plugin.
+func (m *Manager) IsRequired(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.required[id]
+}
+
 func (m *Manager) Remove(id string) error {
 	done := m.Acquire(id)
 	defer done()
+	if m.IsRequired(id) {
+		return ErrRequiredPlugin
+	}
 	if m.CanRemove != nil {
 		if e := m.CanRemove(id); e != nil {
 			return e
