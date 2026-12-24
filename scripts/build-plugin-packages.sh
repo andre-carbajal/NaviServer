@@ -15,7 +15,7 @@ mkdir -p "$out"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 # Override TARGETS with a space-separated list; never imply BDS game support from binary targets.
-targets="${TARGETS:-linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/arm64}"
+targets="${TARGETS:-linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64}"
 for game in java bedrock; do
   id="minecraft-$game"
   go run "./cmd/plugins/$id" --manifest > "$stage/$id.json"
@@ -23,7 +23,7 @@ for game in java bedrock; do
   go run "./cmd/plugins/$id" --write-assets "$stage/assets-$id"
   for target in $targets; do
     os="${target%/*}"; arch="${target#*/}"
-    if [[ "$game" == bedrock && "$target" != linux/amd64 ]]; then continue; fi
+    if [[ "$game" == bedrock && "$target" != linux/amd64 && "$target" != windows/amd64 ]]; then continue; fi
     dir="$stage/$id-$os-$arch"; mkdir -p "$dir"
     binary="$id"; [[ "$os" == windows ]] && binary="$binary.exe"
     CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags "-X naviserver/internal/gameplugins/$game.PluginVersion=$version" -o "$dir/$binary" "./cmd/plugins/$id"

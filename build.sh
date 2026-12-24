@@ -208,11 +208,12 @@ EOF
         cp "dist/naviserver.desktop" "${DEB_ROOT}/usr/share/applications/naviserver.desktop"
 
         INSTALLED_SIZE=$(du -ks "${DEB_ROOT}" | cut -f1)
+        DEB_ARCH=$(dpkg --print-architecture 2>/dev/null || go env GOARCH)
 
         cat > "${DEB_ROOT}/DEBIAN/control" <<EOF
 Package: naviserver
 Version: ${VERSION}
-Architecture: amd64
+Architecture: ${DEB_ARCH}
 Maintainer: Andre Carbajal
 Installed-Size: ${INSTALLED_SIZE}
 Description: Modern Minecraft Server Manager

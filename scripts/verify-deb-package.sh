@@ -8,28 +8,42 @@ fi
 command -v dpkg-deb >/dev/null || { echo "dpkg-deb is required" >&2; exit 2; }
 
 package="$1"
+arch="$(dpkg-deb -f "$package" Architecture)"
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
 dpkg-deb -x "$package" "$root"
 
-for path in \
-    opt/naviserver/naviserver-server \
-    opt/naviserver/web_dist/index.html \
-    opt/naviserver/plugins/minecraft-java/minecraft-java \
-    opt/naviserver/plugins/minecraft-java/manifest.json \
-    opt/naviserver/plugins/minecraft-java/create.html \
-    opt/naviserver/plugins/minecraft-java/assets/minecraft-java.png \
-    opt/naviserver/plugins/minecraft-bedrock/minecraft-bedrock \
-    opt/naviserver/plugins/minecraft-bedrock/manifest.json \
-    opt/naviserver/plugins/minecraft-bedrock/create.html \
-    opt/naviserver/plugins/minecraft-bedrock/assets/minecraft-bedrock.png \
-    usr/share/applications/naviserver.desktop \
-    usr/local/bin/naviserver-cli \
-    usr/share/pixmaps/naviserver.png; do
+plugins=(minecraft-java)
+if [[ "$arch" == "amd64" ]]; then
+    plugins+=(minecraft-bedrock)
+fi
+
+required_paths=(
+    opt/naviserver/naviserver-server
+    opt/naviserver/web_dist/index.html
+    usr/share/applications/naviserver.desktop
+    usr/local/bin/naviserver-cli
+    usr/share/pixmaps/naviserver.png
+)
+exec_paths=(
+    opt/naviserver/naviserver-server
+    usr/local/bin/naviserver-cli
+)
+for plugin in "${plugins[@]}"; do
+    required_paths+=(
+        "opt/naviserver/plugins/$plugin/$plugin"
+        "opt/naviserver/plugins/$plugin/manifest.json"
+        "opt/naviserver/plugins/$plugin/create.html"
+        "opt/naviserver/plugins/$plugin/assets/$plugin.png"
+    )
+    exec_paths+=("opt/naviserver/plugins/$plugin/$plugin")
+done
+
+for path in "${required_paths[@]}"; do
     [[ -f "$root/$path" ]] || { echo "missing package file: /$path" >&2; exit 1; }
 done
 
-for plugin in minecraft-java minecraft-bedrock; do
+for plugin in "${plugins[@]}"; do
     manifest="$root/opt/naviserver/plugins/$plugin/manifest.json"
     for expected in "\"id\":\"$plugin\"" "\"icon\":\"assets/$plugin.png\"" "\"path\":\"create.html\"" "\"typeId\":\"$plugin\""; do
         grep -Fq "$expected" "$manifest" || { echo "invalid $plugin manifest: missing $expected" >&2; exit 1; }
@@ -37,11 +51,7 @@ for plugin in minecraft-java minecraft-bedrock; do
     [[ -s "$root/opt/naviserver/plugins/$plugin/create.html" ]] || { echo "empty $plugin creation UI" >&2; exit 1; }
 done
 
-for path in \
-    opt/naviserver/naviserver-server \
-    usr/local/bin/naviserver-cli \
-    opt/naviserver/plugins/minecraft-java/minecraft-java \
-    opt/naviserver/plugins/minecraft-bedrock/minecraft-bedrock; do
+for path in "${exec_paths[@]}"; do
     [[ -x "$root/$path" ]] || { echo "not executable in package: /$path" >&2; exit 1; }
 done
 

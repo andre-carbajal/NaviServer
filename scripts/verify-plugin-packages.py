@@ -4,6 +4,7 @@
 import hashlib
 import json
 import os
+import platform
 import subprocess
 import sys
 import tempfile
@@ -15,11 +16,27 @@ TARGETS = {
         ("linux", "amd64"),
         ("linux", "arm64"),
         ("windows", "amd64"),
+        ("windows", "arm64"),
         ("darwin", "amd64"),
         ("darwin", "arm64"),
     },
-    "minecraft-bedrock": {("linux", "amd64")},
+    "minecraft-bedrock": {
+        ("linux", "amd64"),
+        ("windows", "amd64"),
+    },
 }
+
+
+def current_host_target():
+    system = platform.system().lower()
+    machine = platform.machine().lower()
+    arch_map = {
+        "x86_64": "amd64",
+        "amd64": "amd64",
+        "aarch64": "arm64",
+        "arm64": "arm64",
+    }
+    return system, arch_map.get(machine, machine)
 
 
 def fail(message):
@@ -95,11 +112,12 @@ def verify(directory, version):
             ):
                 fail(f"creation UI contract is missing or invalid: {name}")
             if plugin == "minecraft-bedrock" and any(
-                    PurePosixPath(path).name == "bedrock_server" for path in names
+                    PurePosixPath(path).name in {"bedrock_server", "bedrock_server.exe"}
+                    for path in names
             ):
                 fail(f"proprietary Bedrock server binary must not be bundled: {name}")
 
-            if (os_name, arch) == ("linux", "amd64"):
+            if (os_name, arch) == current_host_target():
                 if PurePosixPath(binary).name != binary:
                     fail(f"unsafe entrypoint path: {name}")
                 with tempfile.TemporaryDirectory(prefix="navi-plugin-package-") as temp:
@@ -115,7 +133,7 @@ def verify(directory, version):
                     )
                     actual = json.loads(result.stdout)
                     if actual.get("id") != plugin or actual.get("version") != version:
-                        fail(f"packaged Linux binary identity/version mismatch: {name}")
+                        fail(f"packaged host binary identity/version mismatch: {name}")
         print(f"PASS {name}")
 
 
