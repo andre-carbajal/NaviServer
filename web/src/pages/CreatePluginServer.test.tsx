@@ -305,7 +305,7 @@ describe('asynchronous plugin server preparation', () => {
             : /Preparation cancelled\./,
       );
       expect(pluginsApi.create).toHaveBeenCalledTimes(1);
-      expect(screen.getByText('Operation ID: operation-1')).toBeTruthy();
+      expect(screen.queryByText('Operation details')).toBeNull();
       expect(screen.queryByText('PROVIDER_ERROR')).toBeNull();
       expect(screen.getByLabelText('Current route').textContent).not.toContain(
         '/servers/',
@@ -338,7 +338,7 @@ describe('asynchronous plugin server preparation', () => {
     ).toBeTruthy();
     expect(screen.queryByText('unsupported_host')).toBeNull();
     expect(screen.queryByText('raw plugin error details')).toBeNull();
-    expect(screen.getByText('Operation ID: operation-1')).toBeTruthy();
+    expect(screen.queryByText('Operation details')).toBeNull();
     expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();
   });
   it('resumes a job from its URL after refresh without replaying creation', async () => {

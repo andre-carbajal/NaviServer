@@ -2,17 +2,13 @@ import {
   AlertTriangle,
   DatabaseBackup,
   Globe,
-  Languages,
   LayoutDashboard,
   LogOut,
   Menu,
-  Monitor,
-  Moon,
   Puzzle,
   ScrollText,
   Settings,
   Shield,
-  Sun,
   Users,
   Webhook,
   X,
@@ -22,20 +18,9 @@ import { NavLink, Outlet } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 
 import { useAuth } from '../context/AuthContext';
-import { type ThemePreference, useTheme } from '../context/ThemeContext';
 import { useTranslation } from '../i18n';
 import { api } from '../services/api';
 import { PluginNavigation } from './plugins/PluginNavigation';
-
-const THEME_OPTIONS: {
-  value: ThemePreference;
-  icon: typeof Moon;
-  labelKey: 'theme.dark' | 'theme.light' | 'theme.system';
-}[] = [
-  { value: 'dark', icon: Moon, labelKey: 'theme.dark' },
-  { value: 'light', icon: Sun, labelKey: 'theme.light' },
-  { value: 'system', icon: Monitor, labelKey: 'theme.system' },
-];
 
 const Layout: React.FC = () => {
   const [updateAvailable, setUpdateAvailable] = useState(false);
@@ -43,8 +28,7 @@ const Layout: React.FC = () => {
   const [version, setVersion] = useState('');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { user, logout } = useAuth();
-  const { theme, setTheme } = useTheme();
-  const { locale, setLocale, t } = useTranslation();
+  const { t } = useTranslation();
 
   const closeMobileMenu = () => setIsMobileMenuOpen(false);
 
@@ -303,56 +287,6 @@ const Layout: React.FC = () => {
           </NavLink>
         </nav>
         <div className="tw:mt-auto tw:shrink-0 tw:border-t tw:border-border tw:bg-bg-dark/60 tw:p-3">
-          <div className="tw:mb-2.5 tw:flex tw:items-center tw:justify-between tw:gap-2">
-            <div
-              className="tw:inline-flex tw:items-center tw:rounded-lg tw:border tw:border-border tw:bg-bg-card tw:p-0.5"
-              role="group"
-              aria-label={t('language.switchAriaLabel')}
-            >
-              <Languages size={13} className="tw:mx-1.5 tw:text-text-muted" />
-              {(['en', 'es'] as const).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => setLocale(code)}
-                  aria-pressed={locale === code}
-                  className={`tw:cursor-pointer tw:rounded-md tw:border-0 tw:px-2 tw:py-1 tw:text-[0.72rem] tw:font-semibold tw:uppercase tw:transition-colors ${
-                    locale === code
-                      ? 'tw:bg-primary tw:text-white'
-                      : 'tw:bg-transparent tw:text-text-muted tw:hover:text-text-main'
-                  }`}
-                >
-                  {code.toUpperCase()}
-                </button>
-              ))}
-            </div>
-            <div
-              className="tw:inline-flex tw:items-center tw:rounded-lg tw:border tw:border-border tw:bg-bg-card tw:p-0.5"
-              role="group"
-              aria-label={t('theme.label')}
-            >
-              {THEME_OPTIONS.map(({ value, icon: Icon, labelKey }) => {
-                const label = t(labelKey);
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setTheme(value)}
-                    aria-pressed={theme === value}
-                    aria-label={label}
-                    title={label}
-                    className={`tw:flex tw:h-6 tw:w-6 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:transition-colors ${
-                      theme === value
-                        ? 'tw:bg-primary tw:text-white'
-                        : 'tw:bg-transparent tw:text-text-muted tw:hover:text-text-main'
-                    }`}
-                  >
-                    <Icon size={13} />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
           <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-2.5 tw:text-text-muted">
             <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-0.5">
               <div className="tw:flex tw:items-center tw:gap-2">

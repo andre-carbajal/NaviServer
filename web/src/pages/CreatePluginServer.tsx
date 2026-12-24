@@ -277,12 +277,6 @@ export default function CreatePluginServer({
               starting another operation; no automatic retry.
             </p>
           )}
-          <details className="tw:text-xs tw:text-text-muted">
-            <summary className="tw:cursor-pointer tw:font-medium tw:text-text-main">
-              Operation details
-            </summary>
-            <p className="tw:m-0 tw:mt-1.5">Operation ID: {jobId}</p>
-          </details>
         </section>
       )}
       {selected && !isRecipe && contributionsLoading && (

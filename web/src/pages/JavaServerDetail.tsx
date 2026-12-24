@@ -485,16 +485,14 @@ const ServerDetail: React.FC = () => {
     return () => observer.disconnect();
   }, [activeTab, loading]);
 
+  const canEditServerSettings = hasServerPermission(
+    server?.permissions,
+    'settings.edit',
+    user?.role === 'admin',
+  );
+
   const fetchSettingsData = useCallback(async () => {
-    if (
-      !id ||
-      !hasServerPermission(
-        server?.permissions,
-        'settings.edit',
-        user?.role === 'admin',
-      )
-    )
-      return;
+    if (!id || !canEditServerSettings) return;
     try {
       setIsLoadingSettings(true);
       const [settingsRes, versionsRes, resourcesRes] = await Promise.all([
@@ -547,7 +545,7 @@ const ServerDetail: React.FC = () => {
     } finally {
       setIsLoadingSettings(false);
     }
-  }, [id, user?.role]);
+  }, [canEditServerSettings, id]);
 
   const onVersionUpdateJobSucceeded = useCallback(
     (_serverId: string) => void fetchServer(),
@@ -588,22 +586,14 @@ const ServerDetail: React.FC = () => {
   }, [fetchServer, fetchSettingsData, versionUpdateJob]);
 
   useEffect(() => {
-    if (
-      activeTab !== 'settings' ||
-      !hasServerPermission(
-        server?.permissions,
-        'settings.edit',
-        user?.role === 'admin',
-      )
-    )
-      return;
+    if (activeTab !== 'settings' || !canEditServerSettings) return;
 
     const fetchSettingsTimeout = window.setTimeout(() => {
       void fetchSettingsData();
     }, 0);
 
     return () => window.clearTimeout(fetchSettingsTimeout);
-  }, [activeTab, fetchSettingsData, server?.permissions, user?.role]);
+  }, [activeTab, canEditServerSettings, fetchSettingsData]);
 
   const handleSaveSettings = async () => {
     if (!server || !settingsDraft) return;
