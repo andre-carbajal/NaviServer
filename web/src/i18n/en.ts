@@ -104,7 +104,8 @@ export const en = {
   'settings.title': 'Settings',
   'settings.appearanceTitle': 'Appearance & Preferences',
   'settings.appearanceDescription':
-    'Customize the interface language, color theme, and developer tools.',
+    'Customize the interface language and color theme.',
+  'settings.apiDocsTitle': 'Developer & API',
   'settings.apiDocsDescription':
     'Explore the interactive OpenAPI specification for the NaviServer REST API.',
   'settings.portPoolTitle': 'Global Port Pool (All Plugins)',

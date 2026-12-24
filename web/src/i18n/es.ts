@@ -107,7 +107,8 @@ export const es: Record<TranslationKey, string> = {
   'settings.title': 'Configuración',
   'settings.appearanceTitle': 'Apariencia y preferencias',
   'settings.appearanceDescription':
-    'Personaliza el idioma de la interfaz, el tema de color y las herramientas para desarrolladores.',
+    'Personaliza el idioma de la interfaz y el tema de color.',
+  'settings.apiDocsTitle': 'Desarrolladores y API',
   'settings.apiDocsDescription':
     'Explora la especificación OpenAPI interactiva de la API REST de NaviServer.',
   'settings.portPoolTitle': 'Rango global de puertos (Todos los plugins)',
