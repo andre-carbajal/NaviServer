@@ -2110,22 +2110,26 @@ const ServerDetail: React.FC = () => {
                     </div>
                   </div>
                   <div className="tw:flex tw:flex-wrap tw:items-start tw:gap-3.5 tw:max-[640px]:flex-nowrap tw:max-[640px]:gap-2.5">
-                    <div className="tw:flex tw:h-16 tw:w-16 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-white/4 [&_img]:h-full [&_img]:w-full [&_img]:object-fill [&_img]:[image-rendering:pixelated] [&_span]:text-[1.35rem] [&_span]:font-bold [&_span]:text-text-muted">
+                    <div className="tw:flex tw:h-16 tw:w-16 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)]">
                       {settingsIconPreview && (
                         <img
                           src={settingsIconPreview}
                           alt="Selected server icon"
+                          className="tw:h-full tw:w-full tw:object-cover"
                         />
                       )}
                       {!settingsIconPreview && !settingsIconError && (
                         <img
                           src={`${api.getServerIconUrl(server.id)}?v=${serverIconVersion}`}
                           alt="Current server icon"
+                          className="tw:h-full tw:w-full tw:object-cover tw:[image-rendering:pixelated]"
                           onError={() => setSettingsIconError(true)}
                         />
                       )}
                       {!settingsIconPreview && settingsIconError && (
-                        <span>{server.name.charAt(0).toUpperCase()}</span>
+                        <span className="tw:text-[1.35rem] tw:font-bold tw:text-text-muted">
+                          {server.name.charAt(0).toUpperCase()}
+                        </span>
                       )}
                     </div>
                     <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-2 tw:max-[640px]:w-auto">
