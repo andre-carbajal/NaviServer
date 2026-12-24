@@ -28,8 +28,8 @@ import { ServerDetailNavigation } from '../components/server-detail/ServerDetail
 import { ServerDetailShell } from '../components/server-detail/ServerDetailShell';
 import { ServerMetricCard } from '../components/server-detail/ServerMetricCard';
 import ShareModal from '../components/server-detail/ShareModal';
-import { WebhooksPanel } from '../components/webhooks/WebhooksPanel';
 import { Button } from '../components/ui/Button';
+import { WebhooksPanel } from '../components/webhooks/WebhooksPanel';
 import { useAuth } from '../context/AuthContext';
 import { useConsole } from '../hooks/useConsole';
 import { useModalDialog } from '../hooks/useModalDialog';

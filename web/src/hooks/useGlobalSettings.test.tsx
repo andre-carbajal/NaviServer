@@ -112,7 +112,10 @@ describe('useGlobalSettings', () => {
 
     act(() => {
       result.current.setBackupStorageField('provider', 's3');
-      result.current.setBackupStorageField('endpoint', 'https://s3.example.com');
+      result.current.setBackupStorageField(
+        'endpoint',
+        'https://s3.example.com',
+      );
       result.current.setBackupStorageField('region', 'us-east-1');
       result.current.setBackupStorageField('bucket', 'backups');
       result.current.setBackupStorageField('access_key_id', 'AKIA');

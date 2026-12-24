@@ -223,10 +223,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
     });
   };
 
-  const handleTaskChange = (
-    index: number,
-    patch: Partial<ScheduleTask>,
-  ) => {
+  const handleTaskChange = (index: number, patch: Partial<ScheduleTask>) => {
     setTasks((prev) =>
       prev.map((task, idx) => {
         if (idx !== index) return task;
@@ -496,11 +493,13 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
                     )}
                   </div>
                   <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-x-4 tw:gap-y-1 tw:text-xs tw:text-text-muted">
+                    <span>Tasks: {(schedule.tasks ?? []).length}</span>
                     <span>
-                      Tasks: {(schedule.tasks ?? []).length}
+                      Last run: {formatDateTime(schedule.last_run_at)}
                     </span>
-                    <span>Last run: {formatDateTime(schedule.last_run_at)}</span>
-                    <span>Next run: {formatDateTime(schedule.next_run_at)}</span>
+                    <span>
+                      Next run: {formatDateTime(schedule.next_run_at)}
+                    </span>
                   </div>
                 </div>
 
@@ -522,7 +521,9 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
                     onClick={() => void handleRunNow(schedule)}
                   >
                     <Play size={14} />
-                    {runningScheduleId === schedule.id ? 'Running...' : 'Run Now'}
+                    {runningScheduleId === schedule.id
+                      ? 'Running...'
+                      : 'Run Now'}
                   </Button>
                   <Button
                     variant="secondary"
@@ -561,7 +562,10 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
         title={editingSchedule ? 'Edit Schedule' : 'Create Schedule'}
         contentClassName="tw:max-w-[680px]"
       >
-        <form onSubmit={handleSubmitForm} className="tw:flex tw:flex-col tw:gap-4">
+        <form
+          onSubmit={handleSubmitForm}
+          className="tw:flex tw:flex-col tw:gap-4"
+        >
           {formError && (
             <div
               role="alert"
@@ -893,7 +897,9 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
                         {formatDateTime(run.started_at)}
                       </td>
                       <td className="tw:whitespace-nowrap tw:text-xs tw:text-text-muted">
-                        {run.finished_at ? formatDateTime(run.finished_at) : '-'}
+                        {run.finished_at
+                          ? formatDateTime(run.finished_at)
+                          : '-'}
                       </td>
                       <td className="tw:text-xs">{run.tasks_executed}</td>
                       <td className="tw:max-w-[200px] tw:truncate tw:text-xs tw:text-red-300">

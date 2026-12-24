@@ -328,15 +328,23 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
   };
 
   return (
-    <div className="tw:flex tw:flex-col tw:gap-4">
-      <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4">
+    <div className="tw:flex tw:flex-col tw:gap-5">
+      <div
+        className={
+          serverId
+            ? 'tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4'
+            : 'tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4'
+        }
+      >
         <div className="tw:min-w-0 tw:flex-1">
-          <h2 className="tw:m-0 tw:flex tw:items-center tw:gap-2 tw:text-lg tw:font-semibold">
-            <Globe size={18} className="tw:shrink-0 tw:text-primary" />
-            <span>
-              {serverId ? t('tunnels.serverTitle') : t('tunnels.globalTitle')}
-            </span>
-          </h2>
+          {serverId ? (
+            <h2 className="tw:m-0 tw:flex tw:items-center tw:gap-2 tw:text-lg tw:font-semibold">
+              <Globe size={18} className="tw:shrink-0 tw:text-primary" />
+              <span>{t('tunnels.serverTitle')}</span>
+            </h2>
+          ) : (
+            <h1 className="tw:m-0">{t('tunnels.title')}</h1>
+          )}
           <p className="tw:mb-0 tw:mt-1 tw:text-sm tw:text-text-muted">
             {t('tunnels.description')}
           </p>

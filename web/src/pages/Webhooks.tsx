@@ -1,5 +1,3 @@
-import { Webhook } from 'lucide-react';
-
 import React from 'react';
 
 import { WebhooksPanel } from '../components/webhooks/WebhooksPanel';
@@ -18,15 +16,7 @@ const WebhooksPage: React.FC = () => {
     );
   }
 
-  return (
-    <div className="tw:flex tw:flex-col tw:gap-5">
-      <div className="tw:flex tw:items-center tw:gap-3">
-        <Webhook size={26} className="tw:text-primary" />
-        <h1 className="tw:m-0">{t('webhooks.title')}</h1>
-      </div>
-      <WebhooksPanel />
-    </div>
-  );
+  return <WebhooksPanel />;
 };
 
 export default WebhooksPage;

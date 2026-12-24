@@ -132,7 +132,9 @@ const AutomaticBackupSettings: React.FC<AutomaticBackupSettingsProps> = ({
                       onChange={(event) =>
                         onUpdate(
                           server.id,
-                          { intervalUnit: event.target.value as AutoBackupUnit },
+                          {
+                            intervalUnit: event.target.value as AutoBackupUnit,
+                          },
                           true,
                         )
                       }

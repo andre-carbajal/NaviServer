@@ -1,11 +1,13 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  THEME_STORAGE_KEY,
-  ThemeProvider,
-  useTheme,
-} from './ThemeContext';
+import { THEME_STORAGE_KEY, ThemeProvider, useTheme } from './ThemeContext';
 
 const Probe = () => {
   const { theme, resolvedTheme, setTheme } = useTheme();
@@ -40,7 +42,9 @@ describe('ThemeProvider', () => {
       'matchMedia',
       vi.fn().mockImplementation((query: string) => ({
         get matches() {
-          return query === '(prefers-color-scheme: light)' ? prefersLight : false;
+          return query === '(prefers-color-scheme: light)'
+            ? prefersLight
+            : false;
         },
         media: query,
         addEventListener: (_event: string, cb: () => void) => {

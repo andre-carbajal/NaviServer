@@ -287,7 +287,9 @@ export const AuditLogsViewer: React.FC<AuditLogsViewerProps> = ({
             {t('auditLogs.showing', {
               count: logs.length,
               label:
-                logs.length === 1 ? t('auditLogs.event') : t('auditLogs.events'),
+                logs.length === 1
+                  ? t('auditLogs.event')
+                  : t('auditLogs.events'),
             })}
             {total !== null ? t('auditLogs.ofTotal', { total }) : ''}
           </span>

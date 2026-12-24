@@ -26,8 +26,8 @@ import {
   Terminal,
   Trash2,
   Upload,
-  Users,
   UserX,
+  Users,
   Webhook,
 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -60,14 +60,14 @@ import {
   PlayersPanel,
 } from '../components/server-detail/PlayersPanel';
 import { SchedulesPanel } from '../components/server-detail/SchedulesPanel';
-import { ServerDetailNavigation } from '../components/server-detail/ServerDetailNavigation';
 import { ServerDetailHeader } from '../components/server-detail/ServerDetailHeader';
+import { ServerDetailNavigation } from '../components/server-detail/ServerDetailNavigation';
 import { ServerDetailShell } from '../components/server-detail/ServerDetailShell';
 import { ServerMetricCard } from '../components/server-detail/ServerMetricCard';
 import ShareModal from '../components/server-detail/ShareModal';
-import { WebhooksPanel } from '../components/webhooks/WebhooksPanel';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
+import { WebhooksPanel } from '../components/webhooks/WebhooksPanel';
 import { useAuth } from '../context/AuthContext';
 import { useUploads } from '../context/UploadContext';
 import { useConsole } from '../hooks/useConsole';
@@ -1277,78 +1277,78 @@ const ServerDetail: React.FC = () => {
               </div>
             }
           >
-          {canControlPower &&
-            (isStoppedLike ? (
-              <Button
-                onClick={handleStart}
-                disabled={powerAction === 'start'}
-                className="tw:max-[1024px]:!h-12 tw:max-[1024px]:!min-w-0 tw:max-[1024px]:!flex-1 tw:max-[1024px]:!justify-center tw:max-[1024px]:!text-base"
-              >
-                {powerAction === 'start' ? (
-                  <LoaderCircle size={16} className="tw:animate-spin" />
-                ) : (
-                  <Play size={16} />
-                )}
-                Start
-              </Button>
-            ) : (
-              <div
-                className="tw:relative tw:flex tw:items-center tw:gap-2"
-                ref={powerMenuRef}
-              >
+            {canControlPower &&
+              (isStoppedLike ? (
                 <Button
-                  variant="danger"
-                  onClick={handleStop}
-                  disabled={powerControlState.stopDisabled}
+                  onClick={handleStart}
+                  disabled={powerAction === 'start'}
+                  className="tw:max-[1024px]:!h-12 tw:max-[1024px]:!min-w-0 tw:max-[1024px]:!flex-1 tw:max-[1024px]:!justify-center tw:max-[1024px]:!text-base"
                 >
-                  {powerAction === 'stop' ? (
+                  {powerAction === 'start' ? (
                     <LoaderCircle size={16} className="tw:animate-spin" />
                   ) : (
-                    <Square size={16} />
+                    <Play size={16} />
                   )}
-                  Stop
+                  Start
                 </Button>
-                <button
-                  type="button"
-                  className="tw:flex tw:h-[38px] tw:w-[38px] tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-border tw:bg-white/[0.03] tw:p-0 tw:text-text-muted tw:hover:bg-white/[0.06] tw:hover:text-text-main tw:disabled:cursor-not-allowed tw:disabled:opacity-55"
-                  onClick={() => setIsPowerMenuOpen((prev) => !prev)}
-                  disabled={powerControlState.moreDisabled}
+              ) : (
+                <div
+                  className="tw:relative tw:flex tw:items-center tw:gap-2"
+                  ref={powerMenuRef}
                 >
-                  <MoreVertical size={16} />
-                </button>
-                {isPowerMenuOpen && (
-                  <div className="tw:absolute tw:right-0 tw:top-11 tw:z-10 tw:min-w-[140px] tw:overflow-hidden tw:rounded-[10px] tw:border tw:border-border tw:bg-bg-sidebar tw:shadow-[0_10px_30px_rgba(0,0,0,0.4)]">
-                    <button
-                      type="button"
-                      className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:border-0 tw:bg-transparent tw:px-3 tw:py-2.5 tw:text-left tw:text-text-main tw:hover:bg-white/[0.06] tw:disabled:cursor-not-allowed tw:disabled:text-text-muted tw:disabled:opacity-55"
-                      onClick={handleRestart}
-                      disabled={powerControlState.restartDisabled}
-                    >
-                      <RotateCcw size={15} /> Restart
-                    </button>
-                    <button
-                      type="button"
-                      className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:border-0 tw:bg-transparent tw:px-3 tw:py-2.5 tw:text-left tw:text-text-main tw:hover:bg-white/[0.06] tw:disabled:cursor-not-allowed tw:disabled:text-text-muted tw:disabled:opacity-55"
-                      onClick={handleKill}
-                      disabled={powerControlState.killDisabled}
-                    >
-                      <Skull size={15} /> Kill
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+                  <Button
+                    variant="danger"
+                    onClick={handleStop}
+                    disabled={powerControlState.stopDisabled}
+                  >
+                    {powerAction === 'stop' ? (
+                      <LoaderCircle size={16} className="tw:animate-spin" />
+                    ) : (
+                      <Square size={16} />
+                    )}
+                    Stop
+                  </Button>
+                  <button
+                    type="button"
+                    className="tw:flex tw:h-[38px] tw:w-[38px] tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-border tw:bg-white/[0.03] tw:p-0 tw:text-text-muted tw:hover:bg-white/[0.06] tw:hover:text-text-main tw:disabled:cursor-not-allowed tw:disabled:opacity-55"
+                    onClick={() => setIsPowerMenuOpen((prev) => !prev)}
+                    disabled={powerControlState.moreDisabled}
+                  >
+                    <MoreVertical size={16} />
+                  </button>
+                  {isPowerMenuOpen && (
+                    <div className="tw:absolute tw:right-0 tw:top-11 tw:z-10 tw:min-w-[140px] tw:overflow-hidden tw:rounded-[10px] tw:border tw:border-border tw:bg-bg-sidebar tw:shadow-[0_10px_30px_rgba(0,0,0,0.4)]">
+                      <button
+                        type="button"
+                        className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:border-0 tw:bg-transparent tw:px-3 tw:py-2.5 tw:text-left tw:text-text-main tw:hover:bg-white/[0.06] tw:disabled:cursor-not-allowed tw:disabled:text-text-muted tw:disabled:opacity-55"
+                        onClick={handleRestart}
+                        disabled={powerControlState.restartDisabled}
+                      >
+                        <RotateCcw size={15} /> Restart
+                      </button>
+                      <button
+                        type="button"
+                        className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:border-0 tw:bg-transparent tw:px-3 tw:py-2.5 tw:text-left tw:text-text-main tw:hover:bg-white/[0.06] tw:disabled:cursor-not-allowed tw:disabled:text-text-muted tw:disabled:opacity-55"
+                        onClick={handleKill}
+                        disabled={powerControlState.killDisabled}
+                      >
+                        <Skull size={15} /> Kill
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
 
-          {canManageLinks && (
-            <Button
-              variant="secondary"
-              onClick={() => setIsShareModalOpen(true)}
-              title="Create Public Link"
-              className="tw:max-[1024px]:!h-12 tw:max-[1024px]:!w-12 tw:max-[1024px]:!min-w-12 tw:max-[1024px]:!shrink-0 tw:max-[1024px]:!rounded-xl tw:max-[1024px]:!p-0"
-            >
-              <Share2 size={16} />
-            </Button>
-          )}
+            {canManageLinks && (
+              <Button
+                variant="secondary"
+                onClick={() => setIsShareModalOpen(true)}
+                title="Create Public Link"
+                className="tw:max-[1024px]:!h-12 tw:max-[1024px]:!w-12 tw:max-[1024px]:!min-w-12 tw:max-[1024px]:!shrink-0 tw:max-[1024px]:!rounded-xl tw:max-[1024px]:!p-0"
+              >
+                <Share2 size={16} />
+              </Button>
+            )}
           </ServerDetailHeader>
         }
         navigation={
@@ -1411,866 +1411,856 @@ const ServerDetail: React.FC = () => {
           />
         }
       >
+        {activeTab === 'performance' && (
+          <div className="tw:grid tw:grid-cols-4 tw:content-start tw:gap-3 tw:max-[1024px]:grid-cols-2 tw:max-[640px]:grid-cols-1">
+            <ServerMetricCard icon={<Cpu size={16} />} title="CPU Usage">
+              {server.status === 'RUNNING'
+                ? `${stats.cpu.toFixed(1)}%`
+                : 'Offline'}
+            </ServerMetricCard>
+            <ServerMetricCard
+              icon={<MemoryStick size={16} />}
+              title="RAM Usage"
+            >
+              {server.status === 'RUNNING'
+                ? `${(stats.ram / 1024 / 1024).toFixed(0)} MB / ${server.ram} MB`
+                : 'Offline'}
+            </ServerMetricCard>
+            <ServerMetricCard icon={<Clock3 size={16} />} title="Uptime">
+              {server.status === 'RUNNING'
+                ? formatDuration(stats.uptimeSeconds)
+                : 'Offline'}
+            </ServerMetricCard>
+            <ServerMetricCard icon={<HardDrive size={16} />} title="Disk">
+              {formatBytes(stats.disk)}
+            </ServerMetricCard>
 
+            <div className="tw:col-span-full tw:flex tw:min-w-0 tw:flex-col tw:gap-3 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5">
+              <div className="tw:flex tw:items-center tw:justify-between tw:gap-2.5">
+                <h2 className="tw:m-0 tw:text-[1.2rem] tw:leading-[1.2]">
+                  Performance Graph
+                </h2>
+                {!performanceEmptyState && (
+                  <div className="tw:inline-flex tw:gap-1 tw:rounded-full tw:border tw:border-border tw:bg-white/3 tw:p-1">
+                    {(Object.keys(RANGE_TO_MS) as ChartRange[]).map((range) => (
+                      <button
+                        key={range}
+                        type="button"
+                        className={`tw:cursor-pointer tw:rounded-full tw:border-0 tw:bg-transparent tw:px-2.5 tw:py-1 tw:text-text-muted ${chartRange === range ? 'tw:bg-primary/20 tw:text-white' : ''}`}
+                        onClick={() => setChartRange(range)}
+                      >
+                        {range}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
-          {activeTab === 'performance' && (
-            <div className="tw:grid tw:grid-cols-4 tw:content-start tw:gap-3 tw:max-[1024px]:grid-cols-2 tw:max-[640px]:grid-cols-1">
-              <ServerMetricCard icon={<Cpu size={16} />} title="CPU Usage">
-                {server.status === 'RUNNING'
-                  ? `${stats.cpu.toFixed(1)}%`
-                  : 'Offline'}
-              </ServerMetricCard>
-              <ServerMetricCard icon={<MemoryStick size={16} />} title="RAM Usage">
-                {server.status === 'RUNNING'
-                  ? `${(stats.ram / 1024 / 1024).toFixed(0)} MB / ${server.ram} MB`
-                  : 'Offline'}
-              </ServerMetricCard>
-              <ServerMetricCard icon={<Clock3 size={16} />} title="Uptime">
-                {server.status === 'RUNNING'
-                  ? formatDuration(stats.uptimeSeconds)
-                  : 'Offline'}
-              </ServerMetricCard>
-              <ServerMetricCard icon={<HardDrive size={16} />} title="Disk">
-                {formatBytes(stats.disk)}
-              </ServerMetricCard>
-
-              <div className="tw:col-span-full tw:flex tw:min-w-0 tw:flex-col tw:gap-3 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5">
-                <div className="tw:flex tw:items-center tw:justify-between tw:gap-2.5">
-                  <h2 className="tw:m-0 tw:text-[1.2rem] tw:leading-[1.2]">
-                    Performance Graph
-                  </h2>
-                  {!performanceEmptyState && (
-                    <div className="tw:inline-flex tw:gap-1 tw:rounded-full tw:border tw:border-border tw:bg-white/3 tw:p-1">
-                      {(Object.keys(RANGE_TO_MS) as ChartRange[]).map(
-                        (range) => (
-                          <button
-                            key={range}
-                            type="button"
-                            className={`tw:cursor-pointer tw:rounded-full tw:border-0 tw:bg-transparent tw:px-2.5 tw:py-1 tw:text-text-muted ${chartRange === range ? 'tw:bg-primary/20 tw:text-white' : ''}`}
-                            onClick={() => setChartRange(range)}
+              <div
+                className="tw:grid tw:min-w-0 tw:grid-cols-1 tw:gap-3"
+                ref={chartShellRef}
+              >
+                {performanceEmptyState ? (
+                  <div
+                    className="tw:col-span-full tw:flex tw:min-h-[280px] tw:flex-col tw:items-center tw:justify-center tw:gap-2 tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark tw:p-6 tw:text-center tw:text-text-muted"
+                    role="status"
+                  >
+                    <PowerOff size={32} aria-hidden="true" />
+                    <strong className="tw:text-[1.05rem] tw:text-text-main">
+                      {performanceEmptyState.title}
+                    </strong>
+                    <span className="tw:max-w-[360px]">
+                      {performanceEmptyState.description}
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <section className="tw:flex tw:min-w-0 tw:flex-col tw:gap-2">
+                      <h3 className="tw:m-0 tw:text-[0.95rem] tw:text-text-muted">
+                        CPU Usage
+                      </h3>
+                      <div className="server-v2-chart-shell tw:relative tw:h-[280px] tw:min-h-[250px] tw:min-w-0 tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark">
+                        {chartSize.width > 0 && chartSize.height > 0 ? (
+                          <ResponsiveContainer
+                            width="100%"
+                            height="100%"
+                            minWidth={0}
+                            minHeight={0}
+                            initialDimension={{ width: 1, height: 1 }}
                           >
-                            {range}
-                          </button>
-                        ),
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div
-                  className="tw:grid tw:min-w-0 tw:grid-cols-1 tw:gap-3"
-                  ref={chartShellRef}
-                >
-                  {performanceEmptyState ? (
-                    <div
-                      className="tw:col-span-full tw:flex tw:min-h-[280px] tw:flex-col tw:items-center tw:justify-center tw:gap-2 tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark tw:p-6 tw:text-center tw:text-text-muted"
-                      role="status"
-                    >
-                      <PowerOff size={32} aria-hidden="true" />
-                      <strong className="tw:text-[1.05rem] tw:text-text-main">
-                        {performanceEmptyState.title}
-                      </strong>
-                      <span className="tw:max-w-[360px]">
-                        {performanceEmptyState.description}
-                      </span>
-                    </div>
-                  ) : (
-                    <>
-                      <section className="tw:flex tw:min-w-0 tw:flex-col tw:gap-2">
-                        <h3 className="tw:m-0 tw:text-[0.95rem] tw:text-text-muted">
-                          CPU Usage
-                        </h3>
-                        <div className="server-v2-chart-shell tw:relative tw:h-[280px] tw:min-h-[250px] tw:min-w-0 tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark">
-                          {chartSize.width > 0 && chartSize.height > 0 ? (
-                            <ResponsiveContainer
-                              width="100%"
-                              height="100%"
-                              minWidth={0}
-                              minHeight={0}
-                              initialDimension={{ width: 1, height: 1 }}
+                            <LineChart
+                              data={visibleHistory}
+                              margin={{
+                                top: 12,
+                                right: 20,
+                                left: 12,
+                                bottom: 12,
+                              }}
                             >
-                              <LineChart
-                                data={visibleHistory}
-                                margin={{
-                                  top: 12,
-                                  right: 20,
-                                  left: 12,
-                                  bottom: 12,
+                              <CartesianGrid
+                                strokeDasharray="3 3"
+                                stroke="rgba(255,255,255,0.08)"
+                              />
+                              <XAxis
+                                dataKey="ts"
+                                type="number"
+                                scale="time"
+                                domain={[rangeStart, rangeEnd]}
+                                stroke="var(--text-muted)"
+                                tickFormatter={formatTimeTick}
+                                minTickGap={24}
+                                padding={{ left: 8, right: 8 }}
+                              />
+                              <YAxis
+                                domain={[0, 100]}
+                                tickFormatter={(value) => `${value}%`}
+                                stroke="var(--text-muted)"
+                                width={60}
+                              />
+                              <Tooltip
+                                labelFormatter={(value) =>
+                                  formatTimeTick(Number(value))
+                                }
+                                formatter={(value) => [
+                                  `${Number(value ?? 0).toFixed(1)}%`,
+                                  'CPU',
+                                ]}
+                                contentStyle={{
+                                  background: '#1e1e1e',
+                                  border: '1px solid var(--border-color)',
+                                  borderRadius: '8px',
                                 }}
-                              >
-                                <CartesianGrid
-                                  strokeDasharray="3 3"
-                                  stroke="rgba(255,255,255,0.08)"
-                                />
-                                <XAxis
-                                  dataKey="ts"
-                                  type="number"
-                                  scale="time"
-                                  domain={[rangeStart, rangeEnd]}
-                                  stroke="var(--text-muted)"
-                                  tickFormatter={formatTimeTick}
-                                  minTickGap={24}
-                                  padding={{ left: 8, right: 8 }}
-                                />
-                                <YAxis
-                                  domain={[0, 100]}
-                                  tickFormatter={(value) => `${value}%`}
-                                  stroke="var(--text-muted)"
-                                  width={60}
-                                />
-                                <Tooltip
-                                  labelFormatter={(value) =>
-                                    formatTimeTick(Number(value))
-                                  }
-                                  formatter={(value) => [
-                                    `${Number(value ?? 0).toFixed(1)}%`,
-                                    'CPU',
-                                  ]}
-                                  contentStyle={{
-                                    background: '#1e1e1e',
-                                    border: '1px solid var(--border-color)',
-                                    borderRadius: '8px',
-                                  }}
-                                  labelStyle={{ color: 'var(--text-main)' }}
-                                />
-                                <Line
-                                  type="monotone"
-                                  dataKey="cpu"
-                                  name="CPU"
-                                  stroke="#60a5fa"
-                                  strokeWidth={2}
-                                  dot={false}
-                                  isAnimationActive={false}
-                                />
-                              </LineChart>
-                            </ResponsiveContainer>
-                          ) : null}
+                                labelStyle={{ color: 'var(--text-main)' }}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="cpu"
+                                name="CPU"
+                                stroke="#60a5fa"
+                                strokeWidth={2}
+                                dot={false}
+                                isAnimationActive={false}
+                              />
+                            </LineChart>
+                          </ResponsiveContainer>
+                        ) : null}
 
-                          {chartOverlayMessage && (
-                            <div className="tw:absolute tw:inset-0 tw:flex tw:h-full tw:items-center tw:justify-center tw:bg-[rgba(26,26,26,0.4)] tw:text-text-muted tw:pointer-events-none">
-                              {chartOverlayMessage}
-                            </div>
-                          )}
-                        </div>
-                      </section>
+                        {chartOverlayMessage && (
+                          <div className="tw:absolute tw:inset-0 tw:flex tw:h-full tw:items-center tw:justify-center tw:bg-[rgba(26,26,26,0.4)] tw:text-text-muted tw:pointer-events-none">
+                            {chartOverlayMessage}
+                          </div>
+                        )}
+                      </div>
+                    </section>
 
-                      <section className="tw:flex tw:min-w-0 tw:flex-col tw:gap-2">
-                        <h3 className="tw:m-0 tw:text-[0.95rem] tw:text-text-muted">
-                          RAM Usage
-                        </h3>
-                        <div className="server-v2-chart-shell tw:relative tw:h-[280px] tw:min-h-[250px] tw:min-w-0 tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark">
-                          {chartSize.width > 0 && chartSize.height > 0 ? (
-                            <ResponsiveContainer
-                              width="100%"
-                              height="100%"
-                              minWidth={0}
-                              minHeight={0}
-                              initialDimension={{ width: 1, height: 1 }}
+                    <section className="tw:flex tw:min-w-0 tw:flex-col tw:gap-2">
+                      <h3 className="tw:m-0 tw:text-[0.95rem] tw:text-text-muted">
+                        RAM Usage
+                      </h3>
+                      <div className="server-v2-chart-shell tw:relative tw:h-[280px] tw:min-h-[250px] tw:min-w-0 tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark">
+                        {chartSize.width > 0 && chartSize.height > 0 ? (
+                          <ResponsiveContainer
+                            width="100%"
+                            height="100%"
+                            minWidth={0}
+                            minHeight={0}
+                            initialDimension={{ width: 1, height: 1 }}
+                          >
+                            <LineChart
+                              data={visibleHistory}
+                              margin={{
+                                top: 12,
+                                right: 20,
+                                left: 12,
+                                bottom: 12,
+                              }}
                             >
-                              <LineChart
-                                data={visibleHistory}
-                                margin={{
-                                  top: 12,
-                                  right: 20,
-                                  left: 12,
-                                  bottom: 12,
+                              <CartesianGrid
+                                strokeDasharray="3 3"
+                                stroke="rgba(255,255,255,0.08)"
+                              />
+                              <XAxis
+                                dataKey="ts"
+                                type="number"
+                                scale="time"
+                                domain={[rangeStart, rangeEnd]}
+                                stroke="var(--text-muted)"
+                                tickFormatter={formatTimeTick}
+                                minTickGap={24}
+                                padding={{ left: 8, right: 8 }}
+                              />
+                              <YAxis
+                                domain={[0, ramDomainMax]}
+                                tickFormatter={(value) =>
+                                  `${Math.round(Number(value))}MB`
+                                }
+                                stroke="var(--text-muted)"
+                                width={68}
+                              />
+                              <Tooltip
+                                labelFormatter={(value) =>
+                                  formatTimeTick(Number(value))
+                                }
+                                formatter={(value) => [
+                                  `${Math.round(Number(value ?? 0))} MB`,
+                                  'RAM',
+                                ]}
+                                contentStyle={{
+                                  background: '#1e1e1e',
+                                  border: '1px solid var(--border-color)',
+                                  borderRadius: '8px',
                                 }}
-                              >
-                                <CartesianGrid
-                                  strokeDasharray="3 3"
-                                  stroke="rgba(255,255,255,0.08)"
-                                />
-                                <XAxis
-                                  dataKey="ts"
-                                  type="number"
-                                  scale="time"
-                                  domain={[rangeStart, rangeEnd]}
-                                  stroke="var(--text-muted)"
-                                  tickFormatter={formatTimeTick}
-                                  minTickGap={24}
-                                  padding={{ left: 8, right: 8 }}
-                                />
-                                <YAxis
-                                  domain={[0, ramDomainMax]}
-                                  tickFormatter={(value) =>
-                                    `${Math.round(Number(value))}MB`
-                                  }
-                                  stroke="var(--text-muted)"
-                                  width={68}
-                                />
-                                <Tooltip
-                                  labelFormatter={(value) =>
-                                    formatTimeTick(Number(value))
-                                  }
-                                  formatter={(value) => [
-                                    `${Math.round(Number(value ?? 0))} MB`,
-                                    'RAM',
-                                  ]}
-                                  contentStyle={{
-                                    background: '#1e1e1e',
-                                    border: '1px solid var(--border-color)',
-                                    borderRadius: '8px',
-                                  }}
-                                  labelStyle={{ color: 'var(--text-main)' }}
-                                />
-                                <Line
-                                  type="monotone"
-                                  dataKey="ramMb"
-                                  name="RAM"
-                                  stroke="#a855f7"
-                                  strokeWidth={2}
-                                  dot={false}
-                                  isAnimationActive={false}
-                                />
-                              </LineChart>
-                            </ResponsiveContainer>
-                          ) : null}
+                                labelStyle={{ color: 'var(--text-main)' }}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="ramMb"
+                                name="RAM"
+                                stroke="#a855f7"
+                                strokeWidth={2}
+                                dot={false}
+                                isAnimationActive={false}
+                              />
+                            </LineChart>
+                          </ResponsiveContainer>
+                        ) : null}
 
-                          {chartOverlayMessage && (
-                            <div className="tw:absolute tw:inset-0 tw:flex tw:h-full tw:items-center tw:justify-center tw:bg-[rgba(26,26,26,0.4)] tw:text-text-muted tw:pointer-events-none">
-                              {chartOverlayMessage}
-                            </div>
-                          )}
-                        </div>
-                      </section>
-                    </>
-                  )}
-                </div>
+                        {chartOverlayMessage && (
+                          <div className="tw:absolute tw:inset-0 tw:flex tw:h-full tw:items-center tw:justify-center tw:bg-[rgba(26,26,26,0.4)] tw:text-text-muted tw:pointer-events-none">
+                            {chartOverlayMessage}
+                          </div>
+                        )}
+                      </div>
+                    </section>
+                  </>
+                )}
               </div>
             </div>
-          )}
+          </div>
+        )}
 
-          {activeTab === 'console' && canReadConsole && (
-            <ConsolePanel
-              command={commandInput}
-              connected={isConnected}
-              commandError={commandError}
-              logs={logs}
-              serverStatus={server.status}
-              canWrite={canWriteConsole}
-              onCommandChange={setCommandInput}
-              onKeyDown={handleKeyDown}
-              onSubmit={handleCommandSubmit}
-            />
-          )}
+        {activeTab === 'console' && canReadConsole && (
+          <ConsolePanel
+            command={commandInput}
+            connected={isConnected}
+            commandError={commandError}
+            logs={logs}
+            serverStatus={server.status}
+            canWrite={canWriteConsole}
+            onCommandChange={setCommandInput}
+            onKeyDown={handleKeyDown}
+            onSubmit={handleCommandSubmit}
+          />
+        )}
 
-          {activeTab === 'players' && (
-            <PlayersPanel
-              banned={filteredBannedItems}
-              bannedCount={bannedItems.length}
-              canModerate={canModeratePlayers}
-              filter={playerFilter}
-              isActionLoading={isPlayerActionLoading}
-              maxPlayers={stats.maxPlayers}
-              online={filteredOnlineItems}
-              onlineCount={onlineItems.length}
-              onlinePlayers={stats.onlinePlayers}
-              operators={filteredOperatorItems}
-              operatorCount={operatorItems.length}
-              search={playersSearch}
-              onFilterChange={setPlayerFilter}
-              onPardon={handlePardon}
-              onSearchChange={setPlayersSearch}
-              onSelectPlayer={(player, isOperator) => {
-                if (!canModeratePlayers) return;
-                const normalizedName = player.name.toLowerCase();
-                const normalizedUuid = player.uuid?.toLowerCase();
-                setSelectedPlayer({
-                  name: player.name,
-                  id: player.uuid || '',
-                  isOnline: player.isOnline,
-                  isOperator:
-                    isOperator ||
-                    operatorNameSet.has(normalizedName) ||
-                    Boolean(
-                      normalizedUuid && operatorUuidSet.has(normalizedUuid),
-                    ),
-                });
-                setIsPlayerActionsOpen(true);
-              }}
-            />
-          )}
+        {activeTab === 'players' && (
+          <PlayersPanel
+            banned={filteredBannedItems}
+            bannedCount={bannedItems.length}
+            canModerate={canModeratePlayers}
+            filter={playerFilter}
+            isActionLoading={isPlayerActionLoading}
+            maxPlayers={stats.maxPlayers}
+            online={filteredOnlineItems}
+            onlineCount={onlineItems.length}
+            onlinePlayers={stats.onlinePlayers}
+            operators={filteredOperatorItems}
+            operatorCount={operatorItems.length}
+            search={playersSearch}
+            onFilterChange={setPlayerFilter}
+            onPardon={handlePardon}
+            onSearchChange={setPlayersSearch}
+            onSelectPlayer={(player, isOperator) => {
+              if (!canModeratePlayers) return;
+              const normalizedName = player.name.toLowerCase();
+              const normalizedUuid = player.uuid?.toLowerCase();
+              setSelectedPlayer({
+                name: player.name,
+                id: player.uuid || '',
+                isOnline: player.isOnline,
+                isOperator:
+                  isOperator ||
+                  operatorNameSet.has(normalizedName) ||
+                  Boolean(
+                    normalizedUuid && operatorUuidSet.has(normalizedUuid),
+                  ),
+              });
+              setIsPlayerActionsOpen(true);
+            }}
+          />
+        )}
 
-          {activeTab === 'files' && canReadFiles && (
-            <Suspense
-              fallback={
-                <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
-                  <p>Loading files...</p>
-                </div>
-              }
-            >
-              <FileExplorer serverId={server.id} />
-            </Suspense>
-          )}
+        {activeTab === 'files' && canReadFiles && (
+          <Suspense
+            fallback={
+              <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
+                <p>Loading files...</p>
+              </div>
+            }
+          >
+            <FileExplorer serverId={server.id} />
+          </Suspense>
+        )}
 
-          {activeTab === 'addons' && supportsAddons && canManageAddons && (
-            <AddonsPanel
-              server={server}
-              canManage={canManageAddons}
-              confirmAction={(title, message, confirmText) =>
-                showConfirm({
-                  title,
-                  message,
-                  confirmText,
-                  variant: 'danger',
-                })
-              }
-            />
-          )}
+        {activeTab === 'addons' && supportsAddons && canManageAddons && (
+          <AddonsPanel
+            server={server}
+            canManage={canManageAddons}
+            confirmAction={(title, message, confirmText) =>
+              showConfirm({
+                title,
+                message,
+                confirmText,
+                variant: 'danger',
+              })
+            }
+          />
+        )}
 
-          {activeTab === 'schedules' && canManageSchedules && (
-            <SchedulesPanel serverId={server.id} />
-          )}
+        {activeTab === 'schedules' && canManageSchedules && (
+          <SchedulesPanel serverId={server.id} />
+        )}
 
-          {activeTab === 'webhooks' && canEditSettings && (
-            <WebhooksPanel serverId={server.id} />
-          )}
+        {activeTab === 'webhooks' && canEditSettings && (
+          <WebhooksPanel serverId={server.id} />
+        )}
 
-          {activeTab === 'audit' && <AuditLogsViewer serverId={server.id} />}
+        {activeTab === 'audit' && <AuditLogsViewer serverId={server.id} />}
 
-          {activeTab === 'settings' && (
-            <div className="tw:flex tw:flex-col tw:gap-4">
-              {!canEditSettings && (
-                <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
-                  <h2>Server Settings</h2>
-                  <p>Only admins can edit server settings.</p>
-                </div>
-              )}
-              {canEditSettings && (isLoadingSettings || !settingsDraft) && (
-                <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
-                  <p>Loading settings...</p>
-                </div>
-              )}
-              {canEditSettings && !isLoadingSettings && settingsDraft && (
-                <>
-                  <div className="tw:grid tw:grid-cols-2 tw:gap-4 tw:max-[1024px]:grid-cols-1">
-                    <div className="tw:rounded-[14px] tw:border tw:border-border tw:bg-white/[0.02] tw:p-4 tw:max-[640px]:p-3">
-                      <div className="tw:mb-4 tw:flex tw:items-center tw:gap-3 tw:max-[640px]:items-center">
-                        <div className="tw:flex tw:h-10 tw:w-10 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-border tw:bg-white/4">
-                          <Gamepad2 size={18} />
-                        </div>
-                        <div>
-                          <h3>Gameplay</h3>
-                          <p>General gameplay settings</p>
-                        </div>
-                      </div>
-
-                      <div className="tw:grid tw:grid-cols-2 tw:gap-3 tw:max-[1024px]:grid-cols-1 tw:[&_label]:flex tw:[&_label]:flex-col tw:[&_label]:gap-1.5 tw:[&_label>span]:inline-flex tw:[&_label>span]:items-center tw:[&_label>span]:gap-1.5 tw:[&_label>span]:text-[0.9rem] tw:[&_label>span]:text-text-muted tw:[&_input[type=range]]:accent-purple-500">
-                        <label className="tw:col-span-full">
-                          <span>
-                            Server Name{' '}
-                            <span title="Display name used across NaviServer.">
-                              <CircleHelp size={14} />
-                            </span>
-                          </span>
-                          <input
-                            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
-                            value={settingsDraft.name}
-                            onChange={(e) =>
-                              updateSettingsField('name', e.target.value)
-                            }
-                            disabled={!canApplySettings}
-                            maxLength={64}
-                          />
-                        </label>
-
-                        <label>
-                          <span>
-                            Game Mode{' '}
-                            <span title="Default game mode for new players.">
-                              <CircleHelp size={14} />
-                            </span>
-                          </span>
-                          <select
-                            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
-                            value={settingsDraft.gamemode}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'gamemode',
-                                e.target.value as ServerSettings['gamemode'],
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          >
-                            <option value="survival">Survival</option>
-                            <option value="creative">Creative</option>
-                            <option value="adventure">Adventure</option>
-                            <option value="spectator">Spectator</option>
-                          </select>
-                        </label>
-
-                        <label>
-                          <span>
-                            Difficulty{' '}
-                            <span title="World difficulty level.">
-                              <CircleHelp size={14} />
-                            </span>
-                          </span>
-                          <select
-                            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
-                            value={settingsDraft.difficulty}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'difficulty',
-                                e.target.value as ServerSettings['difficulty'],
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          >
-                            <option value="peaceful">Peaceful</option>
-                            <option value="easy">Easy</option>
-                            <option value="normal">Normal</option>
-                            <option value="hard">Hard</option>
-                          </select>
-                        </label>
-
-                        <label className="tw:col-span-full">
-                          <span>
-                            Server Message (MOTD){' '}
-                            <span title="Server list message players see.">
-                              <CircleHelp size={14} />
-                            </span>
-                          </span>
-                          <input
-                            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
-                            value={settingsDraft.motd}
-                            onChange={(e) =>
-                              updateSettingsField('motd', e.target.value)
-                            }
-                            disabled={!canApplySettings}
-                          />
-                        </label>
-
-                        <label>
-                          <span>
-                            Spawn Protection{' '}
-                            <span title="Spawn protection radius in blocks. Set 0 to disable.">
-                              <CircleHelp size={14} />
-                            </span>
-                          </span>
-                          <input
-                            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
-                            type="number"
-                            min={0}
-                            value={settingsDraft.spawnProtection ?? 16}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'spawnProtection',
-                                Math.max(0, Number(e.target.value)),
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          />
-                        </label>
-
-                        <label className="tw:col-span-1 tw:flex tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-border tw:bg-white/[0.02] tw:p-2.5">
-                          <input
-                            type="checkbox"
-                            className="tw:relative tw:grid tw:h-5 tw:w-5 tw:shrink-0 tw:cursor-pointer tw:appearance-none tw:place-content-center tw:rounded tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:text-current tw:transition-all tw:duration-200 tw:before:block tw:before:h-[0.65em] tw:before:w-[0.65em] tw:before:scale-0 tw:before:origin-center tw:before:content-['✓'] tw:before:text-xs tw:before:font-bold tw:before:text-white tw:checked:border-blue-500 tw:checked:bg-blue-500 tw:checked:before:scale-100 tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
-                            checked={settingsDraft.onlineMode}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'onlineMode',
-                                e.target.checked,
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          />
-                          <span title="Verify player accounts with Mojang/Microsoft authentication.">
-                            Online Mode
-                          </span>
-                        </label>
-
-                        <label className="tw:col-span-1 tw:flex tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-border tw:bg-white/[0.02] tw:p-2.5">
-                          <input
-                            type="checkbox"
-                            className="tw:relative tw:grid tw:h-5 tw:w-5 tw:shrink-0 tw:cursor-pointer tw:appearance-none tw:place-content-center tw:rounded tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:text-current tw:transition-all tw:duration-200 tw:before:block tw:before:h-[0.65em] tw:before:w-[0.65em] tw:before:scale-0 tw:before:origin-center tw:before:content-['✓'] tw:before:text-xs tw:before:font-bold tw:before:text-white tw:checked:border-blue-500 tw:checked:bg-blue-500 tw:checked:before:scale-100 tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
-                            checked={settingsDraft.pvp}
-                            onChange={(e) =>
-                              updateSettingsField('pvp', e.target.checked)
-                            }
-                            disabled={!canApplySettings}
-                          />
-                          <span>Enable PvP</span>
-                        </label>
-
-                        <label className="tw:col-span-1 tw:flex tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-border tw:bg-white/[0.02] tw:p-2.5">
-                          <input
-                            type="checkbox"
-                            className="tw:relative tw:grid tw:h-5 tw:w-5 tw:shrink-0 tw:cursor-pointer tw:appearance-none tw:place-content-center tw:rounded tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:text-current tw:transition-all tw:duration-200 tw:before:block tw:before:h-[0.65em] tw:before:w-[0.65em] tw:before:scale-0 tw:before:origin-center tw:before:content-['✓'] tw:before:text-xs tw:before:font-bold tw:before:text-white tw:checked:border-blue-500 tw:checked:bg-blue-500 tw:checked:before:scale-100 tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
-                            checked={settingsDraft.allowFlight}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'allowFlight',
-                                e.target.checked,
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          />
-                          <span>Allow Flying</span>
-                        </label>
-
-                        <label className="tw:col-span-1 tw:flex tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-border tw:bg-white/[0.02] tw:p-2.5">
-                          <input
-                            type="checkbox"
-                            className="tw:relative tw:grid tw:h-5 tw:w-5 tw:shrink-0 tw:cursor-pointer tw:appearance-none tw:place-content-center tw:rounded tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:text-current tw:transition-all tw:duration-200 tw:before:block tw:before:h-[0.65em] tw:before:w-[0.65em] tw:before:scale-0 tw:before:origin-center tw:before:content-['✓'] tw:before:text-xs tw:before:font-bold tw:before:text-white tw:checked:border-blue-500 tw:checked:bg-blue-500 tw:checked:before:scale-100 tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
-                            checked={settingsDraft.enableCommandBlock}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'enableCommandBlock',
-                                e.target.checked,
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          />
-                          <span>Enable Command Blocks</span>
-                        </label>
-
-                        <label className="tw:col-span-1 tw:flex tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-border tw:bg-white/[0.02] tw:p-2.5">
-                          <input
-                            type="checkbox"
-                            className="tw:relative tw:grid tw:h-5 tw:w-5 tw:shrink-0 tw:cursor-pointer tw:appearance-none tw:place-content-center tw:rounded tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:text-current tw:transition-all tw:duration-200 tw:before:block tw:before:h-[0.65em] tw:before:w-[0.65em] tw:before:scale-0 tw:before:origin-center tw:before:content-['✓'] tw:before:text-xs tw:before:font-bold tw:before:text-white tw:checked:border-blue-500 tw:checked:bg-blue-500 tw:checked:before:scale-100 tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
-                            checked={settingsDraft.hardcore}
-                            onChange={(e) =>
-                              updateSettingsField('hardcore', e.target.checked)
-                            }
-                            disabled={!canApplySettings}
-                          />
-                          <span>Hardcore Mode</span>
-                        </label>
-                      </div>
-                    </div>
-
-                    <div className="tw:rounded-[14px] tw:border tw:border-border tw:bg-white/[0.02] tw:p-4 tw:max-[640px]:p-3">
-                      <div className="tw:mb-4 tw:flex tw:items-center tw:gap-3 tw:max-[640px]:items-center">
-                        <div className="tw:flex tw:h-10 tw:w-10 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-border tw:bg-white/4">
-                          <Gauge size={18} />
-                        </div>
-                        <div>
-                          <h3>Performance</h3>
-                          <p>Optimize server performance settings</p>
-                        </div>
-                      </div>
-
-                      <div className="tw:grid tw:grid-cols-2 tw:gap-3 tw:max-[1024px]:grid-cols-1 tw:[&_label]:flex tw:[&_label]:flex-col tw:[&_label]:gap-1.5 tw:[&_label>span]:inline-flex tw:[&_label>span]:items-center tw:[&_label>span]:gap-1.5 tw:[&_label>span]:text-[0.9rem] tw:[&_label>span]:text-text-muted tw:[&_input[type=range]]:accent-purple-500">
-                        <label>
-                          <span>
-                            Max Players{' '}
-                            <span title="Maximum connected players.">
-                              <CircleHelp size={14} />
-                            </span>
-                          </span>
-                          <input
-                            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
-                            type="number"
-                            min={1}
-                            max={1000}
-                            value={settingsDraft.maxPlayers}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'maxPlayers',
-                                Math.max(1, Number(e.target.value)),
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          />
-                        </label>
-
-                        <label>
-                          <span>
-                            View Distance{' '}
-                            <span title="Chunks sent to players.">
-                              <CircleHelp size={14} />
-                            </span>
-                          </span>
-                          <input
-                            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
-                            type="number"
-                            min={2}
-                            max={32}
-                            value={settingsDraft.viewDistance}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'viewDistance',
-                                Math.max(2, Number(e.target.value)),
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          />
-                        </label>
-
-                        <label>
-                          <span>
-                            Simulation Distance{' '}
-                            <span title="Chunks actively simulated.">
-                              <CircleHelp size={14} />
-                            </span>
-                          </span>
-                          <input
-                            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
-                            type="number"
-                            min={2}
-                            max={32}
-                            value={settingsDraft.simulationDistance}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'simulationDistance',
-                                Math.max(2, Number(e.target.value)),
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          />
-                        </label>
-
-                        <label>
-                          <span>RAM Allocation (MB)</span>
-                          <input
-                            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
-                            type="number"
-                            min={RAM_MIN_MB}
-                            max={ramAllocationMaxMb}
-                            step={256}
-                            value={settingsDraft.ram}
-                            onChange={(e) =>
-                              updateSettingsField('ram', Number(e.target.value))
-                            }
-                            disabled={!canApplySettings}
-                          />
-                        </label>
-
-                        <label>
-                          <span>
-                            Java Version{' '}
-                            <span title="Java runtime used by this server and its managed loader operations.">
-                              <CircleHelp size={14} />
-                            </span>
-                          </span>
-                          <select
-                            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
-                            value={settingsDraft.javaVersion}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'javaVersion',
-                                Number(e.target.value),
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          >
-                            <option value={0}>
-                              Automatic
-                              {settingsDraft.requiredJavaVersion > 0
-                                ? ` (Java ${settingsDraft.requiredJavaVersion})`
-                                : ''}
-                            </option>
-                            {MANAGED_JAVA_VERSIONS.map((version) => (
-                              <option key={version} value={version}>
-                                Java {version}
-                              </option>
-                            ))}
-                          </select>
-                          {settingsDraft.javaVersion > 0 &&
-                            settingsDraft.requiredJavaVersion > 0 &&
-                            settingsDraft.javaVersion <
-                              settingsDraft.requiredJavaVersion && (
-                              <span className="tw:text-[0.8rem] tw:text-amber-300">
-                                Java {settingsDraft.javaVersion} is below the
-                                required Java{' '}
-                                {settingsDraft.requiredJavaVersion} version and
-                                may fail to start this server.
-                              </span>
-                            )}
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3">
-                    <Button
-                      type="button"
-                      onClick={handleSaveSettings}
-                      disabled={
-                        isSavingSettings ||
-                        !canApplySettings ||
-                        !settingsSnapshot ||
-                        JSON.stringify(settingsSnapshot) ===
-                          JSON.stringify(settingsDraft)
-                      }
-                    >
-                      <Settings2 size={16} />
-                      {isSavingSettings ? 'Saving...' : 'Save Settings'}
-                    </Button>
-                    {!isServerStopped && (
-                      <p className="tw:m-0 tw:text-[0.85rem] tw:text-amber-300">
-                        Stop the server first to modify gameplay or performance
-                        settings.
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
+        {activeTab === 'settings' && (
+          <div className="tw:flex tw:flex-col tw:gap-4">
+            {!canEditSettings && (
+              <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
+                <h2>Server Settings</h2>
+                <p>Only admins can edit server settings.</p>
+              </div>
+            )}
+            {canEditSettings && (isLoadingSettings || !settingsDraft) && (
+              <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
+                <p>Loading settings...</p>
+              </div>
+            )}
+            {canEditSettings && !isLoadingSettings && settingsDraft && (
+              <>
+                <div className="tw:grid tw:grid-cols-2 tw:gap-4 tw:max-[1024px]:grid-cols-1">
+                  <div className="tw:rounded-[14px] tw:border tw:border-border tw:bg-white/[0.02] tw:p-4 tw:max-[640px]:p-3">
                     <div className="tw:mb-4 tw:flex tw:items-center tw:gap-3 tw:max-[640px]:items-center">
                       <div className="tw:flex tw:h-10 tw:w-10 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-border tw:bg-white/4">
-                        <Upload size={18} />
+                        <Gamepad2 size={18} />
                       </div>
                       <div>
-                        <h3>Server Icon</h3>
-                        <p>Upload a new icon for this server</p>
+                        <h3>Gameplay</h3>
+                        <p>General gameplay settings</p>
                       </div>
                     </div>
-                    <div className="tw:flex tw:flex-wrap tw:items-start tw:gap-3.5 tw:max-[640px]:flex-nowrap tw:max-[640px]:gap-2.5">
-                      <div className="tw:flex tw:h-16 tw:w-16 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-white/4 [&_img]:h-full [&_img]:w-full [&_img]:object-fill [&_img]:[image-rendering:pixelated] [&_span]:text-[1.35rem] [&_span]:font-bold [&_span]:text-text-muted">
-                        {settingsIconPreview && (
-                          <img
-                            src={settingsIconPreview}
-                            alt="Selected server icon"
-                          />
-                        )}
-                        {!settingsIconPreview && !settingsIconError && (
-                          <img
-                            src={`${api.getServerIconUrl(server.id)}?v=${serverIconVersion}`}
-                            alt="Current server icon"
-                            onError={() => setSettingsIconError(true)}
-                          />
-                        )}
-                        {!settingsIconPreview && settingsIconError && (
-                          <span>{server.name.charAt(0).toUpperCase()}</span>
-                        )}
-                      </div>
-                      <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-2 tw:max-[640px]:w-auto">
-                        <input
-                          ref={settingsIconInputRef}
-                          type="file"
-                          aria-label="Server icon image"
-                          accept="image/png,image/jpeg"
-                          onChange={handleSettingsIconSelected}
-                          hidden
-                        />
-                        <div className="tw:flex tw:flex-wrap tw:justify-start tw:gap-2.5 tw:max-[640px]:!flex-col tw:max-[640px]:!items-stretch tw:max-[640px]:!gap-2">
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            onClick={() => {
-                              if (settingsIconInputRef.current) {
-                                settingsIconInputRef.current.value = '';
-                                settingsIconInputRef.current.click();
-                              }
-                            }}
-                            disabled={isUploadingSettingsIcon}
-                          >
-                            Choose Image
-                          </Button>
-                          <Button
-                            type="button"
-                            onClick={handleUploadSettingsIcon}
-                            disabled={
-                              isUploadingSettingsIcon || !selectedSettingsIcon
-                            }
-                          >
-                            {isUploadingSettingsIcon
-                              ? 'Uploading...'
-                              : 'Upload Icon'}
-                          </Button>
-                        </div>
-                        <p className="tw:col-span-full tw:m-0 tw:text-[0.85rem] tw:text-text-muted">
-                          Recommended size: 64x64. Supported formats: PNG, JPG.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
 
-                  <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
-                    <div className="tw:mb-4 tw:flex tw:items-center tw:gap-3 tw:max-[640px]:items-center">
-                      <div className="tw:flex tw:h-10 tw:w-10 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-border tw:bg-white/4">
-                        <Download size={18} />
-                      </div>
-                      <div>
-                        <h3>Server Version</h3>
-                        <p>Update the Minecraft version for this server</p>
-                      </div>
-                    </div>
                     <div className="tw:grid tw:grid-cols-2 tw:gap-3 tw:max-[1024px]:grid-cols-1 tw:[&_label]:flex tw:[&_label]:flex-col tw:[&_label]:gap-1.5 tw:[&_label>span]:inline-flex tw:[&_label>span]:items-center tw:[&_label>span]:gap-1.5 tw:[&_label>span]:text-[0.9rem] tw:[&_label>span]:text-text-muted tw:[&_input[type=range]]:accent-purple-500">
+                      <label className="tw:col-span-full">
+                        <span>
+                          Server Name{' '}
+                          <span title="Display name used across NaviServer.">
+                            <CircleHelp size={14} />
+                          </span>
+                        </span>
+                        <input
+                          className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
+                          value={settingsDraft.name}
+                          onChange={(e) =>
+                            updateSettingsField('name', e.target.value)
+                          }
+                          disabled={!canApplySettings}
+                          maxLength={64}
+                        />
+                      </label>
+
                       <label>
                         <span>
-                          Select New Version{' '}
-                          <span title="Only versions available for the current loader are shown.">
+                          Game Mode{' '}
+                          <span title="Default game mode for new players.">
                             <CircleHelp size={14} />
                           </span>
                         </span>
                         <select
                           className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
-                          value={selectedVersion}
-                          onChange={(e) => setSelectedVersion(e.target.value)}
-                          disabled={!canApplySettings || isUpdatingVersion}
+                          value={settingsDraft.gamemode}
+                          onChange={(e) =>
+                            updateSettingsField(
+                              'gamemode',
+                              e.target.value as ServerSettings['gamemode'],
+                            )
+                          }
+                          disabled={!canApplySettings}
                         >
-                          {versionOptions.length > 0 ? (
-                            versionOptions.map((option) => (
-                              <option key={option} value={option}>
-                                {option}
-                              </option>
-                            ))
-                          ) : (
-                            <option value="">
-                              No future versions available
-                            </option>
-                          )}
+                          <option value="survival">Survival</option>
+                          <option value="creative">Creative</option>
+                          <option value="adventure">Adventure</option>
+                          <option value="spectator">Spectator</option>
                         </select>
                       </label>
-                      <div className="tw:flex tw:flex-wrap tw:justify-start tw:gap-2.5">
-                        <Button
-                          type="button"
-                          onClick={handleVersionUpdate}
-                          disabled={
-                            !canApplySettings ||
-                            isUpdatingVersion ||
-                            !selectedVersion ||
-                            selectedVersion === server.version
+
+                      <label>
+                        <span>
+                          Difficulty{' '}
+                          <span title="World difficulty level.">
+                            <CircleHelp size={14} />
+                          </span>
+                        </span>
+                        <select
+                          className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
+                          value={settingsDraft.difficulty}
+                          onChange={(e) =>
+                            updateSettingsField(
+                              'difficulty',
+                              e.target.value as ServerSettings['difficulty'],
+                            )
                           }
+                          disabled={!canApplySettings}
                         >
-                          {isUpdatingVersion ? 'Updating...' : 'Update Version'}
-                        </Button>
-                      </div>
-                      {versionOptions.length === 0 && (
-                        <p className="tw:col-span-full tw:m-0 tw:text-[0.85rem] tw:text-text-muted">
-                          Current version ({server.version}) is already the
-                          latest available.
-                        </p>
-                      )}
+                          <option value="peaceful">Peaceful</option>
+                          <option value="easy">Easy</option>
+                          <option value="normal">Normal</option>
+                          <option value="hard">Hard</option>
+                        </select>
+                      </label>
+
+                      <label className="tw:col-span-full">
+                        <span>
+                          Server Message (MOTD){' '}
+                          <span title="Server list message players see.">
+                            <CircleHelp size={14} />
+                          </span>
+                        </span>
+                        <input
+                          className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
+                          value={settingsDraft.motd}
+                          onChange={(e) =>
+                            updateSettingsField('motd', e.target.value)
+                          }
+                          disabled={!canApplySettings}
+                        />
+                      </label>
+
+                      <label>
+                        <span>
+                          Spawn Protection{' '}
+                          <span title="Spawn protection radius in blocks. Set 0 to disable.">
+                            <CircleHelp size={14} />
+                          </span>
+                        </span>
+                        <input
+                          className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
+                          type="number"
+                          min={0}
+                          value={settingsDraft.spawnProtection ?? 16}
+                          onChange={(e) =>
+                            updateSettingsField(
+                              'spawnProtection',
+                              Math.max(0, Number(e.target.value)),
+                            )
+                          }
+                          disabled={!canApplySettings}
+                        />
+                      </label>
+
+                      <label className="tw:col-span-1 tw:flex tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-border tw:bg-white/[0.02] tw:p-2.5">
+                        <input
+                          type="checkbox"
+                          className="tw:relative tw:grid tw:h-5 tw:w-5 tw:shrink-0 tw:cursor-pointer tw:appearance-none tw:place-content-center tw:rounded tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:text-current tw:transition-all tw:duration-200 tw:before:block tw:before:h-[0.65em] tw:before:w-[0.65em] tw:before:scale-0 tw:before:origin-center tw:before:content-['✓'] tw:before:text-xs tw:before:font-bold tw:before:text-white tw:checked:border-blue-500 tw:checked:bg-blue-500 tw:checked:before:scale-100 tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
+                          checked={settingsDraft.onlineMode}
+                          onChange={(e) =>
+                            updateSettingsField('onlineMode', e.target.checked)
+                          }
+                          disabled={!canApplySettings}
+                        />
+                        <span title="Verify player accounts with Mojang/Microsoft authentication.">
+                          Online Mode
+                        </span>
+                      </label>
+
+                      <label className="tw:col-span-1 tw:flex tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-border tw:bg-white/[0.02] tw:p-2.5">
+                        <input
+                          type="checkbox"
+                          className="tw:relative tw:grid tw:h-5 tw:w-5 tw:shrink-0 tw:cursor-pointer tw:appearance-none tw:place-content-center tw:rounded tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:text-current tw:transition-all tw:duration-200 tw:before:block tw:before:h-[0.65em] tw:before:w-[0.65em] tw:before:scale-0 tw:before:origin-center tw:before:content-['✓'] tw:before:text-xs tw:before:font-bold tw:before:text-white tw:checked:border-blue-500 tw:checked:bg-blue-500 tw:checked:before:scale-100 tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
+                          checked={settingsDraft.pvp}
+                          onChange={(e) =>
+                            updateSettingsField('pvp', e.target.checked)
+                          }
+                          disabled={!canApplySettings}
+                        />
+                        <span>Enable PvP</span>
+                      </label>
+
+                      <label className="tw:col-span-1 tw:flex tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-border tw:bg-white/[0.02] tw:p-2.5">
+                        <input
+                          type="checkbox"
+                          className="tw:relative tw:grid tw:h-5 tw:w-5 tw:shrink-0 tw:cursor-pointer tw:appearance-none tw:place-content-center tw:rounded tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:text-current tw:transition-all tw:duration-200 tw:before:block tw:before:h-[0.65em] tw:before:w-[0.65em] tw:before:scale-0 tw:before:origin-center tw:before:content-['✓'] tw:before:text-xs tw:before:font-bold tw:before:text-white tw:checked:border-blue-500 tw:checked:bg-blue-500 tw:checked:before:scale-100 tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
+                          checked={settingsDraft.allowFlight}
+                          onChange={(e) =>
+                            updateSettingsField('allowFlight', e.target.checked)
+                          }
+                          disabled={!canApplySettings}
+                        />
+                        <span>Allow Flying</span>
+                      </label>
+
+                      <label className="tw:col-span-1 tw:flex tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-border tw:bg-white/[0.02] tw:p-2.5">
+                        <input
+                          type="checkbox"
+                          className="tw:relative tw:grid tw:h-5 tw:w-5 tw:shrink-0 tw:cursor-pointer tw:appearance-none tw:place-content-center tw:rounded tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:text-current tw:transition-all tw:duration-200 tw:before:block tw:before:h-[0.65em] tw:before:w-[0.65em] tw:before:scale-0 tw:before:origin-center tw:before:content-['✓'] tw:before:text-xs tw:before:font-bold tw:before:text-white tw:checked:border-blue-500 tw:checked:bg-blue-500 tw:checked:before:scale-100 tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
+                          checked={settingsDraft.enableCommandBlock}
+                          onChange={(e) =>
+                            updateSettingsField(
+                              'enableCommandBlock',
+                              e.target.checked,
+                            )
+                          }
+                          disabled={!canApplySettings}
+                        />
+                        <span>Enable Command Blocks</span>
+                      </label>
+
+                      <label className="tw:col-span-1 tw:flex tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-border tw:bg-white/[0.02] tw:p-2.5">
+                        <input
+                          type="checkbox"
+                          className="tw:relative tw:grid tw:h-5 tw:w-5 tw:shrink-0 tw:cursor-pointer tw:appearance-none tw:place-content-center tw:rounded tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:text-current tw:transition-all tw:duration-200 tw:before:block tw:before:h-[0.65em] tw:before:w-[0.65em] tw:before:scale-0 tw:before:origin-center tw:before:content-['✓'] tw:before:text-xs tw:before:font-bold tw:before:text-white tw:checked:border-blue-500 tw:checked:bg-blue-500 tw:checked:before:scale-100 tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
+                          checked={settingsDraft.hardcore}
+                          onChange={(e) =>
+                            updateSettingsField('hardcore', e.target.checked)
+                          }
+                          disabled={!canApplySettings}
+                        />
+                        <span>Hardcore Mode</span>
+                      </label>
                     </div>
                   </div>
 
-                  <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-rose-500/35 tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
+                  <div className="tw:rounded-[14px] tw:border tw:border-border tw:bg-white/[0.02] tw:p-4 tw:max-[640px]:p-3">
                     <div className="tw:mb-4 tw:flex tw:items-center tw:gap-3 tw:max-[640px]:items-center">
-                      <div className="tw:flex tw:h-10 tw:w-10 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-rose-500/35 tw:bg-rose-500/12 tw:text-rose-300">
-                        <Trash2 size={18} />
+                      <div className="tw:flex tw:h-10 tw:w-10 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-border tw:bg-white/4">
+                        <Gauge size={18} />
                       </div>
                       <div>
-                        <h3>Delete Server</h3>
-                        <p>Permanently delete this server and all its files</p>
+                        <h3>Performance</h3>
+                        <p>Optimize server performance settings</p>
                       </div>
                     </div>
-                    <p className="tw:my-2 tw:mb-3.5 tw:rounded-[10px] tw:border tw:border-rose-500/35 tw:bg-rose-500/15 tw:p-3 tw:text-rose-200">
-                      Warning: this action cannot be undone. All worlds,
-                      configurations, and related files will be deleted.
-                    </p>
-                    {!isServerStopped && (
-                      <p>Stop the server first before deleting it.</p>
-                    )}
-                    <Button
-                      type="button"
-                      variant="danger"
-                      onClick={() => {
-                        setDeleteConfirmName('');
-                        setIsDeleteModalOpen(true);
-                      }}
-                      disabled={isDeletingServer || !isServerStopped}
-                    >
-                      Delete Server
-                    </Button>
+
+                    <div className="tw:grid tw:grid-cols-2 tw:gap-3 tw:max-[1024px]:grid-cols-1 tw:[&_label]:flex tw:[&_label]:flex-col tw:[&_label]:gap-1.5 tw:[&_label>span]:inline-flex tw:[&_label>span]:items-center tw:[&_label>span]:gap-1.5 tw:[&_label>span]:text-[0.9rem] tw:[&_label>span]:text-text-muted tw:[&_input[type=range]]:accent-purple-500">
+                      <label>
+                        <span>
+                          Max Players{' '}
+                          <span title="Maximum connected players.">
+                            <CircleHelp size={14} />
+                          </span>
+                        </span>
+                        <input
+                          className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
+                          type="number"
+                          min={1}
+                          max={1000}
+                          value={settingsDraft.maxPlayers}
+                          onChange={(e) =>
+                            updateSettingsField(
+                              'maxPlayers',
+                              Math.max(1, Number(e.target.value)),
+                            )
+                          }
+                          disabled={!canApplySettings}
+                        />
+                      </label>
+
+                      <label>
+                        <span>
+                          View Distance{' '}
+                          <span title="Chunks sent to players.">
+                            <CircleHelp size={14} />
+                          </span>
+                        </span>
+                        <input
+                          className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
+                          type="number"
+                          min={2}
+                          max={32}
+                          value={settingsDraft.viewDistance}
+                          onChange={(e) =>
+                            updateSettingsField(
+                              'viewDistance',
+                              Math.max(2, Number(e.target.value)),
+                            )
+                          }
+                          disabled={!canApplySettings}
+                        />
+                      </label>
+
+                      <label>
+                        <span>
+                          Simulation Distance{' '}
+                          <span title="Chunks actively simulated.">
+                            <CircleHelp size={14} />
+                          </span>
+                        </span>
+                        <input
+                          className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
+                          type="number"
+                          min={2}
+                          max={32}
+                          value={settingsDraft.simulationDistance}
+                          onChange={(e) =>
+                            updateSettingsField(
+                              'simulationDistance',
+                              Math.max(2, Number(e.target.value)),
+                            )
+                          }
+                          disabled={!canApplySettings}
+                        />
+                      </label>
+
+                      <label>
+                        <span>RAM Allocation (MB)</span>
+                        <input
+                          className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
+                          type="number"
+                          min={RAM_MIN_MB}
+                          max={ramAllocationMaxMb}
+                          step={256}
+                          value={settingsDraft.ram}
+                          onChange={(e) =>
+                            updateSettingsField('ram', Number(e.target.value))
+                          }
+                          disabled={!canApplySettings}
+                        />
+                      </label>
+
+                      <label>
+                        <span>
+                          Java Version{' '}
+                          <span title="Java runtime used by this server and its managed loader operations.">
+                            <CircleHelp size={14} />
+                          </span>
+                        </span>
+                        <select
+                          className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
+                          value={settingsDraft.javaVersion}
+                          onChange={(e) =>
+                            updateSettingsField(
+                              'javaVersion',
+                              Number(e.target.value),
+                            )
+                          }
+                          disabled={!canApplySettings}
+                        >
+                          <option value={0}>
+                            Automatic
+                            {settingsDraft.requiredJavaVersion > 0
+                              ? ` (Java ${settingsDraft.requiredJavaVersion})`
+                              : ''}
+                          </option>
+                          {MANAGED_JAVA_VERSIONS.map((version) => (
+                            <option key={version} value={version}>
+                              Java {version}
+                            </option>
+                          ))}
+                        </select>
+                        {settingsDraft.javaVersion > 0 &&
+                          settingsDraft.requiredJavaVersion > 0 &&
+                          settingsDraft.javaVersion <
+                            settingsDraft.requiredJavaVersion && (
+                            <span className="tw:text-[0.8rem] tw:text-amber-300">
+                              Java {settingsDraft.javaVersion} is below the
+                              required Java {settingsDraft.requiredJavaVersion}{' '}
+                              version and may fail to start this server.
+                            </span>
+                          )}
+                      </label>
+                    </div>
                   </div>
-                </>
-              )}
-            </div>
-          )}
+                </div>
+
+                <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3">
+                  <Button
+                    type="button"
+                    onClick={handleSaveSettings}
+                    disabled={
+                      isSavingSettings ||
+                      !canApplySettings ||
+                      !settingsSnapshot ||
+                      JSON.stringify(settingsSnapshot) ===
+                        JSON.stringify(settingsDraft)
+                    }
+                  >
+                    <Settings2 size={16} />
+                    {isSavingSettings ? 'Saving...' : 'Save Settings'}
+                  </Button>
+                  {!isServerStopped && (
+                    <p className="tw:m-0 tw:text-[0.85rem] tw:text-amber-300">
+                      Stop the server first to modify gameplay or performance
+                      settings.
+                    </p>
+                  )}
+                </div>
+
+                <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
+                  <div className="tw:mb-4 tw:flex tw:items-center tw:gap-3 tw:max-[640px]:items-center">
+                    <div className="tw:flex tw:h-10 tw:w-10 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-border tw:bg-white/4">
+                      <Upload size={18} />
+                    </div>
+                    <div>
+                      <h3>Server Icon</h3>
+                      <p>Upload a new icon for this server</p>
+                    </div>
+                  </div>
+                  <div className="tw:flex tw:flex-wrap tw:items-start tw:gap-3.5 tw:max-[640px]:flex-nowrap tw:max-[640px]:gap-2.5">
+                    <div className="tw:flex tw:h-16 tw:w-16 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-white/4 [&_img]:h-full [&_img]:w-full [&_img]:object-fill [&_img]:[image-rendering:pixelated] [&_span]:text-[1.35rem] [&_span]:font-bold [&_span]:text-text-muted">
+                      {settingsIconPreview && (
+                        <img
+                          src={settingsIconPreview}
+                          alt="Selected server icon"
+                        />
+                      )}
+                      {!settingsIconPreview && !settingsIconError && (
+                        <img
+                          src={`${api.getServerIconUrl(server.id)}?v=${serverIconVersion}`}
+                          alt="Current server icon"
+                          onError={() => setSettingsIconError(true)}
+                        />
+                      )}
+                      {!settingsIconPreview && settingsIconError && (
+                        <span>{server.name.charAt(0).toUpperCase()}</span>
+                      )}
+                    </div>
+                    <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-2 tw:max-[640px]:w-auto">
+                      <input
+                        ref={settingsIconInputRef}
+                        type="file"
+                        aria-label="Server icon image"
+                        accept="image/png,image/jpeg"
+                        onChange={handleSettingsIconSelected}
+                        hidden
+                      />
+                      <div className="tw:flex tw:flex-wrap tw:justify-start tw:gap-2.5 tw:max-[640px]:!flex-col tw:max-[640px]:!items-stretch tw:max-[640px]:!gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => {
+                            if (settingsIconInputRef.current) {
+                              settingsIconInputRef.current.value = '';
+                              settingsIconInputRef.current.click();
+                            }
+                          }}
+                          disabled={isUploadingSettingsIcon}
+                        >
+                          Choose Image
+                        </Button>
+                        <Button
+                          type="button"
+                          onClick={handleUploadSettingsIcon}
+                          disabled={
+                            isUploadingSettingsIcon || !selectedSettingsIcon
+                          }
+                        >
+                          {isUploadingSettingsIcon
+                            ? 'Uploading...'
+                            : 'Upload Icon'}
+                        </Button>
+                      </div>
+                      <p className="tw:col-span-full tw:m-0 tw:text-[0.85rem] tw:text-text-muted">
+                        Recommended size: 64x64. Supported formats: PNG, JPG.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
+                  <div className="tw:mb-4 tw:flex tw:items-center tw:gap-3 tw:max-[640px]:items-center">
+                    <div className="tw:flex tw:h-10 tw:w-10 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-border tw:bg-white/4">
+                      <Download size={18} />
+                    </div>
+                    <div>
+                      <h3>Server Version</h3>
+                      <p>Update the Minecraft version for this server</p>
+                    </div>
+                  </div>
+                  <div className="tw:grid tw:grid-cols-2 tw:gap-3 tw:max-[1024px]:grid-cols-1 tw:[&_label]:flex tw:[&_label]:flex-col tw:[&_label]:gap-1.5 tw:[&_label>span]:inline-flex tw:[&_label>span]:items-center tw:[&_label>span]:gap-1.5 tw:[&_label>span]:text-[0.9rem] tw:[&_label>span]:text-text-muted tw:[&_input[type=range]]:accent-purple-500">
+                    <label>
+                      <span>
+                        Select New Version{' '}
+                        <span title="Only versions available for the current loader are shown.">
+                          <CircleHelp size={14} />
+                        </span>
+                      </span>
+                      <select
+                        className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
+                        value={selectedVersion}
+                        onChange={(e) => setSelectedVersion(e.target.value)}
+                        disabled={!canApplySettings || isUpdatingVersion}
+                      >
+                        {versionOptions.length > 0 ? (
+                          versionOptions.map((option) => (
+                            <option key={option} value={option}>
+                              {option}
+                            </option>
+                          ))
+                        ) : (
+                          <option value="">No future versions available</option>
+                        )}
+                      </select>
+                    </label>
+                    <div className="tw:flex tw:flex-wrap tw:justify-start tw:gap-2.5">
+                      <Button
+                        type="button"
+                        onClick={handleVersionUpdate}
+                        disabled={
+                          !canApplySettings ||
+                          isUpdatingVersion ||
+                          !selectedVersion ||
+                          selectedVersion === server.version
+                        }
+                      >
+                        {isUpdatingVersion ? 'Updating...' : 'Update Version'}
+                      </Button>
+                    </div>
+                    {versionOptions.length === 0 && (
+                      <p className="tw:col-span-full tw:m-0 tw:text-[0.85rem] tw:text-text-muted">
+                        Current version ({server.version}) is already the latest
+                        available.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-rose-500/35 tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
+                  <div className="tw:mb-4 tw:flex tw:items-center tw:gap-3 tw:max-[640px]:items-center">
+                    <div className="tw:flex tw:h-10 tw:w-10 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-rose-500/35 tw:bg-rose-500/12 tw:text-rose-300">
+                      <Trash2 size={18} />
+                    </div>
+                    <div>
+                      <h3>Delete Server</h3>
+                      <p>Permanently delete this server and all its files</p>
+                    </div>
+                  </div>
+                  <p className="tw:my-2 tw:mb-3.5 tw:rounded-[10px] tw:border tw:border-rose-500/35 tw:bg-rose-500/15 tw:p-3 tw:text-rose-200">
+                    Warning: this action cannot be undone. All worlds,
+                    configurations, and related files will be deleted.
+                  </p>
+                  {!isServerStopped && (
+                    <p>Stop the server first before deleting it.</p>
+                  )}
+                  <Button
+                    type="button"
+                    variant="danger"
+                    onClick={() => {
+                      setDeleteConfirmName('');
+                      setIsDeleteModalOpen(true);
+                    }}
+                    disabled={isDeletingServer || !isServerStopped}
+                  >
+                    Delete Server
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </ServerDetailShell>
 
       <Modal

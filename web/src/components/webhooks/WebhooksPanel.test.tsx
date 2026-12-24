@@ -106,7 +106,9 @@ describe('WebhooksPanel', () => {
       expect(api.testWebhook).toHaveBeenCalledWith('wh-1');
     });
     expect(
-      await screen.findByText(/Test delivery to "Discord Ops" succeeded \(HTTP 204\)/i),
+      await screen.findByText(
+        /Test delivery to "Discord Ops" succeeded \(HTTP 204\)/i,
+      ),
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Deliveries/i }));

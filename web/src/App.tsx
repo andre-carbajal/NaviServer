@@ -78,41 +78,41 @@ const App = () => {
           <UploadProvider>
             <ServerProvider>
               <BrowserRouter>
-            {notification.visible && (
-              <div
-                className={`tw:fixed tw:right-5 tw:top-5 tw:z-[1000] tw:rounded-lg tw:px-5 tw:py-[15px] tw:text-white tw:shadow-[0_4px_8px_rgba(0,0,0,0.2)] tw:animate-[fadeIn_0.5s_0s_both,fadeOut_0.5s_4.5s_both] tw:max-[768px]:top-2.5 tw:max-[768px]:right-2.5 tw:max-[768px]:left-2.5 tw:max-[768px]:max-w-none ${notification.type === 'error' ? 'tw:bg-danger' : 'tw:bg-primary'}`}
-              >
-                {notification.message}
-              </div>
-            )}
-            <UploadTray />
-            <Routes>
-              <Route path="/login" element={<Login />} />
-              <Route path="/public/:token" element={<PublicServer />} />
-              <Route element={<PrivateRoute />}>
-                <Route path="/" element={<Layout />}>
-                  <Route index element={<Dashboard />} />
-                  <Route path="servers/backups/all" element={<Backups />} />
-                  <Route path="servers/:id" element={<ServerDetail />} />
-                  <Route path="servers/:id/backups" element={<Backups />} />
-                  <Route path="users" element={<UsersPage />} />
-                  <Route path="security" element={<SecurityPage />} />
-                  <Route path="audit-logs" element={<AuditLogsPage />} />
-                  <Route path="webhooks" element={<WebhooksPage />} />
-                  <Route path="tunnels" element={<TunnelsPage />} />
-                  <Route path="settings" element={<Settings />} />
-                  <Route path="plugins" element={<Plugins />} />
-                  <Route
-                    path="plugin-servers/new"
-                    element={<CreatePluginServer />}
-                  />
-                  <Route
-                    path="extensions/:pluginId/:contributionId"
-                    element={<GlobalPluginScreen />}
-                  />
-                </Route>
-              </Route>
-            </Routes>
+                {notification.visible && (
+                  <div
+                    className={`tw:fixed tw:right-5 tw:top-5 tw:z-[1000] tw:rounded-lg tw:px-5 tw:py-[15px] tw:text-white tw:shadow-[0_4px_8px_rgba(0,0,0,0.2)] tw:animate-[fadeIn_0.5s_0s_both,fadeOut_0.5s_4.5s_both] tw:max-[768px]:top-2.5 tw:max-[768px]:right-2.5 tw:max-[768px]:left-2.5 tw:max-[768px]:max-w-none ${notification.type === 'error' ? 'tw:bg-danger' : 'tw:bg-primary'}`}
+                  >
+                    {notification.message}
+                  </div>
+                )}
+                <UploadTray />
+                <Routes>
+                  <Route path="/login" element={<Login />} />
+                  <Route path="/public/:token" element={<PublicServer />} />
+                  <Route element={<PrivateRoute />}>
+                    <Route path="/" element={<Layout />}>
+                      <Route index element={<Dashboard />} />
+                      <Route path="servers/backups/all" element={<Backups />} />
+                      <Route path="servers/:id" element={<ServerDetail />} />
+                      <Route path="servers/:id/backups" element={<Backups />} />
+                      <Route path="users" element={<UsersPage />} />
+                      <Route path="security" element={<SecurityPage />} />
+                      <Route path="audit-logs" element={<AuditLogsPage />} />
+                      <Route path="webhooks" element={<WebhooksPage />} />
+                      <Route path="tunnels" element={<TunnelsPage />} />
+                      <Route path="settings" element={<Settings />} />
+                      <Route path="plugins" element={<Plugins />} />
+                      <Route
+                        path="plugin-servers/new"
+                        element={<CreatePluginServer />}
+                      />
+                      <Route
+                        path="extensions/:pluginId/:contributionId"
+                        element={<GlobalPluginScreen />}
+                      />
+                    </Route>
+                  </Route>
+                </Routes>
               </BrowserRouter>
             </ServerProvider>
           </UploadProvider>

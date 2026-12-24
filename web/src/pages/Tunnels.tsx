@@ -1,5 +1,3 @@
-import { Globe } from 'lucide-react';
-
 import React from 'react';
 
 import { TunnelsPanel } from '../components/tunnels/TunnelsPanel';
@@ -18,15 +16,7 @@ const TunnelsPage: React.FC = () => {
     );
   }
 
-  return (
-    <div className="tw:flex tw:flex-col tw:gap-5">
-      <div className="tw:flex tw:items-center tw:gap-3">
-        <Globe size={26} className="tw:text-primary" />
-        <h1 className="tw:m-0">{t('tunnels.title')}</h1>
-      </div>
-      <TunnelsPanel />
-    </div>
-  );
+  return <TunnelsPanel />;
 };
 
 export default TunnelsPage;

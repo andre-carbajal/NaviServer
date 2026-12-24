@@ -93,7 +93,8 @@ export const es: Record<TranslationKey, string> = {
   'login.createAdminAccount': 'Crear cuenta de administrador',
   'login.alreadyHaveAccount': '¿Ya tienes una cuenta? Inicia sesión',
   'login.needSetup': '¿Necesitas configurar? (Solo primer inicio)',
-  'login.usernameSpacesError': 'El nombre de usuario no puede contener espacios',
+  'login.usernameSpacesError':
+    'El nombre de usuario no puede contener espacios',
   'login.twoFactorTitle': 'Verificación en dos pasos',
   'login.twoFactorSubtitle':
     'Ingresa el código de 6 dígitos de tu aplicación autenticadora o un código de recuperación.',
@@ -143,7 +144,8 @@ export const es: Record<TranslationKey, string> = {
   'settings.backupKeyPrefix': 'Prefijo de clave',
   'settings.backupAccessKeyId': 'ID de clave de acceso',
   'settings.backupSecretAccessKey': 'Clave secreta de acceso',
-  'settings.backupSecretConfigured': 'Configurada — deja en blanco para mantener',
+  'settings.backupSecretConfigured':
+    'Configurada — deja en blanco para mantener',
   'settings.backupSecretPlaceholder': 'Ingresa la clave secreta de acceso',
   'settings.backupPathStyle':
     'Usar direccionamiento path-style (recomendado para MinIO y endpoints S3 autoalojados)',
@@ -214,7 +216,8 @@ export const es: Record<TranslationKey, string> = {
   'security.copySecret': 'Copiar secreto',
   'security.otpauthUri': 'URI OTPAuth',
   'security.copyUri': 'Copiar URI',
-  'security.stepVerifyCode': '2. Ingresa el código de verificación de 6 dígitos',
+  'security.stepVerifyCode':
+    '2. Ingresa el código de verificación de 6 dígitos',
   'security.enabling': 'Habilitando...',
   'security.verifyAndEnable': 'Verificar y habilitar',
   'security.saveRecoveryCodes': 'Guarda tus códigos de recuperación',
@@ -398,8 +401,7 @@ export const es: Record<TranslationKey, string> = {
   'tunnels.deleteMessage': '¿Seguro que quieres eliminar "{name}"?',
 
   // Plugins
-  'plugins.adminRequired':
-    'La gestión de plugins requiere un administrador.',
+  'plugins.adminRequired': 'La gestión de plugins requiere un administrador.',
   'plugins.installTitle': 'Instalar desde GitHub Releases',
   'plugins.repoUrl': 'URL del repositorio',
   'plugins.releaseTag': 'Etiqueta de versión (vacío para la última estable)',

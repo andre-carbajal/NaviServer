@@ -9,6 +9,7 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react';
+import QRCode from 'qrcode';
 
 import React, { useCallback, useEffect, useState } from 'react';
 
@@ -58,7 +59,30 @@ const SecurityPage: React.FC = () => {
   const [setupData, setSetupData] = useState<TwoFactorSetupResponse | null>(
     null,
   );
+  const [setupQrDataUrl, setSetupQrDataUrl] = useState<string | null>(null);
   const [enableCode, setEnableCode] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!setupData?.otpauth_url) {
+      setSetupQrDataUrl(null);
+      return;
+    }
+    QRCode.toDataURL(setupData.otpauth_url, {
+      width: 176,
+      margin: 2,
+      color: { dark: '#0f172a', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (!cancelled) setSetupQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setSetupQrDataUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [setupData?.otpauth_url]);
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [showDisableForm, setShowDisableForm] = useState(false);
   const [disablePassword, setDisablePassword] = useState('');
@@ -394,31 +418,46 @@ const SecurityPage: React.FC = () => {
 
         {setupData && (
           <div className="tw:mt-4 tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:p-4">
-            <div>
-              <div className="tw:mb-1.5 tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
-                {t('security.stepAddSecret')}
-              </div>
-              <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                <code className="tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:font-mono tw:text-sm tw:text-text-main">
-                  {setupData.secret}
-                </code>
-                <CopyButton text={setupData.secret}>
-                  {t('security.copySecret')}
-                </CopyButton>
-              </div>
-            </div>
+            <div className="tw:flex tw:flex-col tw:gap-4 tw:sm:flex-row tw:sm:items-start">
+              {setupQrDataUrl && (
+                <div className="tw:shrink-0 tw:self-start tw:rounded-xl tw:border tw:border-border tw:bg-white tw:p-2">
+                  <img
+                    src={setupQrDataUrl}
+                    alt="2FA QR Code"
+                    width={168}
+                    height={168}
+                    className="tw:block tw:h-[168px] tw:w-[168px]"
+                  />
+                </div>
+              )}
+              <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-3">
+                <div>
+                  <div className="tw:mb-1.5 tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+                    {t('security.stepAddSecret')}
+                  </div>
+                  <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                    <code className="tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:font-mono tw:text-sm tw:text-text-main">
+                      {setupData.secret}
+                    </code>
+                    <CopyButton text={setupData.secret}>
+                      {t('security.copySecret')}
+                    </CopyButton>
+                  </div>
+                </div>
 
-            <div>
-              <div className="tw:mb-1.5 tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
-                {t('security.otpauthUri')}
-              </div>
-              <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                <code className="tw:max-w-full tw:overflow-x-auto tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:font-mono tw:text-xs tw:text-text-muted">
-                  {setupData.otpauth_url}
-                </code>
-                <CopyButton text={setupData.otpauth_url}>
-                  {t('security.copyUri')}
-                </CopyButton>
+                <div>
+                  <div className="tw:mb-1.5 tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+                    {t('security.otpauthUri')}
+                  </div>
+                  <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                    <code className="tw:max-w-full tw:overflow-x-auto tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:font-mono tw:text-xs tw:text-text-muted">
+                      {setupData.otpauth_url}
+                    </code>
+                    <CopyButton text={setupData.otpauth_url}>
+                      {t('security.copyUri')}
+                    </CopyButton>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -610,7 +649,9 @@ const SecurityPage: React.FC = () => {
                       <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-2">
                         <span
                           className="tw:min-w-0 tw:truncate"
-                          title={session.user_agent || t('security.unknownDevice')}
+                          title={
+                            session.user_agent || t('security.unknownDevice')
+                          }
                         >
                           {session.user_agent || t('security.unknownDevice')}
                         </span>

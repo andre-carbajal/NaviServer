@@ -115,7 +115,9 @@ const PermissionsModal: React.FC<Props> = ({ user, onClose }) => {
     }));
   };
 
-  const getActivePreset = (keys: PermissionKey[]): PermissionPresetId | null => {
+  const getActivePreset = (
+    keys: PermissionKey[],
+  ): PermissionPresetId | null => {
     const set = new Set(keys);
     for (const preset of PERMISSION_PRESETS) {
       if (

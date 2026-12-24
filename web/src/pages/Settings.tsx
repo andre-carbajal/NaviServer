@@ -293,7 +293,9 @@ const Settings: React.FC = () => {
             value={publicIP}
             onChange={(e) => setPublicIP(e.target.value)}
           >
-            <option value="localhost">{t('settings.publicAddressDefault')}</option>
+            <option value="localhost">
+              {t('settings.publicAddressDefault')}
+            </option>
             {networkInterfaces.map((ip) => (
               <option key={ip} value={ip}>
                 {ip}

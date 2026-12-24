@@ -1,11 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  I18nProvider,
-  LOCALE_STORAGE_KEY,
-  useTranslation,
-} from './index';
+import { I18nProvider, LOCALE_STORAGE_KEY, useTranslation } from './index';
 
 const Probe = () => {
   const { locale, setLocale, t } = useTranslation();

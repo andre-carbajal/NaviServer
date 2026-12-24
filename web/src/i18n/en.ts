@@ -66,7 +66,8 @@ export const en = {
   'dashboard.totalRam': 'Total RAM Usage',
   'dashboard.totalDisk': 'Total Disk Usage',
   'dashboard.serverList': 'Server List',
-  'dashboard.empty': 'No servers found. Create your first server to get started!',
+  'dashboard.empty':
+    'No servers found. Create your first server to get started!',
   'dashboard.creating': 'Creating...',
   'dashboard.initializing': 'Initializing...',
   'dashboard.copyAddress': 'Copy address',

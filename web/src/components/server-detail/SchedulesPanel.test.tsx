@@ -207,7 +207,9 @@ describe('SchedulesPanel', () => {
     render(<SchedulesPanel serverId="srv-1" />);
     await screen.findByText('Nightly Backup');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Nightly Backup' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete Nightly Backup' }),
+    );
     const confirmDialog = screen.getByRole('dialog');
     fireEvent.click(
       within(confirmDialog).getByRole('button', { name: 'Delete' }),

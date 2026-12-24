@@ -419,7 +419,9 @@ describe('plugin server common controls', () => {
 
   it('confirms server deletion via modal dialog instead of window.confirm', async () => {
     const stoppedServer: Server = { ...server, status: 'STOPPED' };
-    vi.mocked(api.getServer).mockResolvedValue({ data: stoppedServer } as never);
+    vi.mocked(api.getServer).mockResolvedValue({
+      data: stoppedServer,
+    } as never);
     const confirmSpy = vi.spyOn(window, 'confirm');
 
     render(

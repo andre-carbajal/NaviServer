@@ -35,9 +35,7 @@ describe('EggImporterModal', () => {
           name: 'Paper',
         },
         converted_fields: ['name', 'startup', 'variables'],
-        warnings: [
-          'script_install was omitted and must be reviewed manually.',
-        ],
+        warnings: ['script_install was omitted and must be reviewed manually.'],
       },
     } as never);
 
@@ -46,7 +44,9 @@ describe('EggImporterModal', () => {
     fireEvent.change(screen.getByLabelText('Egg Content'), {
       target: { value: '{"name":"Paper","startup":"java -jar server.jar"}' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Convert to Recipe v2' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Convert to Recipe v2' }),
+    );
 
     await waitFor(() => {
       expect(api.importEgg).toHaveBeenCalledWith({
@@ -69,7 +69,9 @@ describe('EggImporterModal', () => {
   it('shows validation error when submitted with empty content', () => {
     render(<EggImporterModal isOpen={true} onClose={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Convert to Recipe v2' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Convert to Recipe v2' }),
+    );
 
     expect(screen.getByRole('alert').textContent).toContain(
       'Please paste or upload an Egg file first.',
@@ -94,7 +96,9 @@ describe('EggImporterModal', () => {
     fireEvent.change(screen.getByLabelText('Egg Content'), {
       target: { value: 'name: Valheim' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Convert to Recipe v2' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Convert to Recipe v2' }),
+    );
 
     await waitFor(() => {
       expect(api.importEgg).toHaveBeenCalledWith({

@@ -16,11 +16,11 @@ import { useCopy } from '../../hooks/useCopy';
 import { useTranslation } from '../../i18n';
 import { api } from '../../services/api';
 import type { Server, ServerStats } from '../../types';
+import { formatBytes } from '../../utils/format';
 import {
   hasAnyServerPermission,
   hasServerPermission,
 } from '../../utils/permissions';
-import { formatBytes } from '../../utils/format';
 import { getDisplayServerEndpoints } from '../../utils/serverEndpoints';
 import { Button } from '../ui/Button';
 import { CopyButton } from '../ui/CopyButton';

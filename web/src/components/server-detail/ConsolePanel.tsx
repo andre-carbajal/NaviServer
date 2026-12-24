@@ -82,7 +82,10 @@ export const ConsolePanel = ({
       <Button
         type="submit"
         disabled={
-          !canWrite || !connected || serverStatus !== 'RUNNING' || !command.trim()
+          !canWrite ||
+          !connected ||
+          serverStatus !== 'RUNNING' ||
+          !command.trim()
         }
         className="tw:shrink-0 tw:max-[1024px]:min-w-[72px] tw:max-[1024px]:px-2.5"
       >

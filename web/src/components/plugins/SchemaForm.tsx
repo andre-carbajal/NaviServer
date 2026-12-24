@@ -165,7 +165,10 @@ export function SchemaForm({
                   />
                 )}
               </label>
-              <small id={`${id}-help`} className="tw:text-xs tw:text-text-muted">
+              <small
+                id={`${id}-help`}
+                className="tw:text-xs tw:text-text-muted"
+              >
                 {field.description}
                 {field.type === 'array' ? ' Enter a JSON array.' : ''}
                 {field.secret && current === '[REDACTED]'
