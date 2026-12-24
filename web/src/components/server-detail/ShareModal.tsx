@@ -107,10 +107,7 @@ const ShareModal: React.FC<ShareModalProps> = ({
 
             <div className="tw:flex tw:items-center tw:gap-2 tw:shrink-0">
               {loading && (
-                <Loader2
-                  className="tw:animate-spin tw:text-blue-500"
-                  size={16}
-                />
+                <Loader2 className="tw:animate-spin tw:text-primary" size={16} />
               )}
               {token ? (
                 <Button
@@ -123,10 +120,10 @@ const ShareModal: React.FC<ShareModalProps> = ({
                 </Button>
               ) : (
                 <Button
-                  variant="secondary"
+                  variant="primary"
                   onClick={handleActivate}
                   disabled={loading}
-                  className="tw:h-8 tw:w-20 tw:justify-center tw:border-0 tw:bg-blue-500 tw:text-[0.85rem] tw:text-white"
+                  className="tw:h-8 tw:w-20 tw:justify-center tw:text-[0.85rem]"
                 >
                   Enable
                 </Button>
@@ -152,7 +149,7 @@ const ShareModal: React.FC<ShareModalProps> = ({
                     aria-label="Public share link"
                     readOnly
                     value={`${publicBaseUrl}/public/${token}`}
-                    className="tw:box-border tw:h-8 tw:flex-1 tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-2.5 tw:py-1.5 tw:font-mono tw:text-[0.85rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
+                    className="tw:box-border tw:h-9 tw:flex-1 tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3 tw:py-1.5 tw:font-mono tw:text-xs tw:text-text-main tw:outline-none tw:transition-colors tw:focus:border-primary"
                     onClick={(e) => e.currentTarget.select()}
                   />
                   <CopyButton
