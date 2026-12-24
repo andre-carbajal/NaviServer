@@ -487,3 +487,24 @@ func (m *Manager) GetServerIconPath(id string) (string, error) {
 	}
 	return iconPath, nil
 }
+
+func (m *Manager) DeleteServerIcon(id string) error {
+	srv, err := m.GetServer(id)
+	if err != nil {
+		return err
+	}
+	if srv == nil {
+		return fmt.Errorf("server not found")
+	}
+
+	folderName := srv.FolderName
+	if folderName == "" {
+		folderName = id
+	}
+
+	iconPath := filepath.Join(m.ServersPath, folderName, "server-icon.png")
+	if err := os.Remove(iconPath); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("failed to remove server icon: %w", err)
+	}
+	return nil
+}

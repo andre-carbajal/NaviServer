@@ -212,6 +212,7 @@ const ServerDetail: React.FC = () => {
   );
   const [settingsIconError, setSettingsIconError] = useState(false);
   const [isUploadingSettingsIcon, setIsUploadingSettingsIcon] = useState(false);
+  const [isRemovingSettingsIcon, setIsRemovingSettingsIcon] = useState(false);
   const [isIconUploadModalOpen, setIsIconUploadModalOpen] = useState(false);
   const [iconUploadModalTitle, setIconUploadModalTitle] = useState('');
   const [iconUploadModalMessage, setIconUploadModalMessage] = useState('');
@@ -724,6 +725,42 @@ const ServerDetail: React.FC = () => {
       setIconUploadModalMessage(errorMessage);
       setIsIconUploadModalOpen(true);
       setIsUploadingSettingsIcon(false);
+    }
+  };
+
+  const handleRemoveSettingsIcon = async () => {
+    if (!server) return;
+    if (selectedSettingsIcon && settingsIconError) {
+      setSelectedSettingsIcon(null);
+      setSettingsIconPreview(null);
+      if (settingsIconInputRef.current) {
+        settingsIconInputRef.current.value = '';
+      }
+      return;
+    }
+    try {
+      setIsRemovingSettingsIcon(true);
+      await api.deleteServerIcon(server.id);
+      setSelectedSettingsIcon(null);
+      setSettingsIconPreview(null);
+      if (settingsIconInputRef.current) {
+        settingsIconInputRef.current.value = '';
+      }
+      setServerIconVersion(Date.now());
+      setIconError(true);
+      setSettingsIconError(true);
+      setIconUploadModalTitle('Icon Removed');
+      setIconUploadModalMessage('Server icon removed successfully.');
+      setIsIconUploadModalOpen(true);
+    } catch (err) {
+      console.error('Failed to remove server icon:', err);
+      setIconUploadModalTitle('Icon Removal Failed');
+      setIconUploadModalMessage(
+        getApiErrorMessage(err, 'Failed to remove server icon.'),
+      );
+      setIsIconUploadModalOpen(true);
+    } finally {
+      setIsRemovingSettingsIcon(false);
     }
   };
 
@@ -2159,13 +2196,30 @@ const ServerDetail: React.FC = () => {
                           type="button"
                           onClick={handleUploadSettingsIcon}
                           disabled={
-                            isUploadingSettingsIcon || !selectedSettingsIcon
+                            isUploadingSettingsIcon ||
+                            isRemovingSettingsIcon ||
+                            !selectedSettingsIcon
                           }
                         >
                           {isUploadingSettingsIcon
                             ? 'Uploading...'
                             : 'Upload Icon'}
                         </Button>
+                        {(!settingsIconError || selectedSettingsIcon) && (
+                          <Button
+                            type="button"
+                            variant="danger"
+                            onClick={handleRemoveSettingsIcon}
+                            disabled={
+                              isUploadingSettingsIcon || isRemovingSettingsIcon
+                            }
+                          >
+                            <Trash2 size={15} />
+                            {isRemovingSettingsIcon
+                              ? 'Removing...'
+                              : 'Remove Icon'}
+                          </Button>
+                        )}
                       </div>
                       <p className="tw:col-span-full tw:m-0 tw:text-[0.85rem] tw:text-text-muted">
                         Recommended size: 64x64. Supported formats: PNG, JPG.

@@ -250,6 +250,7 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("POST /servers/{id}/version-update", protect(serverHandler.HandleUpdateServerVersion, "admin"))
 	mux.HandleFunc("GET /servers/{id}/icon", serverHandler.HandleGetServerIcon)
 	mux.Handle("POST /servers/{id}/icon", protect(serverHandler.HandleUploadServerIcon, "admin"))
+	mux.Handle("DELETE /servers/{id}/icon", protect(serverHandler.HandleDeleteServerIcon, "admin"))
 	mux.Handle("PUT /servers/{id}", protect(serverHandler.HandleUpdateServer, ""))
 	mux.Handle("DELETE /servers/{id}", protect(serverHandler.HandleDeleteServer, "admin"))
 
