@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -18,13 +19,7 @@ func TestCreationContributionAndEmbeddedAsset(t *testing.T) {
 	}
 	for _, loaderName := range []string{"vanilla", "paper", "fabric", "forge", "neoforge"} {
 		expectedPath := "assets/loaders/" + loaderName + ".webp"
-		found := false
-		for _, res := range m.UI[0].Resources {
-			if res == expectedPath {
-				found = true
-				break
-			}
-		}
+		found := slices.Contains(m.UI[0].Resources, expectedPath)
 		if !found {
 			t.Fatalf("manifest missing loader icon resource %s", expectedPath)
 		}

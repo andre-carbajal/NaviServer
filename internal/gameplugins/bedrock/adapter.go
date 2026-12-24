@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,7 +55,7 @@ type Adapter struct {
 func New() *Adapter {
 	a := &Adapter{Client: &http.Client{Timeout: 5 * time.Minute}, MetadataURL: CatalogURL, OS: runtime.GOOS, Arch: runtime.GOARCH}
 	if b, e := os.ReadFile("/etc/os-release"); e == nil {
-		for _, l := range strings.Split(string(b), "\n") {
+		for l := range strings.SplitSeq(string(b), "\n") {
 			kv := strings.SplitN(l, "=", 2)
 			if len(kv) != 2 {
 				continue
@@ -438,10 +439,8 @@ func (a *Adapter) catalog(ctx context.Context) (versionCatalog, error) {
 		}
 	}
 	for _, preview := range catalog.Preview.Versions {
-		for _, release := range catalog.Release.Versions {
-			if preview == release {
-				return catalog, errors.New("invalid Bedrock version catalog")
-			}
+		if slices.Contains(catalog.Release.Versions, preview) {
+			return catalog, errors.New("invalid Bedrock version catalog")
 		}
 	}
 	return catalog, nil
@@ -578,13 +577,7 @@ func (a *Adapter) artifact(ctx context.Context, requested string, includeSnapsho
 	if preview {
 		versions = catalog.Preview.Versions
 	}
-	found := false
-	for _, candidate := range versions {
-		if candidate == version {
-			found = true
-			break
-		}
-	}
+	found := slices.Contains(versions, version)
 	if !found {
 		return "", "", "", errors.New("requested Bedrock version is unavailable")
 	}
@@ -786,7 +779,7 @@ func copyTree(ctx context.Context, src, dst string, runtimeOnly bool) error {
 		if e != nil || rel == "." {
 			return e
 		}
-		first := strings.Split(filepath.ToSlash(rel), "/")[0]
+		first, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
 		if runtimeOnly && (first == "worlds" || first == "behavior_packs" || first == "resource_packs" || first == "server.properties" || first == "allowlist.json" || first == "permissions.json") {
 			if d.IsDir() {
 				return filepath.SkipDir
@@ -832,7 +825,7 @@ func readProperties(dir, version string) (map[string]any, error) {
 	}
 	values := map[string]any{}
 	schema := Manifest().Types[0].Configuration.Properties
-	for _, line := range strings.Split(string(b), "\n") {
+	for line := range strings.SplitSeq(string(b), "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "#") {
 			continue
@@ -984,7 +977,7 @@ func udpRanges(value string) ([][2]int, error) {
 		}
 		return [2]int{start, end}, nil
 	}
-	for _, entry := range strings.Split(value, ",") {
+	for entry := range strings.SplitSeq(value, ",") {
 		entry = strings.TrimSpace(entry)
 		local := entry
 		var external string

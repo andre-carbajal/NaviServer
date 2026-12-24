@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -193,7 +194,7 @@ func (m *Manager) enrichCurseForgeMatches(ctx context.Context, matches map[uint3
 	for modID := range modIDs {
 		ids = append(ids, modID)
 	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	slices.Sort(ids)
 
 	mods, err := m.fetchCurseForgeMods(ctx, ids)
 	if err != nil {
@@ -426,8 +427,8 @@ func curseSearchRelevanceScore(query, name, slug string) int {
 	}
 
 	score := 0
-	parts := strings.Fields(q)
-	for _, part := range parts {
+	parts := strings.FieldsSeq(q)
+	for part := range parts {
 		if part == "" {
 			continue
 		}
@@ -703,10 +704,5 @@ func isLikelyClientOnlyCurseProject(
 }
 
 func containsString(items []string, value string) bool {
-	for _, item := range items {
-		if item == value {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(items, value)
 }

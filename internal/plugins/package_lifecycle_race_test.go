@@ -110,16 +110,16 @@ func TestStoppedBackupAndConfigurationSerializeWithPluginUpdate(t *testing.T) {
 	providerResponses := make(chan string, 4)
 	var provider *httptest.Server
 	provider = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/repos/owner/repository/releases/tags/") {
-			version := strings.TrimPrefix(r.URL.Path, "/repos/owner/repository/releases/tags/")
+		if after, ok := strings.CutPrefix(r.URL.Path, "/repos/owner/repository/releases/tags/"); ok {
+			version := after
 			name := "fixture_" + version + "_" + runtime.GOOS + "_" + runtime.GOARCH + ".zip"
 			_ = json.NewEncoder(w).Encode(map[string]any{"tag_name": version, "assets": []map[string]string{{"name": name, "url": provider.URL + "/package/" + version}, {"name": name + ".sha256", "url": provider.URL + "/checksum/" + version}}})
 			return
 		}
 		for _, kind := range []string{"package", "checksum"} {
 			prefix := "/" + kind + "/"
-			if strings.HasPrefix(r.URL.Path, prefix) {
-				version := strings.TrimPrefix(r.URL.Path, prefix)
+			if after, ok := strings.CutPrefix(r.URL.Path, prefix); ok {
+				version := after
 				payload, ok := packages[version]
 				if !ok {
 					http.NotFound(w, r)

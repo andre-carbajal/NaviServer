@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -106,13 +107,7 @@ func (l *PaperLoader) Load(options LoaderOptions, destDir string, progressChan c
 		progressChan <- domain.ProgressEvent{Message: fmt.Sprintf("Searching for version %s...", versionID)}
 	}
 
-	versionExists := false
-	for _, v := range versions {
-		if v == versionID {
-			versionExists = true
-			break
-		}
-	}
+	versionExists := slices.Contains(versions, versionID)
 
 	if !versionExists {
 		return "", fmt.Errorf("version %s not found in Paper", versionID)

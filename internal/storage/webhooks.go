@@ -3,6 +3,7 @@ package storage
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"naviserver/internal/domain"
@@ -120,11 +121,8 @@ func (s *GormStore) ListEnabledWebhooksForEvent(event string, serverID string) (
 	out := make([]domain.Webhook, 0, len(recs))
 	for _, r := range recs {
 		w := webhookRecordToDomain(r)
-		for _, ev := range w.Events {
-			if ev == event {
-				out = append(out, *w)
-				break
-			}
+		if slices.Contains(w.Events, event) {
+			out = append(out, *w)
 		}
 	}
 	return out, nil

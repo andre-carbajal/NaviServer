@@ -348,8 +348,7 @@ func (h *AddonsHandler) writeAddonError(w http.ResponseWriter, err error) {
 	case strings.Contains(msg, "invalid") || strings.Contains(msg, "required"):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	default:
-		var pathErr *json.SyntaxError
-		if errors.As(err, &pathErr) {
+		if _, ok := errors.AsType[*json.SyntaxError](err); ok {
 			http.Error(w, "Invalid JSON", http.StatusBadRequest)
 			return
 		}

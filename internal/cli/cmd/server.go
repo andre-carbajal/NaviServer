@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"naviserver/pkg/sdk"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -194,12 +195,7 @@ func acceptedRecipeTerms(terms []sdk.ConsentRequirement, accepted []string) ([]s
 
 func validateCreateLoaderFlags() error {
 	is := func(value string, allowed ...string) bool {
-		for _, a := range allowed {
-			if value == a {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(allowed, value)
 	}
 	if createBuildVersion != "" && createLoader != "paper" {
 		return newValidationError("--build-version only applies to --loader paper")

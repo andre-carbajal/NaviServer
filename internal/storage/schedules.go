@@ -43,12 +43,12 @@ func (ScheduleTaskRecord) TableName() string {
 }
 
 type ScheduleRunRecord struct {
-	ID            string     `gorm:"primaryKey"`
-	ScheduleID    string     `gorm:"index;not null"`
-	ServerID      string     `gorm:"index;not null"`
-	Status        string     `gorm:"not null"`
-	Trigger       string     `gorm:"not null"`
-	StartedAt     time.Time  `gorm:"index;not null"`
+	ID            string    `gorm:"primaryKey"`
+	ScheduleID    string    `gorm:"index;not null"`
+	ServerID      string    `gorm:"index;not null"`
+	Status        string    `gorm:"not null"`
+	Trigger       string    `gorm:"not null"`
+	StartedAt     time.Time `gorm:"index;not null"`
 	FinishedAt    *time.Time
 	ErrorMessage  string `gorm:"not null;default:''"`
 	TasksExecuted int    `gorm:"not null;default:0"`

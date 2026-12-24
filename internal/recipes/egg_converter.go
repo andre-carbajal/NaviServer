@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -357,7 +358,7 @@ func parseEggRules(raw any) []string {
 	var out []string
 	switch v := raw.(type) {
 	case string:
-		for _, part := range strings.Split(v, "|") {
+		for part := range strings.SplitSeq(v, "|") {
 			p := strings.ToLower(strings.TrimSpace(part))
 			if p != "" {
 				out = append(out, p)
@@ -366,7 +367,7 @@ func parseEggRules(raw any) []string {
 	case []any:
 		for _, item := range v {
 			if s, ok := item.(string); ok {
-				for _, part := range strings.Split(s, "|") {
+				for part := range strings.SplitSeq(s, "|") {
 					p := strings.ToLower(strings.TrimSpace(part))
 					if p != "" {
 						out = append(out, p)
@@ -376,7 +377,7 @@ func parseEggRules(raw any) []string {
 		}
 	case []string:
 		for _, s := range v {
-			for _, part := range strings.Split(s, "|") {
+			for part := range strings.SplitSeq(s, "|") {
 				p := strings.ToLower(strings.TrimSpace(part))
 				if p != "" {
 					out = append(out, p)
@@ -388,12 +389,7 @@ func parseEggRules(raw any) []string {
 }
 
 func hasRule(rules []string, target string) bool {
-	for _, r := range rules {
-		if r == target {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(rules, target)
 }
 
 func buildVariableSchema(v eggVariable, rules []string) sdk.Schema {

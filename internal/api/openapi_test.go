@@ -14,9 +14,9 @@ import (
 
 func TestOpenAPISpecValidAndCoversAllPhases(t *testing.T) {
 	var doc struct {
-		OpenAPI string                 `yaml:"openapi"`
-		Info    map[string]any         `yaml:"info"`
-		Paths   map[string]interface{} `yaml:"paths"`
+		OpenAPI string         `yaml:"openapi"`
+		Info    map[string]any `yaml:"info"`
+		Paths   map[string]any `yaml:"paths"`
 	}
 	if err := yaml.Unmarshal(openapispec.OpenAPISpec, &doc); err != nil {
 		t.Fatalf("openapi.yaml is not valid YAML: %v", err)

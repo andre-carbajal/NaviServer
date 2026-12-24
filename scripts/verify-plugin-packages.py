@@ -10,7 +10,6 @@ import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
-
 TARGETS = {
     "minecraft-java": {
         ("linux", "amd64"),
@@ -35,11 +34,17 @@ def verify(directory, version):
     }
     archives = {path.name: path for path in directory.glob("*.zip")}
     if set(archives) != expected:
-        fail(f"archive set mismatch: missing={sorted(expected - set(archives))}, extra={sorted(set(archives) - expected)}")
+        fail(
+            f"archive set mismatch: missing={sorted(expected - set(archives))}, "
+            f"extra={sorted(set(archives) - expected)}",
+        )
 
     for name, archive in sorted(archives.items()):
         plugin, archive_version, os_name, arch = name[:-4].rsplit("_", 3)
-        if archive_version != version or (os_name, arch) not in TARGETS.get(plugin, set()):
+        if archive_version != version or (os_name, arch) not in TARGETS.get(
+                plugin,
+                set(),
+        ):
             fail(f"unexpected target or version in {name}")
         checksum_path = archive.with_name(name + ".sha256")
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -61,29 +66,37 @@ def verify(directory, version):
             icon = manifest.get("icon")
             icon_path = PurePosixPath(icon or "")
             if (
-                not icon
-                or icon_path.is_absolute()
-                or ".." in icon_path.parts
-                or icon_path.suffix != ".png"
-                or icon not in names
-                or not package.read(icon).startswith(b"\x89PNG\r\n\x1a\n")
+                    not icon
+                    or icon_path.is_absolute()
+                    or ".." in icon_path.parts
+                    or icon_path.suffix != ".png"
+                    or icon not in names
+                    or not package.read(icon).startswith(b"\x89PNG\r\n\x1a\n")
             ):
                 fail(f"manifest PNG icon is missing or invalid: {name}")
-            declared = {(item.get("os"), item.get("arch")) for item in manifest.get("platforms", [])}
+            declared = {(item.get("os"), item.get("arch")) for item in
+                manifest.get("platforms", [])}
             if declared != {(os_name, arch)}:
                 fail(f"platform declaration mismatch: {name}")
-            creation = next((item for item in manifest.get("ui", []) if item.get("scope") == "create" and item.get("typeId") == plugin), None)
-            operations = {item.get("method"): item for item in manifest.get("operations", [])}
+            creation = next(
+                (item for item in manifest.get("ui", []) if
+                item.get("scope") == "create" and item.get("typeId") == plugin),
+                None,
+            )
+            operations = {item.get("method"): item for item in
+                manifest.get("operations", [])}
             if (
-                creation is None
-                or "create.options" not in creation.get("operations", [])
-                or operations.get("create.options", {}).get("scope") != "create"
-                or operations.get("create.options", {}).get("permission") != "admin"
-                or "create.html" not in names
-                or not package.read("create.html").strip()
+                    creation is None
+                    or "create.options" not in creation.get("operations", [])
+                    or operations.get("create.options", {}).get("scope") != "create"
+                    or operations.get("create.options", {}).get("permission") != "admin"
+                    or "create.html" not in names
+                    or not package.read("create.html").strip()
             ):
                 fail(f"creation UI contract is missing or invalid: {name}")
-            if plugin == "minecraft-bedrock" and any(PurePosixPath(path).name == "bedrock_server" for path in names):
+            if plugin == "minecraft-bedrock" and any(
+                    PurePosixPath(path).name == "bedrock_server" for path in names
+            ):
                 fail(f"proprietary Bedrock server binary must not be bundled: {name}")
 
             if (os_name, arch) == ("linux", "amd64"):

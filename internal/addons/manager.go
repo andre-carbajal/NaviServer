@@ -575,10 +575,7 @@ func (m *Manager) preloadModrinthIcons(ctx context.Context, versions map[string]
 	sem := make(chan struct{}, 8)
 
 	for projectID := range projectIDs {
-		projectID := projectID
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			select {
 			case sem <- struct{}{}:
 				defer func() { <-sem }()
@@ -594,7 +591,7 @@ func (m *Manager) preloadModrinthIcons(ctx context.Context, versions map[string]
 			mu.Lock()
 			icons[projectID] = iconURL
 			mu.Unlock()
-		}()
+		})
 	}
 
 	wg.Wait()

@@ -287,8 +287,7 @@ func TestLifecycleLeaseSerializes(t *testing.T) {
 	release := m.Acquire("test")
 	entered := make(chan struct{})
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() { defer wg.Done(); done := m.Acquire("test"); defer done(); close(entered) }()
+	wg.Go(func() { done := m.Acquire("test"); defer done(); close(entered) })
 	select {
 	case <-entered:
 		t.Fatal("lease not exclusive")

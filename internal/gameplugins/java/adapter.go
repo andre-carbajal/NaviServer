@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -32,15 +33,15 @@ func Manifest() sdk.Manifest {
 	return sdk.Manifest{
 		SchemaVersion: sdk.SchemaVersion, ID: ID, Name: "Minecraft Java", Version: PluginVersion,
 		NaviServerRange: ">=0.0.0", ProtocolMajor: sdk.ProtocolMajor, EntryPoint: entryPoint(),
-		Icon: "assets/" + iconassets.Java,
+		Icon:                "assets/" + iconassets.Java,
 		PluginConfiguration: &sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"curseforgeKey": {Type: "string", Title: "CurseForge API key", Description: "Used to search and download CurseForge add-ons.", Secret: true}}},
-		UI: []sdk.UIContribution{{ID: "create-java", Title: "Minecraft Java", Scope: "create", TypeID: ID, Path: "create.html", Resources: iconassets.JavaLoaderResourcePaths(), Operations: []string{"create.options"}}},
-		Operations: []sdk.OperationDescriptor{{Method: "create.options", Scope: "create", Permission: "admin"}},
-		Platforms: []sdk.Platform{{OS: "linux", Arch: "amd64"}, {OS: "linux", Arch: "arm64"}, {OS: "windows", Arch: "amd64"}, {OS: "darwin", Arch: "amd64"}, {OS: "darwin", Arch: "arm64"}},
+		UI:                  []sdk.UIContribution{{ID: "create-java", Title: "Minecraft Java", Scope: "create", TypeID: ID, Path: "create.html", Resources: iconassets.JavaLoaderResourcePaths(), Operations: []string{"create.options"}}},
+		Operations:          []sdk.OperationDescriptor{{Method: "create.options", Scope: "create", Permission: "admin"}},
+		Platforms:           []sdk.Platform{{OS: "linux", Arch: "amd64"}, {OS: "linux", Arch: "arm64"}, {OS: "windows", Arch: "amd64"}, {OS: "darwin", Arch: "amd64"}, {OS: "darwin", Arch: "arm64"}},
 		Types: []sdk.ServerType{{
 			ID: ID, Name: "Minecraft Java", Capabilities: sdk.Capabilities{Console: true, Files: true, Backups: true, Players: true, Addons: true},
 			PortAllocations: []sdk.PortAllocation{{Name: "game", Protocol: "tcp", ConfigKey: "port", Primary: true}},
-			Configuration: sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"loader": {Type: "string", Default: "vanilla", Enum: []any{"vanilla", "paper", "fabric", "forge", "neoforge"}}, "version": {Type: "string"}, "port": {Type: "integer", Default: 25565}, "ram": {Type: "integer", Default: 2048}, "javaVersion": {Type: "integer"}, "customArgs": {Type: "string"}, "buildVersion": {Type: "string"}, "loaderVersion": {Type: "string"}, "installerVersion": {Type: "string"}, "includeSnapshots": {Type: "boolean"}, "includeUnstable": {Type: "boolean"}}},
+			Configuration:   sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"loader": {Type: "string", Default: "vanilla", Enum: []any{"vanilla", "paper", "fabric", "forge", "neoforge"}}, "version": {Type: "string"}, "port": {Type: "integer", Default: 25565}, "ram": {Type: "integer", Default: 2048}, "javaVersion": {Type: "integer"}, "customArgs": {Type: "string"}, "buildVersion": {Type: "string"}, "loaderVersion": {Type: "string"}, "installerVersion": {Type: "string"}, "includeSnapshots": {Type: "boolean"}, "includeUnstable": {Type: "boolean"}}},
 		}},
 	}
 }
@@ -133,7 +134,7 @@ func eula(dir string) bool {
 		return false
 	}
 	accepted := false
-	for _, line := range strings.Split(string(b), "\n") {
+	for line := range strings.SplitSeq(string(b), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -386,7 +387,7 @@ func Handle(ctx context.Context, method string, raw json.RawMessage) (any, error
 		conf["javaVersion"] = c.JavaVersion
 		conf["customArgs"] = c.CustomArgs
 		if data, e := os.ReadFile(filepath.Join(c.Directory, "server.properties")); e == nil {
-			for _, line := range strings.Split(string(data), "\n") {
+			for line := range strings.SplitSeq(string(data), "\n") {
 				kv := strings.SplitN(line, "=", 2)
 				if len(kv) == 2 && strings.TrimSpace(kv[0]) == "server-port" {
 					port, e := strconv.Atoi(strings.TrimSpace(kv[1]))
@@ -585,9 +586,7 @@ func prepareRestore(r sdk.RestoreContext) (sdk.ProvisionResult, error) {
 		return sdk.ProvisionResult{}, errors.New("server must be stopped to prepare restore")
 	}
 	config := map[string]any{}
-	for k, v := range r.Configuration {
-		config[k] = v
-	}
+	maps.Copy(config, r.Configuration)
 	targetPort := r.Port
 	if targetPort == 0 && r.TargetConfiguration != nil {
 		if v, ok := r.TargetConfiguration["port"]; ok {

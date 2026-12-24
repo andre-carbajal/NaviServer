@@ -170,15 +170,13 @@ func (m *Manager) Create(input CreateInput) (View, error) {
 
 	id := uuid.NewString()
 	s := &session{
-		View: View{
-			ID:         id,
-			ClientID:   input.ClientID,
-			Kind:       input.Kind,
-			ServerID:   input.ServerID,
-			Filename:   input.Filename,
-			Status:     StatusPending,
-			TotalBytes: input.TotalBytes,
-		},
+		ID:            id,
+		ClientID:      input.ClientID,
+		Kind:          input.Kind,
+		ServerID:      input.ServerID,
+		Filename:      input.Filename,
+		Status:        StatusPending,
+		TotalBytes:    input.TotalBytes,
 		UserID:        input.UserID,
 		DirectoryPath: input.DirectoryPath,
 		RelativePath:  input.RelativePath,

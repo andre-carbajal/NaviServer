@@ -4,11 +4,10 @@ import (
 	"archive/zip"
 	"context"
 	"encoding/json"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"naviserver/internal/backup"
 	"naviserver/internal/domain"
-	bedrock "naviserver/internal/gameplugins/bedrock"
-	java "naviserver/internal/gameplugins/java"
+	"naviserver/internal/gameplugins/bedrock"
+	"naviserver/internal/gameplugins/java"
 	"naviserver/internal/server"
 	"naviserver/internal/storage"
 	"os"
@@ -17,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 )
 
 func restorePlatformFixture(t *testing.T) (*server.Manager, *backup.Manager, *storage.GormStore) {

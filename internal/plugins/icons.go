@@ -43,7 +43,7 @@ func validateManifestIcons(manifest sdk.Manifest, directory string) error {
 		if path.IsAbs(icon) || strings.ContainsAny(icon, "\\:") || path.Clean(icon) != icon || icon == ".." || strings.HasPrefix(icon, "../") || icon == manifest.EntryPoint || icon == "manifest.json" || !strings.HasSuffix(icon, ".png") {
 			return fmt.Errorf("invalid plugin icon path")
 		}
-		for _, part := range strings.Split(icon, "/") {
+		for part := range strings.SplitSeq(icon, "/") {
 			if strings.HasPrefix(part, ".") {
 				return fmt.Errorf("invalid plugin icon path")
 			}

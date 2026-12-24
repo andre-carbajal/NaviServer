@@ -23,10 +23,11 @@ import (
 	"testing"
 	"time"
 
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
-	bedrock "naviserver/internal/gameplugins/bedrock"
+	"naviserver/internal/gameplugins/bedrock"
 	"naviserver/internal/runner"
 	serverapi "naviserver/internal/server"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 )
 
 const bedrockRuntimeAcceptanceOptIn = "owner-approved-temporary-bedrock"
@@ -112,8 +113,7 @@ func TestBedrockPackageRuntimeAcceptance(t *testing.T) {
 
 	root, manager, supervisor, backups, store := startupFixture(t)
 	supervisor.HubManager.SetDefaultHistorySize(1000)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	platform, err := configurePlugins(ctx, root, manager, supervisor, backups, store)
 	if err != nil {
 		t.Fatal(err)

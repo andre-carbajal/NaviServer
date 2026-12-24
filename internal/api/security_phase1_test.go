@@ -99,7 +99,7 @@ func TestRateLimitingOnAuthAndPublicEndpoints(t *testing.T) {
 	seedUser(t, store, "u1", "admin", "pass123", "admin")
 
 	// Auth login: 2 allowed, 3rd returns 429 with Retry-After.
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		rr := doJSONRequest(handler, http.MethodPost, "/auth/login", map[string]string{
 			"username": "admin",
 			"password": "wrong",
@@ -120,7 +120,7 @@ func TestRateLimitingOnAuthAndPublicEndpoints(t *testing.T) {
 	}
 
 	// Public link endpoint: 2 allowed (404 for unknown token), 3rd returns 429.
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		rr := doJSONRequest(handler, http.MethodGet, "/public-links/nonexistent", nil, nil)
 		if rr.Code != http.StatusNotFound {
 			t.Fatalf("public attempt %d: expected 404, got %d", i+1, rr.Code)

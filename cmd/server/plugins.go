@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"log"
+	"maps"
 	"naviserver/internal/backup"
 	"naviserver/internal/config"
 	"naviserver/internal/domain"
-	bedrock "naviserver/internal/gameplugins/bedrock"
-	java "naviserver/internal/gameplugins/java"
+	"naviserver/internal/gameplugins/bedrock"
+	"naviserver/internal/gameplugins/java"
 	"naviserver/internal/operations"
 	"naviserver/internal/plugins"
 	gamerecipes "naviserver/internal/recipes"
@@ -20,6 +20,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 )
 
 func configurePlugins(ctx context.Context, root string, manager *server.Manager, supervisor *runner.Supervisor, backups *backup.Manager, store *storage.GormStore) (*plugins.Manager, error) {
@@ -281,9 +283,7 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 				return fmt.Errorf("legacy archive has no runtime metadata; supply destination version, loader and RAM")
 			}
 			input.Configuration = map[string]any{}
-			for key, value := range desired {
-				input.Configuration[key] = value
-			}
+			maps.Copy(input.Configuration, desired)
 			input.Configuration["version"] = input.Version
 			input.Configuration["loader"] = input.Loader
 			input.Configuration["javaVersion"] = input.JavaVersion

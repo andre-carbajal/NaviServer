@@ -13,13 +13,13 @@ import (
 var ErrDuplicateSSHKey = errors.New("ssh key already registered")
 
 type UserSSHKeyRecord struct {
-	ID          string     `gorm:"primaryKey"`
-	UserID      string     `gorm:"index;uniqueIndex:idx_user_ssh_key_user_fp;not null"`
-	Name        string     `gorm:"not null"`
-	PublicKey   string     `gorm:"not null"`
-	Fingerprint string     `gorm:"index;uniqueIndex:idx_user_ssh_key_user_fp;not null"`
+	ID          string `gorm:"primaryKey"`
+	UserID      string `gorm:"index;uniqueIndex:idx_user_ssh_key_user_fp;not null"`
+	Name        string `gorm:"not null"`
+	PublicKey   string `gorm:"not null"`
+	Fingerprint string `gorm:"index;uniqueIndex:idx_user_ssh_key_user_fp;not null"`
 	LastUsedAt  *time.Time
-	CreatedAt   time.Time  `gorm:"not null"`
+	CreatedAt   time.Time `gorm:"not null"`
 }
 
 func (UserSSHKeyRecord) TableName() string {

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -272,7 +273,7 @@ func (s *GormStore) UpdateServer(id string, name *string, ram *int, customArgs *
 		return errors.New("no fields to update")
 	}
 
-	updates := make(map[string]interface{})
+	updates := make(map[string]any)
 	if name != nil {
 		updates["name"] = *name
 	}
@@ -322,7 +323,7 @@ func (s *GormStore) UpdateServerAutoBackupConfig(id string, enabled bool, interv
 		maxBackups,
 	)
 
-	updates := map[string]interface{}{
+	updates := map[string]any{
 		"auto_backup_enabled":        enabled,
 		"auto_backup_interval_value": normalizedIntervalValue,
 		"auto_backup_interval_unit":  normalizedIntervalUnit,
@@ -744,13 +745,7 @@ func (s *GormStore) ListBackups(serverID, userID, role string) ([]domain.Backup,
 		}
 
 		if serverID != "" {
-			isPermitted := false
-			for _, id := range permittedServerIDs {
-				if id == serverID {
-					isPermitted = true
-					break
-				}
-			}
+			isPermitted := slices.Contains(permittedServerIDs, serverID)
 			if !isPermitted {
 				return []domain.Backup{}, nil
 			}

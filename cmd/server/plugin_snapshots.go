@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"io"
 	"naviserver/internal/domain"
 	"naviserver/internal/plugins"
@@ -17,6 +16,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 )
 
 var snapshotPluginID = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)

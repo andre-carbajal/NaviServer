@@ -47,7 +47,7 @@ type message struct {
 func readFrame(r *bufio.Reader) ([]byte, error) {
 	length := -1
 	headerTerminated := false
-	for n := 0; n < 32; n++ {
+	for range 32 {
 		rawLine, err := r.ReadSlice('\n')
 		line := string(rawLine)
 		if err != nil {
@@ -255,8 +255,7 @@ func (c *Client) receiveRequest(m message) {
 		}
 		out := message{JSONRPC: "2.0", ID: m.ID}
 		if err != nil {
-			var typed *RPCError
-			if errors.As(err, &typed) {
+			if typed, ok := errors.AsType[*RPCError](err); ok {
 				out.Error = typed
 			} else {
 				out.Error = &RPCError{-32000, err.Error()}

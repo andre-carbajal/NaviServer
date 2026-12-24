@@ -66,7 +66,7 @@ func TestValidatePlanRejectsUnsafeOrAmbiguousContainerOptions(t *testing.T) {
 			p.Container.Endpoints = append(p.Container.Endpoints, sdk.ContainerEndpoint{Name: "query", Protocol: "tcp", HostPort: 25565, ContainerPort: 25566})
 		}},
 		{"too-many-endpoints", func(p *sdk.ExecutionPlan) {
-			for i := 0; i < maxEndpointCount; i++ {
+			for i := range maxEndpointCount {
 				p.Container.Endpoints = append(p.Container.Endpoints, sdk.ContainerEndpoint{Name: "extra" + strings.Repeat("x", i+1), Protocol: "udp", HostPort: 30000 + i, ContainerPort: 30000 + i})
 			}
 		}},

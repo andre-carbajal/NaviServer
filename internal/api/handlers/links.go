@@ -147,7 +147,7 @@ func (h *LinksHandler) HandleGetPublicServerInfo(w http.ResponseWriter, r *http.
 
 	status := srv.Status
 
-	response := map[string]interface{}{
+	response := map[string]any{
 		"name":     srv.Name,
 		"pluginId": srv.PluginID, "typeId": srv.TypeID, "capabilities": srv.Capabilities,
 		"version":       srv.Version,

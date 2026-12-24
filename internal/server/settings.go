@@ -11,6 +11,7 @@ import (
 	"naviserver/internal/loader"
 	gamerecipes "naviserver/internal/recipes"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -370,13 +371,7 @@ func (m *Manager) ValidateServerVersionUpdate(id, targetVersion string) (*domain
 		return nil, "", err
 	}
 
-	versionFound := false
-	for _, candidate := range versions {
-		if candidate == version {
-			versionFound = true
-			break
-		}
-	}
+	versionFound := slices.Contains(versions, version)
 	if !versionFound {
 		return nil, "", fmt.Errorf("version %s is not available for loader %s", version, srv.Loader)
 	}

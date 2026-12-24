@@ -1,8 +1,9 @@
 package sdk
 
 import (
-	pluginsdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"time"
+
+	pluginsdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 )
 
 type Server struct {
@@ -61,7 +62,7 @@ type CreateServerRequest struct {
 	Name          string        `json:"name"`
 	Version       string        `json:"version,omitempty"`
 	Loader        string        `json:"loader"`
-	LoaderOptions LoaderOptions `json:"loaderOptions,omitempty"`
+	LoaderOptions LoaderOptions `json:"loaderOptions"`
 	Ram           int           `json:"ram"`
 	RequestID     string        `json:"requestId"`
 }

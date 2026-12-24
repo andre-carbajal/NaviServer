@@ -615,7 +615,7 @@ func tc105AssertUDPListener(t *testing.T, binary, id string, port int) {
 	if err != nil {
 		t.Fatalf("inspect game container UDP sockets: %v", err)
 	}
-	for _, line := range strings.Split(string(output), "\n") {
+	for line := range strings.SplitSeq(string(output), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
 			continue
@@ -692,11 +692,11 @@ func tc105PlayerListContains(lines [][]byte, gamerTag string) bool {
 	const marker = "players online:"
 	for _, raw := range lines {
 		line := strings.ToLower(string(raw))
-		index := strings.Index(line, marker)
-		if index < 0 {
+		before, after, ok0 := strings.Cut(line, marker)
+		if !ok0 {
 			continue
 		}
-		prefix := strings.Fields(strings.TrimSpace(line[:index]))
+		prefix := strings.Fields(strings.TrimSpace(before))
 		if len(prefix) == 0 {
 			continue
 		}
@@ -705,7 +705,7 @@ func tc105PlayerListContains(lines [][]byte, gamerTag string) bool {
 		if !ok || err != nil || players < 1 {
 			continue
 		}
-		if strings.Contains(line[index+len(marker):], name) {
+		if strings.Contains(after, name) {
 			return true
 		}
 	}
@@ -790,7 +790,7 @@ func tc105FilteredStartupDiagnostics(lines [][]byte) string {
 
 func TestTC105FilteredStartupDiagnosticsAreBoundedAndExcludePlayerLines(t *testing.T) {
 	var lines [][]byte
-	for i := 0; i < 25; i++ {
+	for range 25 {
 		lines = append(lines, []byte("[2026-10-26 21:12:11.000 ERROR] synthetic startup failure"))
 	}
 	lines = append(lines, []byte("player says: login failed please read my private message"))

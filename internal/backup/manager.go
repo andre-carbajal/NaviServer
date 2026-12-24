@@ -1597,7 +1597,7 @@ func (m *Manager) applyBackupLimit(serverID string) error {
 		return nil
 	}
 
-	for i := 0; i < excess; i++ {
+	for i := range excess {
 		if err := m.deleteBackupFileAndRecord(backups[i].Name); err != nil {
 			log.Printf("Failed deleting old backup %s while enforcing limit: %v", backups[i].Name, err)
 		}

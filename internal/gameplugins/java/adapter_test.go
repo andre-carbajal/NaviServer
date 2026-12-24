@@ -516,7 +516,7 @@ func TestRestorePrepareKeepsArchivedRuntimeAndTargetPort(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "server.jar"), []byte("archived-runtime"), 0600)
 	os.WriteFile(filepath.Join(dir, "server.properties"), []byte("server-port=25565\nmotd=Archived\nunknown=keep\n"), 0600)
-	r := sdk.RestoreContext{ServerContext: sdk.ServerContext{Directory: dir, Status: "STOPPED", Version: "1.21.1", Loader: "vanilla", Port: 25570, Configuration: map[string]any{"port": float64(25565), "ram": float64(3072), "javaVersion": float64(21), "buildVersion": "archived-build"}}, TargetConfiguration: map[string]any{"port": float64(25571), "ram": float64(8192)}}
+	r := sdk.RestoreContext{Directory: dir, Status: "STOPPED", Version: "1.21.1", Loader: "vanilla", Port: 25570, Configuration: map[string]any{"port": float64(25565), "ram": float64(3072), "javaVersion": float64(21), "buildVersion": "archived-build"}, TargetConfiguration: map[string]any{"port": float64(25571), "ram": float64(8192)}}
 	b, _ := json.Marshal(r)
 	v, e := Handle(context.Background(), "restore.prepare", b)
 	if e != nil {
@@ -536,7 +536,7 @@ func TestRestorePrepareKeepsArchivedRuntimeAndTargetPort(t *testing.T) {
 	}
 }
 func TestRestorePrepareRejectsIncompleteJavaRuntime(t *testing.T) {
-	r := sdk.RestoreContext{ServerContext: sdk.ServerContext{Directory: t.TempDir(), Status: "STOPPED", Version: "1.21.1", Port: 25565}}
+	r := sdk.RestoreContext{Directory: t.TempDir(), Status: "STOPPED", Version: "1.21.1", Port: 25565}
 	b, _ := json.Marshal(r)
 	if _, e := Handle(context.Background(), "restore.prepare", b); e == nil {
 		t.Fatal("missing archived runtime accepted")

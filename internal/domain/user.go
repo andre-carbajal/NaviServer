@@ -1,5 +1,9 @@
 package domain
 
+import "slices"
+
+import "slices"
+
 import "time"
 
 const (
@@ -138,12 +142,7 @@ func (p *Permission) Normalize() {
 }
 
 func (p *Permission) hasInSlice(perm string) bool {
-	for _, item := range p.Permissions {
-		if item == perm {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(p.Permissions, perm)
 }
 
 func (p *Permission) Has(perm string) bool {
@@ -155,10 +154,8 @@ func (p *Permission) Has(perm string) bool {
 	}
 	if p.CanViewConsole || p.CanControlPower {
 		derived := LegacyToGranularPermissions(p.CanViewConsole, p.CanControlPower)
-		for _, item := range derived {
-			if item == perm {
-				return true
-			}
+		if slices.Contains(derived, perm) {
+			return true
 		}
 	}
 	return false

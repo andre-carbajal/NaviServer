@@ -354,9 +354,8 @@ func TestPluginSupervisorConcurrentStartsOnlyLaunchOnce(t *testing.T) {
 	gate := make(chan struct{})
 	results := make(chan error, 8)
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() { defer wg.Done(); <-gate; results <- s.StartServer("one") }()
+	for range 8 {
+		wg.Go(func() { <-gate; results <- s.StartServer("one") })
 	}
 	close(gate)
 	wg.Wait()

@@ -131,7 +131,7 @@ func HostPlatform() sdk.Platform {
 }
 
 func distributionID(raw []byte) string {
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		if value, ok := strings.CutPrefix(line, "ID="); ok {
 			return strings.Trim(value, "\"'")
 		}
@@ -388,7 +388,7 @@ func safeRelativePath(value string) bool {
 	if value == "" || strings.ContainsAny(value, "\\:\x00") || path.IsAbs(value) || path.Clean(value) != value {
 		return false
 	}
-	for _, part := range strings.Split(value, "/") {
+	for part := range strings.SplitSeq(value, "/") {
 		if part == "" || part == "." || part == ".." || windowsUnsafePathPart(part) {
 			return false
 		}

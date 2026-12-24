@@ -107,7 +107,7 @@ func restoreEULAFile(m *Manager, serverID string, previous []byte, readErr error
 
 func javaEULAValue(content []byte) bool {
 	accepted := false
-	for _, line := range strings.Split(string(content), "\n") {
+	for line := range strings.SplitSeq(string(content), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -24,37 +25,28 @@ func (s BackupSelection) Contains(name string) bool {
 		if pattern == "**" || pattern == "." {
 			return true
 		}
-		if strings.HasSuffix(pattern, "/**") {
-			prefix := strings.TrimSuffix(pattern, "/**")
+		if before, ok := strings.CutSuffix(pattern, "/**"); ok {
+			prefix := before
 			return name == prefix || strings.HasPrefix(name, prefix+"/")
 		}
 		ok, _ := path.Match(pattern, name)
 		return ok || name == pattern || strings.HasPrefix(name, strings.TrimSuffix(pattern, "/")+"/")
 	}
-	for _, pattern := range s.Excludes {
-		if match(pattern) {
-			return false
-		}
+	if slices.ContainsFunc(s.Excludes, match) {
+		return false
 	}
 	if len(s.Includes) == 0 {
 		return true
 	}
-	for _, pattern := range s.Includes {
-		if match(pattern) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(s.Includes, match)
 }
 func ValidateSelection(selection BackupSelection) error {
 	for _, pattern := range append(append([]string{}, selection.Includes...), selection.Excludes...) {
 		if pattern == "" || path.IsAbs(pattern) || strings.ContainsAny(pattern, "\\:") {
 			return fmt.Errorf("backup patterns must be relative")
 		}
-		for _, part := range strings.Split(pattern, "/") {
-			if part == ".." {
-				return fmt.Errorf("backup traversal is forbidden")
-			}
+		if slices.Contains(strings.Split(pattern, "/"), "..") {
+			return fmt.Errorf("backup traversal is forbidden")
 		}
 		if _, err := path.Match(pattern, "test"); err != nil {
 			return err

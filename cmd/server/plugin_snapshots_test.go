@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"naviserver/internal/domain"
 	"naviserver/internal/plugins"
 	"naviserver/internal/runner"
@@ -13,6 +12,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 )
 
 func snapshotFixture(t *testing.T) (string, *runner.Supervisor, *storage.GormStore) {

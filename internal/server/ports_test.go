@@ -42,15 +42,13 @@ func TestPortAllocatorSerializesConcurrentLeases(t *testing.T) {
 	start := make(chan struct{})
 	results := make(chan result, 2)
 	var wait sync.WaitGroup
-	for i := 0; i < 2; i++ {
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
+	for range 2 {
+		wait.Go(func() {
 			<-start
 			configuration, _, _, release, err := allocator.Prepare(typ, map[string]any{}, nil, "")
 			port, _ := configuration["port"].(int)
 			results <- result{port: port, release: release, err: err}
-		}()
+		})
 	}
 	close(start)
 	wait.Wait()

@@ -106,7 +106,7 @@ func validImageRepository(image string) bool {
 	if !imageRepository.MatchString(image) || strings.Contains(image, "..") {
 		return false
 	}
-	registry := strings.SplitN(image, "/", 2)[0]
+	registry, _, _ := strings.Cut(image, "/")
 	if index := strings.LastIndexByte(registry, ':'); index >= 0 {
 		port, err := strconv.Atoi(registry[index+1:])
 		if err != nil || port < 1 || port > 65535 {

@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	adapter "naviserver/internal/gameplugins/bedrock"
 	"naviserver/internal/gameplugins/iconassets"
 	"os"
 	"path/filepath"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 )
 
 func main() {

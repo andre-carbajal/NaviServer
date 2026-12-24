@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -56,7 +57,7 @@ func (l *ForgeLoader) GetSupportedVersions(options LoaderOptions) ([]string, err
 	versionsByMC := make(map[string]struct{})
 	for promotion := range response.Promos {
 		for _, suffix := range []string{"-latest", "-recommended"} {
-			if version := strings.TrimSuffix(promotion, suffix); version != promotion {
+			if version, ok := strings.CutSuffix(promotion, suffix); ok {
 				versionsByMC[version] = struct{}{}
 			}
 		}
@@ -134,13 +135,7 @@ func (l *ForgeLoader) Load(options LoaderOptions, destDir string, progressChan c
 		return "", fmt.Errorf("error getting Forge versions: %w", err)
 	}
 
-	versionExists := false
-	for _, v := range supportedVersions {
-		if v == versionID {
-			versionExists = true
-			break
-		}
-	}
+	versionExists := slices.Contains(supportedVersions, versionID)
 
 	if !versionExists {
 		return "", fmt.Errorf("version %s not found in Forge", versionID)

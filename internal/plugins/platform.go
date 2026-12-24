@@ -37,7 +37,7 @@ func ValidateHostPlatform(manifest sdk.Manifest) error {
 	if runtime.GOOS == "linux" {
 		raw, err := os.ReadFile("/etc/os-release")
 		if err == nil {
-			for _, line := range strings.Split(string(raw), "\n") {
+			for line := range strings.SplitSeq(string(raw), "\n") {
 				parts := strings.SplitN(line, "=", 2)
 				if len(parts) != 2 {
 					continue

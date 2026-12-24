@@ -73,7 +73,7 @@ func generateHOTP(key []byte, counter uint64) string {
 		uint32(sum[offset+3])
 
 	mod := uint32(1)
-	for i := 0; i < TOTPDigits; i++ {
+	for range TOTPDigits {
 		mod *= 10
 	}
 	return fmt.Sprintf("%0*d", TOTPDigits, codeInt%mod)
@@ -103,7 +103,7 @@ func ValidateTOTPCode(secret, code string, t time.Time) bool {
 func GenerateRecoveryCodes(count int) ([]string, []string, error) {
 	plain := make([]string, 0, count)
 	hashes := make([]string, 0, count)
-	for i := 0; i < count; i++ {
+	for range count {
 		buf := make([]byte, 4)
 		if _, err := rand.Read(buf); err != nil {
 			return nil, nil, err

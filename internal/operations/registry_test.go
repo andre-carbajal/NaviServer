@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -154,8 +155,8 @@ func TestProgressAndCancellationStayScopedAcrossConcurrentProvisionAndUpdateJobs
 			t.Fatal("concurrent operations did not all start")
 		}
 	}
-	for i := len(operations) - 1; i >= 0; i-- {
-		op := operations[i]
+	for _, op := range slices.Backward(operations) {
+
 		if !ids[op.job.ID] {
 			t.Fatalf("provider was not given operation ID %q", op.job.ID)
 		}
@@ -403,9 +404,7 @@ func TestConcurrentIdempotentRequestsStartOnlyOneOperation(t *testing.T) {
 	results := make(chan *Job, requests)
 	errorsOut := make(chan error, requests)
 	for range requests {
-		group.Add(1)
-		go func() {
-			defer group.Done()
+		group.Go(func() {
 			<-gate
 			job, err := r.StartIdempotent("provision", "game-recipes", "owner", "same-request", "same-fingerprint", func(ctx context.Context, id string) (any, error) {
 				calls.Add(1)
@@ -415,7 +414,7 @@ func TestConcurrentIdempotentRequestsStartOnlyOneOperation(t *testing.T) {
 			})
 			results <- job
 			errorsOut <- err
-		}()
+		})
 	}
 	close(gate)
 	group.Wait()

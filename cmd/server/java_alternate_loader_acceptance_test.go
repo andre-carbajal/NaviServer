@@ -12,10 +12,11 @@ import (
 	"testing"
 	"time"
 
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
-	java "naviserver/internal/gameplugins/java"
+	"naviserver/internal/gameplugins/java"
 	"naviserver/internal/loader"
 	serverapi "naviserver/internal/server"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 )
 
 const javaAlternateLoaderAcceptanceOptIn = "owner-approved-loopback-loaders"
@@ -83,8 +84,7 @@ func TestJavaAlternateLoaderRuntimeAcceptance(t *testing.T) {
 			supervisor.RuntimesPath = runtimes
 			manager.RuntimesPath = runtimes
 
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
+			ctx := t.Context()
 			platform, err := configurePlugins(ctx, root, manager, supervisor, backups, store)
 			if err != nil {
 				t.Fatal(err)

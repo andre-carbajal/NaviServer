@@ -591,7 +591,7 @@ func TestRestorePreparePreservesTargetNetworkAndArchivedWorld(t *testing.T) {
 	dir := t.TempDir()
 	original := "server-port=19132\nserver-portv6=19133\ntransport=raknet\nlevel-name=Archived World\ndifficulty=hard\nunknown=keep\n"
 	os.WriteFile(filepath.Join(dir, "server.properties"), []byte(original), 0600)
-	r := sdk.RestoreContext{ServerContext: sdk.ServerContext{Directory: dir, Status: "STOPPED", Version: "1.26.52.3"}, TargetConfiguration: map[string]any{"transport": "nethernet", "server-port": float64(19142), "server-udp-ports": "19143", "server-ip": "127.0.0.1", "enable-lan-visibility": false}}
+	r := sdk.RestoreContext{Directory: dir, Status: "STOPPED", Version: "1.26.52.3", TargetConfiguration: map[string]any{"transport": "nethernet", "server-port": float64(19142), "server-udp-ports": "19143", "server-ip": "127.0.0.1", "enable-lan-visibility": false}}
 	b, _ := json.Marshal(r)
 	v, e := a.Handle(context.Background(), "restore.prepare", b)
 	if e != nil {

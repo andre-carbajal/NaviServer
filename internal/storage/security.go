@@ -22,12 +22,12 @@ type UserSession struct {
 }
 
 type UserAPIKey struct {
-	ID         string     `gorm:"primaryKey"`
-	UserID     string     `gorm:"index;not null"`
-	Name       string     `gorm:"not null"`
-	Prefix     string     `gorm:"not null"`
-	KeyHash    string     `gorm:"uniqueIndex;not null"`
-	Scopes     string     `gorm:"not null;default:'[]'"`
+	ID         string `gorm:"primaryKey"`
+	UserID     string `gorm:"index;not null"`
+	Name       string `gorm:"not null"`
+	Prefix     string `gorm:"not null"`
+	KeyHash    string `gorm:"uniqueIndex;not null"`
+	Scopes     string `gorm:"not null;default:'[]'"`
 	ExpiresAt  *time.Time
 	LastUsedAt *time.Time
 	CreatedAt  time.Time `gorm:"not null"`

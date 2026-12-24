@@ -74,12 +74,12 @@ func (d Document) BuildPlan(instanceDir string, values map[string]any) (sdk.Exec
 		endpoints = append(endpoints, sdk.Endpoint{Name: endpoint.Name, Protocol: endpoint.Protocol, Port: port})
 	}
 	return sdk.ExecutionPlan{
-		Executable: executable,
-		Args:       args,
-		Directory:  root,
-		Env:        environment,
-		Endpoints:  endpoints,
-		Stop:       sdk.StopPlan{Command: d.Execution.Stop.Command, TimeoutSeconds: d.Execution.Stop.TimeoutSeconds},
+		Executable:   executable,
+		Args:         args,
+		Directory:    root,
+		Env:          environment,
+		Endpoints:    endpoints,
+		Stop:         sdk.StopPlan{Command: d.Execution.Stop.Command, TimeoutSeconds: d.Execution.Stop.TimeoutSeconds},
 		ReadyPattern: d.Execution.Readiness.StdoutPattern,
 	}, d.Execution.Readiness.TimeoutSeconds, nil
 }

@@ -101,7 +101,7 @@ func (h *FSHandler) resolvePath(virtualPath string, allowMissingLeaf bool) (stri
 
 	// Walk raw segments to catch explicit attempts to escape above virtual root "/".
 	depth := 0
-	for _, seg := range strings.Split(normalized, "/") {
+	for seg := range strings.SplitSeq(normalized, "/") {
 		switch seg {
 		case "", ".":
 			continue

@@ -17,12 +17,13 @@ import (
 	"testing"
 	"time"
 
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
-	java "naviserver/internal/gameplugins/java"
+	"naviserver/internal/gameplugins/java"
 	"naviserver/internal/plugins"
 	"naviserver/internal/runner"
 	serverapi "naviserver/internal/server"
 	"naviserver/internal/storage"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 )
 
 const (
@@ -79,8 +80,7 @@ func TestJavaRuntimeAcceptance(t *testing.T) {
 	supervisor.RuntimesPath = runtimes
 	manager.RuntimesPath = runtimes
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	platform, err := configurePlugins(ctx, root, manager, supervisor, backups, store)
 	if err != nil {
 		t.Fatal(err)

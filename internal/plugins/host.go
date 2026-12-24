@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 )
@@ -136,10 +137,8 @@ func (h *Host) start(ctx context.Context) (*sdk.Client, error) {
 			return h.Contexts(), nil
 		default:
 			if h.CoreService != nil {
-				for _, allowed := range h.CoreMethods {
-					if method == allowed {
-						return h.CoreService(ctx, method, params)
-					}
+				if slices.Contains(h.CoreMethods, method) {
+					return h.CoreService(ctx, method, params)
 				}
 			}
 			return nil, &sdk.RPCError{Code: -32601, Message: "core service not available"}

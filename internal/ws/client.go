@@ -18,10 +18,10 @@ const (
 )
 
 var (
-	newline                  = []byte{'\n'}
-	consoleControlPrefix     = []byte("\x00NAVI_CONSOLE_CONTROL:")
-	commandRejectedControl   = []byte(`{"type":"command_rejected","message":"Console command not sent: no server process is accepting console input."}`)
-	commandForbiddenControl  = []byte(`{"type":"command_rejected","message":"Console command not sent: missing console.write permission."}`)
+	newline                 = []byte{'\n'}
+	consoleControlPrefix    = []byte("\x00NAVI_CONSOLE_CONTROL:")
+	commandRejectedControl  = []byte(`{"type":"command_rejected","message":"Console command not sent: no server process is accepting console input."}`)
+	commandForbiddenControl = []byte(`{"type":"command_rejected","message":"Console command not sent: missing console.write permission."}`)
 )
 
 type Client struct {
@@ -95,12 +95,12 @@ func (c *Client) writePump() {
 
 				for {
 					n := len(c.replay)
-					for i := 0; i < n; i++ {
+					for range n {
 						w.Write(newline)
 						w.Write(<-c.replay)
 					}
 					n2 := len(c.send)
-					for i := 0; i < n2; i++ {
+					for range n2 {
 						w.Write(newline)
 						w.Write(<-c.send)
 					}
@@ -131,7 +131,7 @@ func (c *Client) writePump() {
 			w.Write(message)
 
 			n := len(c.send)
-			for i := 0; i < n; i++ {
+			for range n {
 				w.Write(newline)
 				w.Write(<-c.send)
 			}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 const FabricAPIURL = "https://meta.fabricmc.net/v2/versions/"
@@ -71,13 +72,7 @@ func (l *FabricLoader) Load(options LoaderOptions, destDir string, progressChan 
 		return "", fmt.Errorf("error getting Fabric versions: %w", err)
 	}
 
-	versionExists := false
-	for _, v := range gameVersions {
-		if v == versionID {
-			versionExists = true
-			break
-		}
-	}
+	versionExists := slices.Contains(gameVersions, versionID)
 
 	if !versionExists {
 		return "", fmt.Errorf("version %s not found in Fabric", versionID)

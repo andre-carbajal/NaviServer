@@ -68,20 +68,28 @@ def dispatch(request, manifest, canceled):
             for percent in range(0, 101, 10):
                 if canceled.wait(0.05):
                     raise ValueError("operation canceled")
-                send({"jsonrpc": "2.0", "method": "progress", "params": {
-                    "operationId": params["operationId"], "percent": percent,
-                    "message": "fixture progress"}})
+                send({
+                    "jsonrpc": "2.0", "method": "progress", "params": {
+                        "operationId": params["operationId"], "percent": percent,
+                        "message": "fixture progress",
+},
+                })
         else:
             raise ValueError("unsupported method")
     except Exception as exc:
         error = {"code": -32000, "message": str(exc)}
     finally:
-        operation_id = (params or {}).get("operationId") if isinstance(params, dict) else None
+        operation_id = (
+            (params or {}).get("operationId") if isinstance(params, dict) else None
+        )
         with operation_lock:
             operations.pop(operation_id, None)
     if "id" in request:
-        response = {"jsonrpc": "2.0", "id": request["id"]}
-        response["error" if error else "result"] = error or result
+        response = {
+            "jsonrpc": "2.0",
+            "id": request["id"],
+            "error" if error else "result": error or result,
+        }
         send(response)
 
 
@@ -94,20 +102,29 @@ def main():
     try:
         while (request := read_message()) is not None:
             params = request.get("params") or {}
-            operation_id = params.get("operationId") if isinstance(params, dict) else None
+            operation_id = (
+                params.get("operationId") if isinstance(params, dict) else None
+            )
             with operation_lock:
                 if request["method"] == "cancel":
                     if operation_id in operations:
                         operations[operation_id].set()
                     continue
                 if operation_id and operation_id in operations:
-                    send({"jsonrpc": "2.0", "id": request.get("id"), "error": {
-                        "code": -32602, "message": "duplicate operation ID"}})
+                    send({
+                        "jsonrpc": "2.0", "id": request.get("id"), "error": {
+                            "code": -32602, "message": "duplicate operation ID",
+},
+                    })
                     continue
                 canceled = threading.Event()
                 if operation_id:
                     operations[operation_id] = canceled
-            threading.Thread(target=dispatch, args=(request, manifest, canceled), daemon=True).start()
+            threading.Thread(
+                target=dispatch,
+                args=(request, manifest, canceled),
+                daemon=True,
+            ).start()
     except Exception as exc:
         print(f"protocol error: {exc}", file=sys.stderr)
         return 1

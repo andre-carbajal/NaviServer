@@ -5,8 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"os"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 )
 
 func main() {

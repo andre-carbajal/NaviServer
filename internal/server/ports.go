@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"maps"
 	"net"
 	"strconv"
 	"strings"
@@ -283,9 +284,7 @@ func probeEndpoint(endpoint sdk.Endpoint) error {
 
 func cloneConfiguration(configuration map[string]any) map[string]any {
 	copy := make(map[string]any, len(configuration))
-	for key, value := range configuration {
-		copy[key] = value
-	}
+	maps.Copy(copy, configuration)
 	return copy
 }
 

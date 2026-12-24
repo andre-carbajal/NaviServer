@@ -19,6 +19,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -802,21 +803,16 @@ func schemaSecretStrings(schema sdk.Schema, value any) []string {
 func redactPluginSecrets(value any, secrets []string) any {
 	switch item := value.(type) {
 	case string:
-		for _, secret := range secrets {
-			if item == secret {
-				return "[REDACTED]"
-			}
+		if slices.Contains(secrets, item) {
+			return "[REDACTED]"
 		}
 		return item
 	case map[string]any:
 		redacted := make(map[string]any, len(item))
 		for key, nested := range item {
 			redactedKey := key
-			for _, secret := range secrets {
-				if redactedKey == secret {
-					redactedKey = "[REDACTED]"
-					break
-				}
+			if slices.Contains(secrets, redactedKey) {
+				redactedKey = "[REDACTED]"
 			}
 			redacted[redactedKey] = redactPluginSecrets(nested, secrets)
 		}
@@ -854,10 +850,8 @@ func reservedContext(raw json.RawMessage) bool {
 				}
 			}
 		case []any:
-			for _, nested := range item {
-				if walk(nested) {
-					return true
-				}
+			if slices.ContainsFunc(item, walk) {
+				return true
 			}
 		}
 		return false

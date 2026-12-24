@@ -18,7 +18,7 @@ func TestSupervisorStatsHistoryRingBuffer(t *testing.T) {
 
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	totalSamples := StatsHistoryCapacity + 30
-	for i := 0; i < totalSamples; i++ {
+	for i := range totalSamples {
 		sup.RecordStatsSample(serverID, domain.ServerStatsSample{
 			Timestamp:     base.Add(time.Duration(i) * time.Second),
 			CPUPercent:    float64(i),
@@ -57,11 +57,11 @@ func TestSupervisorStatsHistoryRingBuffer(t *testing.T) {
 func TestSupervisorStatsHistoryConcurrent(t *testing.T) {
 	sup := NewSupervisor(nil, nil, nil, t.TempDir())
 	var wg sync.WaitGroup
-	for g := 0; g < 8; g++ {
+	for g := range 8 {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
-			for i := 0; i < 50; i++ {
+			for i := range 50 {
 				sup.RecordStatsSample("srv-concurrent", domain.ServerStatsSample{
 					CPUPercent:  float64(id*100 + i),
 					MemoryBytes: uint64(i),

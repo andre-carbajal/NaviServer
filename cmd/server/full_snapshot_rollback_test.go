@@ -8,10 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
-	"gorm.io/gorm"
 	"naviserver/internal/domain"
 	"naviserver/internal/storage"
+
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
 )
 
 type rollbackLegacyServer struct {

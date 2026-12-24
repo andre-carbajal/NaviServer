@@ -19,8 +19,8 @@ func parseSemver(version string) []string {
 		return nil
 	}
 	metadata := ""
-	if i := strings.IndexByte(version, '+'); i >= 0 {
-		metadata = version[i+1:]
+	if _, after, ok := strings.Cut(version, "+"); ok {
+		metadata = after
 	}
 	if !validIdentifiers(parts[4], true) || !validIdentifiers(metadata, false) {
 		return nil
@@ -32,7 +32,7 @@ func validIdentifiers(section string, prerelease bool) bool {
 	if section == "" {
 		return true
 	}
-	for _, id := range strings.Split(section, ".") {
+	for id := range strings.SplitSeq(section, ".") {
 		if id == "" || prerelease && numericIdentifier(id) && len(id) > 1 && id[0] == '0' {
 			return false
 		}
@@ -115,7 +115,7 @@ func VersionMatches(version, constraint string) bool {
 	if parseSemver(version) == nil || ValidateVersionConstraint(constraint) != nil {
 		return false
 	}
-	for _, alt := range strings.Split(constraint, "||") {
+	for alt := range strings.SplitSeq(constraint, "||") {
 		valid := true
 		fields := strings.Fields(strings.TrimSpace(alt))
 		if len(fields) == 0 {
@@ -164,7 +164,7 @@ func ValidateVersionConstraint(constraint string) error {
 	if len(constraint) == 0 || len(constraint) > 256 {
 		return fmt.Errorf("invalid version constraint")
 	}
-	for _, alternative := range strings.Split(constraint, "||") {
+	for alternative := range strings.SplitSeq(constraint, "||") {
 		fields := strings.Fields(strings.TrimSpace(alternative))
 		if len(fields) == 0 || len(fields) > 16 {
 			return fmt.Errorf("invalid version constraint")
@@ -175,8 +175,8 @@ func ValidateVersionConstraint(constraint string) error {
 			}
 			target := term
 			for _, prefix := range []string{">=", "<=", ">", "<", "="} {
-				if strings.HasPrefix(term, prefix) {
-					target = strings.TrimPrefix(term, prefix)
+				if after, ok := strings.CutPrefix(term, prefix); ok {
+					target = after
 					break
 				}
 			}
@@ -326,7 +326,7 @@ func ValidateManifest(m Manifest) error {
 			if !safeRelativePath(resource) || resource == m.EntryPoint || resource == "manifest.json" {
 				return fmt.Errorf("invalid/private UI resource")
 			}
-			for _, part := range strings.Split(resource, "/") {
+			for part := range strings.SplitSeq(resource, "/") {
 				if strings.HasPrefix(part, ".") {
 					return fmt.Errorf("private UI resource forbidden")
 				}
@@ -411,7 +411,7 @@ func ValidatePortAllocations(t ServerType) error {
 		}
 		allocations := allocationsByConfigKey[key]
 		for i := range allocations {
-			for j := 0; j < i; j++ {
+			for j := range i {
 				if !portAllocationConditionsDisjoint(allocations[i].When, allocations[j].When) {
 					return fmt.Errorf("port allocation config key %q is mapped by simultaneously active endpoints", key)
 				}
@@ -466,7 +466,7 @@ func safeIconPath(p string) bool {
 	if p == "" || p == "." || path.IsAbs(p) || strings.ContainsAny(p, "\\:") || path.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") || !strings.HasSuffix(p, ".png") || p == "manifest.json" {
 		return false
 	}
-	for _, part := range strings.Split(p, "/") {
+	for part := range strings.SplitSeq(p, "/") {
 		if strings.HasPrefix(part, ".") {
 			return false
 		}

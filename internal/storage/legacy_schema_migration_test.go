@@ -89,7 +89,7 @@ func TestLegacyDatabaseMigrationTwicePreservesWorldAndAssociations(t *testing.T)
 		t.Fatal(err)
 	}
 
-	for pass := 0; pass < 2; pass++ {
+	for pass := range 2 {
 		store, err := NewGormStore(database)
 		if err != nil {
 			t.Fatal(err)

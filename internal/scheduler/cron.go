@@ -8,13 +8,13 @@ import (
 )
 
 type CronSpec struct {
-	minutes       uint64
-	hours         uint32
-	daysOfMonth   uint32
-	months        uint16
-	daysOfWeek    uint8
-	domWildcard   bool
-	dowWildcard   bool
+	minutes     uint64
+	hours       uint32
+	daysOfMonth uint32
+	months      uint16
+	daysOfWeek  uint8
+	domWildcard bool
+	dowWildcard bool
 }
 
 // ParseCron parses a standard 5-field cron expression (minute hour dom month dow)
@@ -81,8 +81,8 @@ func parseField(field string, minVal, maxVal int, allowSevenAsZero bool) (uint64
 	}
 
 	var bits uint64
-	parts := strings.Split(field, ",")
-	for _, part := range parts {
+	parts := strings.SplitSeq(field, ",")
+	for part := range parts {
 		if part == "" {
 			return 0, false, fmt.Errorf("empty list element in %q", field)
 		}

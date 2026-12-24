@@ -89,7 +89,7 @@ func TestApplyBackupLimitPrunesOldestBackups(t *testing.T) {
 		time.Now().Add(-1 * time.Hour),
 	}
 
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		name := "backup-" + time.Date(2026, 1, i+1, 1, 0, 0, 0, time.UTC).Format("20060102150405") + ".zip"
 		if err := os.WriteFile(filepath.Join(backupsPath, name), []byte("test"), 0o644); err != nil {
 			t.Fatalf("failed writing backup file: %v", err)

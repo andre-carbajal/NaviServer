@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -166,7 +167,7 @@ func (m *Manager) ServerTypes() ([]TypeRegistration, error) {
 			item := revision.ServerType()
 			provider := m.resolveRecipeProvider(revision)
 			item.Capabilities = recipeCapabilities(revision.Document.Capabilities, provider)
-			registration := TypeRegistration{PluginID: gamerecipes.ProviderID, TypeID: item.ID, Name: item.Name, Configuration: item.Configuration, Capabilities: item.Capabilities, PortAllocations: item.PortAllocations, Recipe: ptrRecipeRef(revision.Ref())}
+			registration := TypeRegistration{PluginID: gamerecipes.ProviderID, TypeID: item.ID, Name: item.Name, Configuration: item.Configuration, Capabilities: item.Capabilities, PortAllocations: item.PortAllocations, Recipe: new(revision.Ref())}
 			if provider != nil {
 				registration.ProviderID = provider.Record.Manifest.ID
 			}
@@ -265,11 +266,8 @@ func recipeCapabilities(allowed sdk.Capabilities, provider *RecipeProvider) sdk.
 	allowed.Addons = allowed.Addons && offered.Addons
 	metrics := make([]sdk.MetricDescriptor, 0, len(allowed.Metrics))
 	for _, metric := range allowed.Metrics {
-		for _, candidate := range offered.Metrics {
-			if candidate == metric {
-				metrics = append(metrics, metric)
-				break
-			}
+		if slices.Contains(offered.Metrics, metric) {
+			metrics = append(metrics, metric)
 		}
 	}
 	allowed.Metrics = metrics
@@ -347,11 +345,12 @@ func (m *Manager) ResolveType(pluginID, typeID string, ref *gamerecipes.Ref) (sd
 	return sdk.ServerType{}, errors.New("server type not found")
 }
 
-func ptrRecipeRef(ref gamerecipes.Ref) *gamerecipes.Ref { return &ref }
+//go:fix inline
+func ptrRecipeRef(ref gamerecipes.Ref) *gamerecipes.Ref { return new(ref) }
 
 func compareRecipeVersions(a, b string) int {
 	left, right := strings.Split(a, "."), strings.Split(b, ".")
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if cmp := compareNumericVersion(left[i], right[i]); cmp != 0 {
 			return cmp
 		}

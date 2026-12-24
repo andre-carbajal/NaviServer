@@ -136,12 +136,10 @@ func onReady() {
 	startService := func() {
 		serviceCtx, serviceCancel := context.WithCancel(context.Background())
 		cancel = serviceCancel
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer serviceCancel()
 			startDaemonService(serviceCtx)
-		}()
+		})
 		mStatus.SetTitle("Status: Running")
 	}
 

@@ -316,7 +316,7 @@ func TestCanceledBackupArchivePreservesPreviousBackupAndWorld(t *testing.T) {
 		t.Fatal(err)
 	}
 	gameDir := filepath.Join(m.ServersPath, s.FolderName)
-	for i := 0; i < 100; i++ {
+	for i := range 100 {
 		name := filepath.Join(gameDir, fmt.Sprintf("region-%03d.dat", i))
 		if err := os.WriteFile(name, []byte(strings.Repeat("x", 4096)), 0600); err != nil {
 			t.Fatal(err)

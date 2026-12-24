@@ -63,7 +63,7 @@ func TestJavaMigrationRepeatedPreservesDataAndAssociations(t *testing.T) {
 	if config["loader"] != "fabric" || config["javaVersion"] != float64(21) || config["customArgs"] != original.CustomArgs || config["port"] != float64(original.Port) {
 		t.Fatalf("migration lost settings: %v", config)
 	}
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if err = store.MigrateJavaAssociations(); err != nil {
 			t.Fatal(err)
 		}
@@ -121,7 +121,7 @@ func TestJavaAssociationMigrationRollsBackInterruptedBatchAndCanResume(t *testin
 	if err = store.db.Exec("DROP TRIGGER " + trigger).Error; err != nil {
 		t.Fatal(err)
 	}
-	for pass := 0; pass < 2; pass++ {
+	for pass := range 2 {
 		if err = store.MigrateJavaAssociations(); err != nil {
 			t.Fatalf("resume/repeat migration pass %d: %v", pass+1, err)
 		}

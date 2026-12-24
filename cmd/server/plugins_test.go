@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"naviserver/internal/backup"
 	"naviserver/internal/domain"
-	bedrock "naviserver/internal/gameplugins/bedrock"
+	"naviserver/internal/gameplugins/bedrock"
 	"naviserver/internal/gameplugins/iconassets"
-	java "naviserver/internal/gameplugins/java"
+	"naviserver/internal/gameplugins/java"
 	"naviserver/internal/plugins"
 	"naviserver/internal/runner"
 	"naviserver/internal/server"
@@ -136,8 +136,7 @@ func TestPluginStartupDefaultPackageHandshakeAndRemovalPersistence(t *testing.T)
 		t.Fatal(err)
 	}
 	cancel()
-	nextCtx, cancelNext := context.WithCancel(context.Background())
-	defer cancelNext()
+	nextCtx := t.Context()
 	restarted, err := configurePlugins(nextCtx, root, manager, supervisor, backups, store)
 	if err != nil {
 		t.Fatal(err)
@@ -259,8 +258,7 @@ func TestPluginStartupMissingPackageBlocksMigratedStartWithoutJavaFallback(t *te
 	if err = os.WriteFile(filepath.Join(manager.ServersPath, record.FolderName, "world.dat"), []byte("keep"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	platform, err := configurePlugins(ctx, root, manager, supervisor, backups, store)
 	if err != nil {
 		t.Fatal(err)

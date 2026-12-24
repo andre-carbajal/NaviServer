@@ -10,9 +10,10 @@ import (
 	"testing"
 	"time"
 
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
-	bedrock "naviserver/internal/gameplugins/bedrock"
+	"naviserver/internal/gameplugins/bedrock"
 	"naviserver/internal/plugins"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 )
 
 // This stays provider-free: it verifies the packaged adapter's real process

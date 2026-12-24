@@ -119,12 +119,12 @@ func activationFixture(t *testing.T) (*Manager, string, map[string][]byte) {
 			_ = json.NewEncoder(w).Encode(release{Tag: version, Prerelease: strings.Contains(version, "-"), Assets: []releaseAsset{{Name: name, URL: address + "/package/" + version}, {Name: name + ".sha256", URL: address + "/checksum/" + version}}})
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/package/") {
-			_, _ = w.Write(packages[strings.TrimPrefix(r.URL.Path, "/package/")])
+		if after, ok := strings.CutPrefix(r.URL.Path, "/package/"); ok {
+			_, _ = w.Write(packages[after])
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/checksum/") {
-			digest := sha256.Sum256(packages[strings.TrimPrefix(r.URL.Path, "/checksum/")])
+		if after, ok := strings.CutPrefix(r.URL.Path, "/checksum/"); ok {
+			digest := sha256.Sum256(packages[after])
 			_, _ = w.Write([]byte(hex.EncodeToString(digest[:])))
 			return
 		}
