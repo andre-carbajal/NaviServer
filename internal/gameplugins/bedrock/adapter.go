@@ -78,7 +78,10 @@ func Manifest() sdk.Manifest {
 		Icon:       "assets/" + iconassets.Bedrock,
 		UI:         []sdk.UIContribution{{ID: "create-bedrock", Title: "Minecraft Bedrock", Scope: "create", TypeID: ID, Path: "create.html", Operations: []string{"create.options"}}},
 		Operations: []sdk.OperationDescriptor{{Method: "create.options", Scope: "create", Permission: "admin"}},
-		Platforms:  []sdk.Platform{{OS: "linux", Arch: "amd64", Distribution: "ubuntu", MinVersion: "22.04"}},
+		Platforms: []sdk.Platform{
+			{OS: "linux", Arch: "amd64", Distribution: "ubuntu", MinVersion: "22.04"},
+			{OS: "windows", Arch: "amd64"},
+		},
 		Types: []sdk.ServerType{{
 			ID: ID, Name: "Minecraft Bedrock", Capabilities: sdk.Capabilities{Console: true, Files: true, Backups: true},
 			// NetherNet opens one UDP gameplay port per player slot; this

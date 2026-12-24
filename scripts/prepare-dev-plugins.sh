@@ -6,8 +6,8 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 for game in java bedrock; do
   id="minecraft-$game"
-  if [[ "$game" == bedrock && ( "$(go env GOOS)" != linux || "$(go env GOARCH)" != amd64 ) ]]; then
-    printf 'Skipped Bedrock adapter: current build host is not linux/amd64.\n'
+  if [[ "$game" == bedrock && ( ( "$(go env GOOS)" != linux && "$(go env GOOS)" != windows ) || "$(go env GOARCH)" != amd64 ) ]]; then
+    printf 'Skipped Bedrock adapter: current build host is not linux/amd64 or windows/amd64.\n'
     continue
   fi
   entry="$id"

@@ -186,10 +186,13 @@ func TestLANBindingsAndOmittedCapabilities(t *testing.T) {
 	}
 }
 func TestManifestDeclaresOnlyVerifiedProviderHost(t *testing.T) {
-	want := sdk.Platform{OS: "linux", Arch: "amd64", Distribution: "ubuntu", MinVersion: "22.04"}
+	want := []sdk.Platform{
+		{OS: "linux", Arch: "amd64", Distribution: "ubuntu", MinVersion: "22.04"},
+		{OS: "windows", Arch: "amd64"},
+	}
 	platforms := Manifest().Platforms
-	if len(platforms) != 1 || platforms[0] != want {
-		t.Fatalf("unverified Bedrock hosts must not be advertised: %+v", platforms)
+	if len(platforms) != len(want) || platforms[0] != want[0] || platforms[1] != want[1] {
+		t.Fatalf("unexpected Bedrock platforms: %+v", platforms)
 	}
 	if Manifest().Icon != "assets/minecraft-bedrock.png" {
 		t.Fatalf("Bedrock icon metadata missing: %+v", Manifest())

@@ -34,6 +34,16 @@ call dist\plugins\minecraft-java\minecraft-java.exe --write-ui dist\plugins\mine
 call dist\plugins\minecraft-java\minecraft-java.exe --write-assets dist\plugins\minecraft-java
 call dist\plugins\minecraft-java\minecraft-java.exe --manifest > dist\plugins\minecraft-java\manifest.json
 
+for /f "delims=" %%i in ('go env GOARCH') do set TARGET_ARCH=%%i
+if "%TARGET_ARCH%"=="amd64" (
+    echo "Building default Bedrock plugin (Windows amd64)..."
+    mkdir dist\plugins\minecraft-bedrock
+    call go build -ldflags "%LDFLAGS%" -v -o dist\plugins\minecraft-bedrock\minecraft-bedrock.exe .\cmd\plugins\minecraft-bedrock
+    call dist\plugins\minecraft-bedrock\minecraft-bedrock.exe --write-ui dist\plugins\minecraft-bedrock
+    call dist\plugins\minecraft-bedrock\minecraft-bedrock.exe --write-assets dist\plugins\minecraft-bedrock
+    call dist\plugins\minecraft-bedrock\minecraft-bedrock.exe --manifest > dist\plugins\minecraft-bedrock\manifest.json
+)
+
 echo "Building CLI..."
 call go build -ldflags "%LDFLAGS%" -v -o dist\naviserver-cli.exe .\cmd\cli
 
