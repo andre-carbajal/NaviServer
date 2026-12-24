@@ -107,7 +107,10 @@ const ShareModal: React.FC<ShareModalProps> = ({
 
             <div className="tw:flex tw:items-center tw:gap-2 tw:shrink-0">
               {loading && (
-                <Loader2 className="tw:animate-spin tw:text-primary" size={16} />
+                <Loader2
+                  className="tw:animate-spin tw:text-primary"
+                  size={16}
+                />
               )}
               {token ? (
                 <Button

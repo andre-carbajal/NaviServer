@@ -370,8 +370,8 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
             </div>
             <div className="tw:min-w-0 tw:text-sm tw:leading-relaxed">
               <p className="tw:m-0 tw:font-medium tw:text-text-main">
-                Delete{' '}
-                <strong>{filePendingDelete?.name || 'this item'}</strong>?
+                Delete <strong>{filePendingDelete?.name || 'this item'}</strong>
+                ?
               </p>
               <p className="tw:m-0 tw:mt-1 tw:text-xs tw:text-[var(--badge-red-text)]">
                 This action cannot be undone.

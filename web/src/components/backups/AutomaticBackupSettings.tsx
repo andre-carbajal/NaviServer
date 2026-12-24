@@ -61,7 +61,8 @@ const AutomaticBackupSettings: React.FC<AutomaticBackupSettingsProps> = ({
           </h2>
           {canConfigure && servers.length > 0 && (
             <span className="tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-medium tw:text-text-muted">
-              {enabledCount}/{servers.length} {t('common.enabled').toLowerCase()}
+              {enabledCount}/{servers.length}{' '}
+              {t('common.enabled').toLowerCase()}
             </span>
           )}
         </div>

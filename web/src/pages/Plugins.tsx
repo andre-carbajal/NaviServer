@@ -355,7 +355,9 @@ function PluginCard({
             <Button
               disabled={busy || !record.source}
               onClick={() =>
-                void action(() => pluginsApi.update(record.manifest.id, version))
+                void action(() =>
+                  pluginsApi.update(record.manifest.id, version),
+                )
               }
             >
               <RefreshCw size={15} />

@@ -1786,357 +1786,361 @@ const ServerDetail: React.FC = () => {
                 <div className="tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-card">
                   <div className="tw:grid tw:grid-cols-1 tw:divide-y tw:divide-border tw:xl:grid-cols-2 tw:xl:divide-x tw:xl:divide-y-0">
                     <div className="tw:flex tw:flex-col tw:gap-4 tw:p-5">
-                    <div className="tw:flex tw:items-center tw:gap-3">
-                      <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
-                        <Gamepad2 size={18} />
+                      <div className="tw:flex tw:items-center tw:gap-3">
+                        <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
+                          <Gamepad2 size={18} />
+                        </div>
+                        <div>
+                          <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
+                            Gameplay
+                          </h3>
+                          <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+                            General gameplay settings
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
-                          Gameplay
-                        </h3>
-                        <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-                          General gameplay settings
-                        </p>
+
+                      <div className="tw:grid tw:grid-cols-1 tw:gap-3.5 tw:sm:grid-cols-2">
+                        <label className="tw:flex tw:flex-col tw:gap-1.5 tw:sm:col-span-2">
+                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
+                            Server Name
+                            <span title="Display name used across NaviServer.">
+                              <CircleHelp size={13} />
+                            </span>
+                          </span>
+                          <input
+                            className={SETTINGS_INPUT_CLASS}
+                            value={settingsDraft.name}
+                            onChange={(e) =>
+                              updateSettingsField('name', e.target.value)
+                            }
+                            disabled={!canApplySettings}
+                            maxLength={64}
+                          />
+                        </label>
+
+                        <label className="tw:flex tw:flex-col tw:gap-1.5">
+                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
+                            Game Mode
+                            <span title="Default game mode for new players.">
+                              <CircleHelp size={13} />
+                            </span>
+                          </span>
+                          <select
+                            className={SETTINGS_INPUT_CLASS}
+                            value={settingsDraft.gamemode}
+                            onChange={(e) =>
+                              updateSettingsField(
+                                'gamemode',
+                                e.target.value as ServerSettings['gamemode'],
+                              )
+                            }
+                            disabled={!canApplySettings}
+                          >
+                            <option value="survival">Survival</option>
+                            <option value="creative">Creative</option>
+                            <option value="adventure">Adventure</option>
+                            <option value="spectator">Spectator</option>
+                          </select>
+                        </label>
+
+                        <label className="tw:flex tw:flex-col tw:gap-1.5">
+                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
+                            Difficulty
+                            <span title="World difficulty level.">
+                              <CircleHelp size={13} />
+                            </span>
+                          </span>
+                          <select
+                            className={SETTINGS_INPUT_CLASS}
+                            value={settingsDraft.difficulty}
+                            onChange={(e) =>
+                              updateSettingsField(
+                                'difficulty',
+                                e.target.value as ServerSettings['difficulty'],
+                              )
+                            }
+                            disabled={!canApplySettings}
+                          >
+                            <option value="peaceful">Peaceful</option>
+                            <option value="easy">Easy</option>
+                            <option value="normal">Normal</option>
+                            <option value="hard">Hard</option>
+                          </select>
+                        </label>
+
+                        <label className="tw:flex tw:flex-col tw:gap-1.5 tw:sm:col-span-2">
+                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
+                            Server Message (MOTD)
+                            <span title="Server list message players see.">
+                              <CircleHelp size={13} />
+                            </span>
+                          </span>
+                          <input
+                            className={SETTINGS_INPUT_CLASS}
+                            value={settingsDraft.motd}
+                            onChange={(e) =>
+                              updateSettingsField('motd', e.target.value)
+                            }
+                            disabled={!canApplySettings}
+                          />
+                        </label>
+
+                        <label className="tw:flex tw:flex-col tw:gap-1.5 tw:sm:col-span-2">
+                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
+                            Spawn Protection
+                            <span title="Spawn protection radius in blocks. Set 0 to disable.">
+                              <CircleHelp size={13} />
+                            </span>
+                          </span>
+                          <input
+                            className={`${SETTINGS_INPUT_CLASS} tw:sm:max-w-[180px]`}
+                            type="number"
+                            min={0}
+                            value={settingsDraft.spawnProtection ?? 16}
+                            onChange={(e) =>
+                              updateSettingsField(
+                                'spawnProtection',
+                                Math.max(0, Number(e.target.value)),
+                              )
+                            }
+                            disabled={!canApplySettings}
+                          />
+                        </label>
+
+                        <div className="tw:grid tw:grid-cols-1 tw:gap-2 tw:pt-1 tw:sm:col-span-2 tw:sm:grid-cols-2">
+                          <label className={SETTINGS_TOGGLE_CLASS}>
+                            <input
+                              type="checkbox"
+                              checked={settingsDraft.onlineMode}
+                              onChange={(e) =>
+                                updateSettingsField(
+                                  'onlineMode',
+                                  e.target.checked,
+                                )
+                              }
+                              disabled={!canApplySettings}
+                            />
+                            <span title="Verify player accounts with Mojang/Microsoft authentication.">
+                              Online Mode
+                            </span>
+                          </label>
+
+                          <label className={SETTINGS_TOGGLE_CLASS}>
+                            <input
+                              type="checkbox"
+                              checked={settingsDraft.pvp}
+                              onChange={(e) =>
+                                updateSettingsField('pvp', e.target.checked)
+                              }
+                              disabled={!canApplySettings}
+                            />
+                            <span>Enable PvP</span>
+                          </label>
+
+                          <label className={SETTINGS_TOGGLE_CLASS}>
+                            <input
+                              type="checkbox"
+                              checked={settingsDraft.allowFlight}
+                              onChange={(e) =>
+                                updateSettingsField(
+                                  'allowFlight',
+                                  e.target.checked,
+                                )
+                              }
+                              disabled={!canApplySettings}
+                            />
+                            <span>Allow Flying</span>
+                          </label>
+
+                          <label className={SETTINGS_TOGGLE_CLASS}>
+                            <input
+                              type="checkbox"
+                              checked={settingsDraft.enableCommandBlock}
+                              onChange={(e) =>
+                                updateSettingsField(
+                                  'enableCommandBlock',
+                                  e.target.checked,
+                                )
+                              }
+                              disabled={!canApplySettings}
+                            />
+                            <span>Enable Command Blocks</span>
+                          </label>
+
+                          <label className={SETTINGS_TOGGLE_CLASS}>
+                            <input
+                              type="checkbox"
+                              checked={settingsDraft.hardcore}
+                              onChange={(e) =>
+                                updateSettingsField(
+                                  'hardcore',
+                                  e.target.checked,
+                                )
+                              }
+                              disabled={!canApplySettings}
+                            />
+                            <span>Hardcore Mode</span>
+                          </label>
+                        </div>
                       </div>
                     </div>
-
-                    <div className="tw:grid tw:grid-cols-1 tw:gap-3.5 tw:sm:grid-cols-2">
-                      <label className="tw:flex tw:flex-col tw:gap-1.5 tw:sm:col-span-2">
-                        <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                          Server Name
-                          <span title="Display name used across NaviServer.">
-                            <CircleHelp size={13} />
-                          </span>
-                        </span>
-                        <input
-                          className={SETTINGS_INPUT_CLASS}
-                          value={settingsDraft.name}
-                          onChange={(e) =>
-                            updateSettingsField('name', e.target.value)
-                          }
-                          disabled={!canApplySettings}
-                          maxLength={64}
-                        />
-                      </label>
-
-                      <label className="tw:flex tw:flex-col tw:gap-1.5">
-                        <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                          Game Mode
-                          <span title="Default game mode for new players.">
-                            <CircleHelp size={13} />
-                          </span>
-                        </span>
-                        <select
-                          className={SETTINGS_INPUT_CLASS}
-                          value={settingsDraft.gamemode}
-                          onChange={(e) =>
-                            updateSettingsField(
-                              'gamemode',
-                              e.target.value as ServerSettings['gamemode'],
-                            )
-                          }
-                          disabled={!canApplySettings}
-                        >
-                          <option value="survival">Survival</option>
-                          <option value="creative">Creative</option>
-                          <option value="adventure">Adventure</option>
-                          <option value="spectator">Spectator</option>
-                        </select>
-                      </label>
-
-                      <label className="tw:flex tw:flex-col tw:gap-1.5">
-                        <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                          Difficulty
-                          <span title="World difficulty level.">
-                            <CircleHelp size={13} />
-                          </span>
-                        </span>
-                        <select
-                          className={SETTINGS_INPUT_CLASS}
-                          value={settingsDraft.difficulty}
-                          onChange={(e) =>
-                            updateSettingsField(
-                              'difficulty',
-                              e.target.value as ServerSettings['difficulty'],
-                            )
-                          }
-                          disabled={!canApplySettings}
-                        >
-                          <option value="peaceful">Peaceful</option>
-                          <option value="easy">Easy</option>
-                          <option value="normal">Normal</option>
-                          <option value="hard">Hard</option>
-                        </select>
-                      </label>
-
-                      <label className="tw:flex tw:flex-col tw:gap-1.5 tw:sm:col-span-2">
-                        <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                          Server Message (MOTD)
-                          <span title="Server list message players see.">
-                            <CircleHelp size={13} />
-                          </span>
-                        </span>
-                        <input
-                          className={SETTINGS_INPUT_CLASS}
-                          value={settingsDraft.motd}
-                          onChange={(e) =>
-                            updateSettingsField('motd', e.target.value)
-                          }
-                          disabled={!canApplySettings}
-                        />
-                      </label>
-
-                      <label className="tw:flex tw:flex-col tw:gap-1.5 tw:sm:col-span-2">
-                        <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                          Spawn Protection
-                          <span title="Spawn protection radius in blocks. Set 0 to disable.">
-                            <CircleHelp size={13} />
-                          </span>
-                        </span>
-                        <input
-                          className={`${SETTINGS_INPUT_CLASS} tw:sm:max-w-[180px]`}
-                          type="number"
-                          min={0}
-                          value={settingsDraft.spawnProtection ?? 16}
-                          onChange={(e) =>
-                            updateSettingsField(
-                              'spawnProtection',
-                              Math.max(0, Number(e.target.value)),
-                            )
-                          }
-                          disabled={!canApplySettings}
-                        />
-                      </label>
-
-                      <div className="tw:grid tw:grid-cols-1 tw:gap-2 tw:pt-1 tw:sm:col-span-2 tw:sm:grid-cols-2">
-                        <label className={SETTINGS_TOGGLE_CLASS}>
-                          <input
-                            type="checkbox"
-                            checked={settingsDraft.onlineMode}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'onlineMode',
-                                e.target.checked,
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          />
-                          <span title="Verify player accounts with Mojang/Microsoft authentication.">
-                            Online Mode
-                          </span>
-                        </label>
-
-                        <label className={SETTINGS_TOGGLE_CLASS}>
-                          <input
-                            type="checkbox"
-                            checked={settingsDraft.pvp}
-                            onChange={(e) =>
-                              updateSettingsField('pvp', e.target.checked)
-                            }
-                            disabled={!canApplySettings}
-                          />
-                          <span>Enable PvP</span>
-                        </label>
-
-                        <label className={SETTINGS_TOGGLE_CLASS}>
-                          <input
-                            type="checkbox"
-                            checked={settingsDraft.allowFlight}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'allowFlight',
-                                e.target.checked,
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          />
-                          <span>Allow Flying</span>
-                        </label>
-
-                        <label className={SETTINGS_TOGGLE_CLASS}>
-                          <input
-                            type="checkbox"
-                            checked={settingsDraft.enableCommandBlock}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'enableCommandBlock',
-                                e.target.checked,
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          />
-                          <span>Enable Command Blocks</span>
-                        </label>
-
-                        <label className={SETTINGS_TOGGLE_CLASS}>
-                          <input
-                            type="checkbox"
-                            checked={settingsDraft.hardcore}
-                            onChange={(e) =>
-                              updateSettingsField('hardcore', e.target.checked)
-                            }
-                            disabled={!canApplySettings}
-                          />
-                          <span>Hardcore Mode</span>
-                        </label>
-                      </div>
-                    </div>
-                  </div>
 
                     <div className="tw:flex tw:flex-col tw:gap-4 tw:p-5">
                       <div className="tw:flex tw:items-center tw:gap-3">
                         <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
                           <Gauge size={18} />
                         </div>
-                      <div>
-                        <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
-                          Performance
-                        </h3>
-                        <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-                          Optimize server performance settings
-                        </p>
+                        <div>
+                          <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
+                            Performance
+                          </h3>
+                          <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+                            Optimize server performance settings
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="tw:grid tw:grid-cols-1 tw:gap-3.5 tw:sm:grid-cols-2">
+                        <label className="tw:flex tw:flex-col tw:gap-1.5">
+                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
+                            Max Players
+                            <span title="Maximum connected players.">
+                              <CircleHelp size={13} />
+                            </span>
+                          </span>
+                          <input
+                            className={SETTINGS_INPUT_CLASS}
+                            type="number"
+                            min={1}
+                            max={1000}
+                            value={settingsDraft.maxPlayers}
+                            onChange={(e) =>
+                              updateSettingsField(
+                                'maxPlayers',
+                                Math.max(1, Number(e.target.value)),
+                              )
+                            }
+                            disabled={!canApplySettings}
+                          />
+                        </label>
+
+                        <label className="tw:flex tw:flex-col tw:gap-1.5">
+                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
+                            View Distance
+                            <span title="Chunks sent to players.">
+                              <CircleHelp size={13} />
+                            </span>
+                          </span>
+                          <input
+                            className={SETTINGS_INPUT_CLASS}
+                            type="number"
+                            min={2}
+                            max={32}
+                            value={settingsDraft.viewDistance}
+                            onChange={(e) =>
+                              updateSettingsField(
+                                'viewDistance',
+                                Math.max(2, Number(e.target.value)),
+                              )
+                            }
+                            disabled={!canApplySettings}
+                          />
+                        </label>
+
+                        <label className="tw:flex tw:flex-col tw:gap-1.5">
+                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
+                            Simulation Distance
+                            <span title="Chunks actively simulated.">
+                              <CircleHelp size={13} />
+                            </span>
+                          </span>
+                          <input
+                            className={SETTINGS_INPUT_CLASS}
+                            type="number"
+                            min={2}
+                            max={32}
+                            value={settingsDraft.simulationDistance}
+                            onChange={(e) =>
+                              updateSettingsField(
+                                'simulationDistance',
+                                Math.max(2, Number(e.target.value)),
+                              )
+                            }
+                            disabled={!canApplySettings}
+                          />
+                        </label>
+
+                        <label className="tw:flex tw:flex-col tw:gap-1.5">
+                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
+                            RAM Allocation (MB)
+                          </span>
+                          <input
+                            className={SETTINGS_INPUT_CLASS}
+                            type="number"
+                            min={RAM_MIN_MB}
+                            max={ramAllocationMaxMb}
+                            step={256}
+                            value={settingsDraft.ram}
+                            onChange={(e) =>
+                              updateSettingsField('ram', Number(e.target.value))
+                            }
+                            disabled={!canApplySettings}
+                          />
+                        </label>
+
+                        <label className="tw:flex tw:flex-col tw:gap-1.5 tw:sm:col-span-2">
+                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
+                            Java Version
+                            <span title="Java runtime used by this server and its managed loader operations.">
+                              <CircleHelp size={13} />
+                            </span>
+                          </span>
+                          <select
+                            className={SETTINGS_INPUT_CLASS}
+                            value={settingsDraft.javaVersion}
+                            onChange={(e) =>
+                              updateSettingsField(
+                                'javaVersion',
+                                Number(e.target.value),
+                              )
+                            }
+                            disabled={!canApplySettings}
+                          >
+                            <option value={0}>
+                              Automatic
+                              {settingsDraft.requiredJavaVersion > 0
+                                ? ` (Java ${settingsDraft.requiredJavaVersion})`
+                                : ''}
+                            </option>
+                            {MANAGED_JAVA_VERSIONS.map((version) => (
+                              <option key={version} value={version}>
+                                Java {version}
+                              </option>
+                            ))}
+                          </select>
+                          {settingsDraft.javaVersion > 0 &&
+                            settingsDraft.requiredJavaVersion > 0 &&
+                            settingsDraft.javaVersion <
+                              settingsDraft.requiredJavaVersion && (
+                              <span className="tw:text-xs tw:text-[var(--badge-amber-text)]">
+                                Java {settingsDraft.javaVersion} is below the
+                                required Java{' '}
+                                {settingsDraft.requiredJavaVersion} version and
+                                may fail to start this server.
+                              </span>
+                            )}
+                        </label>
                       </div>
                     </div>
-
-                    <div className="tw:grid tw:grid-cols-1 tw:gap-3.5 tw:sm:grid-cols-2">
-                      <label className="tw:flex tw:flex-col tw:gap-1.5">
-                        <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                          Max Players
-                          <span title="Maximum connected players.">
-                            <CircleHelp size={13} />
-                          </span>
-                        </span>
-                        <input
-                          className={SETTINGS_INPUT_CLASS}
-                          type="number"
-                          min={1}
-                          max={1000}
-                          value={settingsDraft.maxPlayers}
-                          onChange={(e) =>
-                            updateSettingsField(
-                              'maxPlayers',
-                              Math.max(1, Number(e.target.value)),
-                            )
-                          }
-                          disabled={!canApplySettings}
-                        />
-                      </label>
-
-                      <label className="tw:flex tw:flex-col tw:gap-1.5">
-                        <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                          View Distance
-                          <span title="Chunks sent to players.">
-                            <CircleHelp size={13} />
-                          </span>
-                        </span>
-                        <input
-                          className={SETTINGS_INPUT_CLASS}
-                          type="number"
-                          min={2}
-                          max={32}
-                          value={settingsDraft.viewDistance}
-                          onChange={(e) =>
-                            updateSettingsField(
-                              'viewDistance',
-                              Math.max(2, Number(e.target.value)),
-                            )
-                          }
-                          disabled={!canApplySettings}
-                        />
-                      </label>
-
-                      <label className="tw:flex tw:flex-col tw:gap-1.5">
-                        <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                          Simulation Distance
-                          <span title="Chunks actively simulated.">
-                            <CircleHelp size={13} />
-                          </span>
-                        </span>
-                        <input
-                          className={SETTINGS_INPUT_CLASS}
-                          type="number"
-                          min={2}
-                          max={32}
-                          value={settingsDraft.simulationDistance}
-                          onChange={(e) =>
-                            updateSettingsField(
-                              'simulationDistance',
-                              Math.max(2, Number(e.target.value)),
-                            )
-                          }
-                          disabled={!canApplySettings}
-                        />
-                      </label>
-
-                      <label className="tw:flex tw:flex-col tw:gap-1.5">
-                        <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                          RAM Allocation (MB)
-                        </span>
-                        <input
-                          className={SETTINGS_INPUT_CLASS}
-                          type="number"
-                          min={RAM_MIN_MB}
-                          max={ramAllocationMaxMb}
-                          step={256}
-                          value={settingsDraft.ram}
-                          onChange={(e) =>
-                            updateSettingsField('ram', Number(e.target.value))
-                          }
-                          disabled={!canApplySettings}
-                        />
-                      </label>
-
-                      <label className="tw:flex tw:flex-col tw:gap-1.5 tw:sm:col-span-2">
-                        <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                          Java Version
-                          <span title="Java runtime used by this server and its managed loader operations.">
-                            <CircleHelp size={13} />
-                          </span>
-                        </span>
-                        <select
-                          className={SETTINGS_INPUT_CLASS}
-                          value={settingsDraft.javaVersion}
-                          onChange={(e) =>
-                            updateSettingsField(
-                              'javaVersion',
-                              Number(e.target.value),
-                            )
-                          }
-                          disabled={!canApplySettings}
-                        >
-                          <option value={0}>
-                            Automatic
-                            {settingsDraft.requiredJavaVersion > 0
-                              ? ` (Java ${settingsDraft.requiredJavaVersion})`
-                              : ''}
-                          </option>
-                          {MANAGED_JAVA_VERSIONS.map((version) => (
-                            <option key={version} value={version}>
-                              Java {version}
-                            </option>
-                          ))}
-                        </select>
-                        {settingsDraft.javaVersion > 0 &&
-                          settingsDraft.requiredJavaVersion > 0 &&
-                          settingsDraft.javaVersion <
-                            settingsDraft.requiredJavaVersion && (
-                            <span className="tw:text-xs tw:text-[var(--badge-amber-text)]">
-                              Java {settingsDraft.javaVersion} is below the
-                              required Java {settingsDraft.requiredJavaVersion}{' '}
-                              version and may fail to start this server.
-                            </span>
-                          )}
-                      </label>
-                    </div>
-                  </div>
                   </div>
 
                   <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-border tw:bg-bg-dark/40 tw:px-5 tw:py-3.5">
                     <div className="tw:text-xs tw:text-text-muted">
                       {!isServerStopped ? (
                         <span className="tw:font-medium tw:text-[var(--badge-amber-text)]">
-                          Stop the server first to modify gameplay or performance
-                          settings.
+                          Stop the server first to modify gameplay or
+                          performance settings.
                         </span>
                       ) : settingsSnapshot &&
                         JSON.stringify(settingsSnapshot) !==
@@ -2145,7 +2149,9 @@ const ServerDetail: React.FC = () => {
                           Unsaved changes in Gameplay &amp; Performance.
                         </span>
                       ) : (
-                        <span>Gameplay &amp; Performance settings are up to date.</span>
+                        <span>
+                          Gameplay &amp; Performance settings are up to date.
+                        </span>
                       )}
                     </div>
                     <Button
@@ -2475,10 +2481,7 @@ const ServerDetail: React.FC = () => {
             {settingsModalMessage}
           </p>
           <div className="tw:flex tw:justify-end tw:gap-2.5 tw:border-t tw:border-border/60 tw:pt-4 tw:max-[640px]:flex-col tw:max-[640px]:[&_button]:w-full">
-            <Button
-              type="button"
-              onClick={() => setIsSettingsModalOpen(false)}
-            >
+            <Button type="button" onClick={() => setIsSettingsModalOpen(false)}>
               OK
             </Button>
           </div>
