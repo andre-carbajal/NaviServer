@@ -1,6 +1,6 @@
 module naviserver
 
-go 1.26.10
+go 1.27.5
 
 require (
 	github.com/andre-carbajal/go-mcstatus v1.0.0
@@ -14,9 +14,9 @@ require (
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c
 	github.com/shirou/gopsutil/v3 v3.24.5
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/image v0.49.0
-	gorm.io/gorm v1.31.2
+	gorm.io/gorm v1.31.3-0.20260914162115-b3d3bf219f02
 )
 
 require (
@@ -39,7 +39,7 @@ require (
 	github.com/kr/fs v0.1.0 // indirect
 	github.com/lufia/plan9stats v0.0.0-20261101121723-be84dd9509a0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
-	github.com/ncruces/go-strftime v1.2.1 // indirect
+	github.com/ncruces/go-strftime v1.2.2 // indirect
 	github.com/oxtoacart/bpool v0.0.0-20190530202638-03653db5a59c // indirect
 	github.com/power-devops/perfstat v0.0.0-20260916203055-22a1a467d9f0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
@@ -56,7 +56,7 @@ require (
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.28.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
-	modernc.org/libc v1.83.2 // indirect
+	modernc.org/libc v1.83.4 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.13.2 // indirect
 	modernc.org/sqlite v1.64.0 // indirect

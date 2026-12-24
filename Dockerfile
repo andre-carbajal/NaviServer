@@ -6,7 +6,7 @@ RUN npm ci --ignore-scripts
 COPY web/ ./
 RUN npm run build
 
-FROM golang:1.26.10-bookworm AS backend
+FROM golang:1.27.5-bookworm AS backend
 WORKDIR /src
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
