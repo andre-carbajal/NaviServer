@@ -96,6 +96,25 @@ const Settings: React.FC = () => {
       <h1 className="tw:m-0">{t('settings.title')}</h1>
 
       <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
+        <h2 className="tw:flex tw:items-center tw:gap-2">
+          <BookOpen size={20} className="tw:text-primary" />
+          {t('settings.apiDocsTitle')}
+        </h2>
+        <p>{t('settings.apiDocsDescription')}</p>
+        <div>
+          <a
+            href={API_BASE_URL ? `${API_BASE_URL}/api/docs` : '/api/docs'}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-lg tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-3.5 tw:py-2 tw:text-sm tw:font-semibold tw:text-primary tw:no-underline tw:transition-colors tw:hover:border-primary tw:hover:bg-primary/10"
+          >
+            <span>{t('nav.apiDocs')}</span>
+            <ExternalLink size={14} />
+          </a>
+        </div>
+      </div>
+
+      <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
         <h2>{t('settings.appearanceTitle')}</h2>
         <p>{t('settings.appearanceDescription')}</p>
 
@@ -682,25 +701,6 @@ const Settings: React.FC = () => {
           >
             {isSavingSFTP ? t('settings.saving') : t('settings.sftpSave')}
           </Button>
-        </div>
-      </div>
-
-      <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-        <h2 className="tw:flex tw:items-center tw:gap-2">
-          <BookOpen size={20} className="tw:text-primary" />
-          {t('settings.apiDocsTitle')}
-        </h2>
-        <p>{t('settings.apiDocsDescription')}</p>
-        <div>
-          <a
-            href={API_BASE_URL ? `${API_BASE_URL}/api/docs` : '/api/docs'}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-lg tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-3.5 tw:py-2 tw:text-sm tw:font-semibold tw:text-primary tw:no-underline tw:transition-colors tw:hover:border-primary tw:hover:bg-primary/10"
-          >
-            <span>{t('nav.apiDocs')}</span>
-            <ExternalLink size={14} />
-          </a>
         </div>
       </div>
 
