@@ -2371,17 +2371,21 @@ const ServerDetail: React.FC = () => {
         isOpen={isPlayerActionsOpen}
         onClose={() => setIsPlayerActionsOpen(false)}
         title="Player Actions"
+        contentClassName="tw:max-w-[440px]!"
       >
-        <div className="tw:px-5 tw:pb-5">
-          <p className="tw:mt-0 tw:text-text-muted">
+        <div className="tw:flex tw:flex-col tw:gap-4">
+          <p className="tw:m-0 tw:text-sm tw:text-text-muted">
             Select an action for{' '}
-            <strong>{selectedPlayer?.name || 'player'}</strong>.
+            <strong className="tw:text-text-main">
+              {selectedPlayer?.name || 'player'}
+            </strong>
+            .
           </p>
 
-          <div className="tw:flex tw:flex-col tw:gap-2.5">
+          <div className="tw:flex tw:flex-col tw:gap-2">
             <button
               type="button"
-              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-border tw:bg-white/4 tw:px-3 tw:py-2.5 tw:text-text-main tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
+              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-3.5 tw:py-2.5 tw:text-sm tw:font-medium tw:text-text-main tw:transition-colors tw:hover:border-primary/40 tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
               disabled={isPlayerActionLoading || !selectedPlayer?.isOnline}
               title={
                 selectedPlayer?.isOnline === false
@@ -2394,12 +2398,12 @@ const ServerDetail: React.FC = () => {
                 setIsPlayerActionsOpen(false);
               }}
             >
-              <UserX size={16} />
+              <UserX size={16} className="tw:text-text-muted" />
               Kick Player
             </button>
             <button
               type="button"
-              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-border tw:bg-white/4 tw:px-3 tw:py-2.5 tw:text-text-main tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
+              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-3.5 tw:py-2.5 tw:text-sm tw:font-medium tw:text-text-main tw:transition-colors tw:hover:border-primary/40 tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
               disabled={isPlayerActionLoading || !selectedPlayer}
               onClick={async () => {
                 if (!selectedPlayer) return;
@@ -2409,12 +2413,12 @@ const ServerDetail: React.FC = () => {
                 setIsPlayerActionsOpen(false);
               }}
             >
-              <Shield size={16} />
+              <Shield size={16} className="tw:text-primary" />
               {selectedPlayer?.isOperator ? 'Remove Operator' : 'Make Operator'}
             </button>
             <button
               type="button"
-              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-pink-400/35 tw:bg-pink-400/10 tw:px-3 tw:py-2.5 tw:text-pink-300 tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
+              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-xl tw:border tw:border-amber-500/30 tw:bg-amber-500/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:font-medium tw:text-[var(--badge-amber-text)] tw:transition-colors tw:hover:bg-amber-500/20 tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
               disabled={isPlayerActionLoading || !selectedPlayer}
               onClick={async () => {
                 if (!selectedPlayer) return;
@@ -2427,7 +2431,7 @@ const ServerDetail: React.FC = () => {
             </button>
             <button
               type="button"
-              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-pink-400/35 tw:bg-pink-400/10 tw:px-3 tw:py-2.5 tw:text-pink-300 tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
+              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-xl tw:border tw:border-amber-500/30 tw:bg-amber-500/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:font-medium tw:text-[var(--badge-amber-text)] tw:transition-colors tw:hover:bg-amber-500/20 tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
               disabled={isPlayerActionLoading || !selectedPlayer}
               onClick={async () => {
                 if (!selectedPlayer) return;
@@ -2440,7 +2444,7 @@ const ServerDetail: React.FC = () => {
             </button>
             <button
               type="button"
-              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-[10px] tw:border tw:border-red-300/35 tw:bg-red-300/10 tw:px-3 tw:py-2.5 tw:text-red-200 tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
+              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:font-medium tw:text-[var(--badge-red-text)] tw:transition-colors tw:hover:bg-red-500/20 tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
               disabled={
                 isPlayerActionLoading ||
                 !selectedPlayer ||
@@ -2464,13 +2468,15 @@ const ServerDetail: React.FC = () => {
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
         title={settingsModalTitle}
+        contentClassName="tw:max-w-[440px]!"
       >
-        <div className="tw:flex tw:flex-col tw:gap-3">
-          <p>{settingsModalMessage}</p>
-          <div className="tw:mt-[25px] tw:flex tw:justify-end tw:gap-2.5 tw:max-[769px]:flex-col tw:max-[769px]:gap-2">
+        <div className="tw:flex tw:flex-col tw:gap-5">
+          <p className="tw:m-0 tw:text-sm tw:leading-relaxed tw:text-text-muted">
+            {settingsModalMessage}
+          </p>
+          <div className="tw:flex tw:justify-end tw:gap-2.5 tw:border-t tw:border-border/60 tw:pt-4 tw:max-[640px]:flex-col tw:max-[640px]:[&_button]:w-full">
             <Button
               type="button"
-              variant="secondary"
               onClick={() => setIsSettingsModalOpen(false)}
             >
               OK
@@ -2487,10 +2493,10 @@ const ServerDetail: React.FC = () => {
         title={versionUpdateModalTitle}
         hideCloseButton={isUpdatingVersion}
       >
-        <div className="tw:flex tw:flex-col tw:gap-3">
+        <div className="tw:flex tw:flex-col tw:gap-4">
           {isUpdatingVersion && renderVersionUpdateProgress()}
           {isUpdatingVersion && versionUpdateJobId && (
-            <div className="tw:flex tw:justify-end">
+            <div className="tw:flex tw:justify-end tw:border-t tw:border-border/60 tw:pt-4">
               <Button
                 type="button"
                 variant="secondary"
@@ -2511,25 +2517,22 @@ const ServerDetail: React.FC = () => {
             versionUpdateResult &&
             renderVersionUpdateResult()}
           {!isUpdatingVersion && versionUpdateError && (
-            <div className="tw:flex tw:flex-col tw:gap-4">
-              <div className="tw:flex tw:items-start tw:gap-3 tw:rounded-2xl tw:border tw:border-red-400/25 tw:bg-red-400/12 tw:p-3.5 tw:text-red-300">
-                <Ban size={22} />
-                <div>
-                  <strong className="tw:block tw:text-slate-50">
-                    Update failed
-                  </strong>
-                  <span className="tw:mt-[3px] tw:block tw:text-slate-300">
-                    {versionUpdateError}
-                  </span>
-                </div>
+            <div className="tw:flex tw:items-start tw:gap-3 tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:p-3.5 tw:text-[var(--badge-red-text)]">
+              <Ban size={20} className="tw:mt-0.5 tw:shrink-0" />
+              <div className="tw:min-w-0">
+                <strong className="tw:block tw:text-sm tw:text-text-main">
+                  Update failed
+                </strong>
+                <span className="tw:mt-1 tw:block tw:text-xs">
+                  {versionUpdateError}
+                </span>
               </div>
             </div>
           )}
           {!isUpdatingVersion && (
-            <div className="tw:mt-[25px] tw:flex tw:justify-end tw:gap-2.5 tw:max-[769px]:flex-col tw:max-[769px]:gap-2">
+            <div className="tw:flex tw:justify-end tw:gap-2.5 tw:border-t tw:border-border/60 tw:pt-4 tw:max-[640px]:flex-col tw:max-[640px]:[&_button]:w-full">
               <Button
                 type="button"
-                variant="secondary"
                 onClick={() => setIsVersionUpdateModalOpen(false)}
               >
                 OK
@@ -2543,10 +2546,13 @@ const ServerDetail: React.FC = () => {
         isOpen={isIconUploadModalOpen}
         onClose={() => setIsIconUploadModalOpen(false)}
         title={iconUploadModalTitle}
+        contentClassName="tw:max-w-[440px]!"
       >
-        <div className="tw:flex tw:flex-col tw:gap-3">
-          <p>{iconUploadModalMessage}</p>
-          <div className="tw:mt-[25px] tw:flex tw:justify-end tw:gap-2.5 tw:max-[769px]:flex-col tw:max-[769px]:gap-2">
+        <div className="tw:flex tw:flex-col tw:gap-5">
+          <p className="tw:m-0 tw:text-sm tw:leading-relaxed tw:text-text-muted">
+            {iconUploadModalMessage}
+          </p>
+          <div className="tw:flex tw:justify-end tw:gap-2.5 tw:border-t tw:border-border/60 tw:pt-4 tw:max-[640px]:flex-col tw:max-[640px]:[&_button]:w-full">
             <Button
               type="button"
               variant="primary"
@@ -2562,20 +2568,39 @@ const ServerDetail: React.FC = () => {
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}
         title="Delete Server"
+        contentClassName="tw:max-w-[460px]!"
       >
-        <div className="tw:flex tw:flex-col tw:gap-3">
-          <p>
-            Do you want to delete server <strong>{server?.name}</strong>?
-          </p>
-          <p>Type the server name to confirm deletion.</p>
-          <input
-            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base"
-            aria-label="Confirm server name"
-            value={deleteConfirmName}
-            onChange={(e) => setDeleteConfirmName(e.target.value)}
-            placeholder="Type the server name"
-          />
-          <div className="tw:mt-[25px] tw:flex tw:justify-end tw:gap-2.5 tw:max-[769px]:flex-col tw:max-[769px]:gap-2">
+        <div className="tw:flex tw:flex-col tw:gap-4">
+          <div className="tw:flex tw:items-start tw:gap-3.5 tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:p-3.5">
+            <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/15 tw:text-[var(--badge-red-text)]">
+              <Trash2 size={18} />
+            </div>
+            <div className="tw:min-w-0 tw:text-sm tw:leading-relaxed">
+              <p className="tw:m-0 tw:font-medium tw:text-text-main">
+                Delete server <strong>{server?.name}</strong>?
+              </p>
+              <p className="tw:m-0 tw:mt-1 tw:text-xs tw:text-[var(--badge-red-text)]">
+                This action cannot be undone. All worlds, configurations, and
+                related files will be permanently removed.
+              </p>
+            </div>
+          </div>
+
+          <label className="tw:flex tw:flex-col tw:gap-1.5">
+            <span className="tw:text-xs tw:font-medium tw:text-text-muted">
+              Type <strong className="tw:text-text-main">{server?.name}</strong>{' '}
+              to confirm deletion
+            </span>
+            <input
+              className={SETTINGS_INPUT_CLASS}
+              aria-label="Confirm server name"
+              value={deleteConfirmName}
+              onChange={(e) => setDeleteConfirmName(e.target.value)}
+              placeholder="Type the server name"
+            />
+          </label>
+
+          <div className="tw:flex tw:justify-end tw:gap-2.5 tw:border-t tw:border-border/60 tw:pt-4 tw:max-[640px]:flex-col tw:max-[640px]:[&_button]:w-full">
             <Button
               type="button"
               variant="secondary"
@@ -2590,6 +2615,7 @@ const ServerDetail: React.FC = () => {
               onClick={handleDeleteServer}
               disabled={!isDeleteNameMatch || isDeletingServer}
             >
+              <Trash2 size={15} />
               {isDeletingServer ? 'Deleting...' : 'Delete Server'}
             </Button>
           </div>

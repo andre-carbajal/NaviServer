@@ -361,16 +361,24 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
           if (!deletingFile) setFilePendingDelete(null);
         }}
         title={`Delete ${filePendingDelete?.isDirectory ? 'Folder' : 'File'}`}
+        contentClassName="tw:max-w-[440px]!"
       >
-        <div className="tw:max-w-[420px] tw:pt-1 tw:[&_p]:m-0 tw:[&_p]:leading-[1.5] tw:[&_p]:text-text-muted tw:[&_strong]:text-text-main">
-          <p>
-            Do you want to delete{' '}
-            <strong>{filePendingDelete?.name || 'this item'}</strong>?
-          </p>
-          <p className="tw:mt-3! tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:p-3 tw:text-red-200!">
-            This action cannot be undone.
-          </p>
-          <div className="tw:mt-[25px] tw:flex tw:justify-end tw:gap-2.5 tw:max-[769px]:flex-col tw:max-[769px]:gap-2 tw:max-[769px]:[&_button]:w-full">
+        <div className="tw:flex tw:flex-col tw:gap-5">
+          <div className="tw:flex tw:items-start tw:gap-3.5 tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:p-3.5">
+            <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/15 tw:text-[var(--badge-red-text)]">
+              <Trash2 size={18} />
+            </div>
+            <div className="tw:min-w-0 tw:text-sm tw:leading-relaxed">
+              <p className="tw:m-0 tw:font-medium tw:text-text-main">
+                Delete{' '}
+                <strong>{filePendingDelete?.name || 'this item'}</strong>?
+              </p>
+              <p className="tw:m-0 tw:mt-1 tw:text-xs tw:text-[var(--badge-red-text)]">
+                This action cannot be undone.
+              </p>
+            </div>
+          </div>
+          <div className="tw:flex tw:justify-end tw:gap-2.5 tw:border-t tw:border-border/60 tw:pt-4 tw:max-[640px]:flex-col tw:max-[640px]:[&_button]:w-full">
             <Button
               variant="secondary"
               onClick={() => setFilePendingDelete(null)}
@@ -383,6 +391,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
               onClick={handleConfirmDelete}
               disabled={deletingFile}
             >
+              <Trash2 size={15} />
               {deletingFile ? 'Deleting...' : 'Delete'}
             </Button>
           </div>
