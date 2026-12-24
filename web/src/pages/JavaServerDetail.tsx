@@ -1783,8 +1783,9 @@ const ServerDetail: React.FC = () => {
             )}
             {canEditSettings && !isLoadingSettings && settingsDraft && (
               <>
-                <div className="tw:grid tw:grid-cols-1 tw:gap-4 tw:xl:grid-cols-2">
-                  <div className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
+                <div className="tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-card">
+                  <div className="tw:grid tw:grid-cols-1 tw:divide-y tw:divide-border tw:xl:grid-cols-2 tw:xl:divide-x tw:xl:divide-y-0">
+                    <div className="tw:flex tw:flex-col tw:gap-4 tw:p-5">
                     <div className="tw:flex tw:items-center tw:gap-3">
                       <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
                         <Gamepad2 size={18} />
@@ -1982,11 +1983,11 @@ const ServerDetail: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-                    <div className="tw:flex tw:items-center tw:gap-3">
-                      <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
-                        <Gauge size={18} />
-                      </div>
+                    <div className="tw:flex tw:flex-col tw:gap-4 tw:p-5">
+                      <div className="tw:flex tw:items-center tw:gap-3">
+                        <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
+                          <Gauge size={18} />
+                        </div>
                       <div>
                         <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
                           Performance
@@ -2128,39 +2129,40 @@ const ServerDetail: React.FC = () => {
                       </label>
                     </div>
                   </div>
-                </div>
-
-                <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:px-5 tw:py-3.5">
-                  <div className="tw:text-xs tw:text-text-muted">
-                    {!isServerStopped ? (
-                      <span className="tw:font-medium tw:text-[var(--badge-amber-text)]">
-                        Stop the server first to modify gameplay or performance
-                        settings.
-                      </span>
-                    ) : settingsSnapshot &&
-                      JSON.stringify(settingsSnapshot) !==
-                        JSON.stringify(settingsDraft) ? (
-                      <span className="tw:font-medium tw:text-primary">
-                        You have unsaved changes.
-                      </span>
-                    ) : (
-                      <span>All settings are up to date.</span>
-                    )}
                   </div>
-                  <Button
-                    type="button"
-                    onClick={handleSaveSettings}
-                    disabled={
-                      isSavingSettings ||
-                      !canApplySettings ||
-                      !settingsSnapshot ||
-                      JSON.stringify(settingsSnapshot) ===
-                        JSON.stringify(settingsDraft)
-                    }
-                  >
-                    <Settings2 size={16} />
-                    {isSavingSettings ? 'Saving...' : 'Save Settings'}
-                  </Button>
+
+                  <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-border tw:bg-bg-dark/40 tw:px-5 tw:py-3.5">
+                    <div className="tw:text-xs tw:text-text-muted">
+                      {!isServerStopped ? (
+                        <span className="tw:font-medium tw:text-[var(--badge-amber-text)]">
+                          Stop the server first to modify gameplay or performance
+                          settings.
+                        </span>
+                      ) : settingsSnapshot &&
+                        JSON.stringify(settingsSnapshot) !==
+                          JSON.stringify(settingsDraft) ? (
+                        <span className="tw:font-medium tw:text-primary">
+                          Unsaved changes in Gameplay &amp; Performance.
+                        </span>
+                      ) : (
+                        <span>Gameplay &amp; Performance settings are up to date.</span>
+                      )}
+                    </div>
+                    <Button
+                      type="button"
+                      onClick={handleSaveSettings}
+                      disabled={
+                        isSavingSettings ||
+                        !canApplySettings ||
+                        !settingsSnapshot ||
+                        JSON.stringify(settingsSnapshot) ===
+                          JSON.stringify(settingsDraft)
+                      }
+                    >
+                      <Settings2 size={16} />
+                      {isSavingSettings ? 'Saving...' : 'Save Settings'}
+                    </Button>
+                  </div>
                 </div>
 
                 <div className="tw:grid tw:grid-cols-1 tw:gap-4 tw:xl:grid-cols-2">
