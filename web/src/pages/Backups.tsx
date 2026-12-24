@@ -1,11 +1,14 @@
 import {
+  Archive,
   Cloud,
   Download,
   Edit,
+  FileArchive,
   HardDrive,
   Loader2,
   Plus,
   RotateCcw,
+  Search,
   Trash2,
   Upload,
   X,
@@ -497,8 +500,25 @@ const Backups: React.FC = () => {
     }
   };
 
+  const [searchQuery, setSearchQuery] = useState('');
+
   const serverForBackup = (serverId?: string) =>
     serverId ? servers.find((server) => server.id === serverId) : undefined;
+
+  const filteredBackups = backups.filter((backup) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      backup.name.toLowerCase().includes(q) ||
+      (backup.serverName ?? '').toLowerCase().includes(q)
+    );
+  });
+
+  const totalBackupSizeMb = (
+    backups.reduce((sum, b) => sum + (b.size || 0), 0) /
+    1024 /
+    1024
+  ).toFixed(2);
 
   return (
     <div
@@ -549,7 +569,33 @@ const Backups: React.FC = () => {
       />
 
       <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-        <h2 className="tw:mb-3 tw:mt-0">{t('backups.title')}</h2>
+        <div className="tw:mb-4 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
+          <div className="tw:flex tw:items-center tw:gap-2.5">
+            <Archive size={18} className="tw:text-primary" />
+            <h2 className="tw:m-0 tw:text-base tw:font-semibold">
+              {t('backups.title')}
+            </h2>
+            <span className="tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-medium tw:text-text-muted">
+              {backups.length} · {totalBackupSizeMb} MB
+            </span>
+          </div>
+          {backups.length > 0 && (
+            <div className="tw:relative tw:w-full tw:sm:w-64">
+              <Search
+                size={14}
+                className="tw:pointer-events-none tw:absolute tw:left-3 tw:top-1/2 tw:-translate-y-1/2 tw:text-text-muted"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('backups.searchPlaceholder')}
+                aria-label="Search backups"
+                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:py-1.5 tw:pr-3 tw:pl-8 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary"
+              />
+            </div>
+          )}
+        </div>
         <input
           type="file"
           aria-label="Upload backup files"
@@ -559,7 +605,7 @@ const Backups: React.FC = () => {
           accept=".zip,.rar"
           multiple
         />
-        <table className="tw:box-border tw:mt-2.5 tw:w-full tw:border-collapse tw:text-[0.95rem] tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:p-4 tw:[&_th]:text-left tw:[&_th]:text-[0.8rem] tw:[&_th]:font-semibold tw:[&_th]:tracking-[0.05em] tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border tw:[&_td]:p-4 tw:[&_td]:text-left tw:[&_tr:last-child_td]:border-b-0 tw:[&_tbody_tr]:transition-colors tw:[&_tbody_tr:hover]:bg-[var(--bg-elevated)] tw:max-[1100px]:[&_thead]:hidden tw:max-[1100px]:[&_tbody]:block tw:max-[1100px]:[&_tr]:mb-2.5 tw:max-[1100px]:[&_tr]:block tw:max-[1100px]:[&_tr]:rounded-[10px] tw:max-[1100px]:[&_tr]:border tw:max-[1100px]:[&_tr]:border-border tw:max-[1100px]:[&_tr]:p-2 tw:max-[1100px]:[&_td]:block tw:max-[1100px]:[&_td]:box-border tw:max-[1100px]:[&_td]:w-full tw:max-[1100px]:[&_td]:!border-0 tw:max-[1100px]:[&_td]:!p-[6px_4px] tw:max-[1100px]:[&_td]:before:mb-0.5 tw:max-[1100px]:[&_td]:before:block tw:max-[1100px]:[&_td]:before:text-[0.72rem] tw:max-[1100px]:[&_td]:before:text-text-muted tw:max-[1100px]:[&_td]:before:uppercase tw:max-[1100px]:[&_td]:before:content-[attr(data-label)]">
+        <table className="tw:box-border tw:w-full tw:border-collapse tw:text-sm tw:[&_th]:border-b tw:[&_th]:border-border tw:[&_th]:px-3.5 tw:[&_th]:py-2.5 tw:[&_th]:text-left tw:[&_th]:text-xs tw:[&_th]:font-semibold tw:[&_th]:tracking-[0.05em] tw:[&_th]:text-text-muted tw:[&_th]:uppercase tw:[&_td]:border-b tw:[&_td]:border-border/70 tw:[&_td]:px-3.5 tw:[&_td]:py-3 tw:[&_td]:text-left tw:[&_tr:last-child_td]:border-b-0 tw:[&_tbody_tr]:transition-colors tw:[&_tbody_tr:hover]:bg-[var(--bg-elevated)]/60 tw:max-[1100px]:[&_thead]:hidden tw:max-[1100px]:[&_tbody]:block tw:max-[1100px]:[&_tr]:mb-2.5 tw:max-[1100px]:[&_tr]:block tw:max-[1100px]:[&_tr]:rounded-[10px] tw:max-[1100px]:[&_tr]:border tw:max-[1100px]:[&_tr]:border-border tw:max-[1100px]:[&_tr]:p-2 tw:max-[1100px]:[&_td]:block tw:max-[1100px]:[&_td]:box-border tw:max-[1100px]:[&_td]:w-full tw:max-[1100px]:[&_td]:!border-0 tw:max-[1100px]:[&_td]:!p-[6px_4px] tw:max-[1100px]:[&_td]:before:mb-0.5 tw:max-[1100px]:[&_td]:before:block tw:max-[1100px]:[&_td]:before:text-[0.72rem] tw:max-[1100px]:[&_td]:before:text-text-muted tw:max-[1100px]:[&_td]:before:uppercase tw:max-[1100px]:[&_td]:before:content-[attr(data-label)]">
           <thead>
             <tr>
               <th>{t('common.name')}</th>
@@ -567,7 +613,7 @@ const Backups: React.FC = () => {
               <th>{t('backups.storage')}</th>
               <th>{t('backups.dateTime')}</th>
               <th>{t('backups.size')}</th>
-              <th>{t('common.actions')}</th>
+              <th className="tw:!text-right">{t('common.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -584,7 +630,7 @@ const Backups: React.FC = () => {
                     </div>
                   </div>
                   {backup.progress !== undefined && (
-                    <div className="tw:h-1 tw:w-full tw:overflow-hidden tw:rounded tw:bg-white/10">
+                    <div className="tw:mt-1.5 tw:h-1 tw:w-full tw:overflow-hidden tw:rounded tw:bg-white/10">
                       <div
                         className="tw:h-full tw:rounded tw:bg-primary tw:transition-[width] tw:duration-300"
                         style={{ width: `${backup.progress}%` }}
@@ -597,7 +643,7 @@ const Backups: React.FC = () => {
                 <td data-label="Date & Time">-</td>
                 <td data-label="Size">-</td>
                 <td data-label="Actions">
-                  <div className="tw:flex tw:gap-[5px]">
+                  <div className="tw:flex tw:justify-end tw:gap-1.5">
                     <Button
                       variant="secondary"
                       onClick={() => handleCancelBackup(backup.requestId!)}
@@ -609,9 +655,19 @@ const Backups: React.FC = () => {
                 </td>
               </tr>
             ))}
-            {backups.map((backup) => (
+            {filteredBackups.map((backup) => (
               <tr key={backup.name}>
-                <td data-label="Name">{backup.name}</td>
+                <td data-label="Name">
+                  <div className="tw:flex tw:items-center tw:gap-2">
+                    <FileArchive
+                      size={16}
+                      className="tw:shrink-0 tw:text-primary"
+                    />
+                    <span className="tw:font-mono tw:text-[0.85rem] tw:text-text-main">
+                      {backup.name}
+                    </span>
+                  </div>
+                </td>
                 <td data-label="Server">
                   {backup.serverName ? (
                     <div className="tw:flex tw:items-center tw:gap-2">
@@ -619,7 +675,7 @@ const Backups: React.FC = () => {
                         <img
                           src={api.getServerIconUrl(backup.serverId!)}
                           alt="Server icon"
-                          className="tw:h-7 tw:w-7 tw:shrink-0 tw:rounded-md tw:object-contain [image-rendering:pixelated]"
+                          className="tw:h-6 tw:w-6 tw:shrink-0 tw:rounded-md tw:object-contain [image-rendering:pixelated]"
                           onError={(event) => {
                             event.currentTarget.style.display = 'none';
                           }}
@@ -638,69 +694,70 @@ const Backups: React.FC = () => {
                       S3
                     </span>
                   ) : (
-                    <span className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-white/15 tw:bg-white/5 tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-medium tw:text-text-muted">
+                    <span className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-medium tw:text-text-muted">
                       <HardDrive size={12} />
                       Local
                     </span>
                   )}
                 </td>
-                <td data-label="Date & Time">
+                <td data-label="Date & Time" className="tw:text-text-muted">
                   {formatBackupDateTime(backup.createdAt)}
                 </td>
-                <td data-label="Size">
+                <td data-label="Size" className="tw:font-mono tw:text-xs">
                   {(backup.size / 1024 / 1024).toFixed(2)} MB
                 </td>
                 <td data-label="Actions">
-                  <div className="tw:flex tw:min-w-[180px] tw:flex-wrap tw:items-center tw:gap-3">
+                  <div className="tw:flex tw:items-center tw:justify-end tw:gap-1.5">
                     {user?.role === 'admin' && (
                       <button
                         type="button"
-                        className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+                        className="tw:flex tw:h-8 tw:w-8 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-transparent tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-150 tw:hover:border-border tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
                         title={t('backups.editAssociation')}
                         onClick={() => handleEditClick(backup)}
                       >
-                        <Edit size={18} />
+                        <Edit size={16} />
                       </button>
                     )}
                     <a
-                      className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+                      className="tw:flex tw:h-8 tw:w-8 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-transparent tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-150 tw:hover:border-border tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
                       title={t('backups.download')}
                       href={api.getBackupDownloadUrl(backup.name)}
                       target="_blank"
                       rel="noreferrer"
                     >
-                      <Download size={18} />
+                      <Download size={16} />
                     </a>
                     <button
                       type="button"
-                      className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+                      className="tw:flex tw:h-8 tw:w-8 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-transparent tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-150 tw:hover:border-border tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
                       title={t('backups.restore')}
                       onClick={() => handleRestoreClick(backup.name)}
                     >
-                      <RotateCcw size={18} />
+                      <RotateCcw size={16} />
                     </button>
                     <button
                       type="button"
-                      className="tw:flex tw:h-9 tw:w-9 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-red-500/10 tw:hover:text-red-500"
+                      className="tw:flex tw:h-8 tw:w-8 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-transparent tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-150 tw:hover:border-red-500/30 tw:hover:bg-red-500/10 tw:hover:text-[var(--badge-red-text)]"
                       title={t('common.delete')}
                       onClick={() => handleDelete(backup.name)}
                     >
-                      <Trash2 size={18} />
+                      <Trash2 size={16} />
                     </button>
                   </div>
                 </td>
               </tr>
             ))}
-            {backups.length === 0 && visibleCreatingBackups.length === 0 && (
-              <tr>
-                <td
-                  colSpan={6}
-                  className="tw:!p-5 tw:!text-center tw:!text-text-muted"
-                >
-                  {t('backups.empty')}
-                </td>
-              </tr>
-            )}
+            {filteredBackups.length === 0 &&
+              visibleCreatingBackups.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="tw:!p-6 tw:!text-center tw:!text-text-muted"
+                  >
+                    {t('backups.empty')}
+                  </td>
+                </tr>
+              )}
           </tbody>
         </table>
       </div>

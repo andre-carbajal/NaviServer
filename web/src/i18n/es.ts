@@ -179,6 +179,7 @@ export const es: Record<TranslationKey, string> = {
   'backups.dateTime': 'Fecha y hora',
   'backups.size': 'Tamaño',
   'backups.empty': 'No se encontraron copias de seguridad.',
+  'backups.searchPlaceholder': 'Buscar copias de seguridad...',
   'backups.editAssociation': 'Editar asociación',
   'backups.download': 'Descargar',
   'backups.restore': 'Restaurar',

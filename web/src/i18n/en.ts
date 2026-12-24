@@ -175,6 +175,7 @@ export const en = {
   'backups.dateTime': 'Date & Time',
   'backups.size': 'Size',
   'backups.empty': 'No backups found.',
+  'backups.searchPlaceholder': 'Search backups...',
   'backups.editAssociation': 'Edit Association',
   'backups.download': 'Download',
   'backups.restore': 'Restore',
