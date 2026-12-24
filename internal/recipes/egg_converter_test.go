@@ -156,6 +156,51 @@ variables:
 	}
 }
 
+func TestConvertEggPelicanV3StartupCommandsMap(t *testing.T) {
+	eggYAML := `
+meta:
+  version: PLCN_v3
+name: Factorio Headless
+author: pelican@example.org
+description: Factorio dedicated server
+startup_commands:
+  Default: ./bin/x64/factorio --start-server save.zip --port {{SERVER_PORT}}
+  Alternative: ./bin/x64/factorio --create save.zip
+docker_images:
+  Default: ghcr.io/pelican-eggs/yolks:debian
+config:
+  stop: /quit
+  startup:
+    done: Hosting game at IP
+variables:
+  - name: Server Name
+    description: Public server name
+    env_variable: SERVER_NAME
+    default_value: My Factorio Server
+    rules: required|string
+`
+	res, err := ConvertEgg(eggYAML, "yaml")
+	if err != nil {
+		t.Fatalf("ConvertEgg failed: %v", err)
+	}
+	if res.Recipe.Execution.Executable != "bin/x64/factorio" {
+		t.Fatalf("expected executable bin/x64/factorio, got %q", res.Recipe.Execution.Executable)
+	}
+	argsJoined := strings.Join(res.Recipe.Execution.Args, " ")
+	if !strings.Contains(argsJoined, "{{var:SERVER_PORT}}") {
+		t.Fatalf("expected interpolated SERVER_PORT in args, got %v", res.Recipe.Execution.Args)
+	}
+	hasStartupField := false
+	for _, f := range res.ConvertedFields {
+		if f == "startup" {
+			hasStartupField = true
+		}
+	}
+	if !hasStartupField {
+		t.Fatalf("expected 'startup' in converted_fields, got %v", res.ConvertedFields)
+	}
+}
+
 func TestConvertEggValidationErrors(t *testing.T) {
 	cases := []struct {
 		name    string

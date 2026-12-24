@@ -53,9 +53,9 @@ export const Modal: React.FC<ModalProps> = ({
       }}
     >
       <div
-        className={`tw:box-border tw:max-h-[calc(100vh-32px)] tw:w-full tw:max-w-[500px] tw:overflow-y-auto tw:rounded-2xl tw:border tw:border-border tw:bg-bg-card tw:p-6 tw:shadow-[0_18px_50px_rgba(0,0,0,0.45)] tw:max-[640px]:p-4 ${contentClassName || ''}`.trim()}
+        className={`tw:box-border tw:flex tw:max-h-[calc(100vh-32px)] tw:w-full tw:max-w-[500px] tw:flex-col tw:overflow-hidden tw:rounded-2xl tw:border tw:border-border tw:bg-bg-card tw:shadow-[0_18px_50px_rgba(0,0,0,0.45)] ${contentClassName || ''}`.trim()}
       >
-        <div className="tw:mb-5 tw:flex tw:flex-row tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-border/70 tw:pb-4">
+        <div className="tw:flex tw:shrink-0 tw:flex-row tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-border/70 tw:px-6 tw:pt-5 tw:pb-4 tw:max-[640px]:px-4 tw:max-[640px]:pt-4">
           <h2
             id={titleId}
             className="tw:m-0 tw:text-lg tw:font-semibold tw:text-text-main"
@@ -73,7 +73,9 @@ export const Modal: React.FC<ModalProps> = ({
             </button>
           )}
         </div>
-        {children}
+        <div className="tw:min-h-0 tw:flex-1 tw:overflow-y-auto tw:px-6 tw:pt-5 tw:pb-6 tw:max-[640px]:px-4 tw:max-[640px]:pt-4 tw:max-[640px]:pb-4">
+          {children}
+        </div>
       </div>
     </dialog>
   );

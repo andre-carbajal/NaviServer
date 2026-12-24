@@ -449,6 +449,8 @@ export const en = {
   'eggImporter.formatJson': 'JSON',
   'eggImporter.formatYaml': 'YAML',
   'eggImporter.uploadLabel': 'Upload Egg File (.json, .yaml, .yml)',
+  'eggImporter.chooseFileButton': 'Choose File',
+  'eggImporter.chooseFilePlaceholder': 'No file selected',
   'eggImporter.contentLabel': 'Egg Content',
   'eggImporter.contentPlaceholder':
     'Paste Pelican or Pterodactyl Egg JSON or YAML here...',

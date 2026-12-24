@@ -28,10 +28,11 @@ type eggDocument struct {
 	Name          string        `json:"name" yaml:"name"`
 	Author        string        `json:"author" yaml:"author"`
 	Description   string        `json:"description" yaml:"description"`
-	DockerImage   string        `json:"docker_image" yaml:"docker_image"`
-	DockerImages  any           `json:"docker_images" yaml:"docker_images"`
-	Startup       string        `json:"startup" yaml:"startup"`
-	ScriptInstall string        `json:"script_install" yaml:"script_install"`
+	DockerImage     string            `json:"docker_image" yaml:"docker_image"`
+	DockerImages    any               `json:"docker_images" yaml:"docker_images"`
+	Startup         string            `json:"startup" yaml:"startup"`
+	StartupCommands map[string]string `json:"startup_commands" yaml:"startup_commands"`
+	ScriptInstall   string            `json:"script_install" yaml:"script_install"`
 	Config        eggConfig     `json:"config" yaml:"config"`
 	Scripts       eggScripts    `json:"scripts" yaml:"scripts"`
 	Variables     []eggVariable `json:"variables" yaml:"variables"`
@@ -204,7 +205,9 @@ func ConvertEgg(content string, format string) (*EggConversionResult, error) {
 	// Parse startup command into executable + args.
 	executable := "bin/server"
 	var args []string
-	if startup := strings.TrimSpace(egg.Startup); startup != "" {
+	startup, startupCmdWarnings := resolveEggStartupCommand(egg.Startup, egg.StartupCommands)
+	warnings = append(warnings, startupCmdWarnings...)
+	if startup != "" {
 		converted = append(converted, "startup")
 		parsedExec, parsedArgs, startupWarnings := parseStartupCommand(startup, props)
 		executable = parsedExec
@@ -603,6 +606,40 @@ func extractReadinessPattern(raw any) string {
 		return ""
 	}
 	return pattern
+}
+
+func resolveEggStartupCommand(startup string, commands map[string]string) (string, []string) {
+	if trimmed := strings.TrimSpace(startup); trimmed != "" {
+		return trimmed, nil
+	}
+	if len(commands) == 0 {
+		return "", nil
+	}
+
+	keys := make([]string, 0, len(commands))
+	for k, v := range commands {
+		if strings.TrimSpace(v) != "" {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return "", nil
+	}
+	sort.Strings(keys)
+
+	selectedKey := keys[0]
+	for _, k := range keys {
+		if strings.EqualFold(strings.TrimSpace(k), "default") {
+			selectedKey = k
+			break
+		}
+	}
+
+	var warnings []string
+	if len(keys) > 1 {
+		warnings = append(warnings, fmt.Sprintf("Pelican startup_commands defined %d entries; imported %q and omitted other variants.", len(keys), selectedKey))
+	}
+	return strings.TrimSpace(commands[selectedKey]), warnings
 }
 
 func dedupeStrings(in []string) []string {

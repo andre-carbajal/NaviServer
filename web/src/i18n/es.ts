@@ -456,6 +456,8 @@ export const es: Record<TranslationKey, string> = {
   'eggImporter.formatJson': 'JSON',
   'eggImporter.formatYaml': 'YAML',
   'eggImporter.uploadLabel': 'Subir archivo Egg (.json, .yaml, .yml)',
+  'eggImporter.chooseFileButton': 'Elegir archivo',
+  'eggImporter.chooseFilePlaceholder': 'Ningún archivo seleccionado',
   'eggImporter.contentLabel': 'Contenido del Egg',
   'eggImporter.contentPlaceholder':
     'Pega aquí el JSON o YAML de un Egg de Pelican o Pterodactyl...',

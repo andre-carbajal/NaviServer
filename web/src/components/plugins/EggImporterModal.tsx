@@ -30,6 +30,7 @@ export const EggImporterModal: React.FC<EggImporterModalProps> = ({
   const { t } = useTranslation();
   const [content, setContent] = useState('');
   const [format, setFormat] = useState<FormatOption>('auto');
+  const [selectedFileName, setSelectedFileName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<EggImportResponse | null>(null);
@@ -48,6 +49,7 @@ export const EggImporterModal: React.FC<EggImporterModalProps> = ({
     const file = event.target.files?.[0];
     if (!file) return;
 
+    setSelectedFileName(file.name);
     const lower = file.name.toLowerCase();
     if (lower.endsWith('.yaml') || lower.endsWith('.yml')) {
       setFormat('yaml');
@@ -122,7 +124,7 @@ export const EggImporterModal: React.FC<EggImporterModalProps> = ({
           <span>{t('eggImporter.title')}</span>
         </span>
       }
-      contentClassName="tw:max-w-[760px]"
+      contentClassName="tw:max-w-[760px]!"
     >
       <div className="tw:flex tw:flex-col tw:gap-4">
         <p className="tw:m-0 tw:text-sm tw:text-text-muted">
@@ -131,13 +133,13 @@ export const EggImporterModal: React.FC<EggImporterModalProps> = ({
 
         <form onSubmit={handleConvert} className="tw:flex tw:flex-col tw:gap-4">
           <div className="tw:grid tw:grid-cols-1 tw:gap-3 tw:sm:grid-cols-2">
-            <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-sm tw:text-text-muted">
+            <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
               <span>{t('eggImporter.formatLabel')}</span>
               <select
                 aria-label={t('eggImporter.formatLabel')}
                 value={format}
                 onChange={(e) => setFormat(e.target.value as FormatOption)}
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3 tw:py-2 tw:text-sm tw:text-text-main tw:outline-none tw:focus:border-primary"
+                className="tw:box-border tw:h-[38px] tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:focus:border-primary"
               >
                 <option value="auto">{t('eggImporter.formatAuto')}</option>
                 <option value="json">{t('eggImporter.formatJson')}</option>
@@ -145,24 +147,35 @@ export const EggImporterModal: React.FC<EggImporterModalProps> = ({
               </select>
             </label>
 
-            <div className="tw:flex tw:flex-col tw:gap-1.5 tw:text-sm tw:text-text-muted">
+            <div className="tw:flex tw:flex-col tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
               <label htmlFor="egg-importer-file">
                 {t('eggImporter.uploadLabel')}
               </label>
-              <div className="tw:flex tw:items-center tw:gap-2">
+              <div className="tw:relative tw:flex tw:h-[38px] tw:items-center tw:justify-between tw:gap-2 tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-2.5">
                 <input
                   id="egg-importer-file"
                   ref={fileInputRef}
                   type="file"
                   accept=".json,.yaml,.yml,application/json,text/yaml"
                   onChange={handleFileChange}
-                  className="tw:block tw:w-full tw:cursor-pointer tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3 tw:py-1.5 tw:text-xs tw:text-text-main file:tw:mr-3 file:tw:cursor-pointer file:tw:rounded file:tw:border-0 file:tw:bg-primary/15 file:tw:px-2.5 file:tw:py-1 file:tw:text-xs file:tw:font-semibold file:tw:text-primary"
+                  className="tw:sr-only"
                 />
+                <span className="tw:min-w-0 tw:flex-1 tw:truncate tw:text-xs tw:font-normal tw:text-text-muted">
+                  {selectedFileName || t('eggImporter.chooseFilePlaceholder')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="tw:inline-flex tw:shrink-0 tw:cursor-pointer tw:items-center tw:gap-1.5 tw:rounded-md tw:border tw:border-primary/30 tw:bg-primary/15 tw:px-2.5 tw:py-1 tw:text-xs tw:font-semibold tw:text-primary tw:transition-colors tw:hover:bg-primary/25"
+                >
+                  <Upload size={13} />
+                  <span>{t('eggImporter.chooseFileButton')}</span>
+                </button>
               </div>
             </div>
           </div>
 
-          <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-sm tw:text-text-muted">
+          <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
             <span>{t('eggImporter.contentLabel')}</span>
             <textarea
               aria-label={t('eggImporter.contentLabel')}
@@ -170,14 +183,14 @@ export const EggImporterModal: React.FC<EggImporterModalProps> = ({
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder={t('eggImporter.contentPlaceholder')}
-              className="tw:box-border tw:w-full tw:resize-y tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:p-3 tw:font-mono tw:text-xs tw:text-text-main tw:outline-none tw:placeholder:text-text-muted tw:focus:border-primary"
+              className="tw:box-border tw:w-full tw:resize-y tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:p-3 tw:font-mono tw:text-xs tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary"
             />
           </label>
 
           {error && (
             <p
               role="alert"
-              className="tw:m-0 tw:rounded-lg tw:border tw:border-danger/40 tw:bg-danger/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-danger"
+              className="tw:m-0 tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-[var(--badge-red-text)]"
             >
               {error}
             </p>
