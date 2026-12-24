@@ -49,11 +49,10 @@ func TestOpenAPISpecValidAndCoversAllPhases(t *testing.T) {
 		"/tunnels",
 		"/tunnels/{id}/start",
 		"/tunnels/{id}/stop",
-		// Phase 5: OpenAPI, Docs, Metrics History, Egg Importer
+		// Phase 5: OpenAPI, Docs, Metrics History
 		"/api/openapi.yaml",
 		"/api/docs",
 		"/servers/{id}/stats/history",
-		"/recipes/import-egg",
 		// Core Servers, Files, Backups, Addons, Plugins, Public Links
 		"/servers",
 		"/servers/{id}/stats",

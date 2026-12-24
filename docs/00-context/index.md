@@ -20,7 +20,7 @@ The [README](../../README.md) describes the end-user value and distribution choi
 
 **Current documented and observed capabilities:**
 
-- Create and manage multiple Minecraft instances using Vanilla, Paper, Fabric, Forge, or NeoForge, plus declarative Game Recipe v1/v2 drafts (with an assisted Pelican/Pterodactyl Egg-to-Recipe v2 converter).
+- Create and manage multiple Minecraft instances using Vanilla, Paper, Fabric, Forge, or NeoForge, plus declarative Game Recipe v1/v2 packages.
 - Manage Java runtimes, server settings, lifecycle, status, resource/player metrics (including an in-memory 120-sample metrics history ring-buffer), and live console traffic.
 - Browse, edit, upload, and download server files (both in the browser and via the optional embedded SFTP-only server with OpenSSH public key authentication); manage add-ons and backups (online or offline, stored locally or on S3-compatible object storage).
 - Automate recurring server operations with 5-field cron schedules and task chains, and emit outbound HMAC-SHA256 JSON or Discord webhooks.

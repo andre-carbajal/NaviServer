@@ -1,6 +1,5 @@
 import {
   Download,
-  FileCode2,
   PackagePlus,
   RefreshCw,
   SlidersHorizontal,
@@ -9,7 +8,6 @@ import {
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { EggImporterModal } from '../components/plugins/EggImporterModal';
 import { PluginIcon } from '../components/plugins/PluginIcon';
 import { SchemaForm } from '../components/plugins/SchemaForm';
 import { Button } from '../components/ui/Button';
@@ -30,7 +28,6 @@ export default function Plugins() {
   const [version, setVersion] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [eggImporterOpen, setEggImporterOpen] = useState(false);
   const load = useCallback(async () => {
     const inventory = await pluginsApi.list();
     setRecords(inventory.data);
@@ -67,17 +64,7 @@ export default function Plugins() {
     );
   return (
     <section className="tw:flex tw:flex-col tw:gap-5">
-      <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
-        <h1 className="tw:m-0">{t('nav.plugins')}</h1>
-        <Button variant="secondary" onClick={() => setEggImporterOpen(true)}>
-          <FileCode2 size={16} />
-          {t('eggImporter.button')}
-        </Button>
-      </div>
-      <EggImporterModal
-        isOpen={eggImporterOpen}
-        onClose={() => setEggImporterOpen(false)}
-      />
+      <h1 className="tw:m-0">{t('nav.plugins')}</h1>
       {message && (
         <p
           role="status"

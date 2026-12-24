@@ -209,17 +209,6 @@ export interface ServerStatsHistoryResponse {
   samples: ServerStatsSample[];
 }
 
-export interface EggImportRequest {
-  content: string;
-  format?: 'json' | 'yaml';
-}
-
-export interface EggImportResponse {
-  recipe: unknown;
-  warnings: string[];
-  converted_fields: string[];
-}
-
 export interface PlayerInfo {
   name: string;
   id: string;

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -69,55 +68,6 @@ func TestHandleGetServerStatsHistoryPermissionsAndPayload(t *testing.T) {
 
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("expected 403, got %d", rec.Code)
-		}
-	})
-}
-
-func TestHandleImportEgg(t *testing.T) {
-	h := &RecipesHandler{BaseHandler: &BaseHandler{}}
-
-	t.Run("valid PTDL egg returns 200", func(t *testing.T) {
-		payload := map[string]string{
-			"format": "json",
-			"content": `{
-				"meta": {"version": "PTDL_v2"},
-				"name": "Demo Game",
-				"startup": "./demo --port {{SERVER_PORT}}",
-				"scripts": {"installation": {"script": "echo hi"}},
-				"config": {"stop": "quit"}
-			}`,
-		}
-		raw, _ := json.Marshal(payload)
-		req := httptest.NewRequest(http.MethodPost, "/recipes/import-egg", strings.NewReader(string(raw)))
-		rec := httptest.NewRecorder()
-
-		h.HandleImportEgg(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
-		}
-
-		var resp struct {
-			Recipe          map[string]any `json:"recipe"`
-			Warnings        []string       `json:"warnings"`
-			ConvertedFields []string       `json:"converted_fields"`
-		}
-		if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
-			t.Fatalf("failed to decode response: %v", err)
-		}
-		if resp.Recipe["id"] != "demo-game" {
-			t.Fatalf("unexpected recipe id: %v", resp.Recipe["id"])
-		}
-		if len(resp.Warnings) == 0 || len(resp.ConvertedFields) == 0 {
-			t.Fatalf("expected warnings and converted_fields, got warnings=%v fields=%v", resp.Warnings, resp.ConvertedFields)
-		}
-	})
-
-	t.Run("invalid input returns 400", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodPost, "/recipes/import-egg", strings.NewReader(`{"content":""}`))
-		rec := httptest.NewRecorder()
-		h.HandleImportEgg(rec, req)
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("expected 400, got %d", rec.Code)
 		}
 	})
 }

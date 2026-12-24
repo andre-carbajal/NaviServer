@@ -307,9 +307,3 @@ type SFTPStatus struct {
 	Running         bool   `json:"running"`
 	HostFingerprint string `json:"host_fingerprint"`
 }
-
-type EggImportResult struct {
-	Recipe          map[string]any `json:"recipe"`
-	Warnings        []string       `json:"warnings"`
-	ConvertedFields []string       `json:"converted_fields"`
-}

@@ -1,7 +1,6 @@
 package sdk
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -47,14 +46,6 @@ func TestV3ParitySDKMethods(t *testing.T) {
 			_, _ = w.Write([]byte(`{"tunnel":{"id":"tun-1","name":"CF","provider":"cloudflared","status":"stopped","local_port":25565}}`))
 		case "GET /settings/sftp":
 			_, _ = w.Write([]byte(`{"enabled":true,"bind_address":"0.0.0.0","port":2022,"running":true,"host_fingerprint":"SHA256:abc"}`))
-		case "POST /recipes/import-egg":
-			var body map[string]string
-			_ = json.NewDecoder(r.Body).Decode(&body)
-			if body["content"] == "" {
-				http.Error(w, "empty", http.StatusBadRequest)
-				return
-			}
-			_, _ = w.Write([]byte(`{"recipe":{"id":"demo","schemaVersion":2},"warnings":["w1"],"converted_fields":["name"]}`))
 		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.String())
 			http.NotFound(w, r)
@@ -108,8 +99,5 @@ func TestV3ParitySDKMethods(t *testing.T) {
 	}
 	if sftp, err := c.GetSFTPSettings(); err != nil || !sftp.Running || sftp.Port != 2022 {
 		t.Fatalf("GetSFTPSettings failed: %+v, %v", sftp, err)
-	}
-	if imp, err := c.ImportEgg(`{"name":"demo"}`, "json"); err != nil || len(imp.Warnings) != 1 {
-		t.Fatalf("ImportEgg failed: %+v, %v", imp, err)
 	}
 }

@@ -7,11 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"naviserver/internal/recipes"
 	"naviserver/pkg/sdk"
 )
 
-func TestCLIRecipeValidateAndImportEggOffline(t *testing.T) {
+func TestCLIRecipeValidateOffline(t *testing.T) {
 	outputFormat = "json"
 	tmpDir := t.TempDir()
 
@@ -28,32 +27,6 @@ func TestCLIRecipeValidateAndImportEggOffline(t *testing.T) {
 	}
 	if err := handleRecipeValidate(badFile); err == nil {
 		t.Fatal("expected validation error for invalid recipe file")
-	}
-
-	// Test recipe import-egg with --out.
-	eggFile := filepath.Join(tmpDir, "egg.json")
-	eggContent := `{
-		"meta": {"version": "PTDL_v2"},
-		"name": "CLI Test Game",
-		"startup": "./game --port {{SERVER_PORT}}",
-		"scripts": {"installation": {"script": "echo omit me"}},
-		"config": {"stop": "stop"}
-	}`
-	if err := os.WriteFile(eggFile, []byte(eggContent), 0600); err != nil {
-		t.Fatal(err)
-	}
-
-	outFile := filepath.Join(tmpDir, "recipe-out.json")
-	if err := handleRecipeImportEgg(eggFile, outFile); err != nil {
-		t.Fatalf("handleRecipeImportEgg failed: %v", err)
-	}
-
-	written, err := os.ReadFile(outFile)
-	if err != nil {
-		t.Fatalf("failed to read output recipe: %v", err)
-	}
-	if _, err := recipes.Parse(written); err != nil {
-		t.Fatalf("written recipe failed recipes.Parse: %v", err)
 	}
 }
 

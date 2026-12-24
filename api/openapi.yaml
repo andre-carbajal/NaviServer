@@ -254,29 +254,6 @@ components:
         artifact: { type: object }
         files: { type: array, items: { type: object } }
         execution: { type: object }
-    EggImportRequest:
-      type: object
-      required: [content]
-      properties:
-        content:
-          type: string
-          description: Raw Pterodactyl (PTDL_v1/v2 JSON) or Pelican (PLCN_v3 JSON/YAML) egg document.
-        format:
-          type: string
-          enum: [json, yaml]
-          description: Optional explicit input format; auto-detected when omitted.
-    EggImportResponse:
-      type: object
-      required: [recipe, warnings, converted_fields]
-      properties:
-        recipe:
-          $ref: "#/components/schemas/GameRecipe"
-        warnings:
-          type: array
-          items: { type: string }
-        converted_fields:
-          type: array
-          items: { type: string }
 security:
   - BearerAuth: []
   - CookieAuth: []
@@ -1677,22 +1654,6 @@ paths:
           schema: { type: string }
       responses:
         "200": { description: Recipe terms }
-  /recipes/import-egg:
-    post:
-      tags: [Recipes]
-      summary: Convert a Pterodactyl or Pelican egg into a data-only Game Recipe v2 draft (admin)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/EggImportRequest" }
-      responses:
-        "200":
-          description: Converted Game Recipe v2 draft and actionable warnings
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/EggImportResponse" }
-        "400": { description: Invalid egg content or format }
   /settings/port-range:
     get:
       tags: [System]

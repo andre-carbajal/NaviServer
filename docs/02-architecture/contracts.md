@@ -138,7 +138,6 @@ Generated from [`router.go`](../../internal/api/router.go). SPA fallback `/` is 
 | `GET /servers/{id}/webhooks/{webhookId}/deliveries` | Authenticated (`settings.edit` or Admin) | List recent delivery attempts for server-scoped webhook (`{ "deliveries": WebhookDelivery[] }`) |
 | `GET /plugins/{id}/configuration` | Admin | Plugin-wide configuration declared by the manifest; secret values are redacted |
 | `PUT /plugins/{id}/configuration` | Admin | Revision-checked plugin-wide configuration update; omitted/redacted secret values are preserved |
-| `POST /recipes/import-egg` | Admin | Assisted Pelican (`PLCN_v3` JSON/YAML) & Pterodactyl (`PTDL_v1`/`v2` JSON) Egg -> Game Recipe v2 draft converter (`{ "recipe", "warnings", "converted_fields" }`) |
 | `GET /system/interfaces` | Admin | [`HandleGetNetworkInterfaces`](../../internal/api/handlers/system.go) |
 | `GET /system/resources` | Admin | [`HandleGetSystemResources`](../../internal/api/handlers/system.go) |
 | `POST /system/restart` | Admin | [`HandleRestartDaemon`](../../internal/api/handlers/system.go) |
@@ -156,7 +155,7 @@ Generated from [`router.go`](../../internal/api/router.go). SPA fallback `/` is 
 | `POST /public-links` | Authenticated | [`HandleCreatePublicLink`](../../internal/api/handlers/links.go) |
 | `GET /servers/{id}/public-link` | Authenticated | [`HandleGetPublicLink`](../../internal/api/handlers/links.go) |
 
-The route table covers 138 registered method/path pairs (86 baseline routes, 13 Fase 1 security/RBAC/audit routes, 21 Fase 2 schedule/backup-storage/webhook routes, 14 Fase 4 SSH-key/SFTP/tunnel routes, and 4 Fase 5 OpenAPI/metrics-history/Egg-importer routes). The SPA fallback is separate. CORS middleware responds to OPTIONS with 200, advertises GET/POST/PUT/OPTIONS/DELETE, credentials and Content-Type/Content-Range/Authorization/X-Requested-With headers; it does not itself grant authorization.
+The route table covers 137 registered method/path pairs (86 baseline routes, 13 Fase 1 security/RBAC/audit routes, 21 Fase 2 schedule/backup-storage/webhook routes, 14 Fase 4 SSH-key/SFTP/tunnel routes, and 3 Fase 5 OpenAPI/metrics-history routes). The SPA fallback is separate. CORS middleware responds to OPTIONS with 200, advertises GET/POST/PUT/OPTIONS/DELETE, credentials and Content-Type/Content-Range/Authorization/X-Requested-With headers; it does not itself grant authorization.
 
 ## Inputs declared by handlers
 
@@ -206,7 +205,6 @@ This extraction lists JSON-tagged request fields, query keys and multipart form 
 | `SSHKeysHandler.HandleCreateSSHKey` | `name`: string; `public_key`: string (OpenSSH authorized key format) | `internal/api/handlers/ssh_keys.go` |
 | `SettingsHandler.HandleUpdateSFTP` | `enabled`: bool; `bind_address`: string; `port`: int | `internal/api/handlers/` |
 | `TunnelsHandler.HandleCreateTunnel` / `HandleUpdateTunnel` | `name`: string; `provider`: string (`cloudflared`\|`playit`\|`frp`); `server_id` (optional): string; `binary_path` (optional): string; `local_port`: int; `hostname` (optional): string; `args` (optional): `string[]`; `enabled`: bool; `auto_start`: bool; `secret` (optional): string | `internal/api/handlers/tunnels.go` |
-| `RecipesHandler.HandleImportEgg` | `content`: string; `format` (optional): string (`json`\|`yaml`) | `internal/api/handlers/recipes.go` |
 | `SchedulesHandler.HandleCreateSchedule` / `HandleUpdateSchedule` | `name`: string; `cron_expression`: string; `enabled`: bool; `only_when_online`: bool; `tasks`: `ScheduleTask[]` (`sequence_order`, `action`, `payload`, `continue_on_failure`) | `internal/api/handlers/` |
 | `WebhooksHandler.HandleCreateWebhook` / `HandleUpdateWebhook` | `name`: string; `url`: string; `format`: string (`json`\|`discord`); `events`: `string[]`; `enabled`: bool; `secret` (optional): string | `internal/api/handlers/` |
 | `UploadHandler.HandleCreate` | body: `createUploadRequest`; `clientId`: string; `kind`: upload.Kind; `serverId`: string; `directoryPath`: string; `relativePath`: string; `filename`: string; `contentType`: string; `totalBytes`: int64 | [uploads.go](../../internal/api/handlers/uploads.go) |
@@ -309,11 +307,6 @@ This extraction lists JSON-tagged request fields, query keys and multipart form 
     - `players_online` (`int`)
     - `players_max` (`int`)
   - Backed by a thread-safe in-memory ring-buffer (capacity 120 samples per server) in `Supervisor`, populated during stats collection and pruned cleanly when a server is deleted.
-- **Assisted Egg-to-Game-Recipe v2 Converter (`POST /recipes/import-egg`, `admin` only)**:
-  - Accepts `{ "content": "<raw JSON or YAML Egg>", "format": "json" | "yaml" }` (`format` is optional and auto-detected when omitted).
-  - Supports Pterodactyl (`PTDL_v1` / `PTDL_v2` JSON) and Pelican (`PLCN_v3` JSON & YAML) Eggs.
-  - Returns `200` `{ "recipe": GameRecipe, "warnings": string[], "converted_fields": string[] }` (`400` on malformed or unsupported Egg input; `403` for non-admin callers).
-  - **Data-only security invariant**: `script_install` is **never** executed or embedded in the generated `GameRecipe` draft; whenever `script_install` or `docker_images` are present in the input Egg, they are omitted from execution and reported as explicit actionable entries in `warnings`. Importing the resulting draft into the recipe catalog remains a separate admin step (`POST /recipes`) after filling in a pinned HTTPS artifact and SHA-256 digest.
 
 ### Provisioning and lifecycle
 

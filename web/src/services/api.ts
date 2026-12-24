@@ -17,8 +17,6 @@ import type {
   CreateApiKeyRequest,
   CreateApiKeyResponse,
   CreateUserSSHKeyRequest,
-  EggImportRequest,
-  EggImportResponse,
   FileEntry,
   LoginResponse,
   Permission,
@@ -128,8 +126,6 @@ export const api = {
     apiInstance.get<ServerStatsHistoryResponse>(
       `/servers/${encodeURIComponent(id)}/stats/history`,
     ),
-  importEgg: (data: EggImportRequest) =>
-    apiInstance.post<EggImportResponse>('/recipes/import-egg', data),
   getAllServerStats: () =>
     apiInstance.get<Record<string, ServerStats>>('/servers-stats'),
   getServerIconUrl: (id: string) => `${API_BASE_URL}/servers/${id}/icon`,

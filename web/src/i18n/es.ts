@@ -445,29 +445,4 @@ export const es: Record<TranslationKey, string> = {
   'serverTabs.configuration': 'Configuración',
   'serverTabs.plugins': 'Plugins',
   'serverTabs.mods': 'Mods',
-
-  // Egg Importer
-  'eggImporter.button': 'Importar Egg de Pelican/Pterodactyl',
-  'eggImporter.title': 'Importar Egg de Pelican / Pterodactyl',
-  'eggImporter.description':
-    'Pega o sube un archivo Egg de Pelican/Pterodactyl (.json o .yaml) para generar una vista previa de Game Recipe v2 para NaviServer.',
-  'eggImporter.formatLabel': 'Formato de entrada',
-  'eggImporter.formatAuto': 'Detección automática',
-  'eggImporter.formatJson': 'JSON',
-  'eggImporter.formatYaml': 'YAML',
-  'eggImporter.uploadLabel': 'Subir archivo Egg (.json, .yaml, .yml)',
-  'eggImporter.chooseFileButton': 'Elegir archivo',
-  'eggImporter.chooseFilePlaceholder': 'Ningún archivo seleccionado',
-  'eggImporter.contentLabel': 'Contenido del Egg',
-  'eggImporter.contentPlaceholder':
-    'Pega aquí el JSON o YAML de un Egg de Pelican o Pterodactyl...',
-  'eggImporter.convertButton': 'Convertir a Recipe v2',
-  'eggImporter.converting': 'Convirtiendo...',
-  'eggImporter.convertedFields': 'Campos convertidos',
-  'eggImporter.warnings': 'Advertencias y pasos manuales',
-  'eggImporter.recipePreview': 'Vista previa JSON de Game Recipe v2',
-  'eggImporter.copyJson': 'Copiar JSON',
-  'eggImporter.downloadJson': 'Descargar JSON',
-  'eggImporter.emptyError': 'Primero pega o sube un archivo Egg.',
-  'eggImporter.convertError': 'No se pudo convertir el archivo Egg.',
 };

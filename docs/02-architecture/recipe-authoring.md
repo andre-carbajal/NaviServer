@@ -36,42 +36,13 @@ Provider UI and operations continue through the [plugin SDK contract](../../plug
 - Terms metadata is shown for the exact immutable revision; the user must explicitly accept every required term before artifact download. The daemon does not fetch or interpret the terms page.
 - Passwords, API tokens and other secret inputs are out of scope until a separately designed encrypted secret store exists. Do not put credentials in the recipe, artifact URL, configuration example or support log.
 
-## Converting Pelican and Pterodactyl Eggs to Game Recipe v2 drafts
+## Authoring and validating Game Recipe v2 drafts locally
 
-NaviServer includes an assisted converter (`internal/recipes/egg_converter.go`) that translates community **Pelican (`PLCN_v3` YAML or JSON)** and **Pterodactyl (`PTDL_v1` / `PTDL_v2` JSON)** Eggs into **Game Recipe v2** drafts so authors do not have to hand-author boilerplate schema and variables from scratch.
+Use `naviserver-cli recipe validate <file.json>` to validate a declarative Game Recipe v1/v2 JSON file locally against NaviServer's strict schema rules before importing it via `POST /recipes`:
 
-### Using the CLI (offline) or HTTP API / Web UI
-
-1. **Offline CLI** (no running daemon required):
-   ```bash
-   # Convert a Pelican YAML or Pterodactyl JSON Egg and print warnings + Game Recipe v2 JSON
-   naviserver-cli recipe import-egg ./egg-paper.yaml --out ./paper-recipe.json
-
-   # Validate the edited Game Recipe v2 file locally before importing
-   naviserver-cli recipe validate ./paper-recipe.json
-   ```
-2. **Admin HTTP API (`POST /recipes/import-egg`)** or **Web UI (Import Pelican/Pterodactyl Egg)**:
-   ```bash
-   curl -X POST -H "Authorization: Bearer nvs_<admin-key>" \
-     -H "Content-Type: application/json" \
-     -d '{"format":"yaml","content":"..."}' \
-     http://localhost:23008/recipes/import-egg
-   ```
-   The response returns `{ "recipe": <GameRecipe v2>, "warnings": [...], "converted_fields": [...] }`. Converting an Egg produces a draft only; it does **not** automatically register the recipe in the catalog or download any files.
-
-### What is mapped automatically
-
-- Identity and metadata: `name`, `author`, `description`.
-- Variables: Egg environment variables are translated into bounded JSON Schema `properties` with default values and types.
-- Runtime hints: startup command / argv draft, stop signal or console stop command, readiness markers, and default server port.
-
-### Data-only security boundary (`script_install` and `docker_images`)
-
-NaviServer Game Recipes are strictly **declarative and data-only**:
-
-- **`script_install` is never executed or embedded**: Pelican and Pterodactyl Eggs commonly include arbitrary bash installation scripts (`scripts.installation.script`) designed to run inside disposable build containers with root package-manager access. Executing untrusted shell scripts directly on a NaviServer host would break the declarative artifact boundary and expose the daemon account to arbitrary code execution. Whenever `script_install` is present, the converter omits it completely and emits an explicit, actionable entry in `warnings`.
-- **`docker_images` are not executed**: Because container execution (Fase 3 / G-03) is deferred / on hold, `docker_images` entries are omitted from execution and reported in `warnings`.
-- **Author follow-up before import**: Review every item in `warnings`, replace placeholder artifact fields with an explicit pinned HTTPS `zip` or `tar.gz` archive URL + SHA-256 digest, verify the relative `executable` and `argv` entries, validate locally with `naviserver-cli recipe validate <file.json>`, and then import the reviewed revision via `POST /recipes`.
+```bash
+naviserver-cli recipe validate ./paper-recipe.json
+```
 
 ## Update and removal behavior
 

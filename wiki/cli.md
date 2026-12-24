@@ -138,16 +138,13 @@ naviserver-cli tunnel stop <tunnel-id>
 
 Lists configured pluggable tunnels (`cloudflared`, `playit`, `frp`) with runtime status and `public_address`, or starts/stops a tunnel subprocess.
 
-## Recipe & Egg converter commands (offline)
+## Recipe validation command (offline)
 
 ```bash
 naviserver-cli recipe validate <file.json>
-naviserver-cli recipe import-egg <file.json|yaml> [--out <recipe.json>]
 ```
 
 - `recipe validate <file.json>` validates a Game Recipe v1/v2 JSON file locally against NaviServer's strict schema rules without needing a running daemon.
-- `recipe import-egg <file.json|yaml> [--out <recipe.json>]` converts a **Pelican (`PLCN_v3` JSON/YAML)** or **Pterodactyl (`PTDL_v1`/`PTDL_v2` JSON)** Egg into a Game Recipe v2 draft offline, printing converted fields, warnings, and the generated JSON (or writing it to `--out`).
-- **Security note**: `recipe import-egg` is strictly data-only — Egg `script_install` shell scripts are **never** executed or embedded, and any `script_install` or `docker_images` fields are reported as explicit warnings for manual review before importing via `POST /recipes`.
 
 ## Connecting with OpenSSH `sftp` (Embedded SFTP Server)
 

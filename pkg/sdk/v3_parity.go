@@ -172,17 +172,3 @@ func (c *Client) GetSFTPSettings() (*SFTPStatus, error) {
 	}
 	return &status, nil
 }
-
-func (c *Client) ImportEgg(content, format string) (*EggImportResult, error) {
-	payload := map[string]string{
-		"content": content,
-	}
-	if format != "" {
-		payload["format"] = format
-	}
-	var result EggImportResult
-	if err := c.post("/recipes/import-egg", payload, &result); err != nil {
-		return nil, err
-	}
-	return &result, nil
-}
