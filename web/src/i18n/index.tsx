@@ -1,16 +1,17 @@
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-} from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
+import {
+  I18nContext,
+  type Locale,
+  type TranslateFn,
+  registerFallbackTranslator,
+  useTranslation,
+} from './context';
 import { type TranslationKey, en } from './en';
 import { es } from './es';
 
-export type Locale = 'en' | 'es';
-export type { TranslationKey };
+export type { Locale, TranslateFn, TranslationKey };
+export { useTranslation };
 
 export const LOCALE_STORAGE_KEY = 'naviserver_locale';
 
@@ -50,12 +51,7 @@ export const detectInitialLocale = (): Locale => {
   return 'en';
 };
 
-export type TranslateFn = (
-  key: TranslationKey,
-  vars?: Record<string, string | number>,
-) => string;
-
-const createTranslator =
+export const createTranslator =
   (locale: Locale): TranslateFn =>
   (key, vars) => {
     const template = dictionaries[locale]?.[key] ?? en[key] ?? key;
@@ -65,22 +61,18 @@ const createTranslator =
     );
   };
 
-interface I18nContextValue {
-  locale: Locale;
-  setLocale: (locale: Locale) => void;
-  t: TranslateFn;
-}
-
-const I18nContext = createContext<I18nContextValue>({
-  locale: 'en',
-  setLocale: () => {},
-  t: createTranslator('en'),
-});
+registerFallbackTranslator(createTranslator('en'));
 
 export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const [locale, setLocaleState] = useState<Locale>(detectInitialLocale);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = locale;
+    }
+  }, [locale]);
 
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next);
@@ -102,6 +94,3 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 };
-
-// eslint-disable-next-line react-refresh/only-export-components
-export const useTranslation = () => useContext(I18nContext);
