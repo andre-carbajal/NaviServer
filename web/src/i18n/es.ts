@@ -222,6 +222,7 @@ export const es: Record<TranslationKey, string> = {
   'security.verifyAndEnable': 'Verificar y habilitar',
   'security.saveRecoveryCodes': 'Guarda tus códigos de recuperación',
   'security.copyAll': 'Copiar todo',
+  'security.downloadCodes': 'Descargar .txt',
   'security.recoveryCodesHint':
     'Cada código de recuperación solo se puede usar una vez. Guárdalos en un lugar seguro; no volverán a mostrarse.',
   'security.currentPassword': 'Contraseña actual',

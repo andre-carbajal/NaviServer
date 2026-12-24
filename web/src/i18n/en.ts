@@ -216,6 +216,7 @@ export const en = {
   'security.verifyAndEnable': 'Verify & Enable',
   'security.saveRecoveryCodes': 'Save Your Recovery Codes',
   'security.copyAll': 'Copy All',
+  'security.downloadCodes': 'Download .txt',
   'security.recoveryCodesHint':
     'Each recovery code can only be used once. Store them in a safe place — they will not be shown again.',
   'security.currentPassword': 'Current Password',

@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Download,
   KeyRound,
   Laptop,
   Plus,
@@ -331,6 +332,27 @@ const SecurityPage: React.FC = () => {
     }
   };
 
+  const handleDownloadRecoveryCodes = () => {
+    if (!recoveryCodes || recoveryCodes.length === 0) return;
+    const content = [
+      'NaviServer Two-Factor Authentication Recovery Codes',
+      '===================================================',
+      'Each code can only be used once. Keep this file in a safe place.',
+      '',
+      ...recoveryCodes,
+      '',
+    ].join('\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'naviserver-recovery-codes.txt';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   if (loading) {
     return <div>{t('security.loading')}</div>;
   }
@@ -516,15 +538,23 @@ const SecurityPage: React.FC = () => {
                 <AlertTriangle size={18} />
                 Save Your Recovery Codes
               </div>
-              <div className="tw:flex tw:items-center tw:gap-2">
+              <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
                 <CopyButton text={recoveryCodes.join('\n')}>
-                  Copy All
+                  {t('security.copyAll')}
                 </CopyButton>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={handleDownloadRecoveryCodes}
+                >
+                  <Download size={15} />
+                  {t('security.downloadCodes')}
+                </Button>
                 <Button
                   variant="secondary"
                   onClick={() => setRecoveryCodes(null)}
                 >
-                  Done
+                  {t('common.done')}
                 </Button>
               </div>
             </div>
