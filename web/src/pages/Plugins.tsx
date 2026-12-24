@@ -1,4 +1,11 @@
-import { FileCode2 } from 'lucide-react';
+import {
+  Download,
+  FileCode2,
+  PackagePlus,
+  RefreshCw,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 
 import { useCallback, useEffect, useState } from 'react';
 
@@ -13,7 +20,8 @@ import type { ConfigurationResult, PluginRecord } from '../types/plugins';
 import { getApiErrorMessage } from '../utils/apiError';
 
 const input =
-  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2.5 tw:text-[0.95rem] tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary';
+  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary';
+
 export default function Plugins() {
   const { user } = useAuth();
   const { t } = useTranslation();
@@ -79,17 +87,20 @@ export default function Plugins() {
         </p>
       )}
       <form
-        className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5"
+        className="tw:flex tw:flex-col tw:gap-3.5 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5"
         onSubmit={(event) => {
           event.preventDefault();
           void action(() => pluginsApi.install(repository, version));
         }}
       >
-        <h2 className="tw:m-0 tw:text-lg tw:font-semibold">
-          {t('plugins.installTitle')}
-        </h2>
-        <div className="tw:grid tw:grid-cols-2 tw:gap-4 tw:max-[769px]:grid-cols-1">
-          <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-[0.9rem] tw:text-text-muted">
+        <div className="tw:flex tw:items-center tw:gap-2">
+          <PackagePlus size={18} className="tw:text-primary" />
+          <h2 className="tw:m-0 tw:text-base tw:font-semibold">
+            {t('plugins.installTitle')}
+          </h2>
+        </div>
+        <div className="tw:grid tw:grid-cols-1 tw:items-end tw:gap-3 tw:md:grid-cols-[1fr_220px_auto]">
+          <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
             {t('plugins.repoUrl')}
             <input
               className={input}
@@ -100,18 +111,20 @@ export default function Plugins() {
               onChange={(event) => setRepository(event.target.value)}
             />
           </label>
-          <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-[0.9rem] tw:text-text-muted">
+          <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
             {t('plugins.releaseTag')}
             <input
               className={input}
+              placeholder="v1.0.0"
               value={version}
               onChange={(event) => setVersion(event.target.value)}
             />
           </label>
+          <Button type="submit" disabled={busy}>
+            <Download size={15} />
+            {t('plugins.installButton')}
+          </Button>
         </div>
-        <Button type="submit" className="tw:self-start" disabled={busy}>
-          {t('plugins.installButton')}
-        </Button>
       </form>
       <div className="tw:grid tw:gap-4">
         {records.map((record) => (
@@ -161,30 +174,72 @@ function PluginCard({
   };
   return (
     <article className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-      <h2 className="tw:m-0 tw:flex tw:items-center tw:gap-3 tw:text-lg tw:font-semibold">
-        <PluginIcon
-          key={`${record.manifest.id}/${record.manifest.version}/${record.manifest.icon}`}
-          pluginId={record.manifest.id}
-          version={record.manifest.version}
-          icon={record.manifest.icon}
-          name={record.manifest.name}
-        />
-        <span>
-          {record.manifest.name}{' '}
-          <small className="tw:ml-2 tw:rounded-md tw:bg-primary/15 tw:px-2 tw:py-0.5 tw:text-xs tw:font-semibold tw:text-primary">
-            {record.version}
-          </small>
-        </span>
-      </h2>
-      <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-        {record.source || t('plugins.bundled')} · {record.status}
-      </p>
-      <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-        {t('plugins.supportedHosts')}{' '}
-        {record.manifest.platforms
-          .map((platform) => `${platform.os}/${platform.arch}`)
-          .join(', ')}
-      </p>
+      <div className="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-4">
+        <div className="tw:flex tw:min-w-0 tw:items-start tw:gap-3.5">
+          <div className="tw:flex tw:h-11 tw:w-11 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:p-1.5">
+            <PluginIcon
+              key={`${record.manifest.id}/${record.manifest.version}/${record.manifest.icon}`}
+              pluginId={record.manifest.id}
+              version={record.manifest.version}
+              icon={record.manifest.icon}
+              name={record.manifest.name}
+            />
+          </div>
+          <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-1.5">
+            <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+              <h2 className="tw:m-0 tw:text-lg tw:font-semibold">
+                {record.manifest.name}
+              </h2>
+              <span className="tw:rounded-md tw:bg-primary/15 tw:px-2 tw:py-0.5 tw:font-mono tw:text-xs tw:font-semibold tw:text-primary">
+                {record.version}
+              </span>
+              <span className="tw:rounded-full tw:border tw:border-emerald-500/30 tw:bg-emerald-500/15 tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold tw:text-[var(--badge-emerald-text)]">
+                {record.status}
+              </span>
+            </div>
+            <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+              {record.source || t('plugins.bundled')}
+            </p>
+            <p className="tw:m-0 tw:font-mono tw:text-xs tw:text-text-muted">
+              {t('plugins.supportedHosts')}{' '}
+              {record.manifest.platforms
+                .map((platform) => `${platform.os}/${platform.arch}`)
+                .join(', ')}
+            </p>
+          </div>
+        </div>
+
+        <div className="tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2">
+          {hasConfiguration && (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={toggleConfiguration}
+            >
+              <SlidersHorizontal size={15} />
+              {configurationOpen
+                ? t('plugins.hideConfiguration')
+                : t('plugins.configurePlugin')}
+            </Button>
+          )}
+          <Button
+            variant="danger"
+            disabled={busy}
+            onClick={() => {
+              if (
+                window.confirm(
+                  t('plugins.removeConfirm', { name: record.manifest.name }),
+                )
+              )
+                void action(() => pluginsApi.remove(record.manifest.id));
+            }}
+          >
+            <Trash2 size={15} />
+            {t('plugins.remove')}
+          </Button>
+        </div>
+      </div>
+
       {record.deferred && (
         <p
           role="status"
@@ -193,130 +248,113 @@ function PluginCard({
           {t('plugins.updateDeferred')} {record.deferred}
         </p>
       )}
-      {hasConfiguration && (
-        <div className="tw:grid tw:gap-3">
-          <Button
-            variant="secondary"
-            className="tw:justify-self-start"
-            disabled={busy}
-            onClick={toggleConfiguration}
-          >
-            {configurationOpen
-              ? t('plugins.hideConfiguration')
-              : t('plugins.configurePlugin')}
-          </Button>
-          {configurationOpen && configuration && (
-            <form
-              className="tw:grid tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark/60 tw:p-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void action(async () => {
-                  await pluginsApi.savePluginConfiguration(
-                    record.manifest.id,
-                    configuration.configuration,
-                    configuration.revision,
-                  );
-                  setConfiguration(
-                    (await pluginsApi.pluginConfiguration(record.manifest.id))
-                      .data,
-                  );
-                });
-              }}
-            >
-              <h3 className="tw:m-0 tw:text-base tw:font-semibold">
-                {configuration.schema?.title ??
-                  t('plugins.pluginConfiguration')}
-              </h3>
-              {configuration.schema?.description && (
-                <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-                  {configuration.schema.description}
-                </p>
-              )}
-              <SchemaForm
-                schema={
-                  configuration.schema ?? record.manifest.pluginConfiguration!
-                }
-                value={configuration.configuration}
-                onChange={(next) =>
-                  setConfiguration({ ...configuration, configuration: next })
-                }
-              />
-              <Button
-                type="submit"
-                className="tw:justify-self-start"
-                disabled={busy}
-              >
-                {t('plugins.saveConfiguration')}
-              </Button>
-            </form>
-          )}
-        </div>
-      )}
-      <form
-        className="tw:flex tw:flex-wrap tw:items-end tw:gap-4 tw:border-t tw:border-border tw:pt-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void action(() => pluginsApi.policy(record.manifest.id, auto, hours));
-        }}
-      >
-        <label className="tw:flex tw:cursor-pointer tw:items-center tw:gap-2 tw:text-sm tw:text-text-main">
-          <input
-            type="checkbox"
-            className="tw:h-4 tw:w-4 tw:shrink-0 tw:cursor-pointer tw:accent-primary"
-            checked={auto}
-            onChange={(event) => setAuto(event.target.checked)}
-          />
-          <span>{t('plugins.autoUpdates')}</span>
-        </label>
-        <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-xs tw:text-text-muted">
-          {t('plugins.checkInterval')}
-          <input
-            className={`${input} tw:w-28`}
-            type="number"
-            min={1}
-            max={8760}
-            value={hours}
-            onChange={(event) => setHours(Number(event.target.value))}
-          />
-        </label>
-        <Button type="submit" disabled={busy}>
-          {t('plugins.savePolicy')}
-        </Button>
-      </form>
-      <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2.5">
-        <input
-          className={`${input} tw:min-w-[220px] tw:flex-1`}
-          aria-label={`Update version for ${record.manifest.name}`}
-          placeholder={t('plugins.releaseTagPlaceholder')}
-          value={version}
-          onChange={(event) => setVersion(event.target.value)}
-        />
-        <Button
-          disabled={busy || !record.source}
-          onClick={() =>
-            void action(() => pluginsApi.update(record.manifest.id, version))
-          }
-        >
-          {t('plugins.update')}
-        </Button>
-        <Button
-          variant="danger"
-          disabled={busy}
-          onClick={() => {
-            if (
-              window.confirm(
-                t('plugins.removeConfirm', { name: record.manifest.name }),
-              )
-            )
-              void action(() => pluginsApi.remove(record.manifest.id));
+
+      {hasConfiguration && configurationOpen && configuration && (
+        <form
+          className="tw:grid tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void action(async () => {
+              await pluginsApi.savePluginConfiguration(
+                record.manifest.id,
+                configuration.configuration,
+                configuration.revision,
+              );
+              setConfiguration(
+                (await pluginsApi.pluginConfiguration(record.manifest.id)).data,
+              );
+            });
           }}
         >
-          {t('plugins.remove')}
-        </Button>
+          <div>
+            <h3 className="tw:m-0 tw:text-sm tw:font-semibold tw:text-text-main">
+              {configuration.schema?.title ?? t('plugins.pluginConfiguration')}
+            </h3>
+            {configuration.schema?.description && (
+              <p className="tw:m-0 tw:mt-1 tw:text-xs tw:text-text-muted">
+                {configuration.schema.description}
+              </p>
+            )}
+          </div>
+          <div className="tw:max-w-2xl">
+            <SchemaForm
+              schema={
+                configuration.schema ?? record.manifest.pluginConfiguration!
+              }
+              value={configuration.configuration}
+              onChange={(next) =>
+                setConfiguration({ ...configuration, configuration: next })
+              }
+            />
+          </div>
+          <div>
+            <Button type="submit" disabled={busy}>
+              {t('plugins.saveConfiguration')}
+            </Button>
+          </div>
+        </form>
+      )}
+
+      <div className="tw:flex tw:flex-col tw:gap-3.5 tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark/40 tw:p-4">
+        <form
+          className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void action(() =>
+              pluginsApi.policy(record.manifest.id, auto, hours),
+            );
+          }}
+        >
+          <label className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2.5 tw:text-sm tw:text-text-main">
+            <input
+              type="checkbox"
+              checked={auto}
+              onChange={(event) => setAuto(event.target.checked)}
+            />
+            <span>{t('plugins.autoUpdates')}</span>
+          </label>
+          <div className="tw:flex tw:flex-wrap tw:items-end tw:gap-2.5">
+            <label className="tw:flex tw:flex-col tw:gap-1 tw:text-xs tw:text-text-muted">
+              {t('plugins.checkInterval')}
+              <input
+                className={`${input} tw:w-28`}
+                type="number"
+                min={1}
+                max={8760}
+                value={hours}
+                onChange={(event) => setHours(Number(event.target.value))}
+              />
+            </label>
+            <Button type="submit" variant="secondary" disabled={busy}>
+              {t('plugins.savePolicy')}
+            </Button>
+          </div>
+        </form>
+
+        <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-border/60 tw:pt-3.5">
+          <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-wrap tw:items-center tw:gap-2.5">
+            <input
+              className={`${input} tw:max-w-sm tw:min-w-[200px] tw:flex-1`}
+              aria-label={`Update version for ${record.manifest.name}`}
+              placeholder={t('plugins.releaseTagPlaceholder')}
+              value={version}
+              onChange={(event) => setVersion(event.target.value)}
+            />
+            <Button
+              disabled={busy || !record.source}
+              onClick={() =>
+                void action(() => pluginsApi.update(record.manifest.id, version))
+              }
+            >
+              <RefreshCw size={15} />
+              {t('plugins.update')}
+            </Button>
+          </div>
+          <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+            {t('plugins.footerHint')}
+          </p>
+        </div>
       </div>
-      <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-        {t('plugins.footerHint')}
-      </p>
     </article>
   );
 }
