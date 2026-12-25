@@ -8,31 +8,26 @@ RUN npm run build
 
 FROM golang:1.27.5-bookworm AS backend
 WORKDIR /src
+ARG TARGETOS
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
     gcc \
     libayatana-appindicator3-dev \
     libgtk-3-dev \
     pkg-config \
+    python3 \
     && rm -rf /var/lib/apt/lists/*
 COPY go.mod go.sum ./
-COPY plugin-sdk/go.mod ./plugin-sdk/go.mod
 RUN go mod download
 COPY . .
 COPY --from=frontend /src/web/dist ./web/dist
 RUN CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o /out/naviserver-server ./cmd/server
-RUN mkdir -p /out/plugins/minecraft-java \
-    && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/plugins/minecraft-java/minecraft-java ./cmd/plugins/minecraft-java \
-    && /out/plugins/minecraft-java/minecraft-java --write-ui /out/plugins/minecraft-java \
-    && /out/plugins/minecraft-java/minecraft-java --write-assets /out/plugins/minecraft-java \
-    && /out/plugins/minecraft-java/minecraft-java --manifest > /out/plugins/minecraft-java/manifest.json
-RUN arch="${TARGETARCH:-$(go env GOARCH)}" && if [ "${arch}" = "amd64" ]; then \
-    mkdir -p /out/plugins/minecraft-bedrock \
-    && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/plugins/minecraft-bedrock/minecraft-bedrock ./cmd/plugins/minecraft-bedrock \
-    && /out/plugins/minecraft-bedrock/minecraft-bedrock --write-ui /out/plugins/minecraft-bedrock \
-    && /out/plugins/minecraft-bedrock/minecraft-bedrock --write-assets /out/plugins/minecraft-bedrock \
-    && /out/plugins/minecraft-bedrock/minecraft-bedrock --manifest > /out/plugins/minecraft-bedrock/manifest.json; \
-    fi
+RUN bash ./scripts/fetch-official-plugins.sh \
+    --os "${TARGETOS:-linux}" \
+    --arch "${TARGETARCH:-$(go env GOARCH)}" \
+    --out /out/plugins
 
 FROM ubuntu:22.04 AS runtime
 ARG UID=10001

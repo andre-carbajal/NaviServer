@@ -416,7 +416,18 @@ export const es: Record<TranslationKey, string> = {
 
   // Plugins
   'plugins.adminRequired': 'La gestión de plugins requiere un administrador.',
-  'plugins.installTitle': 'Instalar desde GitHub Releases',
+  'plugins.officialTitle': 'Plugins oficiales',
+  'plugins.officialDescription':
+    'Plugins oficiales mantenidos por NaviServer. Instálalos con un solo clic.',
+  'plugins.officialEmpty': 'No hay plugins oficiales disponibles.',
+  'plugins.officialInstall': 'Instalar',
+  'plugins.installing': 'Instalando...',
+  'plugins.installedBadge': 'Instalado',
+  'plugins.unsupportedPlatform': 'Plataforma no compatible',
+  'plugins.installedTitle': 'Plugins instalados',
+  'plugins.installTitle': 'Instalar plugin de terceros',
+  'plugins.installThirdPartyDescription':
+    'Instala un plugin no oficial o personalizado desde GitHub Releases.',
   'plugins.repoUrl': 'URL del repositorio',
   'plugins.releaseTag': 'Etiqueta de versión (vacío para la última estable)',
   'plugins.installButton': 'Instalar plugin',

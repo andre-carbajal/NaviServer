@@ -3,7 +3,7 @@ package plugins
 import (
 	"context"
 	"encoding/json"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"os"
 	"os/exec"
 	"path/filepath"

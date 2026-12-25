@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"math"
 	"naviserver/internal/domain"
 	gamerecipes "naviserver/internal/recipes"

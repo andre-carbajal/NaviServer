@@ -21,7 +21,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 )
 
 const (

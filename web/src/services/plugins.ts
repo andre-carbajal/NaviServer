@@ -1,6 +1,7 @@
 import type {
   ConfigurationResult,
   ContributionGroup,
+  OfficialPlugin,
   PluginJob,
   PluginRecord,
   RecipeRef,
@@ -10,6 +11,7 @@ import { apiInstance } from './api';
 
 export const pluginsApi = {
   list: () => apiInstance.get<PluginRecord[]>('/plugins'),
+  listOfficial: () => apiInstance.get<OfficialPlugin[]>('/plugins/official'),
   install: (repository: string, version: string) =>
     apiInstance.post('/plugins', { repository, version }, { timeout: 300000 }),
   update: (id: string, version = '') =>

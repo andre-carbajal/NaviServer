@@ -407,7 +407,18 @@ export const en = {
 
   // Plugins
   'plugins.adminRequired': 'Plugin management requires an administrator.',
-  'plugins.installTitle': 'Install from GitHub Releases',
+  'plugins.officialTitle': 'Official Plugins',
+  'plugins.officialDescription':
+    'Curated plugins maintained by NaviServer. Install with a single click.',
+  'plugins.officialEmpty': 'No official plugins available.',
+  'plugins.officialInstall': 'Install',
+  'plugins.installing': 'Installing...',
+  'plugins.installedBadge': 'Installed',
+  'plugins.unsupportedPlatform': 'Unsupported platform',
+  'plugins.installedTitle': 'Installed Plugins',
+  'plugins.installTitle': 'Install Third-Party Plugin',
+  'plugins.installThirdPartyDescription':
+    'Install an unofficial or custom plugin from GitHub Releases.',
   'plugins.repoUrl': 'Repository URL',
   'plugins.releaseTag': 'Release tag (blank for latest stable)',
   'plugins.installButton': 'Install plugin',

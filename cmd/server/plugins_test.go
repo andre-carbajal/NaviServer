@@ -6,9 +6,6 @@ import (
 	"errors"
 	"naviserver/internal/backup"
 	"naviserver/internal/domain"
-	"naviserver/internal/gameplugins/bedrock"
-	"naviserver/internal/gameplugins/iconassets"
-	"naviserver/internal/gameplugins/java"
 	"naviserver/internal/plugins"
 	"naviserver/internal/runner"
 	"naviserver/internal/server"
@@ -22,6 +19,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 )
 
 func startupFixture(t *testing.T) (string, *server.Manager, *runner.Supervisor, *backup.Manager, *storage.GormStore) {
@@ -46,19 +45,109 @@ func closeStartupPlatform(platform *plugins.Manager) {
 	}
 }
 
-func writeBuiltinIconAssets(t *testing.T, id, directory string) {
-	t.Helper()
-	var err error
-	switch id {
-	case java.ID:
-		err = iconassets.WriteJava(directory)
-	case bedrock.ID:
-		err = iconassets.WriteBedrock(directory)
-	default:
-		t.Fatalf("unknown built-in plugin %q", id)
+const (
+	testJavaPluginID    = "minecraft-java"
+	testBedrockPluginID = "minecraft-bedrock"
+)
+
+var testStubIconPNG = []byte{
+	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+	0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+	0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+	0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+	0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
+	0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+	0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+	0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+	0x42, 0x60, 0x82,
+}
+
+func testPluginEntryPoint(id string) string {
+	if runtime.GOOS == "windows" {
+		return id + ".exe"
 	}
+	return id
+}
+
+func testJavaManifest() sdk.Manifest {
+	return sdk.Manifest{
+		SchemaVersion:   sdk.SchemaVersion,
+		ProtocolMajor:   sdk.ProtocolMajor,
+		ID:              testJavaPluginID,
+		Name:            "Minecraft Java",
+		Version:         "1.0.0-test",
+		NaviServerRange: ">=0.0.0",
+		EntryPoint:      testPluginEntryPoint(testJavaPluginID),
+		Icon:            "assets/icon.png",
+		Platforms:       []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}},
+		Types: []sdk.ServerType{{
+			ID:           testJavaPluginID,
+			Name:         "Minecraft Java",
+			Capabilities: sdk.Capabilities{Console: true, Files: true, Backups: true},
+			Configuration: sdk.Schema{
+				Type: "object",
+				Properties: map[string]sdk.Schema{
+					"loader":       {Type: "string"},
+					"version":      {Type: "string"},
+					"ram":          {Type: "integer"},
+					"javaVersion":  {Type: "integer"},
+					"port":         {Type: "integer"},
+					"customArgs":   {Type: "string"},
+					"buildVersion": {Type: "string"},
+				},
+			},
+		}},
+	}
+}
+
+func testBedrockManifest() sdk.Manifest {
+	return sdk.Manifest{
+		SchemaVersion:   sdk.SchemaVersion,
+		ProtocolMajor:   sdk.ProtocolMajor,
+		ID:              testBedrockPluginID,
+		Name:            "Minecraft Bedrock",
+		Version:         "1.0.0-test",
+		NaviServerRange: ">=0.0.0",
+		EntryPoint:      testPluginEntryPoint(testBedrockPluginID),
+		Icon:            "assets/icon.png",
+		Platforms:       []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}},
+		Types: []sdk.ServerType{{
+			ID:           testBedrockPluginID,
+			Name:         "Minecraft Bedrock",
+			Capabilities: sdk.Capabilities{Console: true, Files: true, Backups: true},
+			Configuration: sdk.Schema{
+				Type: "object",
+				Properties: map[string]sdk.Schema{
+					"transport":        {Type: "string"},
+					"server-port":      {Type: "integer"},
+					"server-udp-ports": {Type: "string"},
+					"server-ip":        {Type: "string"},
+					"max-players":      {Type: "integer"},
+					"level-name":       {Type: "string"},
+				},
+			},
+		}},
+	}
+}
+
+func writeStubPluginPackage(t *testing.T, manifest sdk.Manifest, directory string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(directory, "assets"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "assets", "icon.png"), testStubIconPNG, 0600); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "manifest.json"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	build := exec.Command("go", "build", "-o", filepath.Join(directory, manifest.EntryPoint), "./testdata/stub-plugin")
+	if output, buildErr := build.CombinedOutput(); buildErr != nil {
+		t.Fatalf("build stub %s adapter: %v %s", manifest.ID, buildErr, output)
 	}
 }
 
@@ -67,11 +156,9 @@ func TestPluginStartupDefaultPackageHandshakeAndRemovalPersistence(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	builtins := []struct {
-		manifestID, command string
-	}{{java.ID, "../plugins/" + java.ID}, {bedrock.ID, "../plugins/" + bedrock.ID}}
-	for _, builtin := range builtins {
-		packageDir := filepath.Join(filepath.Dir(executable), "plugins", builtin.manifestID)
+	builtins := []sdk.Manifest{testJavaManifest(), testBedrockManifest()}
+	for _, manifest := range builtins {
+		packageDir := filepath.Join(filepath.Dir(executable), "plugins", manifest.ID)
 		if _, err = os.Stat(packageDir); !os.IsNotExist(err) {
 			t.Skip("do not modify an existing executable-adjacent package")
 		}
@@ -79,17 +166,7 @@ func TestPluginStartupDefaultPackageHandshakeAndRemovalPersistence(t *testing.T)
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.RemoveAll(packageDir) })
-		var entry string
-		if builtin.manifestID == java.ID {
-			entry = java.Manifest().EntryPoint
-		} else {
-			entry = bedrock.Manifest().EntryPoint
-		}
-		build := exec.Command("go", "build", "-o", filepath.Join(packageDir, entry), builtin.command)
-		if output, buildErr := build.CombinedOutput(); buildErr != nil {
-			t.Fatalf("build default %s adapter: %v %s", builtin.manifestID, buildErr, output)
-		}
-		writeBuiltinIconAssets(t, builtin.manifestID, packageDir)
+		writeStubPluginPackage(t, manifest, packageDir)
 	}
 	root, manager, supervisor, backups, store := startupFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -105,13 +182,16 @@ func TestPluginStartupDefaultPackageHandshakeAndRemovalPersistence(t *testing.T)
 		closeStartupPlatform(platform)
 	}()
 	records := platform.List()
-	if len(records) != 2 || records[0].Manifest.ID != bedrock.ID || records[1].Manifest.ID != java.ID || platform.Snapshot == nil || manager.Plugins != platform || supervisor.Plugins != platform {
+	if len(records) != 2 || records[0].Manifest.ID != testBedrockPluginID || records[1].Manifest.ID != testJavaPluginID || platform.Snapshot == nil || manager.Plugins != platform || supervisor.Plugins != platform {
 		t.Fatal("default package/core wiring missing")
 	}
-	for _, id := range []string{java.ID, bedrock.ID} {
+	for _, id := range []string{testJavaPluginID, testBedrockPluginID} {
 		host, hostErr := platform.Get(id)
 		if hostErr != nil {
 			t.Fatal(hostErr)
+		}
+		if !sdk.SupportsPlatform(host.Manifest, runtime.GOOS, runtime.GOARCH) {
+			continue
 		}
 		var manifest any
 		if hostErr = host.Call(context.Background(), "handshake", nil, &manifest); hostErr != nil {
@@ -121,11 +201,11 @@ func TestPluginStartupDefaultPackageHandshakeAndRemovalPersistence(t *testing.T)
 	assertJavaAdapterLaunchUsesCoreSupervisor(t, root, supervisor, store)
 	for _, status := range []string{"STOPPED", "RUNNING"} {
 		id := "associated-" + status
-		if err = store.SaveServer(&domain.Server{ID: id, Name: id, FolderName: id, PluginID: java.ID, TypeID: java.ID, Status: status, CreatedAt: time.Now()}); err != nil {
+		if err = store.SaveServer(&domain.Server{ID: id, Name: id, FolderName: id, PluginID: testJavaPluginID, TypeID: testJavaPluginID, Status: status, CreatedAt: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err = platform.Remove(java.ID); err == nil {
+	if err = platform.Remove(testJavaPluginID); err == nil {
 		t.Fatal("removed Java package with associated server records")
 	}
 	for _, status := range []string{"STOPPED", "RUNNING"} {
@@ -133,7 +213,7 @@ func TestPluginStartupDefaultPackageHandshakeAndRemovalPersistence(t *testing.T)
 			t.Fatal(err)
 		}
 	}
-	if err = platform.Remove(java.ID); !errors.Is(err, plugins.ErrRequiredPlugin) {
+	if err = platform.Remove(testJavaPluginID); !errors.Is(err, plugins.ErrRequiredPlugin) {
 		t.Fatalf("default Java plugin removal must be rejected as required, got %v", err)
 	}
 	cancel()
@@ -144,11 +224,14 @@ func TestPluginStartupDefaultPackageHandshakeAndRemovalPersistence(t *testing.T)
 	}
 	defer closeStartupPlatform(restarted)
 	records = restarted.List()
-	if len(records) != 2 || records[0].Manifest.ID != bedrock.ID || records[1].Manifest.ID != java.ID {
+	if len(records) != 2 || records[0].Manifest.ID != testBedrockPluginID || records[1].Manifest.ID != testJavaPluginID {
 		t.Fatalf("ordinary startup lost a default plugin: %+v", records)
 	}
 	if !records[1].Required || records[0].Required {
 		t.Fatal("only the default Java plugin should be reported as required")
+	}
+	if records[1].Source != "https://github.com/andre-carbajal/plugin-minecraft-java" || records[0].Source != "https://github.com/andre-carbajal/plugin-minecraft-bedrock" {
+		t.Fatalf("expected seeded plugins to record official repository sources, got %+v", records)
 	}
 	payload, err := store.LoadPluginInventory()
 	if err != nil || len(payload) == 0 {
@@ -200,7 +283,7 @@ while IFS= read -r line; do [ "$line" = "stop" ] && exit 0; done
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveServer(&domain.Server{ID: id, Name: id, FolderName: id, PluginID: java.ID, TypeID: java.ID, Version: "1.21.1", Loader: "vanilla", JavaVersion: 21, RAM: 2048, Port: port, Configuration: configuration, Status: "STOPPED", CreatedAt: time.Now()}); err != nil {
+	if err := store.SaveServer(&domain.Server{ID: id, Name: id, FolderName: id, PluginID: testJavaPluginID, TypeID: testJavaPluginID, Version: "1.21.1", Loader: "vanilla", JavaVersion: 21, RAM: 2048, Port: port, Configuration: configuration, Status: "STOPPED", CreatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := supervisor.StartServer(id); err != nil {
@@ -270,7 +353,7 @@ func TestPluginStartupMissingPackageBlocksMigratedStartWithoutJavaFallback(t *te
 	}
 	defer closeStartupPlatform(platform)
 	migrated, err := store.GetServerByID(record.ID)
-	if err != nil || migrated.PluginID != java.ID || migrated.FolderName != record.FolderName {
+	if err != nil || migrated.PluginID != testJavaPluginID || migrated.FolderName != record.FolderName {
 		t.Fatal("startup migration changed identity/folder")
 	}
 	if err = supervisor.StartServer(record.ID); err == nil {
@@ -296,14 +379,14 @@ func TestBuiltinJavaDirectoryDevelopmentOnlyFallback(t *testing.T) {
 		t.Fatal("non-checkout fallback", got)
 	}
 	os.WriteFile(filepath.Join(root, "go.mod"), []byte("module naviserver\n"), 0600)
-	os.MkdirAll(filepath.Join(root, "cmd", "plugins", "minecraft-java"), 0700)
-	os.WriteFile(filepath.Join(root, "cmd", "plugins", "minecraft-java", "main.go"), []byte("package main\n"), 0600)
+	os.MkdirAll(filepath.Join(root, "cmd", "server"), 0700)
+	os.WriteFile(filepath.Join(root, "cmd", "server", "main.go"), []byte("package main\n"), 0600)
 	expected := filepath.Join(root, "dist", "dev", "plugins", "minecraft-java")
 	if got := builtinJavaDirectory(executable, root, true); got != expected {
 		t.Fatal(got)
 	}
 	os.MkdirAll(adjacent, 0700)
-	os.WriteFile(filepath.Join(adjacent, java.Manifest().EntryPoint), []byte("fixture"), 0700)
+	os.WriteFile(filepath.Join(adjacent, testJavaManifest().EntryPoint), []byte("fixture"), 0700)
 	if got := builtinJavaDirectory(executable, root, true); got != adjacent {
 		t.Fatal("adjacent package must win", got)
 	}
@@ -312,7 +395,7 @@ func TestBuiltinJavaDirectoryDevelopmentOnlyFallback(t *testing.T) {
 func TestBuiltinBedrockDirectoryDevelopmentOnlyFallback(t *testing.T) {
 	root := t.TempDir()
 	executable := filepath.Join(root, "ide", "temporary-daemon")
-	adjacent := filepath.Join(filepath.Dir(executable), "plugins", bedrock.ID)
+	adjacent := filepath.Join(filepath.Dir(executable), "plugins", testBedrockPluginID)
 	if got := builtinBedrockDirectory(executable, root, false); got != adjacent {
 		t.Fatal(got)
 	}
@@ -322,21 +405,21 @@ func TestBuiltinBedrockDirectoryDevelopmentOnlyFallback(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module naviserver\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	source := filepath.Join(root, "cmd", "plugins", bedrock.ID)
+	source := filepath.Join(root, "cmd", "server")
 	if err := os.MkdirAll(source, 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(source, "main.go"), []byte("package main\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	expected := filepath.Join(root, "dist", "dev", "plugins", bedrock.ID)
+	expected := filepath.Join(root, "dist", "dev", "plugins", testBedrockPluginID)
 	if got := builtinBedrockDirectory(executable, root, true); got != expected {
 		t.Fatal(got)
 	}
 	if err := os.MkdirAll(adjacent, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(adjacent, bedrock.Manifest().EntryPoint), []byte("fixture"), 0700); err != nil {
+	if err := os.WriteFile(filepath.Join(adjacent, testBedrockManifest().EntryPoint), []byte("fixture"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if got := builtinBedrockDirectory(executable, root, true); got != adjacent {

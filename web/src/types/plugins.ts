@@ -127,3 +127,20 @@ export interface CreationDraft {
   version: string;
   configuration: Record<string, unknown>;
 }
+
+export interface OfficialPluginPlatform {
+  os: string;
+  arch: string;
+}
+
+export interface OfficialPlugin {
+  id: string;
+  name: string;
+  description: string;
+  repository: string;
+  required: boolean;
+  platforms: OfficialPluginPlatform[];
+  compatible: boolean;
+  installed: boolean;
+  installedVersion?: string;
+}

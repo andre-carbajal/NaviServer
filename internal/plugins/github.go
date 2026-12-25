@@ -12,7 +12,7 @@ import (
 	"runtime"
 	"strings"
 
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 )
 
 var identifier = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)

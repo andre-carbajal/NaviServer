@@ -2,7 +2,7 @@ package server
 
 import (
 	"fmt"
-	pluginsdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	pluginsdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"image"
 	"image/png"
 	"naviserver/internal/domain"

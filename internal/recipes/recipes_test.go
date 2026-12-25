@@ -3,7 +3,7 @@ package recipes
 import (
 	"bytes"
 	_ "embed"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"os"
 	"path/filepath"
 	"runtime"

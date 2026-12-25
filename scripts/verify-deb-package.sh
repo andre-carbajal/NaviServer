@@ -45,8 +45,8 @@ done
 
 for plugin in "${plugins[@]}"; do
     manifest="$root/opt/naviserver/plugins/$plugin/manifest.json"
-    for expected in "\"id\":\"$plugin\"" "\"icon\":\"assets/$plugin.png\"" "\"path\":\"create.html\"" "\"typeId\":\"$plugin\""; do
-        grep -Fq "$expected" "$manifest" || { echo "invalid $plugin manifest: missing $expected" >&2; exit 1; }
+    for pattern in "\"id\"[[:space:]]*:[[:space:]]*\"$plugin\"" "\"icon\"[[:space:]]*:[[:space:]]*\"assets/$plugin\\.png\"" "\"path\"[[:space:]]*:[[:space:]]*\"create\\.html\"" "\"typeId\"[[:space:]]*:[[:space:]]*\"$plugin\""; do
+        grep -Eq "$pattern" "$manifest" || { echo "invalid $plugin manifest: missing $pattern" >&2; exit 1; }
     done
     [[ -s "$root/opt/naviserver/plugins/$plugin/create.html" ]] || { echo "empty $plugin creation UI" >&2; exit 1; }
 done

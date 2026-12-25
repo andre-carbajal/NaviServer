@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 )
 
 type UpdatePolicy struct {
@@ -152,7 +152,7 @@ func (m *Manager) Acquire(id string) func() {
 func (m *Manager) List() []Record {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	rs := []Record{}
+	rs := make([]Record, 0, len(m.state.Records))
 	for _, r := range m.state.Records {
 		r.Required = m.required[r.Manifest.ID]
 		rs = append(rs, r)
@@ -337,6 +337,150 @@ func (m *Manager) RegisterBuiltin(manifest sdk.Manifest, dir string) error {
 			return fmt.Errorf("close previous builtin: %w; inventory rollback: %v", err, rollbackErr)
 		}
 	}
+	host := NewHost(manifest, dir)
+	if m.ConfigureHost != nil {
+		m.ConfigureHost(host)
+	}
+	m.mu.Lock()
+	m.hosts[manifest.ID] = host
+	m.mu.Unlock()
+	return nil
+}
+
+// RegisterSeeded registers a seeded official plugin package from disk while
+// attaching its canonical remote repository source for future updates.
+// It respects removal tombstones for non-required plugins, backfills missing
+// Source on legacy installations, refuses to downgrade newer installed versions,
+// and safely upgrades when the seeded version is newer.
+func (m *Manager) RegisterSeeded(manifest sdk.Manifest, dir, source string) error {
+	if source != "" {
+		repoPath, err := repositoryPath(source)
+		if err != nil {
+			return err
+		}
+		source = "https://github.com/" + repoPath
+	}
+	done := m.Acquire(manifest.ID)
+	defer done()
+	m.typeMu.Lock()
+	defer m.typeMu.Unlock()
+	if err := m.validateManifestTypeIDs(manifest); err != nil {
+		return err
+	}
+	if err := validateManifestIcons(manifest, dir); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	if m.state.Removed[manifest.ID] && !m.required[manifest.ID] {
+		m.mu.Unlock()
+		return nil
+	}
+	previous, exists := m.state.Records[manifest.ID]
+	oldHost := m.hosts[manifest.ID]
+	if exists {
+		backfilled := false
+		updatedPrevious := previous
+		if updatedPrevious.Source == "" && source != "" {
+			updatedPrevious.Source = source
+			backfilled = true
+		}
+		isNewer := sdk.VersionMatches(
+			strings.TrimPrefix(manifest.Version, "v"),
+			">"+strings.TrimPrefix(previous.Version, "v"),
+		)
+		if !isNewer {
+			if backfilled {
+				m.state.Records[manifest.ID] = updatedPrevious
+				if err := m.save(); err != nil {
+					m.state.Records[manifest.ID] = previous
+					m.mu.Unlock()
+					return err
+				}
+			}
+			m.mu.Unlock()
+			return nil
+		}
+		if backfilled {
+			m.state.Records[manifest.ID] = updatedPrevious
+			if err := m.save(); err != nil {
+				m.state.Records[manifest.ID] = previous
+				m.mu.Unlock()
+				return err
+			}
+			previous = updatedPrevious
+		}
+		m.mu.Unlock()
+		if m.CanUpdate != nil {
+			if err := m.CanUpdate(manifest.ID); err != nil {
+				logging.Component("plugin").Warn("seeded plugin upgrade deferred while servers are active", "plugin", manifest.ID, "from", previous.Version, "to", manifest.Version, "err", err)
+				m.mu.Lock()
+				deferred := m.state.Records[manifest.ID]
+				deferred.Deferred = err.Error()
+				deferred.DeferredVersion = manifest.Version
+				m.state.Records[manifest.ID] = deferred
+				_ = m.save()
+				m.mu.Unlock()
+				return nil
+			}
+		}
+		record := previous
+		record.Manifest = manifest
+		record.Version = manifest.Version
+		record.Directory = dir
+		record.UI = manifest.UI
+		record.Status = "installed"
+		record.Deferred = ""
+		record.DeferredVersion = ""
+		if record.Source == "" && source != "" {
+			record.Source = source
+		}
+		m.mu.Lock()
+		m.state.Records[manifest.ID] = record
+		if err := m.save(); err != nil {
+			m.state.Records[manifest.ID] = previous
+			m.mu.Unlock()
+			return err
+		}
+		m.mu.Unlock()
+		if oldHost != nil {
+			if err := oldHost.Close(); err != nil {
+				m.mu.Lock()
+				m.state.Records[manifest.ID] = previous
+				rollbackErr := m.save()
+				m.mu.Unlock()
+				return fmt.Errorf("close previous seeded plugin: %w; inventory rollback: %v", err, rollbackErr)
+			}
+		}
+		host := NewHost(manifest, dir)
+		if m.ConfigureHost != nil {
+			m.ConfigureHost(host)
+		}
+		m.mu.Lock()
+		m.hosts[manifest.ID] = host
+		m.mu.Unlock()
+		return nil
+	}
+	record := Record{
+		Manifest:     manifest,
+		Source:       source,
+		Version:      manifest.Version,
+		Status:       "installed",
+		Directory:    dir,
+		UI:           manifest.UI,
+		UpdatePolicy: UpdatePolicy{IntervalHours: 24},
+	}
+	wasRemoved := m.state.Removed[manifest.ID]
+	m.state.Records[manifest.ID] = record
+	delete(m.state.Removed, manifest.ID)
+	if err := m.save(); err != nil {
+		delete(m.state.Records, manifest.ID)
+		if wasRemoved {
+			m.state.Removed[manifest.ID] = true
+		}
+		m.mu.Unlock()
+		return err
+	}
+	m.mu.Unlock()
 	host := NewHost(manifest, dir)
 	if m.ConfigureHost != nil {
 		m.ConfigureHost(host)

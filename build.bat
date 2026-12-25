@@ -26,23 +26,9 @@ set LDFLAGS=-X "naviserver/internal/updater.CurrentVersion=v%VERSION%"
 echo "Building server..."
 call go build -ldflags "-H=windowsgui %LDFLAGS%" -v -o dist\naviserver-server.exe .\cmd\server
 
-echo "Building default Java plugin..."
-mkdir dist\plugins\minecraft-java
-call go build -ldflags "%LDFLAGS%" -v -o dist\plugins\minecraft-java\minecraft-java.exe .\cmd\plugins\minecraft-java
-
-call dist\plugins\minecraft-java\minecraft-java.exe --write-ui dist\plugins\minecraft-java
-call dist\plugins\minecraft-java\minecraft-java.exe --write-assets dist\plugins\minecraft-java
-call dist\plugins\minecraft-java\minecraft-java.exe --manifest > dist\plugins\minecraft-java\manifest.json
-
-for /f "delims=" %%i in ('go env GOARCH') do set TARGET_ARCH=%%i
-if "%TARGET_ARCH%"=="amd64" (
-    echo "Building default Bedrock plugin (Windows amd64)..."
-    mkdir dist\plugins\minecraft-bedrock
-    call go build -ldflags "%LDFLAGS%" -v -o dist\plugins\minecraft-bedrock\minecraft-bedrock.exe .\cmd\plugins\minecraft-bedrock
-    call dist\plugins\minecraft-bedrock\minecraft-bedrock.exe --write-ui dist\plugins\minecraft-bedrock
-    call dist\plugins\minecraft-bedrock\minecraft-bedrock.exe --write-assets dist\plugins\minecraft-bedrock
-    call dist\plugins\minecraft-bedrock\minecraft-bedrock.exe --manifest > dist\plugins\minecraft-bedrock\manifest.json
-)
+echo "Fetching official plugins..."
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-official-plugins.ps1 -Os windows -Arch amd64 -OutDir dist\plugins
+if errorlevel 1 exit /b %errorlevel%
 
 echo "Building CLI..."
 call go build -ldflags "%LDFLAGS%" -v -o dist\naviserver-cli.exe .\cmd\cli

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 )
 
 func snapshotFixture(t *testing.T) (string, *runner.Supervisor, *storage.GormStore) {

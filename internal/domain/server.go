@@ -2,7 +2,7 @@ package domain
 
 import (
 	"encoding/json"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"time"
 )
 

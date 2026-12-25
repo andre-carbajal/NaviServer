@@ -8,7 +8,11 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { pluginsApi } from '../services/plugins';
-import type { ConfigurationResult, Schema } from '../types/plugins';
+import type {
+  ConfigurationResult,
+  OfficialPlugin,
+  Schema,
+} from '../types/plugins';
 import Plugins from './Plugins';
 
 const auth = vi.hoisted(() => ({ role: 'admin' }));
@@ -18,6 +22,7 @@ vi.mock('../context/AuthContext', () => ({
 vi.mock('../services/plugins', () => ({
   pluginsApi: {
     list: vi.fn(),
+    listOfficial: vi.fn(),
     assetResource: vi.fn(),
     install: vi.fn(),
     pluginConfiguration: vi.fn(),
@@ -47,6 +52,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   auth.role = 'admin';
   vi.mocked(pluginsApi.list).mockResolvedValue({ data: [plugin] } as never);
+  vi.mocked(pluginsApi.listOfficial).mockResolvedValue({ data: [] } as never);
   vi.mocked(pluginsApi.policy).mockResolvedValue({} as never);
   vi.mocked(pluginsApi.install).mockResolvedValue({} as never);
   vi.mocked(pluginsApi.update).mockResolvedValue({} as never);
@@ -93,6 +99,7 @@ describe('plugin administrator management', () => {
       'requires an administrator',
     );
     expect(pluginsApi.list).not.toHaveBeenCalled();
+    expect(pluginsApi.listOfficial).not.toHaveBeenCalled();
     expect(pluginsApi.pluginConfiguration).not.toHaveBeenCalled();
   });
 
@@ -241,5 +248,74 @@ describe('plugin administrator management', () => {
     expect(pluginsApi.pluginConfiguration).toHaveBeenCalledWith(
       'example-plugin',
     );
+  });
+
+  it('renders official plugins, supports one-click install, and disables unsupported platforms', async () => {
+    const officialCatalog: OfficialPlugin[] = [
+      {
+        id: 'minecraft-java',
+        name: 'Minecraft Java',
+        description: 'Official Minecraft Java Edition server support.',
+        repository: 'https://github.com/naviserver/plugin-minecraft-java',
+        required: true,
+        platforms: [{ os: 'linux', arch: 'amd64' }],
+        compatible: true,
+        installed: true,
+        installedVersion: '1.0.0',
+      },
+      {
+        id: 'hytale',
+        name: 'Hytale',
+        description: 'Official Hytale server support.',
+        repository: 'https://github.com/naviserver/plugin-hytale',
+        required: false,
+        platforms: [{ os: 'linux', arch: 'amd64' }],
+        compatible: true,
+        installed: false,
+      },
+      {
+        id: 'bedrock-win',
+        name: 'Bedrock Windows',
+        description: 'Windows-only plugin.',
+        repository: 'https://github.com/naviserver/plugin-bedrock-win',
+        required: false,
+        platforms: [{ os: 'windows', arch: 'amd64' }],
+        compatible: false,
+        installed: false,
+      },
+    ];
+    vi.mocked(pluginsApi.listOfficial).mockResolvedValue({
+      data: officialCatalog,
+    } as never);
+
+    render(<Plugins />);
+
+    expect(await screen.findByText('Official Plugins')).toBeTruthy();
+    expect(screen.getByText('Minecraft Java')).toBeTruthy();
+    expect(screen.getByText('Installed')).toBeTruthy();
+    expect(screen.getByText('1.0.0')).toBeTruthy();
+    expect(screen.getByText('Required')).toBeTruthy();
+
+    expect(screen.getByText('Unsupported platform')).toBeTruthy();
+    const unsupportedBtn = screen.getByRole('button', {
+      name: 'Install Bedrock Windows',
+    }) as HTMLButtonElement;
+    expect(unsupportedBtn.disabled).toBe(true);
+
+    const hytaleBtn = screen.getByRole('button', {
+      name: 'Install Hytale',
+    }) as HTMLButtonElement;
+    expect(hytaleBtn.disabled).toBe(false);
+    fireEvent.click(hytaleBtn);
+
+    await waitFor(() =>
+      expect(pluginsApi.install).toHaveBeenCalledWith(
+        'https://github.com/naviserver/plugin-hytale',
+        '',
+      ),
+    );
+    await screen.findByText('Operation completed.');
+    expect(pluginsApi.list).toHaveBeenCalledTimes(2);
+    expect(pluginsApi.listOfficial).toHaveBeenCalledTimes(2);
   });
 });

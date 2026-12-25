@@ -191,6 +191,7 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	for _, route := range []string{"POST /plugins", "DELETE /plugins/{id}", "POST /plugins/{id}/update", "PUT /plugins/{id}/policy", "GET /plugins/github-credentials", "PUT /plugins/github-credentials", "DELETE /plugins/github-credentials"} {
 		mux.Handle(route, protect(pluginHandler.Management, "admin"))
 	}
+	mux.Handle("GET /plugins/official", protect(pluginHandler.OfficialCatalog, "admin"))
 	mux.Handle("GET /plugins/{id}/configuration", protect(pluginHandler.PluginConfiguration, "admin"))
 	mux.Handle("PUT /plugins/{id}/configuration", protect(pluginHandler.PluginConfiguration, "admin"))
 	mux.HandleFunc("GET /plugins", func(w http.ResponseWriter, r *http.Request) {

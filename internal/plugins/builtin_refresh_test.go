@@ -2,7 +2,7 @@ package plugins
 
 import (
 	"errors"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"path/filepath"
 	"runtime"
 	"testing"

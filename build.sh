@@ -37,29 +37,15 @@ else
     go build -ldflags "${LDFLAGS}" -v -o dist/naviserver-server ./cmd/server
 fi
 
-echo "Building default Java plugin..."
-mkdir -p dist/plugins/minecraft-java
+echo "Fetching official plugins..."
 if [[ "$OSTYPE" == "darwin"* ]]; then
- GOOS=darwin GOARCH=amd64 go build -ldflags "${LDFLAGS}" -o dist/plugins/minecraft-java/minecraft-java-amd64 ./cmd/plugins/minecraft-java
- GOOS=darwin GOARCH=arm64 go build -ldflags "${LDFLAGS}" -o dist/plugins/minecraft-java/minecraft-java-arm64 ./cmd/plugins/minecraft-java
- lipo -create -output dist/plugins/minecraft-java/minecraft-java dist/plugins/minecraft-java/minecraft-java-{amd64,arm64}
- rm dist/plugins/minecraft-java/minecraft-java-{amd64,arm64}
+    PLUGIN_OS="darwin"
+    PLUGIN_ARCH="${GOARCH:-$(go env GOARCH)}"
 else
- go build -ldflags "${LDFLAGS}" -o dist/plugins/minecraft-java/minecraft-java ./cmd/plugins/minecraft-java
+    PLUGIN_OS="${GOOS:-$(go env GOOS)}"
+    PLUGIN_ARCH="${GOARCH:-$(go env GOARCH)}"
 fi
-
-dist/plugins/minecraft-java/minecraft-java --write-ui dist/plugins/minecraft-java
-dist/plugins/minecraft-java/minecraft-java --write-assets dist/plugins/minecraft-java
-dist/plugins/minecraft-java/minecraft-java --manifest > dist/plugins/minecraft-java/manifest.json
-
-if [[ "$(go env GOOS)" == linux && "$(go env GOARCH)" == amd64 ]]; then
-    echo "Building default Bedrock plugin (Ubuntu 22.04+ / Linux amd64)..."
-    mkdir -p dist/plugins/minecraft-bedrock
-    go build -ldflags "${LDFLAGS}" -o dist/plugins/minecraft-bedrock/minecraft-bedrock ./cmd/plugins/minecraft-bedrock
-    dist/plugins/minecraft-bedrock/minecraft-bedrock --write-ui dist/plugins/minecraft-bedrock
-    dist/plugins/minecraft-bedrock/minecraft-bedrock --write-assets dist/plugins/minecraft-bedrock
-    dist/plugins/minecraft-bedrock/minecraft-bedrock --manifest > dist/plugins/minecraft-bedrock/manifest.json
-fi
+./scripts/fetch-official-plugins.sh --os "${PLUGIN_OS}" --arch "${PLUGIN_ARCH}" --out dist/plugins
 
 echo "Building CLI..."
 if [[ "$OSTYPE" == "darwin"* ]]; then

@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 )
 
 func (d Document) BuildPlan(instanceDir string, values map[string]any) (sdk.ExecutionPlan, int, error) {

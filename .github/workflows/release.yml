@@ -56,10 +56,6 @@ jobs:
           CGO_ENABLED: 1
         run: go vet ./...
 
-      - name: Test and vet plugin SDK
-        working-directory: plugin-sdk
-        run: go test -count=1 ./... && go vet ./...
-
   build-binaries:
     name: Build on ${{ matrix.os }}
     needs: validate
@@ -101,6 +97,7 @@ jobs:
         if: runner.os != 'Windows'
         env:
           CGO_ENABLED: 1
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION="${{ github.ref_name }}"
           VERSION="${VERSION#v}"
@@ -117,6 +114,7 @@ jobs:
           .\build.bat
         env:
           CGO_ENABLED: 1
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: cmd
 
       - name: Set MYAPP_VERSION (Windows, strip v)

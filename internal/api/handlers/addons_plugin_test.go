@@ -3,7 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"naviserver/internal/domain"
 	"naviserver/internal/plugins"
 	"naviserver/internal/runner"

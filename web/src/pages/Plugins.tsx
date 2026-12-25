@@ -1,5 +1,9 @@
 import {
+  AlertTriangle,
+  BadgeCheck,
+  CheckCircle2,
   Download,
+  Layers,
   Lock,
   PackagePlus,
   RefreshCw,
@@ -15,7 +19,11 @@ import { Button } from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../i18n';
 import { pluginsApi } from '../services/plugins';
-import type { ConfigurationResult, PluginRecord } from '../types/plugins';
+import type {
+  ConfigurationResult,
+  OfficialPlugin,
+  PluginRecord,
+} from '../types/plugins';
 import { getApiErrorMessage } from '../utils/apiError';
 
 const input =
@@ -25,13 +33,19 @@ export default function Plugins() {
   const { user } = useAuth();
   const { t } = useTranslation();
   const [records, setRecords] = useState<PluginRecord[]>([]);
+  const [officialPlugins, setOfficialPlugins] = useState<OfficialPlugin[]>([]);
   const [repository, setRepository] = useState('');
   const [version, setVersion] = useState('');
   const [busy, setBusy] = useState(false);
+  const [installingId, setInstallingId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const load = useCallback(async () => {
-    const inventory = await pluginsApi.list();
+    const [inventory, official] = await Promise.all([
+      pluginsApi.list(),
+      pluginsApi.listOfficial(),
+    ]);
     setRecords(inventory.data);
+    setOfficialPlugins(official.data);
   }, []);
   useEffect(() => {
     if (user?.role === 'admin')
@@ -54,6 +68,14 @@ export default function Plugins() {
       setBusy(false);
     }
   }
+  async function installOfficial(plugin: OfficialPlugin) {
+    setInstallingId(plugin.id);
+    try {
+      await action(() => pluginsApi.install(plugin.repository, ''));
+    } finally {
+      setInstallingId(null);
+    }
+  }
   if (user?.role !== 'admin')
     return (
       <p
@@ -64,7 +86,7 @@ export default function Plugins() {
       </p>
     );
   return (
-    <section className="tw:flex tw:flex-col tw:gap-5">
+    <section className="tw:flex tw:flex-col tw:gap-6">
       <h1 className="tw:m-0">{t('nav.plugins')}</h1>
       {message && (
         <p
@@ -74,6 +96,66 @@ export default function Plugins() {
           {message}
         </p>
       )}
+
+      {/* Official Plugins */}
+      <div className="tw:flex tw:flex-col tw:gap-3.5">
+        <div className="tw:flex tw:flex-col tw:gap-1">
+          <div className="tw:flex tw:items-center tw:gap-2">
+            <BadgeCheck size={18} className="tw:text-primary" />
+            <h2 className="tw:m-0 tw:text-base tw:font-semibold">
+              {t('plugins.officialTitle')}
+            </h2>
+          </div>
+          <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+            {t('plugins.officialDescription')}
+          </p>
+        </div>
+        {officialPlugins.length > 0 ? (
+          <div className="tw:grid tw:grid-cols-1 tw:gap-3.5 tw:lg:grid-cols-2">
+            {officialPlugins.map((plugin) => (
+              <OfficialPluginCard
+                key={plugin.id}
+                plugin={plugin}
+                busy={busy}
+                installing={installingId === plugin.id}
+                onInstall={() => void installOfficial(plugin)}
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5 tw:text-sm tw:text-text-muted">
+            {t('plugins.officialEmpty')}
+          </p>
+        )}
+      </div>
+
+      {/* Installed Plugins */}
+      <div className="tw:flex tw:flex-col tw:gap-3.5">
+        <div className="tw:flex tw:items-center tw:gap-2">
+          <Layers size={18} className="tw:text-primary" />
+          <h2 className="tw:m-0 tw:text-base tw:font-semibold">
+            {t('plugins.installedTitle')}
+          </h2>
+        </div>
+        <div className="tw:grid tw:gap-4">
+          {records.map((record) => (
+            <PluginCard
+              key={record.manifest.id}
+              record={record}
+              busy={busy}
+              action={action}
+              onError={setMessage}
+            />
+          ))}
+          {!records.length && (
+            <p className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5 tw:text-sm tw:text-text-muted">
+              {t('plugins.empty')}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Install Unofficial / Third-Party Plugin */}
       <form
         className="tw:flex tw:flex-col tw:gap-3.5 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5"
         onSubmit={(event) => {
@@ -81,11 +163,16 @@ export default function Plugins() {
           void action(() => pluginsApi.install(repository, version));
         }}
       >
-        <div className="tw:flex tw:items-center tw:gap-2">
-          <PackagePlus size={18} className="tw:text-primary" />
-          <h2 className="tw:m-0 tw:text-base tw:font-semibold">
-            {t('plugins.installTitle')}
-          </h2>
+        <div className="tw:flex tw:flex-col tw:gap-1">
+          <div className="tw:flex tw:items-center tw:gap-2">
+            <PackagePlus size={18} className="tw:text-primary" />
+            <h2 className="tw:m-0 tw:text-base tw:font-semibold">
+              {t('plugins.installTitle')}
+            </h2>
+          </div>
+          <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+            {t('plugins.installThirdPartyDescription')}
+          </p>
         </div>
         <div className="tw:grid tw:grid-cols-1 tw:items-end tw:gap-3 tw:md:grid-cols-[1fr_220px_auto]">
           <label className="tw:flex tw:flex-col tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
@@ -114,23 +201,80 @@ export default function Plugins() {
           </Button>
         </div>
       </form>
-      <div className="tw:grid tw:gap-4">
-        {records.map((record) => (
-          <PluginCard
-            key={record.manifest.id}
-            record={record}
-            busy={busy}
-            action={action}
-            onError={setMessage}
-          />
-        ))}
-        {!records.length && (
-          <p className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5 tw:text-sm tw:text-text-muted">
-            {t('plugins.empty')}
-          </p>
-        )}
-      </div>
     </section>
+  );
+}
+
+function OfficialPluginCard({
+  plugin,
+  busy,
+  installing,
+  onInstall,
+}: {
+  plugin: OfficialPlugin;
+  busy: boolean;
+  installing: boolean;
+  onInstall: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <article className="tw:flex tw:flex-col tw:justify-between tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
+      <div className="tw:flex tw:flex-col tw:gap-2">
+        <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+          <h3 className="tw:m-0 tw:text-base tw:font-semibold">
+            {plugin.name}
+          </h3>
+          {plugin.installed && (
+            <span className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-emerald-500/30 tw:bg-emerald-500/15 tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold tw:text-[var(--badge-emerald-text)]">
+              <CheckCircle2 size={12} aria-hidden="true" />
+              {t('plugins.installedBadge')}
+              {plugin.installedVersion && (
+                <span className="tw:font-mono">{plugin.installedVersion}</span>
+              )}
+            </span>
+          )}
+          {plugin.required && (
+            <span
+              className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-border tw:bg-bg-dark tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold tw:text-text-muted"
+              title={t('plugins.requiredHint')}
+            >
+              <Lock size={12} aria-hidden="true" />
+              {t('plugins.required')}
+            </span>
+          )}
+          {!plugin.installed && !plugin.compatible && (
+            <span className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-amber-400/35 tw:bg-amber-400/10 tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold tw:text-[var(--badge-amber-text)]">
+              <AlertTriangle size={12} aria-hidden="true" />
+              {t('plugins.unsupportedPlatform')}
+            </span>
+          )}
+        </div>
+        <p className="tw:m-0 tw:text-sm tw:text-text-muted">
+          {plugin.description}
+        </p>
+        <p className="tw:m-0 tw:font-mono tw:text-xs tw:text-text-muted">
+          {t('plugins.supportedHosts')}{' '}
+          {plugin.platforms
+            .map((platform) => `${platform.os}/${platform.arch}`)
+            .join(', ')}
+        </p>
+      </div>
+
+      {!plugin.installed && (
+        <div className="tw:flex tw:items-center tw:justify-end">
+          <Button
+            disabled={busy || !plugin.compatible}
+            onClick={onInstall}
+            aria-label={`${t('plugins.officialInstall')} ${plugin.name}`}
+          >
+            <Download size={15} />
+            {installing
+              ? t('plugins.installing')
+              : t('plugins.officialInstall')}
+          </Button>
+        </div>
+      )}
+    </article>
   );
 }
 function PluginCard({

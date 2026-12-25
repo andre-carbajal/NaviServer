@@ -17,7 +17,7 @@ import (
 	"strings"
 	"testing"
 
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"github.com/google/uuid"
 	"naviserver/internal/domain"
 	"naviserver/internal/plugins"

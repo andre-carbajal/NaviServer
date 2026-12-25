@@ -8,8 +8,6 @@ import (
 	"naviserver/internal/backup"
 	"naviserver/internal/config"
 	"naviserver/internal/domain"
-	"naviserver/internal/gameplugins/bedrock"
-	"naviserver/internal/gameplugins/java"
 	"naviserver/internal/logging"
 	"naviserver/internal/operations"
 	"naviserver/internal/plugins"
@@ -19,10 +17,13 @@ import (
 	"naviserver/internal/storage"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 )
+
+const minecraftJavaPluginID = "minecraft-java"
 
 func configurePlugins(ctx context.Context, root string, manager *server.Manager, supervisor *runner.Supervisor, backups *backup.Manager, store *storage.GormStore) (*plugins.Manager, error) {
 	platform, err := plugins.NewManager(filepath.Join(root, "plugins"))
@@ -78,30 +79,42 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 	}
 	executable, _ := os.Executable()
 	cwd, _ := os.Getwd()
-	builtin := builtinJavaDirectory(executable, cwd, config.IsDev())
-	manifest := java.Manifest()
-	// The default Minecraft Java plugin is required: it cannot be removed and
-	// any tombstone left by earlier versions is cleared so it is restored.
-	if err = platform.MarkRequired(manifest.ID); err != nil {
-		return nil, fmt.Errorf("protect default Java plugin: %w", err)
-	}
-	if _, err = os.Stat(filepath.Join(builtin, manifest.EntryPoint)); err == nil {
-		if err = platform.RegisterBuiltin(manifest, builtin); err != nil {
+	devMode := config.IsDev()
+	for _, official := range plugins.OfficialPlugins() {
+		if !official.Seed {
+			continue
+		}
+		if official.Required {
+			if err = platform.MarkRequired(official.ID); err != nil {
+				return nil, fmt.Errorf("protect required plugin %s: %w", official.ID, err)
+			}
+		}
+		dir := seededPluginDirectory(executable, cwd, official.ID, devMode)
+		manifestPath := filepath.Join(dir, "manifest.json")
+		raw, readErr := os.ReadFile(manifestPath)
+		if readErr != nil {
+			logging.Component("plugin").Warn("seeded official plugin package unavailable; in source dev run scripts/prepare-dev-plugins.sh", "plugin", official.ID, "path", dir, "error", readErr)
+			continue
+		}
+		var manifest sdk.Manifest
+		if err = json.Unmarshal(raw, &manifest); err != nil {
+			return nil, fmt.Errorf("parse seeded plugin %s manifest: %w", official.ID, err)
+		}
+		if err = sdk.ValidateManifest(manifest); err != nil {
+			return nil, fmt.Errorf("validate seeded plugin %s manifest: %w", official.ID, err)
+		}
+		if manifest.ID != official.ID {
+			return nil, fmt.Errorf("seeded plugin %s manifest identity mismatch: got %q", official.ID, manifest.ID)
+		}
+		if _, statErr := os.Stat(filepath.Join(dir, filepath.FromSlash(manifest.EntryPoint))); statErr != nil {
+			logging.Component("plugin").Warn("seeded official plugin entrypoint unavailable; in source dev run scripts/prepare-dev-plugins.sh", "plugin", official.ID, "path", dir, "error", statErr)
+			continue
+		}
+		if err = platform.RegisterSeeded(manifest, dir, official.Repository); err != nil {
 			return nil, err
 		}
-	} else {
-		logging.Component("plugin").Warn("default Java plugin package unavailable; in source dev run scripts/prepare-dev-plugins.sh", "path", builtin, "error", err)
 	}
-	bedrockBuiltin := builtinBedrockDirectory(executable, cwd, config.IsDev())
-	bedrockManifest := bedrock.Manifest()
-	if _, err = os.Stat(filepath.Join(bedrockBuiltin, bedrockManifest.EntryPoint)); err == nil {
-		if err = platform.RegisterBuiltin(bedrockManifest, bedrockBuiltin); err != nil {
-			return nil, err
-		}
-	} else {
-		logging.Component("plugin").Warn("default Bedrock plugin package unavailable; in source dev run scripts/prepare-dev-plugins.sh", "path", bedrockBuiltin, "error", err)
-	}
-	if err = store.MigrateSettingToPluginConfiguration("curseforge_api_key", java.ID, "curseforgeKey"); err != nil {
+	if err = store.MigrateSettingToPluginConfiguration("curseforge_api_key", minecraftJavaPluginID, "curseforgeKey"); err != nil {
 		return nil, fmt.Errorf("migrate CurseForge plugin configuration: %w", err)
 	}
 	if err = store.MigrateJavaAssociations(); err != nil {
@@ -154,7 +167,7 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 				}
 			}
 		}
-		if record.PluginID == "" || record.PluginID == java.ID {
+		if record.PluginID == "" || record.PluginID == minecraftJavaPluginID {
 			if err := supervisor.SendCommand(record.ID, "save-off"); err != nil {
 				return err
 			}
@@ -182,7 +195,7 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 				}
 			}
 		}
-		if record.PluginID == "" || record.PluginID == java.ID {
+		if record.PluginID == "" || record.PluginID == minecraftJavaPluginID {
 			return supervisor.SendCommand(record.ID, "save-on")
 		}
 		return nil
@@ -331,32 +344,34 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 // Production packages resolve beside the daemon. IDE/go-run binaries live in
 // temporary directories, so explicit development mode can use a prepared local
 // package without compiling code or downloading anything during startup.
-func builtinJavaDirectory(executable, cwd string, development bool) string {
-	adjacent := filepath.Join(filepath.Dir(executable), "plugins", "minecraft-java")
-	entry := java.Manifest().EntryPoint
-	if _, err := os.Stat(filepath.Join(adjacent, entry)); err == nil || !development {
+func seededPluginDirectory(executable, cwd, id string, development bool) string {
+	adjacent := filepath.Join(filepath.Dir(executable), "plugins", id)
+	if !development {
+		return adjacent
+	}
+	if _, err := os.Stat(filepath.Join(adjacent, "manifest.json")); err == nil {
+		return adjacent
+	}
+	entry := id
+	if runtime.GOOS == "windows" {
+		entry += ".exe"
+	}
+	if _, err := os.Stat(filepath.Join(adjacent, entry)); err == nil {
 		return adjacent
 	}
 	if _, err := os.Stat(filepath.Join(cwd, "go.mod")); err != nil {
 		return adjacent
 	}
-	if _, err := os.Stat(filepath.Join(cwd, "cmd", "plugins", "minecraft-java", "main.go")); err != nil {
+	if _, err := os.Stat(filepath.Join(cwd, "cmd", "server", "main.go")); err != nil {
 		return adjacent
 	}
-	return filepath.Join(cwd, "dist", "dev", "plugins", "minecraft-java")
+	return filepath.Join(cwd, "dist", "dev", "plugins", id)
+}
+
+func builtinJavaDirectory(executable, cwd string, development bool) string {
+	return seededPluginDirectory(executable, cwd, minecraftJavaPluginID, development)
 }
 
 func builtinBedrockDirectory(executable, cwd string, development bool) string {
-	adjacent := filepath.Join(filepath.Dir(executable), "plugins", "minecraft-bedrock")
-	entry := bedrock.Manifest().EntryPoint
-	if _, err := os.Stat(filepath.Join(adjacent, entry)); err == nil || !development {
-		return adjacent
-	}
-	if _, err := os.Stat(filepath.Join(cwd, "go.mod")); err != nil {
-		return adjacent
-	}
-	if _, err := os.Stat(filepath.Join(cwd, "cmd", "plugins", "minecraft-bedrock", "main.go")); err != nil {
-		return adjacent
-	}
-	return filepath.Join(cwd, "dist", "dev", "plugins", "minecraft-bedrock")
+	return seededPluginDirectory(executable, cwd, "minecraft-bedrock", development)
 }

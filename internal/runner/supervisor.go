@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"io"
 	"naviserver/internal/jvm"
 	"naviserver/internal/logging"

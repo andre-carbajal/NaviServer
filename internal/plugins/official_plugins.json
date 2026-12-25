@@ -1,0 +1,32 @@
+[
+  {
+    "id": "minecraft-java",
+    "name": "Minecraft Java",
+    "description": "Official Minecraft Java Edition server plugin supporting Vanilla, Paper, Fabric, Forge, and NeoForge.",
+    "repository": "https://github.com/andre-carbajal/plugin-minecraft-java",
+    "seed": true,
+    "seedVersion": "1.0.0",
+    "required": true,
+    "platforms": [
+      { "os": "linux", "arch": "amd64" },
+      { "os": "linux", "arch": "arm64" },
+      { "os": "darwin", "arch": "amd64" },
+      { "os": "darwin", "arch": "arm64" },
+      { "os": "windows", "arch": "amd64" },
+      { "os": "windows", "arch": "arm64" }
+    ]
+  },
+  {
+    "id": "minecraft-bedrock",
+    "name": "Minecraft Bedrock",
+    "description": "Official Minecraft Bedrock Dedicated Server plugin for Linux and Windows.",
+    "repository": "https://github.com/andre-carbajal/plugin-minecraft-bedrock",
+    "seed": true,
+    "seedVersion": "1.0.0",
+    "required": false,
+    "platforms": [
+      { "os": "linux", "arch": "amd64" },
+      { "os": "windows", "arch": "amd64" }
+    ]
+  }
+]

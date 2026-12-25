@@ -2,7 +2,7 @@ package server
 
 import (
 	"encoding/json"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"naviserver/internal/domain"
 	"naviserver/internal/plugins"
 	"os"

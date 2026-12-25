@@ -1,5 +1,7 @@
 github.com/andre-carbajal/go-mcstatus v1.0.0 h1:M1Pv+knQXv/Rjy/npHn8Jhn99nKQJCgQ4X6+uwWuxuI=
 github.com/andre-carbajal/go-mcstatus v1.0.0/go.mod h1:MkHXPerVCouRGe9oFTs24WJfrrCmQyf3zER3YqRqq9o=
+github.com/andre-carbajal/naviserver-plugin-sdk v1.0.0 h1:DiMaULwlZiF0Ro9VnGS+6TJMwJd/YhJoiqc+mkerolc=
+github.com/andre-carbajal/naviserver-plugin-sdk v1.0.0/go.mod h1:tG0tTZyTGrLIn2gPiReWt9Xl5X2AszHVnb6TFwMfMOI=
 github.com/benbjohnson/clock v1.1.0/go.mod h1:J11/hYXuz8f4ySSvYwY0FKfm+ezbsZBKZxNJlLklBHA=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
 github.com/cespare/xxhash/v2 v2.3.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=

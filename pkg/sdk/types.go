@@ -3,7 +3,7 @@ package sdk
 import (
 	"time"
 
-	pluginsdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	pluginsdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 )
 
 type Server struct {

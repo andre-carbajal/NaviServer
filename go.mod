@@ -3,23 +3,6 @@ module naviserver
 go 1.27.5
 
 require (
-	github.com/andre-carbajal/go-mcstatus v1.0.0
-	github.com/emersion/go-autostart v0.0.0-20250403115856-34830d6457d2
-	github.com/gen2brain/go-unarr v0.2.5
-	github.com/getlantern/systray v1.2.2
-	github.com/glebarez/sqlite v1.11.0
-	github.com/golang-jwt/jwt/v5 v5.4.0
-	github.com/google/uuid v1.6.0
-	github.com/gorilla/websocket v1.5.3
-	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c
-	github.com/shirou/gopsutil/v3 v3.24.5
-	github.com/spf13/cobra v1.10.2
-	golang.org/x/crypto v0.62.0
-	golang.org/x/image v0.49.0
-	gorm.io/gorm v1.31.3-0.20260914162115-b3d3bf219f02
-)
-
-require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/getlantern/context v0.0.0-20220418194847-3d5e7a086201 // indirect
@@ -63,12 +46,24 @@ require (
 )
 
 require (
-	github.com/andre-carbajal/NaviServer/plugin-sdk v0.0.0
+	github.com/andre-carbajal/go-mcstatus v1.0.0
+	github.com/andre-carbajal/naviserver-plugin-sdk v1.0.0
+	github.com/emersion/go-autostart v0.0.0-20250403115856-34830d6457d2
+	github.com/gen2brain/go-unarr v0.2.5
+	github.com/getlantern/systray v1.2.2
+	github.com/glebarez/sqlite v1.11.0
+	github.com/golang-jwt/jwt/v5 v5.4.0
+	github.com/google/uuid v1.6.0
+	github.com/gorilla/websocket v1.5.3
+	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c
 	github.com/pkg/sftp v1.13.13
+	github.com/shirou/gopsutil/v3 v3.24.5
+	github.com/spf13/cobra v1.10.2
+	golang.org/x/crypto v0.62.0
+	golang.org/x/image v0.49.0
 	golang.org/x/sys v0.51.0
 	gopkg.in/yaml.v3 v3.0.1
+	gorm.io/gorm v1.31.3-0.20260914162115-b3d3bf219f02
 )
-
-replace github.com/andre-carbajal/NaviServer/plugin-sdk => ./plugin-sdk
 
 ignore web

@@ -9,7 +9,7 @@ import (
 
 	"naviserver/internal/logging"
 
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"github.com/google/uuid"
 )
 

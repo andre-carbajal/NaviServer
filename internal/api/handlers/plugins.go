@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"io"
 	"naviserver/internal/domain"
 	"naviserver/internal/operations"
@@ -23,9 +22,19 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 )
 
 type PluginHandler struct{ *BaseHandler }
+
+func (h *PluginHandler) OfficialCatalog(w http.ResponseWriter, r *http.Request) {
+	if h.Manager == nil || h.Manager.Plugins == nil {
+		h.writeError(w, http.StatusServiceUnavailable, "plugin platform unavailable")
+		return
+	}
+	h.writeJSON(w, http.StatusOK, h.Manager.Plugins.OfficialCatalog())
+}
 
 func (h *PluginHandler) Management(w http.ResponseWriter, r *http.Request) {
 	manager := h.Manager.Plugins

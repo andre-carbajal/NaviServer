@@ -11,7 +11,7 @@ import (
 	// Register the JPEG decoder for image.Decode.
 	_ "image/jpeg"
 	// Register the PNG decoder for image.Decode.
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	_ "image/png"
 	"naviserver/internal/domain"
 	"naviserver/internal/loader"
