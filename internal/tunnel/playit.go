@@ -400,6 +400,17 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 	}, nil
 }
 
+// DeleteTunnel deletes an allocated Playit tunnel on the agent via POST /tunnels/delete.
+func (c *PlayitClient) DeleteTunnel(ctx context.Context, secret string, tunnelID string) error {
+	cleanID := strings.TrimSpace(tunnelID)
+	if cleanID == "" {
+		return errors.New("tunnel_id is required")
+	}
+	return c.callJSON(ctx, "/tunnels/delete", secret, map[string]string{
+		"tunnel_id": cleanID,
+	}, nil)
+}
+
 // playitBinaryAssetName returns the official GitHub release asset filename for goos/goarch.
 func playitBinaryAssetName(goos, goarch string) (assetName string, archive bool, ok bool) {
 	switch goos {

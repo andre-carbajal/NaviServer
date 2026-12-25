@@ -133,21 +133,25 @@ type Manager struct {
 	panelPort int
 	dataDir   string
 
-	mu        sync.RWMutex
-	providers map[string]Provider
-	runtimes  map[string]*tunnelRuntime
-	runner    CommandRunner
-	playit    *PlayitClient
+	mu            sync.RWMutex
+	providers     map[string]Provider
+	runtimes      map[string]*tunnelRuntime
+	agentRuntimes map[string]*tunnelRuntime
+	activeServers map[string]bool
+	runner        CommandRunner
+	playit        *PlayitClient
 }
 
 func NewManager(store *storage.GormStore, panelPort int) *Manager {
 	m := &Manager{
-		store:     store,
-		panelPort: panelPort,
-		providers: make(map[string]Provider),
-		runtimes:  make(map[string]*tunnelRuntime),
-		runner:    execCommandRunner{},
-		playit:    NewPlayitClient(),
+		store:         store,
+		panelPort:     panelPort,
+		providers:     make(map[string]Provider),
+		runtimes:      make(map[string]*tunnelRuntime),
+		agentRuntimes: make(map[string]*tunnelRuntime),
+		activeServers: make(map[string]bool),
+		runner:        execCommandRunner{},
+		playit:        NewPlayitClient(),
 	}
 	m.RegisterProvider(PlayitProvider{})
 	return m
@@ -226,20 +230,49 @@ func (m *Manager) ensureRuntimeLocked(id string) *tunnelRuntime {
 	return rt
 }
 
+func (m *Manager) ensureAgentRuntimeLocked(agentID string) *tunnelRuntime {
+	rt, ok := m.agentRuntimes[agentID]
+	if !ok {
+		rt = &tunnelRuntime{
+			status: domain.TunnelStatusStopped,
+			logs:   newLogRingBuffer(DefaultLogBufferSize),
+		}
+		m.agentRuntimes[agentID] = rt
+	}
+	return rt
+}
+
 func (m *Manager) buildView(t domain.Tunnel) domain.TunnelView {
 	m.mu.RLock()
-	rt := m.runtimes[t.ID]
 	status := domain.TunnelStatusStopped
 	publicAddr := ""
 	lastErr := ""
 	var startedAt *time.Time
-	if rt != nil {
-		status = rt.status
-		publicAddr = rt.publicAddress
-		lastErr = rt.lastError
-		if rt.startedAt != nil {
-			ts := *rt.startedAt
-			startedAt = &ts
+
+	if t.AgentID != nil && strings.TrimSpace(*t.AgentID) != "" {
+		rt := m.agentRuntimes[strings.TrimSpace(*t.AgentID)]
+		publicAddr = strings.TrimSpace(t.Hostname)
+		if rt != nil {
+			status = rt.status
+			lastErr = rt.lastError
+			if publicAddr == "" {
+				publicAddr = rt.publicAddress
+			}
+			if rt.startedAt != nil {
+				ts := *rt.startedAt
+				startedAt = &ts
+			}
+		}
+	} else {
+		rt := m.runtimes[t.ID]
+		if rt != nil {
+			status = rt.status
+			publicAddr = rt.publicAddress
+			lastErr = rt.lastError
+			if rt.startedAt != nil {
+				ts := *rt.startedAt
+				startedAt = &ts
+			}
 		}
 	}
 	m.mu.RUnlock()
@@ -252,6 +285,124 @@ func (m *Manager) buildView(t domain.Tunnel) domain.TunnelView {
 		LastError:     lastErr,
 		StartedAt:     startedAt,
 	}
+}
+
+func (m *Manager) buildAgentView(a domain.PlayitAgent, tunnels []domain.Tunnel) domain.PlayitAgentView {
+	m.mu.RLock()
+	rt := m.agentRuntimes[a.ID]
+	status := domain.TunnelStatusStopped
+	lastErr := ""
+	var startedAt *time.Time
+	if rt != nil {
+		status = rt.status
+		lastErr = rt.lastError
+		if rt.startedAt != nil {
+			ts := *rt.startedAt
+			startedAt = &ts
+		}
+	}
+	m.mu.RUnlock()
+
+	tunnelViews := make([]domain.TunnelView, 0, len(tunnels))
+	for _, t := range tunnels {
+		tunnelViews = append(tunnelViews, m.buildView(t))
+	}
+
+	a.Secret = ""
+	return domain.PlayitAgentView{
+		PlayitAgent: a,
+		Status:      status,
+		LastError:   lastErr,
+		StartedAt:   startedAt,
+		Tunnels:     tunnelViews,
+	}
+}
+
+func (m *Manager) ListAgents() ([]domain.PlayitAgentView, error) {
+	agents, err := m.store.ListPlayitAgents()
+	if err != nil {
+		return nil, err
+	}
+	views := make([]domain.PlayitAgentView, 0, len(agents))
+	for _, a := range agents {
+		tunnels, err := m.store.ListTunnelsByAgentID(a.ID)
+		if err != nil {
+			return nil, err
+		}
+		views = append(views, m.buildAgentView(a, tunnels))
+	}
+	return views, nil
+}
+
+func (m *Manager) GetAgent(id string) (*domain.PlayitAgentView, error) {
+	a, err := m.store.GetPlayitAgent(id)
+	if err != nil {
+		return nil, err
+	}
+	if a == nil {
+		return nil, nil
+	}
+	tunnels, err := m.store.ListTunnelsByAgentID(a.ID)
+	if err != nil {
+		return nil, err
+	}
+	v := m.buildAgentView(*a, tunnels)
+	return &v, nil
+}
+
+func (m *Manager) CreateAgent(agent *domain.PlayitAgent) (*domain.PlayitAgentView, error) {
+	if agent == nil {
+		return nil, errors.New("playit agent is required")
+	}
+	if err := m.store.CreatePlayitAgent(agent); err != nil {
+		return nil, err
+	}
+	return m.GetAgent(agent.ID)
+}
+
+func (m *Manager) DeleteAgent(id string) error {
+	agent, err := m.store.GetPlayitAgent(id)
+	if err != nil {
+		return err
+	}
+	if agent == nil {
+		return errors.New("playit agent not found")
+	}
+
+	m.stopAgentRuntime(id)
+	m.mu.Lock()
+	delete(m.agentRuntimes, id)
+	m.mu.Unlock()
+
+	tunnels, err := m.store.ListTunnelsByAgentID(id)
+	if err == nil && len(tunnels) > 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		client := m.Playit()
+		for _, t := range tunnels {
+			if strings.TrimSpace(t.PlayitTunnelID) != "" && strings.TrimSpace(agent.Secret) != "" {
+				if delErr := client.DeleteTunnel(ctx, agent.Secret, t.PlayitTunnelID); delErr != nil {
+					logging.Component("tunnel").Warn("best-effort Playit tunnel delete failed", "agent_id", id, "playit_tunnel_id", t.PlayitTunnelID, "error", delErr)
+				}
+			}
+			m.DeleteRuntime(t.ID)
+		}
+	}
+
+	if err := m.store.DeleteTunnelsByAgentID(id); err != nil {
+		return err
+	}
+	return m.store.DeletePlayitAgent(id)
+}
+
+func (m *Manager) LogsForAgent(id string) []string {
+	m.mu.RLock()
+	rt := m.agentRuntimes[id]
+	m.mu.RUnlock()
+	if rt == nil || rt.logs == nil {
+		return []string{}
+	}
+	return rt.logs.Lines()
 }
 
 func (m *Manager) ListViews() ([]domain.TunnelView, error) {
@@ -294,10 +445,15 @@ func (m *Manager) Logs(id string) []string {
 	m.mu.RLock()
 	rt := m.runtimes[id]
 	m.mu.RUnlock()
-	if rt == nil || rt.logs == nil {
-		return []string{}
+	if rt != nil && rt.logs != nil {
+		return rt.logs.Lines()
 	}
-	return rt.logs.Lines()
+	if m.store != nil {
+		if t, err := m.store.GetTunnel(id); err == nil && t != nil && t.AgentID != nil && strings.TrimSpace(*t.AgentID) != "" {
+			return m.LogsForAgent(strings.TrimSpace(*t.AgentID))
+		}
+	}
+	return []string{}
 }
 
 func (m *Manager) GetRunningPublicAddressForServer(serverID string) string {
@@ -311,6 +467,18 @@ func (m *Manager) GetRunningPublicAddressForServer(serverID string) string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	for _, t := range tunnels {
+		if t.AgentID != nil && strings.TrimSpace(*t.AgentID) != "" {
+			rt := m.agentRuntimes[strings.TrimSpace(*t.AgentID)]
+			if rt != nil && rt.status == domain.TunnelStatusRunning {
+				if addr := strings.TrimSpace(t.Hostname); addr != "" {
+					return addr
+				}
+				if addr := strings.TrimSpace(rt.publicAddress); addr != "" {
+					return addr
+				}
+			}
+			continue
+		}
 		rt := m.runtimes[t.ID]
 		if rt != nil && rt.status == domain.TunnelStatusRunning && strings.TrimSpace(rt.publicAddress) != "" {
 			return strings.TrimSpace(rt.publicAddress)
@@ -530,18 +698,366 @@ func (m *Manager) DeleteRuntime(id string) {
 	m.mu.Unlock()
 }
 
-// DeleteForServer stops and deletes all tunnels attached to the given server.
+// StartAgent starts the single shared playitd process for the given PlayitAgent.
+func (m *Manager) StartAgent(agentID string) (*domain.PlayitAgentView, error) {
+	agent, err := m.store.GetPlayitAgent(agentID)
+	if err != nil {
+		return nil, err
+	}
+	if agent == nil {
+		return nil, errors.New("playit agent not found")
+	}
+	if strings.TrimSpace(agent.Secret) == "" {
+		return nil, errors.New("playit agent has no secret key")
+	}
+
+	binPath := strings.TrimSpace(agent.BinaryPath)
+	if binPath == "" {
+		if st := DetectPlayitBinary("", m.DataDir()); st.Installed {
+			binPath = st.BinaryPath
+		}
+	}
+
+	provider := PlayitProvider{}
+	synthetic := domain.Tunnel{
+		ID:         "agent-" + agent.ID,
+		Name:       agent.Name,
+		Provider:   domain.TunnelProviderPlayit,
+		BinaryPath: binPath,
+	}
+	bin, args, env, err := provider.BuildCommand(synthetic, agent.Secret)
+	if err != nil {
+		m.mu.Lock()
+		rt := m.ensureAgentRuntimeLocked(agentID)
+		rt.status = domain.TunnelStatusError
+		rt.lastError = err.Error()
+		m.mu.Unlock()
+		v, _ := m.GetAgent(agentID)
+		return v, err
+	}
+
+	m.mu.Lock()
+	rt := m.ensureAgentRuntimeLocked(agentID)
+	if rt.status == domain.TunnelStatusRunning || rt.status == domain.TunnelStatusStarting {
+		m.mu.Unlock()
+		return m.GetAgent(agentID)
+	}
+
+	procCtx, cancel := context.WithCancel(context.Background())
+	now := time.Now().UTC()
+	rt.status = domain.TunnelStatusStarting
+	rt.lastError = ""
+	rt.startedAt = &now
+	rt.stopping = false
+	rt.cancel = cancel
+	rt.logs.Reset()
+	runner := m.runner
+	m.mu.Unlock()
+
+	proc, err := runner.Start(procCtx, bin, args, env)
+	if err != nil {
+		cancel()
+		m.mu.Lock()
+		rt.status = domain.TunnelStatusError
+		rt.lastError = err.Error()
+		rt.cancel = nil
+		rt.proc = nil
+		m.mu.Unlock()
+		logging.Component("tunnel").Error("failed to start Playit agent process", "agent_id", agentID, "name", agent.Name, "error", err)
+		v, _ := m.GetAgent(agentID)
+		return v, err
+	}
+
+	done := make(chan struct{})
+	m.mu.Lock()
+	rt.proc = proc
+	rt.status = domain.TunnelStatusRunning
+	rt.done = done
+	m.mu.Unlock()
+	logging.Component("tunnel").Info("Playit agent started", "agent_id", agentID, "name", agent.Name)
+
+	var ioWG sync.WaitGroup
+	readStream := func(r io.ReadCloser) {
+		defer ioWG.Done()
+		if r == nil {
+			return
+		}
+		defer func() { _ = r.Close() }()
+		scanner := bufio.NewScanner(r)
+		scanner.Buffer(make([]byte, 0, 64*1024), 512*1024)
+		for scanner.Scan() {
+			line := scanner.Text()
+			rt.logs.Append(line)
+		}
+	}
+
+	ioWG.Add(2)
+	go readStream(proc.Stdout())
+	go readStream(proc.Stderr())
+
+	go func() {
+		defer close(done)
+		waitErr := proc.Wait()
+		ioWG.Wait()
+
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if rt.proc != proc {
+			return
+		}
+		rt.proc = nil
+		if rt.cancel != nil {
+			rt.cancel()
+			rt.cancel = nil
+		}
+		if rt.stopping {
+			rt.status = domain.TunnelStatusStopped
+			rt.lastError = ""
+			rt.startedAt = nil
+			rt.stopping = false
+			logging.Component("tunnel").Info("Playit agent stopped", "agent_id", agentID, "name", agent.Name)
+			return
+		}
+		if waitErr != nil {
+			rt.status = domain.TunnelStatusError
+			rt.lastError = waitErr.Error()
+			logging.Component("tunnel").Error("Playit agent process exited with error", "agent_id", agentID, "name", agent.Name, "error", waitErr)
+		} else {
+			rt.status = domain.TunnelStatusStopped
+			rt.lastError = ""
+			logging.Component("tunnel").Info("Playit agent exited", "agent_id", agentID, "name", agent.Name)
+		}
+	}()
+
+	return m.GetAgent(agentID)
+}
+
+// StopAgent stops the shared playitd process for the given PlayitAgent.
+func (m *Manager) StopAgent(agentID string) (*domain.PlayitAgentView, error) {
+	agent, err := m.store.GetPlayitAgent(agentID)
+	if err != nil {
+		return nil, err
+	}
+	if agent == nil {
+		return nil, errors.New("playit agent not found")
+	}
+	m.stopAgentRuntime(agentID)
+	return m.GetAgent(agentID)
+}
+
+func (m *Manager) stopAgentRuntime(agentID string) {
+	m.mu.Lock()
+	rt := m.agentRuntimes[agentID]
+	if rt == nil {
+		m.mu.Unlock()
+		return
+	}
+	rt.stopping = true
+	cancel := rt.cancel
+	proc := rt.proc
+	done := rt.done
+	if proc == nil {
+		rt.status = domain.TunnelStatusStopped
+		rt.lastError = ""
+		rt.startedAt = nil
+		rt.stopping = false
+	}
+	m.mu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+	if proc != nil {
+		_ = proc.Kill()
+	}
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+		}
+	}
+}
+
+func (m *Manager) hasActiveServerForAgent(agentID string) bool {
+	tunnels, err := m.store.ListTunnelsByAgentID(agentID)
+	if err != nil {
+		return false
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, t := range tunnels {
+		if t.Enabled && t.ServerID != nil && m.activeServers[strings.TrimSpace(*t.ServerID)] {
+			return true
+		}
+	}
+	return false
+}
+
+// EnableForServer allocates a Playit.gg tunnel on the chosen agent and binds it to the server.
+func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agentID string) (*domain.TunnelView, error) {
+	if srv == nil || strings.TrimSpace(srv.ID) == "" {
+		return nil, errors.New("server is required")
+	}
+	aid := strings.TrimSpace(agentID)
+	if aid == "" {
+		return nil, errors.New("agent_id is required")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	agent, err := m.store.GetPlayitAgent(aid)
+	if err != nil {
+		return nil, err
+	}
+	if agent == nil {
+		return nil, errors.New("playit agent not found")
+	}
+	if strings.TrimSpace(agent.Secret) == "" {
+		return nil, errors.New("playit agent has no secret key")
+	}
+
+	// If the server already has an agent-backed Playit tunnel on a different agent, disable it first.
+	var existingSameAgent *domain.Tunnel
+	if existingList, err := m.store.ListTunnelsByServerID(srv.ID); err == nil {
+		for i := range existingList {
+			et := &existingList[i]
+			if et.AgentID != nil && strings.TrimSpace(*et.AgentID) != "" {
+				if strings.TrimSpace(*et.AgentID) == aid {
+					existingSameAgent = et
+				} else {
+					_ = m.DisableForServer(ctx, srv.ID)
+					break
+				}
+			}
+		}
+	}
+
+	proto := "tcp"
+	if strings.Contains(strings.ToLower(srv.PluginID+srv.Loader), "bedrock") {
+		proto = "udp"
+	}
+	localPort := srv.Port
+	if localPort <= 0 {
+		localPort = 25565
+	}
+
+	ensured, err := m.Playit().EnsureTunnel(ctx, agent.Secret, localPort, proto, srv.Name)
+	if err != nil {
+		return nil, err
+	}
+	publicAddr := ""
+	playitTunnelID := ""
+	if ensured != nil {
+		publicAddr = strings.TrimSpace(ensured.PublicAddress())
+		playitTunnelID = strings.TrimSpace(ensured.ID)
+	}
+
+	srvID := srv.ID
+	var tunID string
+	if existingSameAgent != nil {
+		existingSameAgent.PlayitTunnelID = playitTunnelID
+		existingSameAgent.Protocol = proto
+		existingSameAgent.LocalPort = localPort
+		if publicAddr != "" {
+			existingSameAgent.Hostname = publicAddr
+		}
+		existingSameAgent.Enabled = true
+		if err := m.store.UpdateTunnel(existingSameAgent, false); err != nil {
+			return nil, err
+		}
+		tunID = existingSameAgent.ID
+	} else {
+		name := strings.TrimSpace(srv.Name)
+		if name == "" {
+			name = "Playit.gg Tunnel"
+		}
+		tun := &domain.Tunnel{
+			Name:           name,
+			Provider:       domain.TunnelProviderPlayit,
+			ServerID:       &srvID,
+			AgentID:        &aid,
+			PlayitTunnelID: playitTunnelID,
+			Protocol:       proto,
+			LocalPort:      localPort,
+			Hostname:       publicAddr,
+			Args:           []string{},
+			Enabled:        true,
+			AutoStart:      false,
+		}
+		if err := m.store.CreateTunnel(tun); err != nil {
+			return nil, err
+		}
+		tunID = tun.ID
+	}
+
+	if srv.Status == "RUNNING" || srv.Status == "STARTING" {
+		m.mu.Lock()
+		m.activeServers[srv.ID] = true
+		m.mu.Unlock()
+		if _, err := m.StartAgent(aid); err != nil {
+			logging.Component("tunnel").Warn("failed to start Playit agent after enabling server tunnel", "server_id", srv.ID, "agent_id", aid, "error", err)
+		}
+	}
+
+	return m.GetView(tunID)
+}
+
+// DisableForServer removes all tunnels bound to the server, releases Playit tunnel slots,
+// and stops any shared agent only if no other active server uses it. Never deletes the agent.
+func (m *Manager) DisableForServer(ctx context.Context, serverID string) error {
+	if m == nil || m.store == nil || strings.TrimSpace(serverID) == "" {
+		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	m.mu.Lock()
+	delete(m.activeServers, serverID)
+	m.mu.Unlock()
+
+	tunnels, err := m.store.ListTunnelsByServerID(serverID)
+	if err != nil {
+		return err
+	}
+
+	affectedAgents := make(map[string]struct{})
+	client := m.Playit()
+	for _, t := range tunnels {
+		if t.AgentID != nil && strings.TrimSpace(*t.AgentID) != "" {
+			aid := strings.TrimSpace(*t.AgentID)
+			affectedAgents[aid] = struct{}{}
+			if strings.TrimSpace(t.PlayitTunnelID) != "" {
+				if agent, aErr := m.store.GetPlayitAgent(aid); aErr == nil && agent != nil && strings.TrimSpace(agent.Secret) != "" {
+					if delErr := client.DeleteTunnel(ctx, agent.Secret, t.PlayitTunnelID); delErr != nil {
+						logging.Component("tunnel").Warn("best-effort Playit tunnel delete failed", "server_id", serverID, "agent_id", aid, "playit_tunnel_id", t.PlayitTunnelID, "error", delErr)
+					}
+				}
+			}
+		}
+		m.DeleteRuntime(t.ID)
+		_ = m.store.DeleteTunnel(t.ID)
+	}
+
+	for aid := range affectedAgents {
+		if !m.hasActiveServerForAgent(aid) {
+			m.stopAgentRuntime(aid)
+		}
+	}
+
+	return nil
+}
+
+// DeleteForServer stops and deletes all tunnels attached to the given server,
+// freeing Playit tunnel slots while preserving shared Playit agents.
 func (m *Manager) DeleteForServer(serverID string) {
 	if m == nil || m.store == nil || strings.TrimSpace(serverID) == "" {
 		return
 	}
-	tunnels, err := m.store.ListTunnelsByServerID(serverID)
-	if err == nil {
-		for _, t := range tunnels {
-			m.DeleteRuntime(t.ID)
-		}
-	}
-	_ = m.store.DeleteTunnelsByServerID(serverID)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_ = m.DisableForServer(ctx, serverID)
 }
 
 // StartAutoStart launches enabled standalone tunnels with auto_start=true.
@@ -573,6 +1089,10 @@ func (m *Manager) StartForServer(serverID string) {
 	if m == nil || m.store == nil || strings.TrimSpace(serverID) == "" {
 		return
 	}
+	m.mu.Lock()
+	m.activeServers[serverID] = true
+	m.mu.Unlock()
+
 	tunnels, err := m.store.ListTunnelsByServerID(serverID)
 	if err != nil {
 		logging.Component("tunnel").Warn("failed to list server tunnels", "server", serverID, "error", err)
@@ -580,6 +1100,16 @@ func (m *Manager) StartForServer(serverID string) {
 	}
 	for _, t := range tunnels {
 		if !t.Enabled {
+			continue
+		}
+		if t.AgentID != nil && strings.TrimSpace(*t.AgentID) != "" {
+			aid := strings.TrimSpace(*t.AgentID)
+			if _, err := m.StartAgent(aid); err != nil {
+				logging.Component("tunnel").Warn("failed to start Playit agent for server", "agent_id", aid, "server", serverID, "error", err)
+			}
+			if strings.TrimSpace(t.Hostname) == "" {
+				go m.syncAgentTunnelPublicAddress(t, aid)
+			}
 			continue
 		}
 		if t.Provider == domain.TunnelProviderPlayit && !t.HasSecret && strings.TrimSpace(t.Secret) == "" {
@@ -591,17 +1121,51 @@ func (m *Manager) StartForServer(serverID string) {
 	}
 }
 
+func (m *Manager) syncAgentTunnelPublicAddress(t domain.Tunnel, agentID string) {
+	if m == nil || m.store == nil {
+		return
+	}
+	agent, err := m.store.GetPlayitAgent(agentID)
+	if err != nil || agent == nil || strings.TrimSpace(agent.Secret) == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	addr, err := m.Playit().ResolvePublicAddress(ctx, agent.Secret, t.LocalPort)
+	if err != nil || strings.TrimSpace(addr) == "" {
+		return
+	}
+	if stored, err := m.store.GetTunnel(t.ID); err == nil && stored != nil && strings.TrimSpace(stored.Hostname) == "" {
+		stored.Hostname = strings.TrimSpace(addr)
+		_ = m.store.UpdateTunnel(stored, false)
+	}
+}
+
 // StopForServer stops all running tunnels attached to the given server.
 func (m *Manager) StopForServer(serverID string) {
 	if m == nil || m.store == nil || strings.TrimSpace(serverID) == "" {
 		return
 	}
+	m.mu.Lock()
+	delete(m.activeServers, serverID)
+	m.mu.Unlock()
+
 	tunnels, err := m.store.ListTunnelsByServerID(serverID)
 	if err != nil {
 		return
 	}
+	affectedAgents := make(map[string]struct{})
 	for _, t := range tunnels {
+		if t.AgentID != nil && strings.TrimSpace(*t.AgentID) != "" {
+			affectedAgents[strings.TrimSpace(*t.AgentID)] = struct{}{}
+			continue
+		}
 		m.stopRuntime(t.ID)
+	}
+	for aid := range affectedAgents {
+		if !m.hasActiveServerForAgent(aid) {
+			m.stopAgentRuntime(aid)
+		}
 	}
 }
 
@@ -618,7 +1182,7 @@ func (m *Manager) HandleServerEvent(event, serverID string) {
 	}
 }
 
-// Shutdown cleanly stops all running tunnel processes.
+// Shutdown cleanly stops all running tunnel and shared agent processes.
 func (m *Manager) Shutdown(ctx context.Context) error {
 	if m == nil {
 		return nil
@@ -628,6 +1192,10 @@ func (m *Manager) Shutdown(ctx context.Context) error {
 	for id := range m.runtimes {
 		ids = append(ids, id)
 	}
+	agentIDs := make([]string, 0, len(m.agentRuntimes))
+	for id := range m.agentRuntimes {
+		agentIDs = append(agentIDs, id)
+	}
 	m.mu.RUnlock()
 
 	var wg sync.WaitGroup
@@ -636,6 +1204,13 @@ func (m *Manager) Shutdown(ctx context.Context) error {
 		go func(tid string) {
 			defer wg.Done()
 			m.stopRuntime(tid)
+		}(id)
+	}
+	for _, id := range agentIDs {
+		wg.Add(1)
+		go func(aid string) {
+			defer wg.Done()
+			m.stopAgentRuntime(aid)
 		}(id)
 	}
 

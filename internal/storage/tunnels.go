@@ -21,20 +21,37 @@ import (
 
 const encryptedSecretPrefix = "enc:v1:"
 
+type PlayitAgentModel struct {
+	ID            string    `gorm:"primaryKey"`
+	Name          string    `gorm:"not null"`
+	PlayitAgentID string    `gorm:"not null;default:''"`
+	Secret        string    `gorm:"not null;default:''"`
+	BinaryPath    string    `gorm:"not null;default:''"`
+	CreatedAt     time.Time `gorm:"not null"`
+	UpdatedAt     time.Time `gorm:"not null"`
+}
+
+func (PlayitAgentModel) TableName() string {
+	return "playit_agents"
+}
+
 type TunnelRecord struct {
-	ID         string    `gorm:"primaryKey"`
-	Name       string    `gorm:"not null"`
-	Provider   string    `gorm:"not null"`
-	ServerID   *string   `gorm:"index"`
-	BinaryPath string    `gorm:"not null;default:''"`
-	LocalPort  int       `gorm:"not null;default:0"`
-	Hostname   string    `gorm:"not null;default:''"`
-	Args       string    `gorm:"not null;default:'[]'"`
-	Enabled    bool      `gorm:"not null;default:true"`
-	AutoStart  bool      `gorm:"not null;default:false"`
-	Secret     string    `gorm:"not null;default:''"`
-	CreatedAt  time.Time `gorm:"not null"`
-	UpdatedAt  time.Time `gorm:"not null"`
+	ID             string    `gorm:"primaryKey"`
+	Name           string    `gorm:"not null"`
+	Provider       string    `gorm:"not null"`
+	ServerID       *string   `gorm:"index"`
+	AgentID        *string   `gorm:"index"`
+	PlayitTunnelID string    `gorm:"not null;default:''"`
+	Protocol       string    `gorm:"not null;default:''"`
+	BinaryPath     string    `gorm:"not null;default:''"`
+	LocalPort      int       `gorm:"not null;default:0"`
+	Hostname       string    `gorm:"not null;default:''"`
+	Args           string    `gorm:"not null;default:'[]'"`
+	Enabled        bool      `gorm:"not null;default:true"`
+	AutoStart      bool      `gorm:"not null;default:false"`
+	Secret         string    `gorm:"not null;default:''"`
+	CreatedAt      time.Time `gorm:"not null"`
+	UpdatedAt      time.Time `gorm:"not null"`
 }
 
 func (TunnelRecord) TableName() string {
@@ -128,19 +145,22 @@ func (s *GormStore) CreateTunnel(t *domain.Tunnel) error {
 	}
 
 	rec := &TunnelRecord{
-		ID:         t.ID,
-		Name:       t.Name,
-		Provider:   t.Provider,
-		ServerID:   t.ServerID,
-		BinaryPath: t.BinaryPath,
-		LocalPort:  t.LocalPort,
-		Hostname:   t.Hostname,
-		Args:       string(argsJSON),
-		Enabled:    t.Enabled,
-		AutoStart:  t.AutoStart,
-		Secret:     encSecret,
-		CreatedAt:  t.CreatedAt,
-		UpdatedAt:  t.UpdatedAt,
+		ID:             t.ID,
+		Name:           t.Name,
+		Provider:       t.Provider,
+		ServerID:       t.ServerID,
+		AgentID:        t.AgentID,
+		PlayitTunnelID: t.PlayitTunnelID,
+		Protocol:       t.Protocol,
+		BinaryPath:     t.BinaryPath,
+		LocalPort:      t.LocalPort,
+		Hostname:       t.Hostname,
+		Args:           string(argsJSON),
+		Enabled:        t.Enabled,
+		AutoStart:      t.AutoStart,
+		Secret:         encSecret,
+		CreatedAt:      t.CreatedAt,
+		UpdatedAt:      t.UpdatedAt,
 	}
 	return s.db.Create(rec).Error
 }
@@ -214,16 +234,19 @@ func (s *GormStore) UpdateTunnel(t *domain.Tunnel, updateSecret bool) error {
 		return err
 	}
 	updates := map[string]any{
-		"name":        t.Name,
-		"provider":    t.Provider,
-		"server_id":   t.ServerID,
-		"binary_path": t.BinaryPath,
-		"local_port":  t.LocalPort,
-		"hostname":    t.Hostname,
-		"args":        string(argsJSON),
-		"enabled":     t.Enabled,
-		"auto_start":  t.AutoStart,
-		"updated_at":  t.UpdatedAt,
+		"name":             t.Name,
+		"provider":         t.Provider,
+		"server_id":        t.ServerID,
+		"agent_id":         t.AgentID,
+		"playit_tunnel_id": t.PlayitTunnelID,
+		"protocol":         t.Protocol,
+		"binary_path":      t.BinaryPath,
+		"local_port":       t.LocalPort,
+		"hostname":         t.Hostname,
+		"args":             string(argsJSON),
+		"enabled":          t.Enabled,
+		"auto_start":       t.AutoStart,
+		"updated_at":       t.UpdatedAt,
 	}
 	if updateSecret {
 		encSecret, err := s.encryptTunnelSecret(t.Secret)
@@ -285,19 +308,128 @@ func (s *GormStore) tunnelRecordToDomain(rec TunnelRecord) (*domain.Tunnel, erro
 		return nil, err
 	}
 	return &domain.Tunnel{
-		ID:         rec.ID,
-		Name:       rec.Name,
-		Provider:   rec.Provider,
-		ServerID:   rec.ServerID,
-		BinaryPath: rec.BinaryPath,
-		LocalPort:  rec.LocalPort,
-		Hostname:   rec.Hostname,
-		Args:       args,
-		Enabled:    rec.Enabled,
-		AutoStart:  rec.AutoStart,
-		Secret:     secret,
-		HasSecret:  secret != "",
-		CreatedAt:  rec.CreatedAt,
-		UpdatedAt:  rec.UpdatedAt,
+		ID:             rec.ID,
+		Name:           rec.Name,
+		Provider:       rec.Provider,
+		ServerID:       rec.ServerID,
+		AgentID:        rec.AgentID,
+		PlayitTunnelID: rec.PlayitTunnelID,
+		Protocol:       rec.Protocol,
+		BinaryPath:     rec.BinaryPath,
+		LocalPort:      rec.LocalPort,
+		Hostname:       rec.Hostname,
+		Args:           args,
+		Enabled:        rec.Enabled,
+		AutoStart:      rec.AutoStart,
+		Secret:         secret,
+		HasSecret:      secret != "",
+		CreatedAt:      rec.CreatedAt,
+		UpdatedAt:      rec.UpdatedAt,
+	}, nil
+}
+
+func (s *GormStore) CreatePlayitAgent(a *domain.PlayitAgent) error {
+	now := time.Now().UTC()
+	if a.ID == "" {
+		a.ID = uuid.NewString()
+	}
+	if a.CreatedAt.IsZero() {
+		a.CreatedAt = now
+	}
+	a.UpdatedAt = now
+	a.HasSecret = a.Secret != ""
+
+	encSecret, err := s.encryptTunnelSecret(a.Secret)
+	if err != nil {
+		return err
+	}
+
+	rec := &PlayitAgentModel{
+		ID:            a.ID,
+		Name:          a.Name,
+		PlayitAgentID: a.PlayitAgentID,
+		Secret:        encSecret,
+		BinaryPath:    a.BinaryPath,
+		CreatedAt:     a.CreatedAt,
+		UpdatedAt:     a.UpdatedAt,
+	}
+	return s.db.Create(rec).Error
+}
+
+func (s *GormStore) GetPlayitAgent(id string) (*domain.PlayitAgent, error) {
+	var rec PlayitAgentModel
+	if err := s.db.First(&rec, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return s.playitAgentModelToDomain(rec)
+}
+
+func (s *GormStore) ListPlayitAgents() ([]domain.PlayitAgent, error) {
+	var recs []PlayitAgentModel
+	if err := s.db.Order("created_at asc").Find(&recs).Error; err != nil {
+		return nil, err
+	}
+	out := make([]domain.PlayitAgent, 0, len(recs))
+	for _, r := range recs {
+		a, err := s.playitAgentModelToDomain(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *a)
+	}
+	return out, nil
+}
+
+func (s *GormStore) DeletePlayitAgent(id string) error {
+	res := s.db.Delete(&PlayitAgentModel{}, "id = ?", id)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return errors.New("playit agent not found")
+	}
+	return nil
+}
+
+func (s *GormStore) ListTunnelsByAgentID(agentID string) ([]domain.Tunnel, error) {
+	var recs []TunnelRecord
+	if err := s.db.Where("agent_id = ?", agentID).Order("created_at asc").Find(&recs).Error; err != nil {
+		return nil, err
+	}
+	out := make([]domain.Tunnel, 0, len(recs))
+	for _, r := range recs {
+		t, err := s.tunnelRecordToDomain(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *t)
+	}
+	return out, nil
+}
+
+func (s *GormStore) DeleteTunnelsByAgentID(agentID string) error {
+	if strings.TrimSpace(agentID) == "" {
+		return nil
+	}
+	return s.db.Delete(&TunnelRecord{}, "agent_id = ?", agentID).Error
+}
+
+func (s *GormStore) playitAgentModelToDomain(rec PlayitAgentModel) (*domain.PlayitAgent, error) {
+	secret, err := s.decryptTunnelSecret(rec.Secret)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.PlayitAgent{
+		ID:            rec.ID,
+		Name:          rec.Name,
+		PlayitAgentID: rec.PlayitAgentID,
+		Secret:        secret,
+		HasSecret:     secret != "",
+		BinaryPath:    rec.BinaryPath,
+		CreatedAt:     rec.CreatedAt,
+		UpdatedAt:     rec.UpdatedAt,
 	}, nil
 }

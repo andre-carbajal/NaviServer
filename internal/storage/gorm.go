@@ -66,7 +66,7 @@ func NewGormStore(path string) (*GormStore, error) {
 		return nil, err
 	}
 
-	err = db.AutoMigrate(&Server{}, &Setting{}, &PluginConfiguration{}, &User{}, &Permission{}, &PublicLink{}, &Backup{}, &PluginInventory{}, &OperationRecord{}, &OperationIdempotencyRecord{}, &UserSession{}, &UserAPIKey{}, &UserSSHKeyRecord{}, &ActivityLogRecord{}, &ScheduleRecord{}, &ScheduleTaskRecord{}, &ScheduleRunRecord{}, &WebhookRecord{}, &WebhookDeliveryRecord{}, &TunnelRecord{})
+	err = db.AutoMigrate(&Server{}, &Setting{}, &PluginConfiguration{}, &User{}, &Permission{}, &PublicLink{}, &Backup{}, &PluginInventory{}, &OperationRecord{}, &OperationIdempotencyRecord{}, &UserSession{}, &UserAPIKey{}, &UserSSHKeyRecord{}, &ActivityLogRecord{}, &ScheduleRecord{}, &ScheduleTaskRecord{}, &ScheduleRunRecord{}, &WebhookRecord{}, &WebhookDeliveryRecord{}, &PlayitAgentModel{}, &TunnelRecord{})
 	if err != nil {
 		return nil, fmt.Errorf("error migrating database: %w", err)
 	}

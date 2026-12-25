@@ -309,6 +309,11 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 
 	mux.Handle("GET /tunnels", protect(tunnelsHandler.HandleListTunnels, "admin"))
 	mux.Handle("POST /tunnels", protect(tunnelsHandler.HandleCreateTunnel, "admin"))
+	mux.Handle("GET /tunnels/agents", protect(tunnelsHandler.HandleListPlayitAgents, ""))
+	mux.Handle("POST /tunnels/agents/claim", protect(tunnelsHandler.HandleStartPlayitAgentClaim, "admin"))
+	mux.Handle("POST /tunnels/agents/claim/poll", protect(tunnelsHandler.HandlePollPlayitAgentClaim, "admin"))
+	mux.Handle("GET /tunnels/agents/{id}/logs", protect(tunnelsHandler.HandleGetPlayitAgentLogs, "admin"))
+	mux.Handle("DELETE /tunnels/agents/{id}", protect(tunnelsHandler.HandleDeletePlayitAgent, "admin"))
 	mux.Handle("GET /tunnels/playit/status", protect(tunnelsHandler.HandlePlayitStatus, "admin"))
 	mux.Handle("POST /tunnels/playit/install", protect(tunnelsHandler.HandleInstallPlayitBinary, "admin"))
 	mux.Handle("POST /tunnels/playit/claim", protect(tunnelsHandler.HandleStartPlayitClaim, "admin"))
@@ -319,6 +324,8 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("POST /tunnels/{id}/stop", protect(tunnelsHandler.HandleStopTunnel, "admin"))
 	mux.Handle("GET /tunnels/{id}/logs", protect(tunnelsHandler.HandleGetTunnelLogs, "admin"))
 	mux.Handle("GET /servers/{id}/tunnels", protect(tunnelsHandler.HandleListServerTunnels, ""))
+	mux.Handle("POST /servers/{id}/playit", protect(tunnelsHandler.HandleEnableServerPlayit, ""))
+	mux.Handle("DELETE /servers/{id}/playit", protect(tunnelsHandler.HandleDisableServerPlayit, ""))
 
 	mux.Handle("GET /servers/{id}/schedules", protect(schedulesHandler.HandleListSchedules, ""))
 	mux.Handle("POST /servers/{id}/schedules", protect(schedulesHandler.HandleCreateSchedule, ""))

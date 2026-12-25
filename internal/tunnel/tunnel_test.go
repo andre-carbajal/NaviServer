@@ -462,3 +462,220 @@ func TestPlayitStartSyncsPublicAddressFromRunData(t *testing.T) {
 		t.Fatalf("expected persisted hostname and preserved secret, got %+v (err=%v)", reloaded, err)
 	}
 }
+
+func TestPlayitMultiAgentCRUDAndSharedLifecycle(t *testing.T) {
+	store, err := storage.NewGormStore(filepath.Join(t.TempDir(), "multi-agent.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	store.SetSecretKey("multi-agent-secret-key")
+
+	var mu sync.Mutex
+	deletedTunnelIDs := []string{}
+	createdProtocols := map[int]string{}
+	nextTunnelNum := 0
+
+	mockAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "agent-key shared-agent-secret" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/agents/rundata":
+			mu.Lock()
+			tunnels := make([]map[string]any, 0, len(createdProtocols))
+			for port, proto := range createdProtocols {
+				domainName := fmt.Sprintf("srv-%d.gl.joinmc.link", port)
+				if proto == "udp" {
+					domainName = fmt.Sprintf("bedrock-%d.gl.at.ply.gg", port)
+				}
+				tunnels = append(tunnels, map[string]any{
+					"id":              fmt.Sprintf("ptun-%d", port),
+					"proto":           proto,
+					"local_ip":        "127.0.0.1",
+					"local_port":      port,
+					"assigned_domain": domainName,
+					"port":            map[string]int{"from": port, "to": port},
+				})
+			}
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "success",
+				"data": map[string]any{
+					"agent_id":       "playit-agent-uuid-1",
+					"agent_type":     "self-managed",
+					"account_status": "ready",
+					"tunnels":        tunnels,
+				},
+			})
+		case "/tunnels/create":
+			var req struct {
+				PortType string `json:"port_type"`
+				Origin   struct {
+					Data struct {
+						LocalPort int `json:"local_port"`
+					} `json:"data"`
+				} `json:"origin"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			mu.Lock()
+			nextTunnelNum++
+			createdProtocols[req.Origin.Data.LocalPort] = req.PortType
+			tid := fmt.Sprintf("ptun-%d", req.Origin.Data.LocalPort)
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "success",
+				"data":   map[string]string{"id": tid},
+			})
+		case "/tunnels/delete":
+			var req struct {
+				TunnelID string `json:"tunnel_id"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			mu.Lock()
+			deletedTunnelIDs = append(deletedTunnelIDs, req.TunnelID)
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "success",
+				"data":   nil,
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer mockAPI.Close()
+
+	mgr := NewManager(store, 23008)
+	runner := &mockRunner{}
+	mgr.SetCommandRunner(runner)
+	mgr.SetPlayitClient(&PlayitClient{
+		APIBase:    mockAPI.URL,
+		WebBase:    "https://playit.gg",
+		HTTPClient: mockAPI.Client(),
+	})
+	defer func() { _ = mgr.Shutdown(context.Background()) }()
+
+	// 1. Create shared Playit agent & verify secret encryption/redaction.
+	agentView, err := mgr.CreateAgent(&domain.PlayitAgent{
+		Name:          "Primary Host Agent",
+		PlayitAgentID: "playit-agent-uuid-1",
+		Secret:        "shared-agent-secret",
+	})
+	if err != nil {
+		t.Fatalf("CreateAgent failed: %v", err)
+	}
+	if agentView.Secret != "" || !agentView.HasSecret || agentView.Status != domain.TunnelStatusStopped {
+		t.Fatalf("unexpected agent view: %+v", agentView)
+	}
+	storedAgent, err := store.GetPlayitAgent(agentView.ID)
+	if err != nil || storedAgent == nil || storedAgent.Secret != "shared-agent-secret" {
+		t.Fatalf("expected decrypted stored agent secret, got %+v (err=%v)", storedAgent, err)
+	}
+
+	// 2. Enable Playit for 2 servers (Java TCP running, Bedrock UDP stopped).
+	javaSrv := &domain.Server{
+		ID:       "srv-java",
+		Name:     "Survival Java",
+		Loader:   "paper",
+		Port:     25565,
+		Status:   "RUNNING",
+		PluginID: "minecraft-java",
+	}
+	bedrockSrv := &domain.Server{
+		ID:       "srv-bedrock",
+		Name:     "Bedrock Realm",
+		Loader:   "bedrock",
+		Port:     19132,
+		Status:   "STOPPED",
+		PluginID: "minecraft-bedrock",
+	}
+
+	javaView, err := mgr.EnableForServer(context.Background(), javaSrv, agentView.ID)
+	if err != nil {
+		t.Fatalf("EnableForServer(java) failed: %v", err)
+	}
+	if javaView.Protocol != "tcp" || javaView.PlayitTunnelID != "ptun-25565" || javaView.PublicAddress != "srv-25565.gl.joinmc.link" {
+		t.Fatalf("unexpected java tunnel view: %+v", javaView)
+	}
+	if javaView.Status != domain.TunnelStatusRunning {
+		t.Fatalf("expected agent to start immediately for RUNNING server, got status=%s", javaView.Status)
+	}
+	if len(runner.startedList) != 1 {
+		t.Fatalf("expected exactly 1 playitd process started, got %d", len(runner.startedList))
+	}
+
+	bedrockView, err := mgr.EnableForServer(context.Background(), bedrockSrv, agentView.ID)
+	if err != nil {
+		t.Fatalf("EnableForServer(bedrock) failed: %v", err)
+	}
+	if bedrockView.Protocol != "udp" || bedrockView.PlayitTunnelID != "ptun-19132" || !strings.HasPrefix(bedrockView.PublicAddress, "bedrock-19132.gl.at.ply.gg:19132") {
+		t.Fatalf("unexpected bedrock tunnel view: %+v", bedrockView)
+	}
+
+	// Start bedrock server -> still only 1 shared playitd process!
+	mgr.StartForServer(bedrockSrv.ID)
+	if len(runner.startedList) != 1 {
+		t.Fatalf("expected shared playitd process to be reused across both servers, got %d starts", len(runner.startedList))
+	}
+	if addr := mgr.GetRunningPublicAddressForServer(javaSrv.ID); addr != "srv-25565.gl.joinmc.link" {
+		t.Fatalf("expected running public address for java server, got %q", addr)
+	}
+
+	// 3. Stop 1 of 2 servers -> agent MUST stay running.
+	mgr.StopForServer(javaSrv.ID)
+	av, err := mgr.GetAgent(agentView.ID)
+	if err != nil || av.Status != domain.TunnelStatusRunning {
+		t.Fatalf("expected agent to stay running while bedrock server is active, got %+v (err=%v)", av, err)
+	}
+
+	// 4. Stop 2nd server -> agent MUST stop.
+	mgr.StopForServer(bedrockSrv.ID)
+	av, err = mgr.GetAgent(agentView.ID)
+	if err != nil || av.Status != domain.TunnelStatusStopped {
+		t.Fatalf("expected agent to stop when both servers stopped, got %+v (err=%v)", av, err)
+	}
+
+	// 5. DisableForServer calls /tunnels/delete and preserves the agent.
+	if err := mgr.DisableForServer(context.Background(), javaSrv.ID); err != nil {
+		t.Fatalf("DisableForServer failed: %v", err)
+	}
+	mu.Lock()
+	gotDeleted := append([]string(nil), deletedTunnelIDs...)
+	mu.Unlock()
+	if len(gotDeleted) != 1 || gotDeleted[0] != "ptun-25565" {
+		t.Fatalf("expected /tunnels/delete called for ptun-25565, got %v", gotDeleted)
+	}
+	if stillAgent, err := store.GetPlayitAgent(agentView.ID); err != nil || stillAgent == nil {
+		t.Fatalf("DisableForServer must preserve the Playit agent, got %v (err=%v)", stillAgent, err)
+	}
+	if javaTuns, _ := store.ListTunnelsByServerID(javaSrv.ID); len(javaTuns) != 0 {
+		t.Fatalf("expected java server tunnels deleted, got %d", len(javaTuns))
+	}
+
+	// 6. DeleteForServer calls /tunnels/delete and preserves the agent.
+	mgr.DeleteForServer(bedrockSrv.ID)
+	mu.Lock()
+	gotDeleted = append([]string(nil), deletedTunnelIDs...)
+	mu.Unlock()
+	if len(gotDeleted) != 2 || gotDeleted[1] != "ptun-19132" {
+		t.Fatalf("expected DeleteForServer to call /tunnels/delete for ptun-19132, got %v", gotDeleted)
+	}
+	if stillAgent, err := store.GetPlayitAgent(agentView.ID); err != nil || stillAgent == nil {
+		t.Fatalf("DeleteForServer must preserve the Playit agent, got %v (err=%v)", stillAgent, err)
+	}
+
+	// 7. DeleteAgent removes agent and any remaining attached tunnels.
+	if _, err := mgr.EnableForServer(context.Background(), javaSrv, agentView.ID); err != nil {
+		t.Fatalf("re-enable java failed: %v", err)
+	}
+	if err := mgr.DeleteAgent(agentView.ID); err != nil {
+		t.Fatalf("DeleteAgent failed: %v", err)
+	}
+	if deletedAgent, _ := store.GetPlayitAgent(agentView.ID); deletedAgent != nil {
+		t.Fatalf("expected agent deleted from DB, got %+v", deletedAgent)
+	}
+	if remaining, _ := store.ListTunnelsByAgentID(agentView.ID); len(remaining) != 0 {
+		t.Fatalf("expected attached tunnels deleted with agent, got %d", len(remaining))
+	}
+}
