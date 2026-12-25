@@ -7,9 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	backupstorage "naviserver/internal/backup/storage"
 	"naviserver/internal/domain"
+	"naviserver/internal/logging"
 	"naviserver/internal/server"
 	"naviserver/internal/storage"
 	"os"
@@ -150,7 +150,7 @@ func (m *Manager) SyncBackups() error {
 		// Cleanup logic: If DB record exists but file is gone, delete from DB
 		if !fileMap[b.FileName] {
 			if err := m.Store.DeleteBackup(b.Name); err != nil {
-				log.Printf("Failed to remove ghost backup record %s: %v", b.Name, err)
+				logging.Component("backup").Warn("failed to remove ghost backup record", "backup", b.Name, "err", err)
 			}
 		}
 	}
@@ -191,7 +191,7 @@ func (m *Manager) SyncBackups() error {
 		}
 
 		if err := m.Store.SaveBackup(backup); err != nil {
-			log.Printf("Failed to sync backup %s: %v", fileName, err)
+			logging.Component("backup").Warn("failed to sync backup", "file", fileName, "err", err)
 		}
 	}
 
@@ -604,8 +604,15 @@ func (m *Manager) CreateBackup(ctx context.Context, serverID string, backupName 
 		return "", err
 	}
 	if err := m.applyBackupLimit(serverID); err != nil {
-		log.Printf("Backup limit enforcement failed for server %s: %v", serverID, err)
+		logging.Component("backup").Warn("backup limit enforcement failed", "server_id", serverID, "err", err)
 	}
+
+	logging.Component("backup").Info("backup created",
+		"server_id", serverID,
+		"backup", backupFileName,
+		"backend", storageBackend,
+		"size", createdSize,
+	)
 
 	return backupFilePath, nil
 }
@@ -789,6 +796,11 @@ func (m *Manager) RestoreBackup(backupName string, targetServerID string, newSer
 			return fmt.Errorf("restore published but old directory cleanup failed: %w", err)
 		}
 	}
+	logging.Component("backup").Info("backup restored",
+		"backup", backupName,
+		"server_id", target.ID,
+		"new_server", targetServerID == "",
+	)
 	return nil
 }
 
@@ -799,7 +811,7 @@ func (m *Manager) UpdateBackup(name, serverID string) error {
 
 	if serverID != "" {
 		if err := m.applyBackupLimit(serverID); err != nil {
-			log.Printf("Backup limit enforcement failed for server %s: %v", serverID, err)
+			logging.Component("backup").Warn("backup limit enforcement failed", "server_id", serverID, "err", err)
 		}
 	}
 
@@ -827,7 +839,7 @@ func (m *Manager) applyBackupLimit(serverID string) error {
 
 	for i := range excess {
 		if err := m.deleteBackupFileAndRecord(backups[i].Name); err != nil {
-			log.Printf("Failed deleting old backup %s while enforcing limit: %v", backups[i].Name, err)
+			logging.Component("backup").Warn("failed deleting old backup while enforcing limit", "backup", backups[i].Name, "server_id", serverID, "err", err)
 		}
 	}
 

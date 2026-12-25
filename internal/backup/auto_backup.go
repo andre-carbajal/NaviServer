@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"naviserver/internal/logging"
 	"time"
 )
 
@@ -90,7 +90,7 @@ func (m *Manager) StartAutoBackupScheduler(ctx context.Context) {
 func (m *Manager) runAutoBackupCycle(ctx context.Context) {
 	servers, err := m.Store.ListServers()
 	if err != nil {
-		log.Printf("Auto backup cycle: list servers failed: %v", err)
+		logging.Component("backup").Warn("auto backup cycle: list servers failed", "err", err)
 		return
 	}
 
@@ -105,7 +105,7 @@ func (m *Manager) runAutoBackupCycle(ctx context.Context) {
 			srv.AutoBackupIntervalUnit,
 		)
 		if err != nil {
-			log.Printf("Auto backup cycle: invalid config for server %s: %v", srv.ID, err)
+			logging.Component("backup").Warn("auto backup cycle: invalid config", "server_id", srv.ID, "err", err)
 			continue
 		}
 
@@ -125,12 +125,12 @@ func (m *Manager) runAutoBackupCycle(ctx context.Context) {
 				if errors.Is(err, context.Canceled) {
 					return
 				}
-				log.Printf("Auto backup failed for server %s: %v", serverID, err)
+				logging.Component("backup").Warn("auto backup failed", "server_id", serverID, "err", err)
 				return
 			}
 
 			if err := m.Store.UpdateServerAutoBackupLastRun(serverID, time.Now().UTC()); err != nil {
-				log.Printf("Auto backup last_run update failed for server %s: %v", serverID, err)
+				logging.Component("backup").Warn("auto backup last_run update failed", "server_id", serverID, "err", err)
 			}
 		}(srv.ID)
 	}

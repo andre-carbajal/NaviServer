@@ -4,9 +4,9 @@ import (
 	"archive/zip"
 	"fmt"
 	"io"
-	"log"
 	"mime/multipart"
 	"naviserver/internal/domain"
+	"naviserver/internal/logging"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,7 +72,7 @@ func (m *Manager) UploadBackup(file multipart.File, filename string, serverID st
 
 	if serverID != "" {
 		if err := m.applyBackupLimit(serverID); err != nil {
-			log.Printf("Backup limit enforcement failed for server %s: %v", serverID, err)
+			logging.Component("backup").Warn("backup limit enforcement failed", "server_id", serverID, "err", err)
 		}
 	}
 

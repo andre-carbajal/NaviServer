@@ -303,6 +303,15 @@ func (s *Supervisor) checkJavaEULA(serverID string, srv *domain.Server) error {
 	return nil
 }
 
+type startPlan struct {
+	cmd                     *exec.Cmd
+	stopCommand             string
+	stopTimeout             time.Duration
+	readyPattern            string
+	readiness               *regexp.Regexp
+	readinessTimeoutSeconds int
+}
+
 func (s *Supervisor) StartServer(serverID string) error {
 	release, err := s.acquireInstance(serverID)
 	if err != nil {
@@ -310,91 +319,14 @@ func (s *Supervisor) StartServer(serverID string) error {
 	}
 	defer release()
 
-	if s.IsRunning(serverID) {
-		return fmt.Errorf("server is already running")
-	}
-
-	srv, err := s.Store.GetServerByID(serverID)
+	srv, absServerDir, err := s.preflightStartServer(serverID)
 	if err != nil {
 		return err
 	}
-	if srv == nil {
-		return fmt.Errorf("server not found")
-	}
-	if err := s.checkJavaEULA(serverID, srv); err != nil {
-		return err
-	}
 
-	folderName := srv.FolderName
-	if folderName == "" {
-		folderName = srv.ID
-	}
-
-	serverDir := filepath.Join(s.ServersPath, folderName)
-	absServerDir, err := filepath.Abs(serverDir)
+	plan, err := s.buildStartPlan(srv, absServerDir)
 	if err != nil {
-		return fmt.Errorf("error getting absolute path for server: %w", err)
-	}
-
-	var cmd *exec.Cmd
-	stopCommand := "stop"
-	readyPattern := ""
-	readinessTimeoutSeconds := 0
-	stopPlan := sdk.StopPlan{}
-	if s.Plugins != nil {
-		if srv.PluginID == "" {
-			return fmt.Errorf("server is not associated with a game plugin")
-		}
-		execution, planErr := s.pluginCommand(srv, absServerDir)
-		err = planErr
-		if err != nil {
-			return err
-		}
-		cmd = execution.Command
-		stopPlan = execution.Stop
-		stopCommand = stopPlan.Command
-		readyPattern = execution.ReadyPattern
-		readinessTimeoutSeconds = execution.ReadinessTimeoutSeconds
-	} else {
-		if err := checkPortAvailable(srv.Port); err != nil {
-			logging.Component("server").Info("port is busy, allocating a new one", "id", srv.ID, "name", srv.Name, "port", srv.Port)
-			newPort, err := server.AllocatePort(s.Store)
-			if err != nil {
-				return fmt.Errorf("failed to allocate new port: %w", err)
-			}
-
-			if err := s.Store.UpdateServerPort(srv.ID, newPort); err != nil {
-				return fmt.Errorf("failed to update server port in database: %w", err)
-			}
-			srv.Port = newPort
-			logging.Component("server").Info("reassigned server port", "id", srv.ID, "name", srv.Name, "port", newPort)
-		}
-
-		configFile := filepath.Join(absServerDir, "server.properties")
-		if err := ensurePortInProperties(configFile, srv.Port); err != nil {
-			logging.Component("server").Warn("could not update server.properties", "id", srv.ID, "error", err)
-		}
-
-		javaVersion := jvm.ResolveJavaVersion(srv.Version, srv.JavaVersion)
-		javaPath, err := s.JVM.EnsureJava(javaVersion)
-		if err != nil {
-			return fmt.Errorf("error preparing Java: %w", err)
-		}
-
-		runner := strategy.GetRunner(srv.Loader)
-		cmd, err = runner.BuildCommand(javaPath, absServerDir, srv.RAM, srv.CustomArgs)
-		if err != nil {
-			return err
-		}
-
-	}
-
-	var readiness *regexp.Regexp
-	if readyPattern != "" {
-		readiness, err = regexp.Compile(readyPattern)
-		if err != nil {
-			return fmt.Errorf("invalid plugin readiness pattern: %w", err)
-		}
+		return err
 	}
 
 	endpoints := srv.Endpoints
@@ -412,24 +344,130 @@ func (s *Supervisor) StartServer(serverID string) error {
 		}
 	}()
 
+	hub := s.HubManager.GetHub(serverID)
+	activeProc, ready, err := s.launchProcess(serverID, srv, plan, hub)
+	if err != nil {
+		return err
+	}
+	launched = true
+
+	if plan.readyPattern != "" {
+		return s.awaitReadiness(serverID, srv, plan, ready, activeProc.Done)
+	}
+
+	return nil
+}
+
+func (s *Supervisor) preflightStartServer(serverID string) (*domain.Server, string, error) {
+	if s.IsRunning(serverID) {
+		return nil, "", fmt.Errorf("server is already running")
+	}
+
+	srv, err := s.Store.GetServerByID(serverID)
+	if err != nil {
+		return nil, "", err
+	}
+	if srv == nil {
+		return nil, "", fmt.Errorf("server not found")
+	}
+	if err := s.checkJavaEULA(serverID, srv); err != nil {
+		return nil, "", err
+	}
+
+	folderName := srv.FolderName
+	if folderName == "" {
+		folderName = srv.ID
+	}
+
+	serverDir := filepath.Join(s.ServersPath, folderName)
+	absServerDir, err := filepath.Abs(serverDir)
+	if err != nil {
+		return nil, "", fmt.Errorf("error getting absolute path for server: %w", err)
+	}
+	return srv, absServerDir, nil
+}
+
+func (s *Supervisor) buildStartPlan(srv *domain.Server, absServerDir string) (*startPlan, error) {
+	plan := &startPlan{stopCommand: "stop"}
+	if s.Plugins != nil {
+		if srv.PluginID == "" {
+			return nil, fmt.Errorf("server is not associated with a game plugin")
+		}
+		execution, err := s.pluginCommand(srv, absServerDir)
+		if err != nil {
+			return nil, err
+		}
+		plan.cmd = execution.Command
+		plan.stopCommand = execution.Stop.Command
+		plan.stopTimeout = time.Duration(execution.Stop.TimeoutSeconds) * time.Second
+		plan.readyPattern = execution.ReadyPattern
+		plan.readinessTimeoutSeconds = execution.ReadinessTimeoutSeconds
+	} else {
+		cmd, err := s.prepareLegacyCommand(srv, absServerDir)
+		if err != nil {
+			return nil, err
+		}
+		plan.cmd = cmd
+	}
+
+	if plan.readyPattern != "" {
+		readiness, err := regexp.Compile(plan.readyPattern)
+		if err != nil {
+			return nil, fmt.Errorf("invalid plugin readiness pattern: %w", err)
+		}
+		plan.readiness = readiness
+	}
+
+	return plan, nil
+}
+
+func (s *Supervisor) prepareLegacyCommand(srv *domain.Server, absServerDir string) (*exec.Cmd, error) {
+	if err := checkPortAvailable(srv.Port); err != nil {
+		logging.Component("server").Info("port is busy, allocating a new one", "id", srv.ID, "name", srv.Name, "port", srv.Port)
+		newPort, err := server.AllocatePort(s.Store)
+		if err != nil {
+			return nil, fmt.Errorf("failed to allocate new port: %w", err)
+		}
+
+		if err := s.Store.UpdateServerPort(srv.ID, newPort); err != nil {
+			return nil, fmt.Errorf("failed to update server port in database: %w", err)
+		}
+		srv.Port = newPort
+		logging.Component("server").Info("reassigned server port", "id", srv.ID, "name", srv.Name, "port", newPort)
+	}
+
+	configFile := filepath.Join(absServerDir, "server.properties")
+	if err := ensurePortInProperties(configFile, srv.Port); err != nil {
+		logging.Component("server").Warn("could not update server.properties", "id", srv.ID, "error", err)
+	}
+
+	javaVersion := jvm.ResolveJavaVersion(srv.Version, srv.JavaVersion)
+	javaPath, err := s.JVM.EnsureJava(javaVersion)
+	if err != nil {
+		return nil, fmt.Errorf("error preparing Java: %w", err)
+	}
+
+	return strategy.GetRunner(srv.Loader).BuildCommand(javaPath, absServerDir, srv.RAM, srv.CustomArgs)
+}
+
+func (s *Supervisor) launchProcess(serverID string, srv *domain.Server, plan *startPlan, hub *ws.Hub) (*ActiveProcess, chan struct{}, error) {
+	cmd := plan.cmd
 	prepareCommand(cmd)
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-
-	hub := s.HubManager.GetHub(serverID)
 
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -443,7 +481,7 @@ func (s *Supervisor) StartServer(serverID string) error {
 				return
 			default:
 				text := scanner.Text()
-				if readiness != nil && readiness.MatchString(text) {
+				if plan.readiness != nil && plan.readiness.MatchString(text) {
 					readyOnce.Do(func() { close(ready) })
 				}
 				hub.Broadcast([]byte(text))
@@ -466,11 +504,11 @@ func (s *Supervisor) StartServer(serverID string) error {
 
 	if err := cmd.Start(); err != nil {
 		cancel()
-		return fmt.Errorf("failed to start: %w", err)
+		return nil, nil, fmt.Errorf("failed to start: %w", err)
 	}
 
 	initialStatus := "RUNNING"
-	if readyPattern != "" {
+	if plan.readyPattern != "" {
 		initialStatus = "STARTING"
 	}
 	if err := s.Store.UpdateStatus(serverID, initialStatus); err != nil {
@@ -479,8 +517,9 @@ func (s *Supervisor) StartServer(serverID string) error {
 			logging.Component("server").Warn("could not clean up process after status update failure", "id", serverID, "error", killErr)
 		}
 		_ = cmd.Wait()
-		return fmt.Errorf("could not update status to RUNNING: %w", err)
+		return nil, nil, fmt.Errorf("could not update status to RUNNING: %w", err)
 	}
+
 	commands := hub.StartCommandSession()
 	go func() {
 		defer hub.StopCommandSession(commands)
@@ -498,8 +537,8 @@ func (s *Supervisor) StartServer(serverID string) error {
 
 	done := make(chan struct{})
 	activeProc := &ActiveProcess{
-		StopCommand: stopCommand,
-		StopTimeout: time.Duration(stopPlan.TimeoutSeconds) * time.Second,
+		StopCommand: plan.stopCommand,
+		StopTimeout: plan.stopTimeout,
 		Cmd:         cmd,
 		Stdin:       stdin,
 		Cancel:      cancel,
@@ -508,116 +547,119 @@ func (s *Supervisor) StartServer(serverID string) error {
 	}
 	s.mu.Lock()
 	s.processes[serverID] = activeProc
-
 	s.mu.Unlock()
-	launched = true
+
 	logging.Component("server").Info("server process started", "id", serverID, "name", srv.Name, "port", srv.Port, "status", initialStatus)
-	if s.OnEvent != nil && readyPattern == "" {
+	if s.OnEvent != nil && plan.readyPattern == "" {
 		s.OnEvent(domain.WebhookEventServerStarted, serverID, map[string]any{
 			"server_name": srv.Name,
 		})
 	}
-	go func(id, serverName string, proc *ActiveProcess, c *exec.Cmd, cancelFunc context.CancelFunc) {
-		err := c.Wait()
-		hub.StopCommandSession(commands)
-		cancelFunc()
 
-		s.mu.Lock()
-		requestedStop := proc.stopRequested || proc.killRequested
-		delete(s.processes, id)
-		delete(s.endpointReservations, id)
-		s.mu.Unlock()
+	go s.monitorProcess(serverID, srv.Name, activeProc, cmd, cancel, hub, commands)
 
-		exitCode := 0
-		if err != nil {
-			if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
-				exitCode = exitErr.ExitCode()
-			} else {
-				logging.Component("server").Warn("server process exited with unexpected error", "id", id, "name", serverName, "error", err)
-			}
-		}
+	return activeProc, ready, nil
+}
 
-		if err != nil && !requestedStop {
-			logging.Component("server").Error("server crashed", "id", id, "name", serverName, "exit_code", exitCode, "error", err)
+func (s *Supervisor) monitorProcess(id, serverName string, proc *ActiveProcess, cmd *exec.Cmd, cancelFunc context.CancelFunc, hub *ws.Hub, commands <-chan []byte) {
+	err := cmd.Wait()
+	hub.StopCommandSession(commands)
+	cancelFunc()
+
+	s.mu.Lock()
+	requestedStop := proc.stopRequested || proc.killRequested
+	delete(s.processes, id)
+	delete(s.endpointReservations, id)
+	s.mu.Unlock()
+
+	exitCode := 0
+	if err != nil {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+			exitCode = exitErr.ExitCode()
 		} else {
-			logging.Component("server").Info("server stopped", "id", id, "name", serverName, "exit_code", exitCode)
-		}
-
-		if uerr := s.Store.UpdateStatus(id, "STOPPED"); uerr != nil {
-			logging.Component("server").Warn("could not update status to STOPPED", "id", id, "error", uerr)
-		}
-		if s.OnEvent != nil {
-			if err != nil && !requestedStop {
-				s.OnEvent(domain.WebhookEventServerCrashed, id, map[string]any{
-					"server_name": serverName,
-					"exit_code":   exitCode,
-					"error":       err.Error(),
-				})
-			} else {
-				s.OnEvent(domain.WebhookEventServerStopped, id, map[string]any{
-					"server_name": serverName,
-					"exit_code":   exitCode,
-				})
-			}
-		}
-		close(done)
-	}(serverID, srv.Name, activeProc, cmd, cancel)
-
-	if readyPattern != "" {
-		markReady := func() error {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			active := s.processes[serverID]
-			if active == nil || active.stopRequested || active.killRequested {
-				return fmt.Errorf("server stopped before becoming ready")
-			}
-			if err := s.Store.UpdateStatus(serverID, "RUNNING"); err != nil {
-				return err
-			}
-			logging.Component("server").Info("server ready", "id", serverID, "name", srv.Name, "port", srv.Port)
-			if s.OnEvent != nil {
-				s.OnEvent(domain.WebhookEventServerStarted, serverID, map[string]any{
-					"server_name": srv.Name,
-				})
-			}
-			return nil
-		}
-		if readinessTimeoutSeconds > 0 {
-			timer := time.NewTimer(time.Duration(readinessTimeoutSeconds) * time.Second)
-			defer timer.Stop()
-			select {
-			case <-ready:
-				if err := markReady(); err != nil {
-					_ = s.requestStop(serverID, gracefulShutdownTimeout)
-					return fmt.Errorf("server reported readiness but status could not be updated: %w", err)
-				}
-			case <-done:
-				return fmt.Errorf("server exited before becoming ready")
-			case <-timer.C:
-				select {
-				case <-ready:
-					if err := markReady(); err != nil {
-						return fmt.Errorf("server stopped before becoming ready: %w", err)
-					}
-					return nil
-				case <-done:
-					return fmt.Errorf("server exited before becoming ready")
-				default:
-				}
-				_ = s.requestStop(serverID, gracefulShutdownTimeout)
-				return fmt.Errorf("server readiness timed out after %d seconds", readinessTimeoutSeconds)
-			}
-		} else {
-			go func() {
-				select {
-				case <-ready:
-					_ = markReady()
-				case <-done:
-				}
-			}()
+			logging.Component("server").Warn("server process exited with unexpected error", "id", id, "name", serverName, "error", err)
 		}
 	}
 
+	if err != nil && !requestedStop {
+		logging.Component("server").Error("server crashed", "id", id, "name", serverName, "exit_code", exitCode, "error", err)
+	} else {
+		logging.Component("server").Info("server stopped", "id", id, "name", serverName, "exit_code", exitCode)
+	}
+
+	if uerr := s.Store.UpdateStatus(id, "STOPPED"); uerr != nil {
+		logging.Component("server").Warn("could not update status to STOPPED", "id", id, "error", uerr)
+	}
+	if s.OnEvent != nil {
+		if err != nil && !requestedStop {
+			s.OnEvent(domain.WebhookEventServerCrashed, id, map[string]any{
+				"server_name": serverName,
+				"exit_code":   exitCode,
+				"error":       err.Error(),
+			})
+		} else {
+			s.OnEvent(domain.WebhookEventServerStopped, id, map[string]any{
+				"server_name": serverName,
+				"exit_code":   exitCode,
+			})
+		}
+	}
+	close(proc.Done)
+}
+
+func (s *Supervisor) awaitReadiness(serverID string, srv *domain.Server, plan *startPlan, ready <-chan struct{}, done <-chan struct{}) error {
+	markReady := func() error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		active := s.processes[serverID]
+		if active == nil || active.stopRequested || active.killRequested {
+			return fmt.Errorf("server stopped before becoming ready")
+		}
+		if err := s.Store.UpdateStatus(serverID, "RUNNING"); err != nil {
+			return err
+		}
+		logging.Component("server").Info("server ready", "id", serverID, "name", srv.Name, "port", srv.Port)
+		if s.OnEvent != nil {
+			s.OnEvent(domain.WebhookEventServerStarted, serverID, map[string]any{
+				"server_name": srv.Name,
+			})
+		}
+		return nil
+	}
+	if plan.readinessTimeoutSeconds > 0 {
+		timer := time.NewTimer(time.Duration(plan.readinessTimeoutSeconds) * time.Second)
+		defer timer.Stop()
+		select {
+		case <-ready:
+			if err := markReady(); err != nil {
+				_ = s.requestStop(serverID, gracefulShutdownTimeout)
+				return fmt.Errorf("server reported readiness but status could not be updated: %w", err)
+			}
+		case <-done:
+			return fmt.Errorf("server exited before becoming ready")
+		case <-timer.C:
+			select {
+			case <-ready:
+				if err := markReady(); err != nil {
+					return fmt.Errorf("server stopped before becoming ready: %w", err)
+				}
+				return nil
+			case <-done:
+				return fmt.Errorf("server exited before becoming ready")
+			default:
+			}
+			_ = s.requestStop(serverID, gracefulShutdownTimeout)
+			return fmt.Errorf("server readiness timed out after %d seconds", plan.readinessTimeoutSeconds)
+		}
+	} else {
+		go func() {
+			select {
+			case <-ready:
+				_ = markReady()
+			case <-done:
+			}
+		}()
+	}
 	return nil
 }
 

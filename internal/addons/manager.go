@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,6 +17,7 @@ import (
 	"time"
 
 	"naviserver/internal/domain"
+	"naviserver/internal/logging"
 	"naviserver/internal/server"
 )
 
@@ -157,7 +157,7 @@ func (m *Manager) listAddonsWithOptions(
 	if provenanceErr != nil && !errors.Is(provenanceErr, os.ErrNotExist) {
 		// A damaged or unknown provenance file must not hide installed addons.
 		// Fall back to the catalog matchers, which preserve legacy behavior.
-		slog.Warn("failed to read addon provenance", "error", provenanceErr)
+		logging.Component("addons").Warn("failed to read addon provenance", "err", provenanceErr)
 		provenance = nil
 	}
 
@@ -239,7 +239,7 @@ func (m *Manager) listAddonsWithOptions(
 	if len(curseMatches) > 0 {
 		if err := m.enrichCurseForgeMatches(ctx, curseMatches); err != nil {
 			// Metadata enrichment must not hide an otherwise valid installed mod.
-			slog.Warn("failed to load CurseForge mod metadata", "error", err)
+			logging.Component("addons").Warn("failed to load CurseForge mod metadata", "err", err)
 		}
 	}
 
@@ -458,7 +458,7 @@ func (m *Manager) SearchAddonsWithOptions(
 			} else {
 				// Mixed searches may still return results from Modrinth, but do not
 				// hide CurseForge API/query failures from server logs.
-				slog.Warn("CurseForge addon search failed", "query", query, "error", err)
+				logging.Component("addons").Warn("CurseForge addon search failed", "query", query, "err", err)
 			}
 		} else {
 			results = append(results, items...)

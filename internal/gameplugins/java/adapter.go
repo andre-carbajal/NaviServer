@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -19,6 +18,7 @@ import (
 	"naviserver/internal/addons"
 	"naviserver/internal/domain"
 	"naviserver/internal/gameplugins/iconassets"
+	"naviserver/internal/gameplugins/shared"
 	"naviserver/internal/jvm"
 	"naviserver/internal/loader"
 	"naviserver/internal/runner/strategy"
@@ -58,9 +58,7 @@ func consent(c sdk.ServerContext) bool {
 }
 
 func reportProgress(ctx context.Context, c sdk.ServerContext, percent float64, message string) {
-	if c.OperationID != "" {
-		_ = sdk.ReportProgress(ctx, sdk.Progress{OperationID: c.OperationID, Percent: percent, Message: message})
-	}
+	shared.ReportProgress(ctx, c, percent, message)
 }
 
 func text(c sdk.ServerContext, k, def string) string {
@@ -437,43 +435,8 @@ func Handle(ctx context.Context, method string, raw json.RawMessage) (any, error
 }
 
 func copyExisting(ctx context.Context, src, dst string) error {
-	return filepath.WalkDir(src, func(path string, d os.DirEntry, e error) error {
-		if e != nil {
-			return e
-		}
-		if e = ctx.Err(); e != nil {
-			return e
-		}
-		rel, e := filepath.Rel(src, path)
-		if e != nil || rel == "." {
-			return e
-		}
-		if d.Type()&os.ModeSymlink != 0 {
-			return errors.New("symlink installation updates are unsupported")
-		}
-		target := filepath.Join(dst, rel)
-		if d.IsDir() {
-			return os.MkdirAll(target, 0700)
-		}
-		info, e := d.Info()
-		if e != nil {
-			return e
-		}
-		in, e := os.Open(path)
-		if e != nil {
-			return e
-		}
-		defer in.Close()
-		out, e := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, info.Mode().Perm())
-		if e != nil {
-			return e
-		}
-		_, e = io.Copy(out, in)
-		closeErr := out.Close()
-		if e != nil {
-			return e
-		}
-		return closeErr
+	return shared.CopyDir(ctx, src, dst, shared.CopyDirOptions{
+		SymlinkErr: errors.New("symlink installation updates are unsupported"),
 	})
 }
 
@@ -588,61 +551,57 @@ func applyProperties(c sdk.ServerContext) error {
 }
 
 func entryPoint() string {
-	if runtime.GOOS == "windows" {
-		return "minecraft-java.exe"
-	}
-	return "minecraft-java"
+	return shared.EntryPoint("minecraft-java")
 }
 
 func prepareRestore(r sdk.RestoreContext) (sdk.ProvisionResult, error) {
-	if r.Status != "STOPPED" {
-		return sdk.ProvisionResult{}, errors.New("server must be stopped to prepare restore")
-	}
-	config := map[string]any{}
-	maps.Copy(config, r.Configuration)
-	targetPort := r.Port
-	if targetPort == 0 && r.TargetConfiguration != nil {
-		if v, ok := r.TargetConfiguration["port"]; ok {
-			switch n := v.(type) {
-			case float64:
-				if n != float64(int(n)) {
+	return shared.PrepareRestore(r, func(r sdk.RestoreContext) (sdk.ProvisionResult, error) {
+		config := map[string]any{}
+		maps.Copy(config, r.Configuration)
+		targetPort := r.Port
+		if targetPort == 0 && r.TargetConfiguration != nil {
+			if v, ok := r.TargetConfiguration["port"]; ok {
+				switch n := v.(type) {
+				case float64:
+					if n != float64(int(n)) {
+						return sdk.ProvisionResult{}, errors.New("invalid restore target port")
+					}
+					targetPort = int(n)
+				case int:
+					targetPort = n
+				default:
 					return sdk.ProvisionResult{}, errors.New("invalid restore target port")
 				}
-				targetPort = int(n)
-			case int:
-				targetPort = n
-			default:
-				return sdk.ProvisionResult{}, errors.New("invalid restore target port")
 			}
 		}
-	}
-	if targetPort < 1 || targetPort > 65535 {
-		return sdk.ProvisionResult{}, errors.New("restore target port must be between 1 and 65535")
-	}
-	config["port"] = targetPort
-	if r.Version != "" {
-		config["version"] = r.Version
-	}
-	if r.Loader != "" {
-		config["loader"] = r.Loader
-	}
-	c := r.ServerContext
-	c.Configuration = config
-	c.Port = targetPort
-	c = normalized(c)
-	if err := validate(c); err != nil {
-		return sdk.ProvisionResult{}, err
-	}
-	if _, err := strategy.GetRunner(c.Loader).BuildCommand("java", c.Directory, c.RAM, c.CustomArgs); err != nil {
-		return sdk.ProvisionResult{}, fmt.Errorf("restored Java runtime incomplete: %w", err)
-	}
-	if err := applyProperties(c); err != nil {
-		return sdk.ProvisionResult{}, err
-	}
-	config["loader"] = c.Loader
-	config["version"] = c.Version
-	config["ram"] = c.RAM
-	config["javaVersion"] = c.JavaVersion
-	config["customArgs"] = c.CustomArgs
-	return sdk.ProvisionResult{Version: c.Version, Configuration: config}, nil
+		if targetPort < 1 || targetPort > 65535 {
+			return sdk.ProvisionResult{}, errors.New("restore target port must be between 1 and 65535")
+		}
+		config["port"] = targetPort
+		if r.Version != "" {
+			config["version"] = r.Version
+		}
+		if r.Loader != "" {
+			config["loader"] = r.Loader
+		}
+		c := r.ServerContext
+		c.Configuration = config
+		c.Port = targetPort
+		c = normalized(c)
+		if err := validate(c); err != nil {
+			return sdk.ProvisionResult{}, err
+		}
+		if _, err := strategy.GetRunner(c.Loader).BuildCommand("java", c.Directory, c.RAM, c.CustomArgs); err != nil {
+			return sdk.ProvisionResult{}, fmt.Errorf("restored Java runtime incomplete: %w", err)
+		}
+		if err := applyProperties(c); err != nil {
+			return sdk.ProvisionResult{}, err
+		}
+		config["loader"] = c.Loader
+		config["version"] = c.Version
+		config["ram"] = c.RAM
+		config["javaVersion"] = c.JavaVersion
+		config["customArgs"] = c.CustomArgs
+		return sdk.ProvisionResult{Version: c.Version, Configuration: config}, nil
+	})
 }

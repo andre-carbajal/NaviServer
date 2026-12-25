@@ -27,6 +27,7 @@ import (
 
 	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"naviserver/internal/gameplugins/iconassets"
+	"naviserver/internal/gameplugins/shared"
 )
 
 var PluginVersion = "1.0.0"
@@ -220,9 +221,7 @@ func configuration(c sdk.ServerContext) (map[string]any, error) {
 }
 
 func reportProgress(ctx context.Context, c sdk.ServerContext, percent float64, message string) {
-	if c.OperationID != "" {
-		_ = sdk.ReportProgress(ctx, sdk.Progress{OperationID: c.OperationID, Percent: percent, Message: message})
-	}
+	shared.ReportProgress(ctx, c, percent, message)
 }
 
 func endpoints(conf map[string]any) []sdk.Endpoint {
@@ -771,53 +770,16 @@ func writeProperties(dir string, conf map[string]any) error {
 }
 
 func copyTree(ctx context.Context, src, dst string, runtimeOnly bool) error {
-	return filepath.WalkDir(src, func(path string, d os.DirEntry, e error) error {
-		if e != nil {
-			return e
-		}
-		if e = ctx.Err(); e != nil {
-			return e
-		}
-		rel, e := filepath.Rel(src, path)
-		if e != nil || rel == "." {
-			return e
-		}
-		first, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
-		if runtimeOnly && (first == "worlds" || first == "behavior_packs" || first == "resource_packs" || first == "server.properties" || first == "allowlist.json" || first == "permissions.json") {
-			if d.IsDir() {
-				return filepath.SkipDir
+	return shared.CopyDir(ctx, src, dst, shared.CopyDirOptions{
+		Skip: func(rel string, _ os.DirEntry) bool {
+			if !runtimeOnly {
+				return false
 			}
-			return nil
-		}
-		if d.Type()&os.ModeSymlink != 0 {
-			return errors.New("symlink in BDS installation is not supported")
-		}
-		target := filepath.Join(dst, rel)
-		if d.IsDir() {
-			return os.MkdirAll(target, 0700)
-		}
-		if e = os.MkdirAll(filepath.Dir(target), 0700); e != nil {
-			return e
-		}
-		in, e := os.Open(path)
-		if e != nil {
-			return e
-		}
-		defer in.Close()
-		info, e := d.Info()
-		if e != nil {
-			return e
-		}
-		out, e := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, info.Mode().Perm())
-		if e != nil {
-			return e
-		}
-		_, e = io.Copy(out, in)
-		closeErr := out.Close()
-		if e != nil {
-			return e
-		}
-		return closeErr
+			first, _, _ := strings.Cut(rel, "/")
+			return first == "worlds" || first == "behavior_packs" || first == "resource_packs" || first == "server.properties" || first == "allowlist.json" || first == "permissions.json"
+		},
+		SymlinkErr:      errors.New("symlink in BDS installation is not supported"),
+		EnsureParentDir: true,
 	})
 }
 
@@ -936,10 +898,7 @@ func applyProperties(dir string, conf map[string]any) error {
 }
 
 func entryPoint() string {
-	if runtime.GOOS == "windows" {
-		return "minecraft-bedrock.exe"
-	}
-	return "minecraft-bedrock"
+	return shared.EntryPoint("minecraft-bedrock")
 }
 
 func currentNetherNet(version string) bool {
@@ -1021,31 +980,30 @@ func udpRanges(value string) ([][2]int, error) {
 }
 
 func prepareRestore(r sdk.RestoreContext) (sdk.ProvisionResult, error) {
-	if r.Status != "STOPPED" {
-		return sdk.ProvisionResult{}, errors.New("server must be stopped to prepare restore")
-	}
-	archived, err := readProperties(r.Directory, r.Version)
-	if err != nil {
-		return sdk.ProvisionResult{}, err
-	}
-	target := r.TargetConfiguration
-	if target == nil {
-		target = r.Configuration
-	}
-	targetContext := r.ServerContext
-	targetContext.Configuration = target
-	network, err := configuration(targetContext)
-	if err != nil {
-		return sdk.ProvisionResult{}, err
-	}
-	for _, key := range []string{"server-port", "server-portv6", "transport", "server-udp-ports", "server-ip", "enable-lan-visibility"} {
-		archived[key] = network[key]
-	}
-	if _, err = configuration(sdk.ServerContext{Configuration: archived}); err != nil {
-		return sdk.ProvisionResult{}, err
-	}
-	if err = applyProperties(r.Directory, archived); err != nil {
-		return sdk.ProvisionResult{}, err
-	}
-	return sdk.ProvisionResult{Version: r.Version, Configuration: archived}, nil
+	return shared.PrepareRestore(r, func(r sdk.RestoreContext) (sdk.ProvisionResult, error) {
+		archived, err := readProperties(r.Directory, r.Version)
+		if err != nil {
+			return sdk.ProvisionResult{}, err
+		}
+		target := r.TargetConfiguration
+		if target == nil {
+			target = r.Configuration
+		}
+		targetContext := r.ServerContext
+		targetContext.Configuration = target
+		network, err := configuration(targetContext)
+		if err != nil {
+			return sdk.ProvisionResult{}, err
+		}
+		for _, key := range []string{"server-port", "server-portv6", "transport", "server-udp-ports", "server-ip", "enable-lan-visibility"} {
+			archived[key] = network[key]
+		}
+		if _, err = configuration(sdk.ServerContext{Configuration: archived}); err != nil {
+			return sdk.ProvisionResult{}, err
+		}
+		if err = applyProperties(r.Directory, archived); err != nil {
+			return sdk.ProvisionResult{}, err
+		}
+		return sdk.ProvisionResult{Version: r.Version, Configuration: archived}, nil
+	})
 }

@@ -1,36 +1,31 @@
 package plugins
 
 import (
-	"archive/zip"
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
-	"io"
+	"naviserver/internal/logging"
 	gamerecipes "naviserver/internal/recipes"
-	"naviserver/internal/updater"
 	"net/http"
-	"net/url"
 	"os"
-	"path"
 	"path/filepath"
-	"regexp"
 	"runtime"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 )
 
 type UpdatePolicy struct {
 	Automatic     bool `json:"automatic"`
 	IntervalHours int  `json:"intervalHours"`
 }
+
 type Record struct {
 	Manifest        sdk.Manifest         `json:"manifest"`
 	Source          string               `json:"source"`
@@ -45,22 +40,7 @@ type Record struct {
 	// default plugins that the daemon refuses to remove.
 	Required bool `json:"required,omitempty"`
 }
-type TypeRegistration struct {
-	PluginID        string               `json:"pluginId"`
-	PluginVersion   string               `json:"pluginVersion,omitempty"`
-	ProviderID      string               `json:"providerId,omitempty"`
-	TypeID          string               `json:"typeId"`
-	Name            string               `json:"name"`
-	Icon            string               `json:"icon,omitempty"`
-	Configuration   sdk.Schema           `json:"configuration"`
-	Capabilities    sdk.Capabilities     `json:"capabilities"`
-	PortAllocations []sdk.PortAllocation `json:"portAllocations"`
-	Recipe          *gamerecipes.Ref     `json:"recipe,omitempty"`
-}
-type RecipeProvider struct {
-	Record  Record
-	Binding sdk.TypeBinding
-}
+
 type inventory struct {
 	Records map[string]Record `json:"records"`
 	Removed map[string]bool   `json:"removed"`
@@ -104,271 +84,6 @@ type Manager struct {
 	APIBase           string
 }
 
-// SetRecipeStore attaches immutable recipe revisions to the existing type registry.
-func (m *Manager) SetRecipeStore(store *gamerecipes.Store) {
-	m.typeMu.Lock()
-	defer m.typeMu.Unlock()
-	m.mu.Lock()
-	m.recipeStore = store
-	m.mu.Unlock()
-}
-
-func (m *Manager) ImportRecipe(raw []byte) (gamerecipes.Revision, error) {
-	revision, err := gamerecipes.Parse(raw)
-	if err != nil {
-		return gamerecipes.Revision{}, err
-	}
-	m.typeMu.Lock()
-	defer m.typeMu.Unlock()
-	m.mu.Lock()
-	store := m.recipeStore
-	for owner, record := range m.state.Records {
-		if owner == gamerecipes.ProviderID {
-			m.mu.Unlock()
-			return gamerecipes.Revision{}, errors.New("recipe provider ID is reserved")
-		}
-		for _, item := range record.Manifest.Types {
-			if item.ID == revision.Document.TypeID() {
-				m.mu.Unlock()
-				return gamerecipes.Revision{}, fmt.Errorf("recipe type ID %q is already owned by plugin %q", item.ID, owner)
-			}
-		}
-	}
-	m.mu.Unlock()
-	if store == nil {
-		return gamerecipes.Revision{}, errors.New("recipe registry unavailable")
-	}
-	return store.Import(raw)
-}
-
-func (m *Manager) ServerTypes() ([]TypeRegistration, error) {
-	m.mu.Lock()
-	store := m.recipeStore
-	result := make([]TypeRegistration, 0)
-	for _, record := range m.state.Records {
-		for _, item := range record.Manifest.Types {
-			icon := item.Icon
-			if icon == "" {
-				icon = record.Manifest.Icon
-			}
-			result = append(result, TypeRegistration{PluginID: record.Manifest.ID, PluginVersion: record.Manifest.Version, TypeID: item.ID, Name: item.Name, Icon: icon, Configuration: item.Configuration, Capabilities: item.Capabilities, PortAllocations: item.PortAllocations})
-		}
-	}
-	m.mu.Unlock()
-	if store != nil {
-		revisions, err := store.List()
-		if err != nil {
-			return nil, err
-		}
-		latest := map[string]gamerecipes.Revision{}
-		for _, revision := range revisions {
-			prior, ok := latest[revision.Document.ID]
-			if !ok || compareRecipeVersions(revision.Document.Version, prior.Document.Version) > 0 {
-				latest[revision.Document.ID] = revision
-			}
-		}
-		for _, revision := range latest {
-			item := revision.ServerType()
-			provider := m.resolveRecipeProvider(revision)
-			item.Capabilities = recipeCapabilities(revision.Document.Capabilities, provider)
-			registration := TypeRegistration{PluginID: gamerecipes.ProviderID, TypeID: item.ID, Name: item.Name, Configuration: item.Configuration, Capabilities: item.Capabilities, PortAllocations: item.PortAllocations, Recipe: new(revision.Ref())}
-			if provider != nil {
-				registration.ProviderID = provider.Record.Manifest.ID
-			}
-			result = append(result, registration)
-		}
-	}
-	seen := map[string]string{}
-	for _, item := range result {
-		if owner, ok := seen[item.TypeID]; ok && owner != item.PluginID {
-			return nil, fmt.Errorf("server type ID %q has multiple owners", item.TypeID)
-		}
-		seen[item.TypeID] = item.PluginID
-	}
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].PluginID == result[j].PluginID {
-			return result[i].TypeID < result[j].TypeID
-		}
-		return result[i].PluginID < result[j].PluginID
-	})
-	return result, nil
-}
-
-func (m *Manager) RecipeRevisions() ([]gamerecipes.Revision, error) {
-	m.mu.Lock()
-	store := m.recipeStore
-	m.mu.Unlock()
-	if store == nil {
-		return nil, errors.New("recipe registry unavailable")
-	}
-	return store.List()
-}
-
-func (m *Manager) ResolveRecipe(ref gamerecipes.Ref) (gamerecipes.Revision, error) {
-	m.mu.Lock()
-	store := m.recipeStore
-	m.mu.Unlock()
-	if store == nil {
-		return gamerecipes.Revision{}, errors.New("recipe registry unavailable")
-	}
-	return store.Resolve(ref)
-}
-
-func (m *Manager) ResolveRecipeProvider(ref gamerecipes.Ref) (*RecipeProvider, error) {
-	revision, err := m.ResolveRecipe(ref)
-	if err != nil {
-		return nil, err
-	}
-	return m.resolveRecipeProvider(revision), nil
-}
-
-func (m *Manager) resolveRecipeProvider(revision gamerecipes.Revision) *RecipeProvider {
-	binding := revision.Document.Provider
-	if binding == nil {
-		return nil
-	}
-	m.mu.Lock()
-	record, installed := m.state.Records[binding.PluginID]
-	m.mu.Unlock()
-	if !installed || !sdk.VersionMatches(record.Manifest.Version, binding.VersionRange) {
-		return nil
-	}
-	for _, candidate := range record.Manifest.ProviderBindings {
-		if candidate.TypeID != revision.Document.TypeID() || !sdk.VersionMatches(revision.Document.Version, candidate.RecipeVersionRange) || !providerCapabilitiesWithin(revision.Document.Capabilities, candidate.Capabilities) {
-			continue
-		}
-		return &RecipeProvider{Record: record, Binding: candidate}
-	}
-	return nil
-}
-
-func providerCapabilitiesWithin(allowed, offered sdk.Capabilities) bool {
-	if offered.Console || offered.Files || offered.Backups || (offered.Players && !allowed.Players) || (offered.Addons && !allowed.Addons) {
-		return false
-	}
-	declared := make(map[string]sdk.MetricDescriptor, len(allowed.Metrics))
-	for _, metric := range allowed.Metrics {
-		declared[metric.ID] = metric
-	}
-	for _, metric := range offered.Metrics {
-		if declared[metric.ID] != metric {
-			return false
-		}
-	}
-	return true
-}
-
-func recipeCapabilities(allowed sdk.Capabilities, provider *RecipeProvider) sdk.Capabilities {
-	if provider == nil {
-		allowed.Players = false
-		allowed.Addons = false
-		allowed.Metrics = nil
-		return allowed
-	}
-	offered := provider.Binding.Capabilities
-	allowed.Players = allowed.Players && offered.Players
-	allowed.Addons = allowed.Addons && offered.Addons
-	metrics := make([]sdk.MetricDescriptor, 0, len(allowed.Metrics))
-	for _, metric := range allowed.Metrics {
-		if slices.Contains(offered.Metrics, metric) {
-			metrics = append(metrics, metric)
-		}
-	}
-	allowed.Metrics = metrics
-	return allowed
-}
-
-func (m *Manager) validateManifestTypeIDs(manifest sdk.Manifest) error {
-	if manifest.ID == gamerecipes.ProviderID {
-		return errors.New("plugin ID game-recipes is reserved for the built-in recipe engine")
-	}
-	m.mu.Lock()
-	store := m.recipeStore
-	for owner, record := range m.state.Records {
-		if owner == manifest.ID {
-			continue
-		}
-		for _, current := range record.Manifest.Types {
-			for _, candidate := range manifest.Types {
-				if current.ID == candidate.ID {
-					m.mu.Unlock()
-					return fmt.Errorf("server type ID %q is already owned by plugin %q", candidate.ID, owner)
-				}
-			}
-		}
-	}
-	m.mu.Unlock()
-	if store == nil {
-		return nil
-	}
-	revisions, err := store.List()
-	if err != nil {
-		return err
-	}
-	for _, revision := range revisions {
-		for _, candidate := range manifest.Types {
-			if candidate.ID == revision.Document.TypeID() {
-				return fmt.Errorf("server type ID %q is already owned by the recipe registry", candidate.ID)
-			}
-		}
-	}
-	return nil
-}
-
-func (m *Manager) ResolveType(pluginID, typeID string, ref *gamerecipes.Ref) (sdk.ServerType, error) {
-	if pluginID == gamerecipes.ProviderID {
-		if ref == nil || ref.ID == "" {
-			return sdk.ServerType{}, errors.New("recipe revision pin required")
-		}
-		m.mu.Lock()
-		store := m.recipeStore
-		m.mu.Unlock()
-		if store == nil {
-			return sdk.ServerType{}, errors.New("recipe registry unavailable")
-		}
-		revision, err := store.Resolve(*ref)
-		if err != nil {
-			return sdk.ServerType{}, err
-		}
-		if revision.Document.TypeID() != typeID {
-			return sdk.ServerType{}, errors.New("recipe pin does not match server type")
-		}
-		serverType := revision.ServerType()
-		serverType.Capabilities = recipeCapabilities(revision.Document.Capabilities, m.resolveRecipeProvider(revision))
-		return serverType, nil
-	}
-	host, err := m.Get(pluginID)
-	if err != nil {
-		return sdk.ServerType{}, err
-	}
-	for _, item := range host.Manifest.Types {
-		if item.ID == typeID {
-			return item, nil
-		}
-	}
-	return sdk.ServerType{}, errors.New("server type not found")
-}
-
-func compareRecipeVersions(a, b string) int {
-	left, right := strings.Split(a, "."), strings.Split(b, ".")
-	for i := range 3 {
-		if cmp := compareNumericVersion(left[i], right[i]); cmp != 0 {
-			return cmp
-		}
-	}
-	return 0
-}
-
-func compareNumericVersion(a, b string) int {
-	if len(a) < len(b) || len(a) == len(b) && a < b {
-		return -1
-	}
-	if len(a) > len(b) || a > b {
-		return 1
-	}
-	return 0
-}
-
 func NewManager(root string) (*Manager, error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
@@ -410,28 +125,7 @@ func NewManager(root string) (*Manager, error) {
 	}
 	return m, nil
 }
-func atomicFile(path string, b []byte) error {
-	f, e := os.CreateTemp(filepath.Dir(path), ".transaction-")
-	if e != nil {
-		return e
-	}
-	n := f.Name()
-	defer os.Remove(n)
-	if e = f.Chmod(0600); e == nil {
-		_, e = f.Write(b)
-	}
-	if e == nil {
-		e = f.Sync()
-	}
-	ce := f.Close()
-	if e == nil {
-		e = ce
-	}
-	if e != nil {
-		return e
-	}
-	return os.Rename(n, path)
-}
+
 func (m *Manager) save() error {
 	b, e := json.MarshalIndent(m.state, "", "  ")
 	if e != nil {
@@ -442,6 +136,7 @@ func (m *Manager) save() error {
 	}
 	return atomicFile(filepath.Join(m.root, "inventory.json"), b)
 }
+
 func (m *Manager) Acquire(id string) func() {
 	m.mu.Lock()
 	l := m.leases[id]
@@ -453,6 +148,7 @@ func (m *Manager) Acquire(id string) func() {
 	l.Lock()
 	return l.Unlock
 }
+
 func (m *Manager) List() []Record {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -464,6 +160,7 @@ func (m *Manager) List() []Record {
 	sort.Slice(rs, func(i, j int) bool { return rs[i].Manifest.ID < rs[j].Manifest.ID })
 	return rs
 }
+
 func (m *Manager) Get(id string) (*Host, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -476,6 +173,7 @@ func (m *Manager) Get(id string) (*Host, error) {
 	}
 	return h, nil
 }
+
 func (m *Manager) SetGitHubToken(token string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -488,7 +186,9 @@ func (m *Manager) SetGitHubToken(token string) error {
 	m.token = token
 	return nil
 }
+
 func (m *Manager) HasGitHubToken() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.token != "" }
+
 func (m *Manager) SetPolicy(id string, auto bool, hours int) error {
 	if hours < 1 || hours > 8760 {
 		return errors.New("intervalHours must be 1..8760")
@@ -572,6 +272,7 @@ func (m *Manager) Remove(id string) error {
 	delete(m.hosts, id)
 	return nil
 }
+
 func (m *Manager) RegisterBuiltin(manifest sdk.Manifest, dir string) error {
 	done := m.Acquire(manifest.ID)
 	defer done()
@@ -646,132 +347,10 @@ func (m *Manager) RegisterBuiltin(manifest sdk.Manifest, dir string) error {
 	return nil
 }
 
-var identifier = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
-var semver = regexp.MustCompile(`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:\+[0-9A-Za-z.-]+)?$`)
-
-func repositoryPath(repository string) (string, error) {
-	u, e := url.Parse(repository)
-	if e != nil || u.Scheme != "https" || u.Host != "github.com" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return "", errors.New("expected canonical https GitHub repository URL")
-	}
-	p := strings.TrimSuffix(strings.Trim(u.Path, "/"), ".git")
-	parts := strings.Split(p, "/")
-	if len(parts) != 2 || !identifier.MatchString(strings.ToLower(parts[0])) || !identifier.MatchString(strings.ToLower(parts[1])) {
-		return "", errors.New("invalid GitHub repository")
-	}
-	return p, nil
-}
-
-type releaseAsset struct {
-	Name   string `json:"name"`
-	URL    string `json:"browser_download_url"`
-	APIURL string `json:"url"`
-}
-type release struct {
-	Tag        string         `json:"tag_name"`
-	Draft      bool           `json:"draft"`
-	Prerelease bool           `json:"prerelease"`
-	Assets     []releaseAsset `json:"assets"`
-}
-
-func (m *Manager) fetch(ctx context.Context, address string, limit int64, accept string) ([]byte, error) {
-	u, e := url.Parse(address)
-	if e != nil {
-		return nil, errors.New("invalid download URL")
-	}
-	if u.Scheme != "https" && !strings.HasPrefix(m.APIBase, "http://127.0.0.1:") {
-		return nil, errors.New("HTTPS required")
-	}
-	req, e := http.NewRequestWithContext(ctx, "GET", address, nil)
-	if e != nil {
-		return nil, e
-	}
-	req.Header.Set("Accept", accept)
-	req.Header.Set("User-Agent", "NaviServer-plugin-manager")
-	m.mu.Lock()
-	token := m.token
-	m.mu.Unlock()
-	api, _ := url.Parse(m.APIBase)
-	if token != "" && u.Host == api.Host {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	resp, e := m.Client.Do(req)
-	if e != nil {
-		return nil, errors.New("plugin download request failed")
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("plugin download HTTP %d", resp.StatusCode)
-	}
-	b, e := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if e != nil {
-		return nil, errors.New("plugin download read failed")
-	}
-	if int64(len(b)) > limit {
-		return nil, errors.New("plugin download exceeds limit")
-	}
-	return b, nil
-}
-func (m *Manager) resolve(ctx context.Context, repo, version string) (release, error) {
-	p, e := repositoryPath(repo)
-	if e != nil {
-		return release{}, e
-	}
-	suffix := "latest"
-	if version != "" {
-		if !sdk.VersionMatches(strings.TrimPrefix(version, "v"), "*") {
-			return release{}, errors.New("semantic version required")
-		}
-		suffix = "tags/" + url.PathEscape(version)
-	}
-	b, e := m.fetch(ctx, m.APIBase+"/repos/"+p+"/releases/"+suffix, 2<<20, "application/vnd.github+json")
-	if e != nil {
-		return release{}, e
-	}
-	var r release
-	if e = json.Unmarshal(b, &r); e != nil {
-		return r, e
-	}
-	if r.Draft || !sdk.VersionMatches(strings.TrimPrefix(r.Tag, "v"), "*") || version == "" && (r.Prerelease || !semver.MatchString(r.Tag)) {
-		return r, errors.New("eligible release required; prerelease selection must be explicit")
-	}
-	return r, nil
-}
-func assetURL(a releaseAsset) string {
-	if a.APIURL != "" {
-		return a.APIURL
-	}
-	return a.URL
-}
-func packageAssets(rel release) (releaseAsset, releaseAsset, error) {
-	var packageAsset, checksumAsset releaseAsset
-	version := strings.TrimPrefix(rel.Tag, "v")
-	suffix := "_" + version + "_" + runtime.GOOS + "_" + runtime.GOARCH + ".zip"
-	packageCount := 0
-	for _, asset := range rel.Assets {
-		if strings.HasSuffix(asset.Name, suffix) {
-			packageAsset = asset
-			packageCount++
-		}
-	}
-	if packageCount != 1 {
-		return releaseAsset{}, releaseAsset{}, errors.New("release must contain exactly one package for this version and host")
-	}
-	checksumCount := 0
-	for _, asset := range rel.Assets {
-		if asset.Name == packageAsset.Name+".sha256" {
-			checksumAsset = asset
-			checksumCount++
-		}
-	}
-	if checksumCount != 1 {
-		return releaseAsset{}, releaseAsset{}, errors.New("package must contain exactly one SHA256 companion")
-	}
-	return packageAsset, checksumAsset, nil
-}
 func (m *Manager) Install(ctx context.Context, repo, version string) (*Record, error) {
 	return m.install(ctx, "", repo, version)
 }
+
 func (m *Manager) Update(ctx context.Context, id, version string) (*Record, error) {
 	m.mu.Lock()
 	r, ok := m.state.Records[id]
@@ -784,6 +363,7 @@ func (m *Manager) Update(ctx context.Context, id, version string) (*Record, erro
 	}
 	return m.install(ctx, id, r.Source, version)
 }
+
 func (m *Manager) install(ctx context.Context, expected, repo, version string) (*Record, error) {
 	rel, e := m.resolve(ctx, repo, version)
 	if e != nil {
@@ -982,121 +562,15 @@ func (m *Manager) install(ctx context.Context, expected, repo, version string) (
 	m.mu.Unlock()
 	if snapshot != nil {
 		if e = snapshot.Finalize(); e != nil {
+			logging.Component("plugin").Warn("plugin snapshot finalize failed after activation", "plugin", manifest.ID, "version", manifest.Version, "err", e)
 			return &r, nil
 		}
 	}
 	if e = m.removeActivationJournal(id); e != nil {
+		logging.Component("plugin").Warn("failed to remove plugin activation journal", "plugin", manifest.ID, "activation", id, "err", e)
 		return &r, nil
 	}
 	return &r, nil
-}
-func extractPackage(b []byte, dir string) (sdk.Manifest, error) {
-	var m sdk.Manifest
-	z, e := zip.NewReader(bytes.NewReader(b), int64(len(b)))
-	if e != nil {
-		return m, e
-	}
-	if len(z.File) > 10000 {
-		return m, errors.New("too many archive entries")
-	}
-	const maxExpandedPackageSize uint64 = 512 << 20
-	var declaredTotal, extractedTotal uint64
-	seen := map[string]bool{}
-	for _, f := range z.File {
-		name := f.Name
-		trimmed := strings.TrimSuffix(name, "/")
-		if trimmed == "" || trimmed == "." || strings.Contains(name, "\\") || path.IsAbs(name) || strings.Contains(name, ":") || path.Clean(name) != trimmed || strings.HasPrefix(name, "../") || name == ".." || seen[trimmed] {
-			return m, errors.New("unsafe or duplicate archive path")
-		}
-		seen[trimmed] = true
-		if f.Mode()&os.ModeSymlink != 0 || (!f.FileInfo().IsDir() && !f.Mode().IsRegular()) {
-			return m, errors.New("archive special file forbidden")
-		}
-		if f.UncompressedSize64 > maxExpandedPackageSize-declaredTotal {
-			return m, errors.New("expanded package exceeds limit")
-		}
-		declaredTotal += f.UncompressedSize64
-		target := filepath.Join(dir, filepath.FromSlash(name))
-		if f.FileInfo().IsDir() {
-			if e = os.MkdirAll(target, 0700); e != nil {
-				return m, e
-			}
-			continue
-		}
-		if e = os.MkdirAll(filepath.Dir(target), 0700); e != nil {
-			return m, e
-		}
-		src, e := f.Open()
-		if e != nil {
-			return m, e
-		}
-		dst, e := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
-		if e != nil {
-			src.Close()
-			return m, e
-		}
-		remaining := int64(maxExpandedPackageSize - extractedTotal)
-		var written int64
-		written, e = io.Copy(dst, io.LimitReader(src, remaining+1))
-		extractedTotal += uint64(written)
-		if extractedTotal > maxExpandedPackageSize {
-			e = errors.New("expanded package exceeds limit")
-		}
-		src.Close()
-		ce := dst.Close()
-		if e == nil {
-			e = ce
-		}
-		if e != nil {
-			return m, e
-		}
-	}
-	raw, e := os.ReadFile(filepath.Join(dir, "manifest.json"))
-	if e != nil {
-		return m, errors.New("root manifest.json required")
-	}
-	if e = json.Unmarshal(raw, &m); e != nil {
-		return m, e
-	}
-	if !identifier.MatchString(m.ID) || !sdk.VersionMatches(m.Version, "*") || m.SchemaVersion != sdk.SchemaVersion || m.ProtocolMajor != sdk.ProtocolMajor {
-		return m, errors.New("invalid manifest identity/version/contract")
-	}
-	if e = sdk.ValidateManifest(m); e != nil {
-		return m, e
-	}
-	if updater.CurrentVersion != "dev" && !sdk.VersionMatches(strings.TrimPrefix(updater.CurrentVersion, "v"), m.NaviServerRange) {
-		return m, errors.New("incompatible NaviServer version")
-	}
-	if e = ValidateHostPlatform(m); e != nil {
-		return m, e
-	}
-	supported := false
-	for _, p := range m.Platforms {
-		if p.OS == runtime.GOOS && p.Arch == runtime.GOARCH {
-			supported = true
-		}
-	}
-	if !supported {
-		return m, errors.New("unsupported plugin platform")
-	}
-	paths := []string{m.EntryPoint}
-	for _, u := range m.UI {
-		paths = append(paths, u.Path)
-		paths = append(paths, u.Resources...)
-	}
-	for _, p := range paths {
-		if p == "" || p == "." || path.IsAbs(p) || strings.ContainsAny(p, "\\:") || path.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") {
-			return m, errors.New("invalid manifest resource path")
-		}
-		info, e := os.Stat(filepath.Join(dir, filepath.FromSlash(p)))
-		if e != nil || !info.Mode().IsRegular() {
-			return m, errors.New("missing manifest resource")
-		}
-	}
-	if e = validateManifestIcons(m, dir); e != nil {
-		return m, e
-	}
-	return m, nil
 }
 
 // RetryDeferred replays only a previously chosen package version, not interrupted game operations.
@@ -1113,6 +587,7 @@ func (m *Manager) RetryDeferred(ctx context.Context) error {
 	}
 	return errors.Join(failures...)
 }
+
 func (m *Manager) RunUpdates(ctx context.Context) {
 	m.runUpdates(ctx, time.Minute)
 }
@@ -1121,6 +596,7 @@ func (m *Manager) runUpdates(ctx context.Context, pollInterval time.Duration) {
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	last := map[string]time.Time{}
+	log := logging.Component("plugin")
 	for {
 		select {
 		case <-ctx.Done():
@@ -1129,7 +605,11 @@ func (m *Manager) runUpdates(ctx context.Context, pollInterval time.Duration) {
 			for _, r := range m.List() {
 				if r.DeferredVersion != "" {
 					if m.CanUpdate == nil || m.CanUpdate(r.Manifest.ID) == nil {
-						_, _ = m.Update(ctx, r.Manifest.ID, r.DeferredVersion)
+						if _, err := m.Update(ctx, r.Manifest.ID, r.DeferredVersion); err != nil {
+							log.Warn("deferred plugin update failed", "plugin", r.Manifest.ID, "version", r.DeferredVersion, "err", err)
+						} else {
+							log.Info("deferred plugin update applied", "plugin", r.Manifest.ID, "version", r.DeferredVersion)
+						}
 					}
 					continue
 				}
@@ -1139,31 +619,19 @@ func (m *Manager) runUpdates(ctx context.Context, pollInterval time.Duration) {
 				last[r.Manifest.ID] = time.Now()
 				rel, e := m.resolve(ctx, r.Source, "")
 				if e != nil {
+					log.Warn("automatic plugin update check failed", "plugin", r.Manifest.ID, "source", r.Source, "err", e)
 					continue
 				}
 				old, next := semver.FindStringSubmatch(r.Version), semver.FindStringSubmatch(rel.Tag)
 				if len(old) != 4 || len(next) != 4 || old[1] != next[1] || !newerVersion(r.Version, rel.Tag) {
 					continue
 				}
-				_, _ = m.Update(ctx, r.Manifest.ID, rel.Tag)
+				if _, err := m.Update(ctx, r.Manifest.ID, rel.Tag); err != nil {
+					log.Warn("automatic plugin update failed", "plugin", r.Manifest.ID, "from", r.Version, "to", rel.Tag, "err", err)
+				} else {
+					log.Info("automatic plugin update applied", "plugin", r.Manifest.ID, "from", r.Version, "to", rel.Tag)
+				}
 			}
 		}
 	}
-}
-
-func newerVersion(old, next string) bool {
-	oldVersion, nextVersion := strings.TrimPrefix(old, "v"), strings.TrimPrefix(next, "v")
-	if !sdk.VersionMatches(oldVersion, "*") || !sdk.VersionMatches(nextVersion, "*") {
-		return false
-	}
-	a, b := semver.FindStringSubmatch(old), semver.FindStringSubmatch(next)
-	if len(a) != 4 || len(b) != 4 || a[1] != b[1] {
-		return false
-	}
-	for i := 2; i < 4; i++ {
-		if cmp := compareNumericVersion(a[i], b[i]); cmp != 0 {
-			return cmp < 0
-		}
-	}
-	return false
 }
