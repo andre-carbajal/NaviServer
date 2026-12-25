@@ -37,10 +37,12 @@ export const Modal: React.FC<ModalProps> = ({
 
   if (!isOpen) return null;
 
+  const hasCustomMaxWidth = /\bmax-w-/.test(contentClassName ?? '');
+
   return (
     <dialog
       open
-      className="tw:fixed tw:inset-0 tw:z-[1000] tw:m-0 tw:flex tw:h-screen tw:max-h-none tw:w-screen tw:max-w-none tw:items-center tw:justify-center tw:border-0 tw:bg-black/65 tw:p-4 tw:text-inherit tw:backdrop-blur-[2px] tw:backdrop:bg-transparent"
+      className="tw:fixed tw:inset-0 tw:z-[1000] tw:m-0 tw:box-border tw:flex tw:h-full tw:max-h-none tw:w-full tw:max-w-none tw:items-center tw:justify-center tw:border-0 tw:bg-black/65 tw:p-4 tw:text-inherit tw:backdrop-blur-[2px] tw:backdrop:bg-transparent"
       aria-labelledby={titleId}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
@@ -53,7 +55,7 @@ export const Modal: React.FC<ModalProps> = ({
       }}
     >
       <div
-        className={`tw:box-border tw:flex tw:max-h-[calc(100vh-32px)] tw:w-full tw:max-w-[500px] tw:flex-col tw:overflow-hidden tw:rounded-2xl tw:border tw:border-border tw:bg-bg-card tw:shadow-[0_18px_50px_rgba(0,0,0,0.45)] ${contentClassName || ''}`.trim()}
+        className={`tw:box-border tw:flex tw:max-h-[calc(100vh-32px)] tw:w-full tw:min-w-0 ${hasCustomMaxWidth ? 'tw:max-w-[calc(100vw-2rem)]' : 'tw:max-w-[min(500px,calc(100vw-2rem))]'} tw:flex-col tw:overflow-hidden tw:rounded-2xl tw:border tw:border-border tw:bg-bg-card tw:shadow-[0_18px_50px_rgba(0,0,0,0.45)] ${contentClassName || ''}`.trim()}
       >
         <div className="tw:flex tw:shrink-0 tw:flex-row tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-border/70 tw:px-6 tw:pt-5 tw:pb-4 tw:max-[640px]:px-4 tw:max-[640px]:pt-4">
           <h2
@@ -64,7 +66,7 @@ export const Modal: React.FC<ModalProps> = ({
           </h2>
           {!hideCloseButton && (
             <button
-              className="tw:flex tw:h-8 tw:w-8 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-transparent tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-colors tw:hover:border-border tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+              className="tw:flex tw:min-h-[40px] tw:min-w-[40px] tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-transparent tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-colors tw:hover:border-border tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
               onClick={onClose}
               type="button"
               aria-label="Close"

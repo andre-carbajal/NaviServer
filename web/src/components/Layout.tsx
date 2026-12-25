@@ -31,6 +31,12 @@ const Layout: React.FC = () => {
   const { t } = useTranslation();
 
   const closeMobileMenu = () => setIsMobileMenuOpen(false);
+  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+    `tw:flex tw:min-h-[40px] tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2.5 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
+      isActive
+        ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
+        : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
+    }`;
 
   useEffect(() => {
     if (!isMobileMenuOpen) return;
@@ -69,7 +75,7 @@ const Layout: React.FC = () => {
       <header className="tw:fixed tw:inset-x-0 tw:top-0 tw:z-[100] tw:flex tw:h-[50px] tw:min-w-0 tw:items-center tw:gap-2 tw:border-b tw:border-border tw:bg-bg-sidebar tw:px-3 tw:min-[769px]:hidden">
         <button
           type="button"
-          className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-primary/10 tw:hover:text-text-main"
+          className="tw:flex tw:min-h-[44px] tw:min-w-[44px] tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-main tw:transition-all tw:duration-200 tw:hover:bg-primary/10 tw:hover:text-text-main"
           onClick={() => setIsMobileMenuOpen((open) => !open)}
           aria-controls="mobile-navigation"
           aria-expanded={isMobileMenuOpen}
@@ -95,8 +101,9 @@ const Layout: React.FC = () => {
           </span>
           <button
             type="button"
-            className="tw:ml-auto tw:flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-primary/10 tw:hover:text-danger"
+            className="tw:ml-auto tw:flex tw:min-h-[44px] tw:min-w-[44px] tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-primary/10 tw:hover:text-danger"
             title={t('nav.logout')}
+            aria-label={t('nav.logout')}
             onClick={logout}
           >
             <LogOut size={18} />
@@ -124,7 +131,7 @@ const Layout: React.FC = () => {
           <span>NaviServer</span>
           <button
             type="button"
-            className="tw:ml-auto tw:flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main tw:min-[769px]:hidden"
+            className="tw:ml-auto tw:flex tw:min-h-[44px] tw:min-w-[44px] tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main tw:min-[769px]:hidden"
             aria-label={t('nav.closeNavigation')}
             onClick={closeMobileMenu}
           >
@@ -138,30 +145,14 @@ const Layout: React.FC = () => {
           <div className="tw:px-3 tw:pt-0.5 tw:pb-1 tw:text-[10px] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
             {t('nav.sectionOperations')}
           </div>
-          <NavLink
-            to="/"
-            onClick={closeMobileMenu}
-            className={({ isActive }) =>
-              `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
-                isActive
-                  ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                  : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-              }`
-            }
-          >
+          <NavLink to="/" onClick={closeMobileMenu} className={navLinkClass}>
             <LayoutDashboard size={18} />
             <span>{t('nav.dashboard')}</span>
           </NavLink>
           <NavLink
             to="/servers/backups/all"
             onClick={closeMobileMenu}
-            className={({ isActive }) =>
-              `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
-                isActive
-                  ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                  : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-              }`
-            }
+            className={navLinkClass}
           >
             <DatabaseBackup size={18} />
             <span>{t('nav.backups')}</span>
@@ -175,13 +166,7 @@ const Layout: React.FC = () => {
               <NavLink
                 to="/plugins"
                 onClick={closeMobileMenu}
-                className={({ isActive }) =>
-                  `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
-                    isActive
-                      ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                      : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-                  }`
-                }
+                className={navLinkClass}
               >
                 <Puzzle size={18} />
                 <span>{t('nav.plugins')}</span>
@@ -189,13 +174,7 @@ const Layout: React.FC = () => {
               <NavLink
                 to="/tunnels"
                 onClick={closeMobileMenu}
-                className={({ isActive }) =>
-                  `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
-                    isActive
-                      ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                      : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-                  }`
-                }
+                className={navLinkClass}
               >
                 <Globe size={18} />
                 <span>{t('nav.tunnels')}</span>
@@ -203,13 +182,7 @@ const Layout: React.FC = () => {
               <NavLink
                 to="/webhooks"
                 onClick={closeMobileMenu}
-                className={({ isActive }) =>
-                  `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
-                    isActive
-                      ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                      : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-                  }`
-                }
+                className={navLinkClass}
               >
                 <Webhook size={18} />
                 <span>{t('nav.webhooks')}</span>
@@ -222,13 +195,7 @@ const Layout: React.FC = () => {
               <NavLink
                 to="/users"
                 onClick={closeMobileMenu}
-                className={({ isActive }) =>
-                  `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
-                    isActive
-                      ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                      : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-                  }`
-                }
+                className={navLinkClass}
               >
                 <Users size={18} />
                 <span>{t('nav.users')}</span>
@@ -236,13 +203,7 @@ const Layout: React.FC = () => {
               <NavLink
                 to="/audit-logs"
                 onClick={closeMobileMenu}
-                className={({ isActive }) =>
-                  `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
-                    isActive
-                      ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                      : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-                  }`
-                }
+                className={navLinkClass}
               >
                 <ScrollText size={18} />
                 <span>{t('nav.auditLogs')}</span>
@@ -250,13 +211,7 @@ const Layout: React.FC = () => {
               <NavLink
                 to="/settings"
                 onClick={closeMobileMenu}
-                className={({ isActive }) =>
-                  `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
-                    isActive
-                      ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                      : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-                  }`
-                }
+                className={navLinkClass}
               >
                 <Settings size={18} />
                 <span>{t('nav.settings')}</span>
@@ -274,13 +229,7 @@ const Layout: React.FC = () => {
           <NavLink
             to="/security"
             onClick={closeMobileMenu}
-            className={({ isActive }) =>
-              `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
-                isActive
-                  ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                  : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
-              }`
-            }
+            className={navLinkClass}
           >
             <Shield size={18} />
             <span>{t('nav.security')}</span>
@@ -288,7 +237,7 @@ const Layout: React.FC = () => {
         </nav>
         <div className="tw:mt-auto tw:shrink-0 tw:border-t tw:border-border tw:bg-bg-dark/60 tw:p-3">
           <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-2.5 tw:text-text-muted">
-            <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-0.5">
+            <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-1">
               <div className="tw:flex tw:items-center tw:gap-2">
                 <span className="tw:min-w-0 tw:overflow-hidden tw:text-[0.875rem] tw:font-medium tw:text-ellipsis tw:whitespace-nowrap tw:text-text-main">
                   {user?.username}
@@ -297,7 +246,7 @@ const Layout: React.FC = () => {
                   {user?.role}
                 </span>
               </div>
-              <div className="tw:flex tw:items-center tw:gap-1.5 tw:text-[0.78rem] tw:text-text-muted">
+              <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5 tw:text-[0.78rem] tw:text-text-muted">
                 <span>{version}</span>
                 {updateAvailable && (
                   <a
@@ -305,7 +254,7 @@ const Layout: React.FC = () => {
                     target="_blank"
                     rel="noopener noreferrer"
                     title={t('nav.updateAvailable')}
-                    className="tw:ml-0.5 tw:flex tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-sm tw:bg-amber-500/15 tw:px-1.5 tw:py-0.5 tw:text-[0.72rem] tw:font-semibold tw:text-[var(--badge-amber-text)] tw:no-underline"
+                    className="tw:ml-0.5 tw:inline-flex tw:min-h-[28px] tw:cursor-pointer tw:items-center tw:gap-1.5 tw:rounded-md tw:bg-amber-500/15 tw:px-2.5 tw:py-1 tw:text-[0.75rem] tw:font-semibold tw:text-[var(--badge-amber-text)] tw:no-underline tw:transition-colors tw:hover:bg-amber-500/25"
                   >
                     <AlertTriangle size={12} />
                     {t('nav.update')}
@@ -316,8 +265,9 @@ const Layout: React.FC = () => {
             <button
               type="button"
               onClick={logout}
-              className="tw:ml-auto tw:flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-primary/10 tw:hover:text-danger"
+              className="tw:ml-auto tw:flex tw:min-h-[40px] tw:min-w-[40px] tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-1.5 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-primary/10 tw:hover:text-danger"
               title={t('nav.logout')}
+              aria-label={t('nav.logout')}
             >
               <LogOut size={18} />
             </button>

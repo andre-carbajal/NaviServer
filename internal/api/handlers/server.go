@@ -852,6 +852,8 @@ func (h *ServerHandler) HandleGetAllServerStats(w http.ResponseWriter, r *http.R
 }
 
 func (h *ServerHandler) HandleGetServerIcon(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
+
 	id := r.PathValue("id")
 	if id == "" {
 		http.Error(w, "Missing ID", http.StatusBadRequest)

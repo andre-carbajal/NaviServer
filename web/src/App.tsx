@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 
 import { useEffect, useState } from 'react';
 
@@ -89,6 +89,10 @@ const App = () => {
                 <Routes>
                   <Route path="/login" element={<Login />} />
                   <Route path="/public/:token" element={<PublicServer />} />
+                  <Route
+                    path="/backups"
+                    element={<Navigate to="/servers/backups/all" replace />}
+                  />
                   <Route element={<PrivateRoute />}>
                     <Route path="/" element={<Layout />}>
                       <Route index element={<Dashboard />} />
@@ -112,6 +116,7 @@ const App = () => {
                       />
                     </Route>
                   </Route>
+                  <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </BrowserRouter>
             </ServerProvider>
