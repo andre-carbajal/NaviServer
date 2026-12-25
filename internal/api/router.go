@@ -260,6 +260,7 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("GET /servers/{id}/files/download", protect(filesHandler.HandleDownloadFile, ""))
 	mux.Handle("POST /servers/{id}/files/upload", protect(filesHandler.HandleUploadFile, ""))
 	mux.Handle("GET /servers/{id}/addons", protect(addonsHandler.HandleListAddons, ""))
+	mux.Handle("GET /servers/{id}/addons/categories", protect(addonsHandler.HandleListAddonCategories, ""))
 	mux.Handle("POST /servers/{id}/addons/sync", protect(addonsHandler.HandleSyncAddons, ""))
 	mux.Handle("POST /servers/{id}/addons/search", protect(addonsHandler.HandleSearchAddons, ""))
 	mux.Handle("POST /servers/{id}/addons/versions", protect(addonsHandler.HandleAddonVersions, ""))

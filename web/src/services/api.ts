@@ -3,6 +3,7 @@ import axios from 'axios';
 
 import type {
   ActiveSession,
+  AddonCategoriesResponse,
   AddonInstallPreviewResponse,
   AddonListResponse,
   AddonSearchResponse,
@@ -461,6 +462,14 @@ export const api = {
         timeout: ADDON_SYNC_TIMEOUT_MS,
       },
     ),
+  getAddonCategories: (serverId: string, source: 'modrinth' | 'curseforge') =>
+    apiInstance.get<AddonCategoriesResponse>(
+      `/servers/${serverId}/addons/categories`,
+      {
+        params: { source },
+        timeout: 30000,
+      },
+    ),
   searchAddons: (
     serverId: string,
     data: {
@@ -468,6 +477,9 @@ export const api = {
       source?: 'modrinth' | 'curseforge';
       offset?: number;
       limit?: number;
+      gameVersion?: string;
+      categories?: string[];
+      releaseTypes?: string[];
     },
   ) =>
     apiInstance.post<AddonSearchResponse>(
@@ -482,6 +494,8 @@ export const api = {
     data: {
       source: 'modrinth' | 'curseforge';
       projectId: string;
+      gameVersion?: string;
+      releaseTypes?: string[];
     },
   ) =>
     apiInstance.post<AddonVersionsResponse>(

@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 type modrinthDependency struct {
@@ -172,17 +173,29 @@ func (m *Manager) searchModrinth(
 	query string,
 	loaders []string,
 	mcVersion string,
+	categories []string,
+	releaseTypes map[ReleaseType]bool,
 	offset,
 	limit int,
 ) ([]SearchResult, bool, error) {
 	trimmedQuery := strings.TrimSpace(query)
-	endpoint := modrinthSearchEndpoint(query, loaders, mcVersion, offset, limit)
+	endpoint := modrinthSearchEndpoint(query, loaders, mcVersion, offset, limit, categories...)
 	var response modrinthSearchResponse
 	if err := m.doJSON(ctx, http.MethodGet, endpoint, nil, nil, &response); err != nil {
 		return nil, false, err
 	}
-	results := make([]SearchResult, 0, len(response.Hits))
-	for _, hit := range response.Hits {
+
+	type hitEntry struct {
+		result SearchResult
+		keep   bool
+	}
+	entries := make([]hitEntry, len(response.Hits))
+	needsVersionLookup := trimmedQuery != "" || len(releaseTypes) > 0
+
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 6)
+
+	for idx, hit := range response.Hits {
 		if hit.ProjectType != "mod" && hit.ProjectType != "plugin" {
 			continue
 		}
@@ -197,7 +210,7 @@ func (m *Manager) searchModrinth(
 			IconURL:     hit.IconURL,
 			Downloads:   hit.Downloads,
 		}
-		if trimmedQuery == "" && hit.LatestID != "" {
+		if !needsVersionLookup && hit.LatestID != "" {
 			searchResult.Latest = &AddonVersion{
 				VersionID:    hit.LatestID,
 				VersionName:  "Latest compatible",
@@ -205,21 +218,41 @@ func (m *Manager) searchModrinth(
 				ReleaseType:  ReleaseTypeRelease,
 				Source:       AddonSourceModrinth,
 			}
-			results = append(results, searchResult)
+			entries[idx] = hitEntry{result: searchResult, keep: true}
 			continue
 		}
 
-		versions, _ := m.listModrinthVersions(ctx, hit.ProjectID, loaders, mcVersion)
-		for i, mapped := range mapModrinthVersions(versions) {
-			if i == 0 {
-				searchResult.Latest = &mapped
+		wg.Add(1)
+		go func(i int, hProjectID string, base SearchResult) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			versions, _ := m.listModrinthVersions(ctx, hProjectID, loaders, mcVersion)
+			mapped := filterAddonVersionsByReleaseTypes(mapModrinthVersions(versions), releaseTypes)
+			if len(releaseTypes) > 0 && len(mapped) == 0 {
+				return
 			}
-			searchResult.Versions = append(searchResult.Versions, mapped)
-			if i >= 14 {
-				break
+			for vi, ver := range mapped {
+				if vi == 0 {
+					vCopy := ver
+					base.Latest = &vCopy
+				}
+				base.Versions = append(base.Versions, ver)
+				if vi >= 14 {
+					break
+				}
 			}
+			entries[i] = hitEntry{result: base, keep: true}
+		}(idx, hit.ProjectID, searchResult)
+	}
+	wg.Wait()
+
+	results := make([]SearchResult, 0, len(response.Hits))
+	for _, entry := range entries {
+		if entry.keep {
+			results = append(results, entry.result)
 		}
-		results = append(results, searchResult)
 	}
 	hasMore := false
 	if response.TotalHits > 0 {
@@ -236,11 +269,12 @@ func modrinthSearchEndpoint(
 	mcVersion string,
 	offset,
 	limit int,
+	categories ...string,
 ) string {
 	values := url.Values{}
 	values.Set("limit", strconv.Itoa(limit))
 	values.Set("offset", strconv.Itoa(offset))
-	values.Set("facets", modrinthFacets(loaders, mcVersion))
+	values.Set("facets", modrinthFacets(loaders, mcVersion, categories...))
 
 	if strings.TrimSpace(query) == "" {
 		values.Set("query", "")
@@ -252,6 +286,19 @@ func modrinthSearchEndpoint(
 	return fmt.Sprintf("%s/search?%s", modrinthBaseURL, values.Encode())
 }
 
+func mapModrinthReleaseType(value string) ReleaseType {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "release":
+		return ReleaseTypeRelease
+	case "beta":
+		return ReleaseTypeBeta
+	case "alpha":
+		return ReleaseTypeAlpha
+	default:
+		return ReleaseTypeUnknown
+	}
+}
+
 func mapModrinthVersions(versions []modrinthVersion) []AddonVersion {
 	mapped := make([]AddonVersion, 0, len(versions))
 	for _, version := range versions {
@@ -259,7 +306,7 @@ func mapModrinthVersions(versions []modrinthVersion) []AddonVersion {
 			VersionID:    version.VersionID,
 			VersionName:  version.VersionName,
 			VersionLabel: version.VersionNumber,
-			ReleaseType:  ReleaseType(version.VersionType),
+			ReleaseType:  mapModrinthReleaseType(version.VersionType),
 			PublishedAt:  version.DatePublished,
 			DownloadURL:  version.PrimaryFileURL(),
 			Filename:     version.PrimaryFilename(),
@@ -267,6 +314,74 @@ func mapModrinthVersions(versions []modrinthVersion) []AddonVersion {
 		})
 	}
 	return mapped
+}
+
+type modrinthCategoryTag struct {
+	Name        string `json:"name"`
+	ProjectType string `json:"project_type"`
+	Header      string `json:"header"`
+}
+
+func formatCategoryLabel(slug string) string {
+	switch strings.ToLower(strings.TrimSpace(slug)) {
+	case "worldgen":
+		return "World Gen"
+	case "game-mechanics":
+		return "Game Mechanics"
+	case "cursed":
+		return "Cursed"
+	case "mobs":
+		return "Mobs"
+	case "economy":
+		return "Economy"
+	case "minigame":
+		return "Minigame"
+	}
+	parts := strings.FieldsFunc(slug, func(r rune) bool {
+		return r == '-' || r == '_'
+	})
+	for i, part := range parts {
+		if part == "" {
+			continue
+		}
+		parts[i] = strings.ToUpper(part[:1]) + strings.ToLower(part[1:])
+	}
+	return strings.Join(parts, " ")
+}
+
+func (m *Manager) listModrinthCategories(ctx context.Context, addonType AddonType) ([]AddonCategory, error) {
+	var tags []modrinthCategoryTag
+	if err := m.doJSON(ctx, http.MethodGet, modrinthBaseURL+"/tag/category", nil, nil, &tags); err != nil {
+		return nil, err
+	}
+	seen := make(map[string]struct{}, len(tags))
+	categories := make([]AddonCategory, 0, len(tags))
+	for _, tag := range tags {
+		if strings.ToLower(strings.TrimSpace(tag.Header)) != "categories" {
+			continue
+		}
+		pt := strings.ToLower(strings.TrimSpace(tag.ProjectType))
+		if pt != "mod" && !(addonType == AddonTypePlugin && pt == "plugin") {
+			continue
+		}
+		slug := strings.TrimSpace(tag.Name)
+		if slug == "" {
+			continue
+		}
+		if _, exists := seen[slug]; exists {
+			continue
+		}
+		seen[slug] = struct{}{}
+		categories = append(categories, AddonCategory{
+			ID:   slug,
+			Name: formatCategoryLabel(slug),
+			Slug: slug,
+		})
+	}
+	sort.Slice(categories, func(i, j int) bool {
+		return strings.ToLower(categories[i].Name) < strings.ToLower(categories[j].Name)
+	})
+	return categories, nil
 }
 
 func (m *Manager) getModrinthProjectIcon(ctx context.Context, projectID string) (string, error) {

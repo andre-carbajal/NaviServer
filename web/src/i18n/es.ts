@@ -472,4 +472,19 @@ export const es: Record<TranslationKey, string> = {
   'serverTabs.configuration': 'Configuración',
   'serverTabs.plugins': 'Plugins',
   'serverTabs.mods': 'Mods',
+
+  // Addon Filters
+  'addons.filters.title': 'Filtros',
+  'addons.filters.clear': 'Limpiar',
+  'addons.filters.version': 'Versiones',
+  'addons.filters.serverVersionSuffix': 'Servidor',
+  'addons.filters.hideInstalled': 'Ocultar items instalados',
+  'addons.filters.releaseType': 'Tipo de lanzamiento',
+  'addons.filters.release': 'Lanzamiento',
+  'addons.filters.beta': 'Beta',
+  'addons.filters.alpha': 'Alfa',
+  'addons.filters.unknown': 'Desconocido',
+  'addons.filters.categories': 'Categorías',
+  'addons.filters.loadingCategories': 'Cargando categorías...',
+  'addons.filters.noCategories': 'No hay categorías disponibles.',
 };

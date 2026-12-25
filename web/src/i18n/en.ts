@@ -464,6 +464,21 @@ export const en = {
   'serverTabs.configuration': 'Configuration',
   'serverTabs.plugins': 'Plugins',
   'serverTabs.mods': 'Mods',
+
+  // Addon Filters
+  'addons.filters.title': 'Filters',
+  'addons.filters.clear': 'Clear',
+  'addons.filters.version': 'Version',
+  'addons.filters.serverVersionSuffix': 'Server',
+  'addons.filters.hideInstalled': 'Hide installed items',
+  'addons.filters.releaseType': 'Release type',
+  'addons.filters.release': 'Release',
+  'addons.filters.beta': 'Beta',
+  'addons.filters.alpha': 'Alpha',
+  'addons.filters.unknown': 'Unknown',
+  'addons.filters.categories': 'Categories',
+  'addons.filters.loadingCategories': 'Loading categories...',
+  'addons.filters.noCategories': 'No categories available.',
 } as const;
 
 export type TranslationKey = keyof typeof en;

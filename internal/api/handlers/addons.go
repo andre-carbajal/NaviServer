@@ -84,6 +84,37 @@ func (h *AddonsHandler) HandleSyncAddons(w http.ResponseWriter, r *http.Request)
 	json.NewEncoder(w).Encode(result)
 }
 
+func (h *AddonsHandler) HandleListAddonCategories(w http.ResponseWriter, r *http.Request) {
+	if !h.ensureManager(w) {
+		return
+	}
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "Missing server id", http.StatusBadRequest)
+		return
+	}
+	if !h.canManageAddons(w, r, id) {
+		return
+	}
+
+	source := strings.TrimSpace(r.URL.Query().Get("source"))
+	if source == "" {
+		source = string(addons.AddonSourceModrinth)
+	}
+
+	if h.pluginAddons(w, r, id, "addons.categories", map[string]any{"source": source}, http.StatusOK, false) {
+		return
+	}
+	result, err := h.AddonsManager.ListAddonCategories(r.Context(), id, source)
+	if err != nil {
+		h.writeAddonError(w, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(result)
+}
+
 func (h *AddonsHandler) HandleSearchAddons(w http.ResponseWriter, r *http.Request) {
 	if !h.ensureManager(w) {
 		return
@@ -103,16 +134,21 @@ func (h *AddonsHandler) HandleSearchAddons(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if h.pluginAddons(w, r, id, "addons.search", map[string]any{"query": req.Query, "source": req.Source, "offset": req.Offset, "limit": req.Limit}, http.StatusOK, false) {
+	if h.pluginAddons(w, r, id, "addons.search", map[string]any{
+		"query":        req.Query,
+		"source":       req.Source,
+		"offset":       req.Offset,
+		"limit":        req.Limit,
+		"gameVersion":  req.GameVersion,
+		"categories":   req.Categories,
+		"releaseTypes": req.ReleaseTypes,
+	}, http.StatusOK, false) {
 		return
 	}
-	results, err := h.AddonsManager.SearchAddons(
+	results, err := h.AddonsManager.SearchAddonsWithOptions(
 		r.Context(),
 		id,
-		req.Query,
-		req.Source,
-		req.Offset,
-		req.Limit,
+		req,
 	)
 	if err != nil {
 		h.writeAddonError(w, err)

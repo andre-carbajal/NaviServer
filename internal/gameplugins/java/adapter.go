@@ -484,6 +484,9 @@ func handleAddons(ctx context.Context, method string, c sdk.ServerContext, raw j
 		Source              string          `json:"source"`
 		Offset              int             `json:"offset"`
 		Limit               int             `json:"limit"`
+		GameVersion         string          `json:"gameVersion"`
+		Categories          []string        `json:"categories"`
+		ReleaseTypes        []string        `json:"releaseTypes"`
 		AddonID             string          `json:"addonId"`
 		Disabled            bool            `json:"disabled"`
 		IncludeDependencies bool            `json:"includeDependencies"`
@@ -500,8 +503,18 @@ func handleAddons(ctx context.Context, method string, c sdk.ServerContext, raw j
 		return mgr.ListAddons(ctx, c.ServerID)
 	case "addons.sync":
 		return mgr.SyncAddons(ctx, c.ServerID)
+	case "addons.categories":
+		return mgr.ListAddonCategories(ctx, c.ServerID, p.Source)
 	case "addons.search":
-		return mgr.SearchAddons(ctx, c.ServerID, p.Query, p.Source, p.Offset, p.Limit)
+		return mgr.SearchAddonsWithOptions(ctx, c.ServerID, addons.SearchRequest{
+			Query:        p.Query,
+			Source:       p.Source,
+			Offset:       p.Offset,
+			Limit:        p.Limit,
+			GameVersion:  p.GameVersion,
+			Categories:   p.Categories,
+			ReleaseTypes: p.ReleaseTypes,
+		})
 	case "addons.versions":
 		var r addons.VersionsRequest
 		if err := json.Unmarshal(p.Request, &r); err != nil {

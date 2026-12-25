@@ -11,6 +11,7 @@ import (
 	"naviserver/internal/server"
 	"naviserver/internal/storage"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -484,7 +485,7 @@ func TestSearchCurseForgeIncludesServerEnvironmentFile(t *testing.T) {
 		return 200, `{"data":[{"id":123,"name":"Server Mod","slug":"server-mod","summary":"Server-compatible mod","latestFiles":[{"id":101,"fileName":"server-mod.jar","gameVersions":["Client","Fabric","Server","1.21.1"],"releaseType":1},{"id":102,"fileName":"client-mod.jar","gameVersions":["Client","Fabric","1.21.1"],"releaseType":1}],"latestFilesIndexes":[{"gameVersion":"1.21.1","fileId":101,"modLoader":4},{"gameVersion":"1.21.1","fileId":102,"modLoader":4}]}],"pagination":{"index":0,"pageSize":20,"resultCount":1,"totalCount":1}}`
 	})
 
-	results, hasMore, err := m.searchCurseForge(context.Background(), "server", "1.21.1", "fabric", 0, 20)
+	results, hasMore, err := m.searchCurseForge(context.Background(), "server", "1.21.1", "fabric", nil, nil, 0, 20)
 	if err != nil {
 		t.Fatalf("search failed: %v", err)
 	}
@@ -519,7 +520,7 @@ func TestSearchCurseForgeFallsBackToFullFilesForMissingServerLatestFile(t *testi
 		}
 	})
 
-	results, _, err := m.searchCurseForge(context.Background(), "server", "1.21.1", "fabric", 0, 20)
+	results, _, err := m.searchCurseForge(context.Background(), "server", "1.21.1", "fabric", nil, nil, 0, 20)
 	if err != nil {
 		t.Fatalf("search failed: %v", err)
 	}
@@ -1474,5 +1475,101 @@ func TestPreviewCurseForgeFallsBackToProjectIDWhenMetadataMissing(t *testing.T) 
 	}
 	if len(preview.Dependencies) != 1 || preview.Dependencies[0].Name != "200" {
 		t.Fatalf("expected project ID fallback, got %#v", preview.Dependencies)
+	}
+}
+
+func TestModrinthFacetsWithCategories(t *testing.T) {
+	facets := modrinthFacets([]string{"fabric"}, "1.21.4", "worldgen", "optimization")
+	for _, want := range []string{
+		`["versions:1.21.4"]`,
+		`["categories:fabric"]`,
+		`["categories:worldgen"]`,
+		`["categories:optimization"]`,
+	} {
+		if !strings.Contains(facets, want) {
+			t.Fatalf("expected facets %q to contain %q", facets, want)
+		}
+	}
+}
+
+func TestListAddonCategoriesModrinthAndCurseForge(t *testing.T) {
+	m, srv, _ := newTestAddonManager(t)
+	m.adapterCurseForgeKey = "test-key"
+	m.httpClient = testAddonHTTPClient(func(method, rawURL string) (int, string) {
+		switch {
+		case rawURL == "https://api.modrinth.com/v2/tag/category":
+			return 200, `[
+				{"name":"worldgen","project_type":"mod","header":"categories"},
+				{"name":"magic","project_type":"mod","header":"categories"},
+				{"name":"shaders-only","project_type":"shader","header":"categories"},
+				{"name":"fabric","project_type":"mod","header":"loaders"}
+			]`
+		case strings.HasPrefix(rawURL, "https://api.curseforge.com/v1/categories?gameId=432&classId=6"):
+			return 200, `{"data":[
+				{"id":6,"name":"Mods","slug":"mc-mods","isClass":true},
+				{"id":406,"name":"World Gen","slug":"world-gen","isClass":false},
+				{"id":407,"name":"Biomes","slug":"biomes","isClass":false}
+			]}`
+		default:
+			t.Fatalf("unexpected category request: %s %s", method, rawURL)
+			return 404, `{}`
+		}
+	})
+
+	modrinthCats, err := m.ListAddonCategories(context.Background(), srv.ID, "modrinth")
+	if err != nil {
+		t.Fatalf("modrinth categories failed: %v", err)
+	}
+	if len(modrinthCats.Categories) != 2 || modrinthCats.Categories[0].ID != "magic" || modrinthCats.Categories[1].ID != "worldgen" {
+		t.Fatalf("unexpected modrinth categories: %#v", modrinthCats.Categories)
+	}
+
+	curseCats, err := m.ListAddonCategories(context.Background(), srv.ID, "curseforge")
+	if err != nil {
+		t.Fatalf("curseforge categories failed: %v", err)
+	}
+	if len(curseCats.Categories) != 2 || curseCats.Categories[0].ID != "407" || curseCats.Categories[1].ID != "406" {
+		t.Fatalf("unexpected curseforge categories: %#v", curseCats.Categories)
+	}
+}
+
+func TestSearchAddonsWithFiltersGameVersionCategoriesAndReleaseTypes(t *testing.T) {
+	m, srv, _ := newTestAddonManager(t)
+	var seenSearchURL string
+	m.httpClient = testAddonHTTPClient(func(method, rawURL string) (int, string) {
+		switch {
+		case strings.HasPrefix(rawURL, "https://api.modrinth.com/v2/search?"):
+			seenSearchURL = rawURL
+			return 200, `{"hits":[
+				{"project_id":"p-beta","slug":"beta-mod","title":"Beta Mod","author":"dev","project_type":"mod","latest_version":"v-beta"},
+				{"project_id":"p-rel","slug":"rel-mod","title":"Release Mod","author":"dev","project_type":"mod","latest_version":"v-rel"}
+			],"offset":0,"limit":20,"total_hits":2}`
+		case strings.HasPrefix(rawURL, "https://api.modrinth.com/v2/project/p-beta/version?"):
+			return 200, `[{"id":"v-beta","project_id":"p-beta","name":"1.0-beta","version_number":"1.0-beta","version_type":"beta","date_published":"2026-04-01T00:00:00Z","files":[{"url":"https://example.test/b.jar","filename":"b.jar","primary":true}]}]`
+		case strings.HasPrefix(rawURL, "https://api.modrinth.com/v2/project/p-rel/version?"):
+			return 200, `[{"id":"v-rel","project_id":"p-rel","name":"1.0","version_number":"1.0","version_type":"release","date_published":"2026-04-01T00:00:00Z","files":[{"url":"https://example.test/r.jar","filename":"r.jar","primary":true}]}]`
+		default:
+			t.Fatalf("unexpected filtered search request: %s %s", method, rawURL)
+			return 404, `{}`
+		}
+	})
+
+	resp, err := m.SearchAddonsWithOptions(context.Background(), srv.ID, SearchRequest{
+		Query:        "",
+		Source:       "modrinth",
+		GameVersion:  "1.20.4",
+		Categories:   []string{"worldgen"},
+		ReleaseTypes: []string{"beta"},
+		Limit:        20,
+	})
+	if err != nil {
+		t.Fatalf("filtered search failed: %v", err)
+	}
+	decoded, _ := url.QueryUnescape(seenSearchURL)
+	if !strings.Contains(decoded, `"versions:1.20.4"`) || !strings.Contains(decoded, `"categories:worldgen"`) {
+		t.Fatalf("expected version and category facets in search URL, got %s", decoded)
+	}
+	if len(resp.Items) != 1 || resp.Items[0].ProjectID != "p-beta" {
+		t.Fatalf("expected only beta project after releaseType filtering, got %#v", resp.Items)
 	}
 }

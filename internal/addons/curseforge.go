@@ -124,7 +124,7 @@ func mapCurseReleaseType(value int) ReleaseType {
 	case 3:
 		return ReleaseTypeAlpha
 	default:
-		return ReleaseTypeRelease
+		return ReleaseTypeUnknown
 	}
 }
 
@@ -260,13 +260,15 @@ func (m *Manager) searchCurseForge(
 	query,
 	mcVersion,
 	loader string,
+	categories []string,
+	releaseTypes map[ReleaseType]bool,
 	offset,
 	limit int,
 ) ([]SearchResult, bool, error) {
 	if strings.TrimSpace(m.resolveCurseForgeAPIKey()) == "" {
 		return nil, false, errCurseForgeKeyMissing
 	}
-	endpoint := curseForgeSearchEndpoint(query, mcVersion, loader, offset, limit)
+	endpoint := curseForgeSearchEndpoint(query, mcVersion, loader, offset, limit, categories...)
 	var response curseSearchResponse
 	if err := m.doJSON(ctx, http.MethodGet, endpoint, nil, map[string]string{"x-api-key": m.resolveCurseForgeAPIKey()}, &response); err != nil {
 		return nil, false, err
@@ -296,6 +298,15 @@ func (m *Manager) searchCurseForge(
 		)
 		if err != nil {
 			return nil, false, err
+		}
+		if len(releaseTypes) > 0 {
+			filtered := make([]curseFile, 0, len(compatible))
+			for _, f := range compatible {
+				if matchesReleaseTypes(mapCurseReleaseType(f.ReleaseType), releaseTypes) {
+					filtered = append(filtered, f)
+				}
+			}
+			compatible = filtered
 		}
 		if len(compatible) == 0 {
 			continue
@@ -367,6 +378,7 @@ func curseForgeSearchEndpoint(
 	loader string,
 	offset,
 	limit int,
+	categories ...string,
 ) string {
 	values := url.Values{}
 	values.Set("gameId", strconv.Itoa(minecraftGameID))
@@ -385,6 +397,18 @@ func curseForgeSearchEndpoint(
 		}
 	}
 
+	numericCategories := make([]string, 0, len(categories))
+	for _, cat := range sanitizeCategories(categories) {
+		if id, err := strconv.Atoi(cat); err == nil && id > 0 {
+			numericCategories = append(numericCategories, strconv.Itoa(id))
+		}
+	}
+	if len(numericCategories) == 1 {
+		values.Set("categoryId", numericCategories[0])
+	} else if len(numericCategories) > 1 {
+		values.Set("categoryIds", "["+strings.Join(numericCategories, ",")+"]")
+	}
+
 	trimmed := strings.TrimSpace(query)
 	if trimmed == "" {
 		// Popular defaults when there is no search text.
@@ -395,6 +419,50 @@ func curseForgeSearchEndpoint(
 	}
 
 	return fmt.Sprintf("%s/mods/search?%s", curseForgeBaseURL, values.Encode())
+}
+
+type curseCategoriesResponse struct {
+	Data []struct {
+		ID      int    `json:"id"`
+		Name    string `json:"name"`
+		Slug    string `json:"slug"`
+		IsClass bool   `json:"isClass"`
+	} `json:"data"`
+}
+
+func (m *Manager) listCurseForgeCategories(ctx context.Context, loader string) ([]AddonCategory, error) {
+	if strings.TrimSpace(m.resolveCurseForgeAPIKey()) == "" {
+		return nil, errCurseForgeKeyMissing
+	}
+	classID := "6"
+	if strings.ToLower(strings.TrimSpace(loader)) == "paper" {
+		classID = "5"
+	}
+	endpoint := fmt.Sprintf("%s/categories?gameId=%d&classId=%s", curseForgeBaseURL, minecraftGameID, classID)
+	var response curseCategoriesResponse
+	if err := m.doJSON(ctx, http.MethodGet, endpoint, nil, map[string]string{"x-api-key": m.resolveCurseForgeAPIKey()}, &response); err != nil {
+		return nil, err
+	}
+	seen := make(map[int]struct{}, len(response.Data))
+	categories := make([]AddonCategory, 0, len(response.Data))
+	for _, cat := range response.Data {
+		if cat.IsClass || cat.ID <= 0 || strings.TrimSpace(cat.Name) == "" {
+			continue
+		}
+		if _, exists := seen[cat.ID]; exists {
+			continue
+		}
+		seen[cat.ID] = struct{}{}
+		categories = append(categories, AddonCategory{
+			ID:   strconv.Itoa(cat.ID),
+			Name: strings.TrimSpace(cat.Name),
+			Slug: strings.TrimSpace(cat.Slug),
+		})
+	}
+	sort.Slice(categories, func(i, j int) bool {
+		return strings.ToLower(categories[i].Name) < strings.ToLower(categories[j].Name)
+	})
+	return categories, nil
 }
 
 func curseForgeModLoaderType(loader string) (int, bool) {

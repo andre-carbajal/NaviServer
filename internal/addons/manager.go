@@ -56,6 +56,7 @@ const (
 	ReleaseTypeRelease ReleaseType = "release"
 	ReleaseTypeBeta    ReleaseType = "beta"
 	ReleaseTypeAlpha   ReleaseType = "alpha"
+	ReleaseTypeUnknown ReleaseType = "unknown"
 )
 
 type Dependency struct {
@@ -112,15 +113,31 @@ type ListResponse struct {
 }
 
 type SearchRequest struct {
-	Query  string `json:"query"`
-	Source string `json:"source"`
-	Offset int    `json:"offset"`
-	Limit  int    `json:"limit"`
+	Query        string   `json:"query"`
+	Source       string   `json:"source"`
+	Offset       int      `json:"offset"`
+	Limit        int      `json:"limit"`
+	GameVersion  string   `json:"gameVersion,omitempty"`
+	Categories   []string `json:"categories,omitempty"`
+	ReleaseTypes []string `json:"releaseTypes,omitempty"`
+}
+
+type AddonCategory struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug,omitempty"`
+}
+
+type CategoriesResponse struct {
+	Source     AddonSource     `json:"source"`
+	Categories []AddonCategory `json:"categories"`
 }
 
 type VersionsRequest struct {
-	Source    AddonSource `json:"source"`
-	ProjectID string      `json:"projectId"`
+	Source       AddonSource `json:"source"`
+	ProjectID    string      `json:"projectId"`
+	GameVersion  string      `json:"gameVersion,omitempty"`
+	ReleaseTypes []string    `json:"releaseTypes,omitempty"`
 }
 
 type VersionsResponse struct {
@@ -172,6 +189,8 @@ type Manager struct {
 	userAgent            string
 	addonCacheMu         sync.Mutex
 	addonCache           map[string]addonCacheEntry
+	categoryCacheMu      sync.Mutex
+	categoryCache        map[string]categoryCacheEntry
 	provenanceMu         sync.Mutex
 }
 
@@ -179,6 +198,11 @@ type addonCacheEntry struct {
 	key       string
 	expiresAt time.Time
 	response  *ListResponse
+}
+
+type categoryCacheEntry struct {
+	expiresAt  time.Time
+	categories []AddonCategory
 }
 
 type persistentAddonCache struct {
@@ -232,8 +256,9 @@ func NewManager(serverManager *server.Manager) *Manager {
 		httpClient: &http.Client{
 			Timeout: 30 * time.Second,
 		},
-		userAgent:  "andre-carbajal/naviserver",
-		addonCache: make(map[string]addonCacheEntry),
+		userAgent:     "andre-carbajal/naviserver",
+		addonCache:    make(map[string]addonCacheEntry),
+		categoryCache: make(map[string]categoryCacheEntry),
 	}
 }
 
@@ -893,11 +918,27 @@ func (m *Manager) SearchAddons(
 	offset,
 	limit int,
 ) (*SearchResponse, error) {
+	return m.SearchAddonsWithOptions(ctx, serverID, SearchRequest{
+		Query:  query,
+		Source: source,
+		Offset: offset,
+		Limit:  limit,
+	})
+}
+
+func (m *Manager) SearchAddonsWithOptions(
+	ctx context.Context,
+	serverID string,
+	req SearchRequest,
+) (*SearchResponse, error) {
 	srv, _, _, _, loaders, err := m.resolveServerAddonContext(serverID)
 	if err != nil {
 		return nil, err
 	}
-	query = strings.TrimSpace(query)
+	query := strings.TrimSpace(req.Query)
+	source := strings.TrimSpace(req.Source)
+	offset := req.Offset
+	limit := req.Limit
 	if offset < 0 {
 		offset = 0
 	}
@@ -907,6 +948,13 @@ func (m *Manager) SearchAddons(
 	if limit > 50 {
 		limit = 50
 	}
+
+	targetVersion := strings.TrimSpace(req.GameVersion)
+	if targetVersion == "" {
+		targetVersion = srv.Version
+	}
+	categories := sanitizeCategories(req.Categories)
+	releaseTypes := normalizeReleaseTypes(req.ReleaseTypes)
 
 	results := make([]SearchResult, 0, limit)
 	allowModrinth := source == "" || source == "all" || source == string(AddonSourceModrinth)
@@ -918,7 +966,9 @@ func (m *Manager) SearchAddons(
 			ctx,
 			query,
 			loaders,
-			srv.Version,
+			targetVersion,
+			categories,
+			releaseTypes,
 			offset,
 			limit,
 		)
@@ -932,8 +982,10 @@ func (m *Manager) SearchAddons(
 		items, curseHasMore, err := m.searchCurseForge(
 			ctx,
 			query,
-			srv.Version,
+			targetVersion,
 			srv.Loader,
+			categories,
+			releaseTypes,
 			offset,
 			limit,
 		)
@@ -967,6 +1019,65 @@ func (m *Manager) SearchAddons(
 	}, nil
 }
 
+func (m *Manager) ListAddonCategories(
+	ctx context.Context,
+	serverID string,
+	source string,
+) (*CategoriesResponse, error) {
+	srv, _, addonType, _, _, err := m.resolveServerAddonContext(serverID)
+	if err != nil {
+		return nil, err
+	}
+
+	resolvedSource := AddonSource(strings.ToLower(strings.TrimSpace(source)))
+	if resolvedSource == "" {
+		resolvedSource = AddonSourceModrinth
+	}
+	if resolvedSource != AddonSourceModrinth && resolvedSource != AddonSourceCurseForge {
+		return nil, fmt.Errorf("unsupported source: %s", resolvedSource)
+	}
+
+	cacheKey := fmt.Sprintf("%s:%s:%s", resolvedSource, addonType, strings.ToLower(strings.TrimSpace(srv.Loader)))
+	m.categoryCacheMu.Lock()
+	if m.categoryCache != nil {
+		if cached, ok := m.categoryCache[cacheKey]; ok && time.Now().Before(cached.expiresAt) {
+			copied := append([]AddonCategory(nil), cached.categories...)
+			m.categoryCacheMu.Unlock()
+			return &CategoriesResponse{
+				Source:     resolvedSource,
+				Categories: copied,
+			}, nil
+		}
+	}
+	m.categoryCacheMu.Unlock()
+
+	var categories []AddonCategory
+	switch resolvedSource {
+	case AddonSourceModrinth:
+		categories, err = m.listModrinthCategories(ctx, addonType)
+	case AddonSourceCurseForge:
+		categories, err = m.listCurseForgeCategories(ctx, srv.Loader)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	m.categoryCacheMu.Lock()
+	if m.categoryCache == nil {
+		m.categoryCache = make(map[string]categoryCacheEntry)
+	}
+	m.categoryCache[cacheKey] = categoryCacheEntry{
+		expiresAt:  time.Now().Add(30 * time.Minute),
+		categories: append([]AddonCategory(nil), categories...),
+	}
+	m.categoryCacheMu.Unlock()
+
+	return &CategoriesResponse{
+		Source:     resolvedSource,
+		Categories: categories,
+	}, nil
+}
+
 func (m *Manager) ListAddonVersions(
 	ctx context.Context,
 	serverID string,
@@ -980,27 +1091,34 @@ func (m *Manager) ListAddonVersions(
 		return nil, fmt.Errorf("projectId is required")
 	}
 
+	targetVersion := strings.TrimSpace(req.GameVersion)
+	if targetVersion == "" {
+		targetVersion = srv.Version
+	}
+	releaseTypes := normalizeReleaseTypes(req.ReleaseTypes)
+
 	switch req.Source {
 	case AddonSourceModrinth:
-		versions, err := m.listModrinthVersions(ctx, req.ProjectID, loaders, srv.Version)
+		versions, err := m.listModrinthVersions(ctx, req.ProjectID, loaders, targetVersion)
 		if err != nil {
 			return nil, err
 		}
-		return &VersionsResponse{Versions: mapModrinthVersions(versions)}, nil
+		mapped := filterAddonVersionsByReleaseTypes(mapModrinthVersions(versions), releaseTypes)
+		return &VersionsResponse{Versions: mapped}, nil
 	case AddonSourceCurseForge:
 		modID, err := strconv.ParseInt(req.ProjectID, 10, 64)
 		if err != nil {
 			return nil, fmt.Errorf("invalid curseforge project id")
 		}
-		files, err := m.listCurseFiles(ctx, modID, srv.Version, srv.Loader)
+		files, err := m.listCurseFiles(ctx, modID, targetVersion, srv.Loader)
 		if err != nil {
 			return nil, err
 		}
-		return &VersionsResponse{
-			Versions: mapCurseFiles(
-				listCompatibleCurseFiles(files, srv.Version, srv.Loader),
-			),
-		}, nil
+		mapped := filterAddonVersionsByReleaseTypes(
+			mapCurseFiles(listCompatibleCurseFiles(files, targetVersion, srv.Loader)),
+			releaseTypes,
+		)
+		return &VersionsResponse{Versions: mapped}, nil
 	default:
 		return nil, fmt.Errorf("unsupported source: %s", req.Source)
 	}
@@ -1460,8 +1578,76 @@ func (m *Manager) doJSON(ctx context.Context, method, endpoint string, body any,
 	return nil
 }
 
-func modrinthFacets(loaders []string, mcVersion string) string {
-	parts := make([]string, 0, len(loaders)+2)
+func sanitizeCategories(categories []string) []string {
+	if len(categories) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(categories))
+	out := make([]string, 0, len(categories))
+	for _, cat := range categories {
+		trimmed := strings.TrimSpace(cat)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	return out
+}
+
+func normalizeReleaseTypes(types []string) map[ReleaseType]bool {
+	if len(types) == 0 {
+		return nil
+	}
+	allowed := make(map[ReleaseType]bool, len(types))
+	for _, raw := range types {
+		switch ReleaseType(strings.ToLower(strings.TrimSpace(raw))) {
+		case ReleaseTypeRelease:
+			allowed[ReleaseTypeRelease] = true
+		case ReleaseTypeBeta:
+			allowed[ReleaseTypeBeta] = true
+		case ReleaseTypeAlpha:
+			allowed[ReleaseTypeAlpha] = true
+		case ReleaseTypeUnknown:
+			allowed[ReleaseTypeUnknown] = true
+		}
+	}
+	if len(allowed) == 0 || len(allowed) == 4 {
+		return nil
+	}
+	return allowed
+}
+
+func matchesReleaseTypes(rt ReleaseType, allowed map[ReleaseType]bool) bool {
+	if len(allowed) == 0 {
+		return true
+	}
+	switch rt {
+	case ReleaseTypeRelease, ReleaseTypeBeta, ReleaseTypeAlpha, ReleaseTypeUnknown:
+		return allowed[rt]
+	default:
+		return allowed[ReleaseTypeUnknown]
+	}
+}
+
+func filterAddonVersionsByReleaseTypes(versions []AddonVersion, allowed map[ReleaseType]bool) []AddonVersion {
+	if len(allowed) == 0 {
+		return versions
+	}
+	filtered := make([]AddonVersion, 0, len(versions))
+	for _, version := range versions {
+		if matchesReleaseTypes(version.ReleaseType, allowed) {
+			filtered = append(filtered, version)
+		}
+	}
+	return filtered
+}
+
+func modrinthFacets(loaders []string, mcVersion string, categories ...string) string {
+	parts := make([]string, 0, len(loaders)+len(categories)+2)
 	if mcVersion != "" {
 		parts = append(parts, fmt.Sprintf("[\"versions:%s\"]", mcVersion))
 	}
@@ -1471,6 +1657,9 @@ func modrinthFacets(loaders []string, mcVersion string) string {
 			loaderFacets = append(loaderFacets, fmt.Sprintf("\"categories:%s\"", loader))
 		}
 		parts = append(parts, "["+strings.Join(loaderFacets, ",")+"]")
+	}
+	for _, cat := range sanitizeCategories(categories) {
+		parts = append(parts, fmt.Sprintf("[\"categories:%s\"]", cat))
 	}
 	if shouldRestrictToServerSide(loaders) {
 		parts = append(parts, "[\"server_side:required\",\"server_side:optional\"]")

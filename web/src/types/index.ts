@@ -496,7 +496,7 @@ export type AddonStatus = 'installed' | 'update_available' | 'unknown_source';
 
 export type AddonType = 'mod' | 'plugin';
 
-export type AddonReleaseType = 'release' | 'beta' | 'alpha';
+export type AddonReleaseType = 'release' | 'beta' | 'alpha' | 'unknown';
 
 export interface AddonVersion {
   versionId: string;
@@ -563,6 +563,17 @@ export interface AddonSearchResult {
   downloads?: number;
   latest?: AddonVersion;
   versions?: AddonVersion[];
+}
+
+export interface AddonCategory {
+  id: string;
+  name: string;
+  slug?: string;
+}
+
+export interface AddonCategoriesResponse {
+  source: AddonSource;
+  categories: AddonCategory[];
 }
 
 export interface AddonSearchResponse {
