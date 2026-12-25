@@ -404,3 +404,163 @@ func TestPluginVersionUpdateFailureRestoresPartialDataAndCancellationWaitsForPro
 		})
 	}
 }
+
+func TestPluginVersionUpdateDoesNotInjectUnknownVersionIntoStrictConfiguration(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Python protocol fixture requires a POSIX host")
+	}
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("Python protocol fixture unavailable")
+	}
+	root := t.TempDir()
+	store, err := storage.NewGormStore(filepath.Join(root, "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	serverRoot := filepath.Join(root, "servers")
+	manager := server.NewManager(serverRoot, store, nil)
+	manager.AcquireStopped = func(string) (func(), error) { return func() {}, nil }
+	manager.PluginContext = func(record *domain.Server) sdk.ServerContext {
+		configuration := map[string]any{}
+		_ = json.Unmarshal(record.Configuration, &configuration)
+		return sdk.ServerContext{
+			ServerID:      record.ID,
+			TypeID:        record.TypeID,
+			Directory:     filepath.Join(serverRoot, record.FolderName),
+			Version:       record.Version,
+			Status:        record.Status,
+			Configuration: configuration,
+		}
+	}
+	pluginManager, err := plugins.NewManager(filepath.Join(root, "plugins"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := sdk.Manifest{
+		SchemaVersion:   1,
+		ID:              "minecraft-bedrock",
+		Name:            "Fixture Bedrock",
+		Version:         "1.0.0",
+		NaviServerRange: "*",
+		ProtocolMajor:   1,
+		Platforms:       []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}},
+		EntryPoint:      "plugin",
+		Types: []sdk.ServerType{{
+			ID:            "minecraft-bedrock",
+			Name:          "Minecraft Bedrock",
+			Configuration: sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"transport": {Type: "string"}}},
+		}},
+	}
+	manifestData, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quotedManifest, _ := json.Marshal(string(manifestData))
+	packageDir := filepath.Join(root, "package")
+	if err = os.MkdirAll(packageDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	program := "#!" + python + "\n" + `import json,sys
+manifest=json.loads(` + string(quotedManifest) + `)
+while True:
+ line=sys.stdin.buffer.readline()
+ if not line: break
+ n=int(line.decode().split(':',1)[1]); sys.stdin.buffer.readline(); q=json.loads(sys.stdin.buffer.read(n))
+ method=q.get('method')
+ if method=='handshake': result=manifest
+ elif method=='reconcile': result=None
+ elif method=='create.options': result={'versions':['1.26.71','1.26.65']}
+ elif method=='provision.update':
+  cfg=q['params'].get('configuration') or {}
+  if 'version' in cfg:
+   err={'jsonrpc':'2.0','id':q['id'],'error':{'code':-32000,'message':'unsupported Bedrock setting version'}}
+   data=json.dumps(err,separators=(',',':')).encode()
+   sys.stdout.buffer.write(('Content-Length: %d\r\n\r\n'%len(data)).encode()+data)
+   sys.stdout.buffer.flush()
+   continue
+  result={'version':q['params']['version'],'configuration':cfg}
+ else: result=None
+ data=json.dumps({'jsonrpc':'2.0','id':q['id'],'result':result}).encode()
+ sys.stdout.buffer.write(('Content-Length: %d\r\n\r\n'%len(data)).encode()+data)
+ sys.stdout.buffer.flush()
+`
+	if err = os.WriteFile(filepath.Join(packageDir, "plugin"), []byte(program), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = pluginManager.RegisterBuiltin(manifest, packageDir); err != nil {
+		t.Fatal(err)
+	}
+	host, err := pluginManager.Get(manifest.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = host.Close() })
+	manager.Plugins = pluginManager
+	registry := operations.New(context.Background())
+	t.Cleanup(registry.Close)
+	manager.Jobs = registry
+	backupManager := backup.NewManager(serverRoot, filepath.Join(root, "backups"), store)
+	backupManager.AcquireStopped = manager.AcquireStopped
+	serverDir := filepath.Join(serverRoot, "bedrock-srv")
+	if err = os.MkdirAll(serverDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(serverDir, "bedrock_server"), []byte("1.26.65"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	configuration, _ := json.Marshal(map[string]string{"transport": "nethernet"})
+	record := &domain.Server{
+		ID:            "bedrock-srv",
+		Name:          "Bedrock Server",
+		FolderName:    "bedrock-srv",
+		PluginID:      manifest.ID,
+		TypeID:        "minecraft-bedrock",
+		Version:       "1.26.65",
+		Status:        "STOPPED",
+		Configuration: configuration,
+		CreatedAt:     time.Now(),
+	}
+	if err = store.SaveServer(record); err != nil {
+		t.Fatal(err)
+	}
+	handler := &ServerHandler{BaseHandler: &BaseHandler{Manager: manager, Store: store, BackupManager: backupManager}}
+
+	body, _ := json.Marshal(map[string]any{"version": "1.26.71", "requestId": "bedrock-update-1", "includeDependencies": false})
+	req := httptest.NewRequest(http.MethodPost, "/servers/bedrock-srv/version-update", bytes.NewReader(body))
+	req.SetPathValue("id", "bedrock-srv")
+	req = req.WithContext(context.WithValue(req.Context(), domain.UserContextKey, map[string]string{"id": "admin", "role": "admin"}))
+	rec := httptest.NewRecorder()
+	handler.HandleUpdateServerVersion(rec, req)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("expected async acceptance, got %d %s", rec.Code, rec.Body.String())
+	}
+	var accepted map[string]string
+	if err = json.Unmarshal(rec.Body.Bytes(), &accepted); err != nil || accepted["id"] == "" {
+		t.Fatalf("missing operation id: %s %v", rec.Body.String(), err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	var job *operations.Job
+	for time.Now().Before(deadline) {
+		job, _ = registry.Get(accepted["id"])
+		if job != nil && job.State != "running" {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if job == nil || job.State != "succeeded" {
+		t.Fatalf("expected Bedrock version update to succeed without unknown version setting, got %+v", job)
+	}
+	updated, err := store.GetServerByID("bedrock-srv")
+	if err != nil || updated.Version != "1.26.71" {
+		t.Fatalf("expected updated version 1.26.71, got %+v %v", updated, err)
+	}
+	var savedConf map[string]any
+	if err = json.Unmarshal(updated.Configuration, &savedConf); err != nil {
+		t.Fatal(err)
+	}
+	if _, leaked := savedConf["version"]; leaked {
+		t.Fatalf("unexpected version key persisted in Bedrock configuration: %+v", savedConf)
+	}
+}

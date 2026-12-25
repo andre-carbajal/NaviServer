@@ -241,7 +241,7 @@ describe('plugin server common controls', () => {
     }
   });
 
-  it('renders Bedrock transport settings and omits unsupported players/add-ons', async () => {
+  it('renders Bedrock Gameplay and Performance settings, omits internal network keys, and omits unsupported players/add-ons', async () => {
     const bedrockServer: Server = {
       ...server,
       pluginId: 'minecraft-bedrock',
@@ -279,14 +279,33 @@ describe('plugin server common controls', () => {
         schema: {
           type: 'object',
           properties: {
+            difficulty: {
+              type: 'string',
+              title: 'Difficulty',
+              enum: ['peaceful', 'easy', 'normal', 'hard'],
+            },
+            'view-distance': {
+              type: 'integer',
+              title: 'View Distance',
+              minimum: 5,
+              maximum: 96,
+            },
             transport: { type: 'string', enum: ['nethernet', 'raknet'] },
+            'server-ip': { type: 'string' },
+            'enable-lan-visibility': { type: 'boolean' },
+            includeSnapshots: { type: 'boolean' },
             'server-port': { type: 'integer', minimum: 1, maximum: 65535 },
             'server-udp-ports': { type: 'string' },
-            'allow-list': { type: 'boolean' },
+            'allow-list': { type: 'boolean', title: 'Allowlist' },
           },
         },
         configuration: {
+          difficulty: 'easy',
+          'view-distance': 32,
           transport: 'nethernet',
+          'server-ip': '',
+          'enable-lan-visibility': false,
+          includeSnapshots: false,
           'server-port': 19132,
           'server-udp-ports': '19132',
           'allow-list': true,
@@ -318,13 +337,22 @@ describe('plugin server common controls', () => {
     expect(screen.queryByRole('button', { name: /add-ons|mods/i })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Backups' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Configuration' }));
+    expect(await screen.findByText('Gameplay')).toBeTruthy();
+    expect(screen.getByText('Performance')).toBeTruthy();
     expect(
-      ((await screen.findByLabelText('Transport')) as HTMLSelectElement).value,
-    ).toBe('"nethernet"');
+      ((await screen.findByLabelText('Difficulty')) as HTMLSelectElement).value,
+    ).toBe('"easy"');
+    expect(
+      (screen.getByLabelText('View Distance') as HTMLInputElement).value,
+    ).toBe('32');
+    expect(screen.queryByLabelText('Transport')).toBeNull();
+    expect(screen.queryByLabelText('Server IP')).toBeNull();
+    expect(screen.queryByLabelText('Enable LAN Visibility')).toBeNull();
+    expect(screen.queryByLabelText('Include Snapshots')).toBeNull();
     expect(screen.queryByLabelText('Server Port')).toBeNull();
     expect(screen.queryByLabelText('Server UDP Ports')).toBeNull();
     expect(
-      (screen.getByLabelText('Allow List') as HTMLInputElement).checked,
+      (screen.getByLabelText('Allowlist') as HTMLInputElement).checked,
     ).toBe(true);
     expect(screen.getByText('Server Version')).toBeTruthy();
     expect(await screen.findByRole('option', { name: '1.26.71' })).toBeTruthy();
@@ -441,7 +469,7 @@ describe('plugin server common controls', () => {
     );
   });
 
-  it('confirms server deletion via modal dialog inside Configuration instead of window.confirm', async () => {
+  it('confirms server deletion via DeleteServerModal inside Configuration instead of window.confirm', async () => {
     const stoppedServer: Server = { ...server, status: 'STOPPED' };
     vi.mocked(api.getServer).mockResolvedValue({
       data: stoppedServer,
@@ -457,10 +485,9 @@ describe('plugin server common controls', () => {
     fireEvent.click(
       await screen.findByRole('button', { name: 'Configuration' }),
     );
-    const deleteButtons = await screen.findAllByRole('button', {
-      name: 'Delete',
-    });
-    fireEvent.click(deleteButtons[0]);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Delete Server' }),
+    );
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(
       (await screen.findAllByText('Delete Server')).length,
@@ -469,9 +496,17 @@ describe('plugin server common controls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(api.deleteServer).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    const buttons = screen.getAllByRole('button', { name: 'Delete' });
-    fireEvent.click(buttons[buttons.length - 1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Server' }));
+    const confirmInput = await screen.findByLabelText('Confirm server name');
+    const modalButtons = screen.getAllByRole('button', {
+      name: 'Delete Server',
+    });
+    const confirmButton = modalButtons[modalButtons.length - 1] as HTMLButtonElement;
+    expect(confirmButton.disabled).toBe(true);
+
+    fireEvent.change(confirmInput, { target: { value: stoppedServer.name } });
+    expect(confirmButton.disabled).toBe(false);
+    fireEvent.click(confirmButton);
     await waitFor(() =>
       expect(api.deleteServer).toHaveBeenCalledWith('server-1'),
     );

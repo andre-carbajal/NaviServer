@@ -455,7 +455,20 @@ func (m *Manager) ApplyServerVersionUpdateContext(ctx context.Context, id, versi
 		if input.Configuration == nil {
 			input.Configuration = map[string]any{}
 		}
-		input.Configuration["version"] = version
+		// Only propagate Configuration["version"] when the server configuration
+		// or type schema already declares a "version" field (e.g. minecraft-java);
+		// plugins with strict schemas (e.g. minecraft-bedrock) reject unknown keys.
+		_, hasConfigVersion := input.Configuration["version"]
+		hasSchemaVersion := false
+		for _, serverType := range host.Manifest.Types {
+			if serverType.ID == srv.TypeID {
+				_, hasSchemaVersion = serverType.Configuration.Properties["version"]
+				break
+			}
+		}
+		if hasConfigVersion || hasSchemaVersion {
+			input.Configuration["version"] = version
+		}
 		var result sdk.ProvisionResult
 		if err = host.CallOperation(ctx, "provision.update", input, &result); err != nil {
 			if errors.Is(err, sdk.ErrCancelUnacknowledged) || errors.Is(err, sdk.ErrDisconnected) {
@@ -472,9 +485,11 @@ func (m *Manager) ApplyServerVersionUpdateContext(ctx context.Context, id, versi
 		if err = m.Store.UpdateServerVersion(id, result.Version); err != nil {
 			return "", err
 		}
-		raw, _ := json.Marshal(input.Configuration)
-		if err = m.Store.UpdatePluginConfiguration(id, raw); err != nil {
-			return "", err
+		if hasConfigVersion || hasSchemaVersion {
+			raw, _ := json.Marshal(input.Configuration)
+			if err = m.Store.UpdatePluginConfiguration(id, raw); err != nil {
+				return "", err
+			}
 		}
 		return result.Version, nil
 	}

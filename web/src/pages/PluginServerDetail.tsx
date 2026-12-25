@@ -32,6 +32,7 @@ import { PluginIcon } from '../components/plugins/PluginIcon';
 import { PluginScreen } from '../components/plugins/PluginScreen';
 import { ConsolePanel } from '../components/server-detail/ConsolePanel';
 import { PluginConfigurationTab } from '../components/server-detail/PluginConfigurationTab';
+import { DeleteServerModal } from '../components/server-detail/java/DeleteServerModal';
 import { SchedulesPanel } from '../components/server-detail/SchedulesPanel';
 import { ServerDetailHeader } from '../components/server-detail/ServerDetailHeader';
 import { ServerDetailNavigation } from '../components/server-detail/ServerDetailNavigation';
@@ -43,7 +44,6 @@ import { Button } from '../components/ui/Button';
 import { WebhooksPanel } from '../components/webhooks/WebhooksPanel';
 import { useAuth } from '../context/AuthContext';
 import { useConsole } from '../hooks/useConsole';
-import { useModalDialog } from '../hooks/useModalDialog';
 import { useContributions } from '../hooks/usePluginContributions';
 import { useServerStats } from '../hooks/useServerStats';
 import { useServerStatsHistory } from '../hooks/useServerStatsHistory';
@@ -82,11 +82,13 @@ export default function PluginServerDetail({
   >(null);
   const [isPowerMenuOpen, setIsPowerMenuOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteConfirmName, setDeleteConfirmName] = useState('');
+  const [isDeletingServer, setIsDeletingServer] = useState(false);
   const [config, setConfig] = useState<ConfigurationResult | null>(null);
   const [serverType, setServerType] = useState<ServerType | null>(null);
   const powerMenuRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-  const { showConfirm, modalDialog } = useModalDialog();
   const { user } = useAuth();
   const { t } = useTranslation();
 
@@ -567,34 +569,21 @@ export default function PluginServerDetail({
       {tab === 'configuration' && showConfigTab && (
         <PluginConfigurationTab
           server={server}
-          typeName={typeName}
           schema={schema}
           config={config}
           onConfigChange={setConfig}
           allocatedPortKeys={allocatedPortKeys}
           admin={admin}
           canEditSettings={canEditSettings}
-          busy={busy}
+          busy={busy || isDeletingServer}
           onRefreshServer={async () => {
             const response = await api.getServer(server.id);
             setServer(response.data);
           }}
-          onDeleteServer={() => {
-            void showConfirm({
-              title: 'Delete Server',
-              message:
-                'Delete this server and its files? This action cannot be undone.',
-              confirmText: 'Delete',
-              variant: 'danger',
-            }).then((confirmed) => {
-              if (!confirmed) return;
-              void run(async () => {
-                await api.deleteServer(server.id);
-                void navigate('/');
-              });
-            });
+          onOpenDeleteModal={() => {
+            setDeleteConfirmName('');
+            setIsDeleteModalOpen(true);
           }}
-          onError={setError}
         />
       )}
       {tab === 'schedules' && canManageSchedules && (
@@ -604,7 +593,29 @@ export default function PluginServerDetail({
         <WebhooksPanel serverId={server.id} />
       )}
       {tab === 'audit' && <AuditLogsViewer serverId={server.id} />}
-      {modalDialog}
+      <DeleteServerModal
+        isOpen={isDeleteModalOpen}
+        onClose={() => {
+          if (!isDeletingServer) setIsDeleteModalOpen(false);
+        }}
+        serverName={server.name}
+        confirmName={deleteConfirmName}
+        onConfirmNameChange={setDeleteConfirmName}
+        isDeleting={isDeletingServer}
+        onConfirmDelete={async () => {
+          if (deleteConfirmName.trim() !== server.name) return;
+          setIsDeletingServer(true);
+          setError('');
+          try {
+            await api.deleteServer(server.id);
+            void navigate('/');
+          } catch (err) {
+            setError(getApiErrorMessage(err, 'Failed to delete server.'));
+          } finally {
+            setIsDeletingServer(false);
+          }
+        }}
+      />
       {shareOpen && (
         <ShareModal
           isOpen={shareOpen}

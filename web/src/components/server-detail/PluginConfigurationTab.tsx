@@ -1,13 +1,18 @@
 import {
+  Ban,
+  CircleHelp,
   Download,
+  Gamepad2,
+  Gauge,
   LoaderCircle,
   Settings2,
+  Shield,
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { usePluginJob } from '../../hooks/usePluginJob';
 import { api } from '../../services/api';
@@ -21,9 +26,59 @@ import { Button } from '../ui/Button';
 import { Select } from '../ui/FormField';
 import { Modal } from '../ui/Modal';
 
+const INTERNAL_CONFIGURATION_KEYS = new Set([
+  'includeSnapshots',
+  'server-ip',
+  'transport',
+  'enable-lan-visibility',
+]);
+
+const PERFORMANCE_KEYS = new Set([
+  'max-players',
+  'view-distance',
+  'tick-distance',
+  'player-idle-timeout',
+  'max-threads',
+  'simulation-distance',
+]);
+
+function partitionSchema(
+  schema: Schema,
+  hiddenKeys: string[],
+): { gameplay: Schema | null; performance: Schema | null } {
+  const properties = schema.properties ?? {};
+  const gameplayProps: Record<string, Schema> = {};
+  const performanceProps: Record<string, Schema> = {};
+
+  for (const [key, field] of Object.entries(properties)) {
+    if (hiddenKeys.includes(key) || INTERNAL_CONFIGURATION_KEYS.has(key)) {
+      continue;
+    }
+    if (PERFORMANCE_KEYS.has(key)) {
+      performanceProps[key] = field;
+    } else {
+      gameplayProps[key] = field;
+    }
+  }
+
+  const makeSubSchema = (props: Record<string, Schema>): Schema | null => {
+    const keys = Object.keys(props);
+    if (keys.length === 0) return null;
+    return {
+      ...schema,
+      properties: props,
+      required: schema.required?.filter((key) => keys.includes(key)),
+    };
+  };
+
+  return {
+    gameplay: makeSubSchema(gameplayProps),
+    performance: makeSubSchema(performanceProps),
+  };
+}
+
 interface PluginConfigurationTabProps {
   server: Server;
-  typeName: string;
   schema: Schema | null;
   config: ConfigurationResult | null;
   onConfigChange: (next: ConfigurationResult) => void;
@@ -32,13 +87,11 @@ interface PluginConfigurationTabProps {
   canEditSettings: boolean;
   busy: boolean;
   onRefreshServer: () => Promise<void>;
-  onDeleteServer: () => void;
-  onError: (message: string) => void;
+  onOpenDeleteModal: () => void;
 }
 
 export function PluginConfigurationTab({
   server,
-  typeName,
   schema,
   config,
   onConfigChange,
@@ -47,8 +100,7 @@ export function PluginConfigurationTab({
   canEditSettings,
   busy,
   onRefreshServer,
-  onDeleteServer,
-  onError,
+  onOpenDeleteModal,
 }: PluginConfigurationTabProps) {
   const isServerStopped = server.status === 'STOPPED';
   const isRecipe = Boolean(server.recipeId);
@@ -56,7 +108,9 @@ export function PluginConfigurationTab({
 
   const [savedSnapshot, setSavedSnapshot] = useState<string>('');
   const [isSaving, setIsSaving] = useState(false);
-  const [savedFeedback, setSavedFeedback] = useState('');
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [settingsModalTitle, setSettingsModalTitle] = useState('');
+  const [settingsModalMessage, setSettingsModalMessage] = useState('');
 
   const [versionOptions, setVersionOptions] = useState<string[]>([]);
   const [selectedVersion, setSelectedVersion] = useState('');
@@ -91,6 +145,21 @@ export function PluginConfigurationTab({
     Boolean(config) &&
     savedSnapshot !== '' &&
     currentConfigJSON !== savedSnapshot;
+
+  const effectiveHiddenKeys = useMemo(
+    () => [
+      ...new Set([...allocatedPortKeys, ...INTERNAL_CONFIGURATION_KEYS]),
+    ],
+    [allocatedPortKeys],
+  );
+
+  const partitioned = useMemo(
+    () => (schema ? partitionSchema(schema, effectiveHiddenKeys) : null),
+    [effectiveHiddenKeys, schema],
+  );
+  const hasSplitSections = Boolean(
+    partitioned?.gameplay && partitioned?.performance,
+  );
 
   const loadVersionOptions = useCallback(async () => {
     if (
@@ -164,8 +233,6 @@ export function PluginConfigurationTab({
   const handleSave = async () => {
     if (!config) return;
     setIsSaving(true);
-    setSavedFeedback('');
-    onError('');
     try {
       await pluginsApi.saveConfiguration(
         server.id,
@@ -175,10 +242,16 @@ export function PluginConfigurationTab({
       const response = await pluginsApi.configuration(server.id);
       onConfigChange(response.data);
       setSavedSnapshot(JSON.stringify(response.data.configuration));
-      setSavedFeedback('Settings saved successfully.');
+      setSettingsModalTitle('Settings Saved');
+      setSettingsModalMessage('Settings saved successfully.');
+      setIsSettingsModalOpen(true);
       void loadVersionOptions();
     } catch (err) {
-      onError(getApiErrorMessage(err, 'Failed to save configuration.'));
+      setSettingsModalTitle('Save Failed');
+      setSettingsModalMessage(
+        getApiErrorMessage(err, 'Failed to save settings.'),
+      );
+      setIsSettingsModalOpen(true);
     } finally {
       setIsSaving(false);
     }
@@ -239,7 +312,10 @@ export function PluginConfigurationTab({
       setCancelRequested(true);
     } catch (err) {
       setVersionUpdateError(
-        getApiErrorMessage(err, 'Failed to cancel version update.'),
+        getApiErrorMessage(
+          err,
+          'Cancellation could not be confirmed. The update may have completed; keep this window open while its state is checked.',
+        ),
       );
     } finally {
       setIsCancellingUpdate(false);
@@ -247,7 +323,7 @@ export function PluginConfigurationTab({
   };
 
   return (
-    <div className="tw:flex tw:flex-col tw:gap-5">
+    <div className="tw:flex tw:flex-col tw:gap-4">
       {canEditSettings && schema && config && (
         <form
           className="tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-card"
@@ -256,49 +332,100 @@ export function PluginConfigurationTab({
             void handleSave();
           }}
         >
-          <div className="tw:flex tw:items-center tw:gap-3 tw:border-b tw:border-border tw:p-5">
-            <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
-              <SlidersHorizontal size={18} />
-            </div>
-            <div>
-              <h2 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
-                Server Configuration
-              </h2>
-              <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-                Configure {typeName} gameplay, network, and server options
-              </p>
-            </div>
-          </div>
+          {hasSplitSections && partitioned?.gameplay && partitioned?.performance ? (
+            <div className="tw:grid tw:grid-cols-1 tw:divide-y tw:divide-border tw:xl:grid-cols-2 tw:xl:divide-x tw:xl:divide-y-0">
+              <div className="tw:flex tw:flex-col tw:gap-4 tw:p-5">
+                <div className="tw:flex tw:items-center tw:gap-3">
+                  <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
+                    <Gamepad2 size={18} />
+                  </div>
+                  <div>
+                    <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
+                      Gameplay
+                    </h3>
+                    <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+                      General gameplay settings
+                    </p>
+                  </div>
+                </div>
+                <SchemaForm
+                  schema={partitioned.gameplay}
+                  value={config.configuration}
+                  onChange={(configuration) =>
+                    onConfigChange({ ...config, configuration })
+                  }
+                  hiddenKeys={effectiveHiddenKeys}
+                  disabled={busy || isSaving || !canApplySettings}
+                />
+              </div>
 
-          <div className="tw:p-5">
-            <SchemaForm
-              schema={schema}
-              value={config.configuration}
-              onChange={(configuration) => {
-                setSavedFeedback('');
-                onConfigChange({ ...config, configuration });
-              }}
-              hiddenKeys={allocatedPortKeys}
-              disabled={busy || isSaving || !canApplySettings}
-            />
-          </div>
+              <div className="tw:flex tw:flex-col tw:gap-4 tw:p-5">
+                <div className="tw:flex tw:items-center tw:gap-3">
+                  <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
+                    <Gauge size={18} />
+                  </div>
+                  <div>
+                    <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
+                      Performance
+                    </h3>
+                    <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+                      Optimize server performance settings
+                    </p>
+                  </div>
+                </div>
+                <SchemaForm
+                  schema={partitioned.performance}
+                  value={config.configuration}
+                  onChange={(configuration) =>
+                    onConfigChange({ ...config, configuration })
+                  }
+                  hiddenKeys={effectiveHiddenKeys}
+                  disabled={busy || isSaving || !canApplySettings}
+                />
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="tw:flex tw:items-center tw:gap-3 tw:border-b tw:border-border tw:p-5">
+                <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
+                  <SlidersHorizontal size={18} />
+                </div>
+                <div>
+                  <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
+                    Configuration
+                  </h3>
+                  <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+                    General server settings
+                  </p>
+                </div>
+              </div>
+              <div className="tw:p-5">
+                <SchemaForm
+                  schema={schema}
+                  value={config.configuration}
+                  onChange={(configuration) =>
+                    onConfigChange({ ...config, configuration })
+                  }
+                  hiddenKeys={effectiveHiddenKeys}
+                  disabled={busy || isSaving || !canApplySettings}
+                />
+              </div>
+            </>
+          )}
 
           <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-border tw:bg-bg-dark/40 tw:px-5 tw:py-3.5">
             <div className="tw:text-xs tw:text-text-muted">
               {!isServerStopped ? (
                 <span className="tw:font-medium tw:text-[var(--badge-amber-text)]">
-                  Stop the server first to modify configuration settings.
-                </span>
-              ) : savedFeedback ? (
-                <span className="tw:font-medium tw:text-[var(--badge-emerald-text)]">
-                  {savedFeedback}
+                  Stop the server first to modify gameplay or performance
+                  settings.
                 </span>
               ) : hasUnsavedChanges ? (
                 <span className="tw:font-medium tw:text-primary">
-                  Unsaved configuration changes.
+                  Unsaved changes in Gameplay &amp; Performance.
                 </span>
               ) : (
-                <span>Configuration settings are up to date.</span>
+                <span>Gameplay &amp; Performance settings are up to date.</span>
               )}
             </div>
             <Button
@@ -316,30 +443,28 @@ export function PluginConfigurationTab({
 
       {canEditSettings && !isRecipe && (
         <div className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-          <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
-            <div className="tw:flex tw:items-center tw:gap-3">
-              <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
-                <Download size={18} />
-              </div>
-              <div>
-                <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
-                  Server Version
-                </h3>
-                <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-                  Update the {typeName} version for this server
-                </p>
-              </div>
+          <div className="tw:flex tw:items-center tw:gap-3">
+            <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
+              <Download size={18} />
             </div>
-            <span className="tw:rounded-md tw:bg-primary/15 tw:px-2.5 tw:py-1 tw:font-mono tw:text-xs tw:font-semibold tw:text-primary">
-              Current: {server.version}
-            </span>
+            <div>
+              <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
+                Server Version
+              </h3>
+              <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+                Update the Minecraft version for this server
+              </p>
+            </div>
           </div>
 
           <div className="tw:flex tw:flex-col tw:gap-2.5">
             <div className="tw:flex tw:flex-wrap tw:items-end tw:gap-2.5">
               <label className="tw:flex tw:min-w-[200px] tw:flex-1 tw:flex-col tw:gap-1.5">
-                <span className="tw:text-xs tw:font-medium tw:text-text-muted">
+                <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
                   Select New Version
+                  <span title="Only versions available for this server are shown.">
+                    <CircleHelp size={13} />
+                  </span>
                 </span>
                 <Select
                   value={selectedVersion}
@@ -349,7 +474,7 @@ export function PluginConfigurationTab({
                   }
                 >
                   {loadingVersions ? (
-                    <option value="">Checking available versions…</option>
+                    <option value="">Loading versions...</option>
                   ) : versionOptions.length > 0 ? (
                     versionOptions.map((option) => (
                       <option key={option} value={option}>
@@ -368,119 +493,203 @@ export function PluginConfigurationTab({
                   !canApplySettings ||
                   isUpdatingVersion ||
                   loadingVersions ||
-                  !selectedVersion
+                  !selectedVersion ||
+                  selectedVersion === server.version
                 }
               >
-                {isUpdatingVersion ? (
-                  <LoaderCircle size={15} className="tw:animate-spin" />
-                ) : (
-                  <Download size={15} />
-                )}
                 {isUpdatingVersion ? 'Updating...' : 'Update Version'}
               </Button>
             </div>
-            <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-              {!isServerStopped
-                ? 'Stop the server first to update its version.'
-                : 'A pre-update backup is created automatically before applying the new version.'}
-            </p>
+            {!loadingVersions && versionOptions.length === 0 && (
+              <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+                Current version ({server.version}) is already the latest
+                available.
+              </p>
+            )}
           </div>
         </div>
       )}
 
       {admin && (
-        <section className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4 tw:rounded-xl tw:border tw:border-danger/35 tw:bg-danger/5 tw:p-5">
-          <div className="tw:grid tw:gap-1">
-            <h2 className="tw:m-0 tw:text-base tw:font-semibold tw:text-red-300">
-              Delete Server
-            </h2>
-            <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-              Permanently remove this server and all its files. Stop the server
-              first before deleting.
-            </p>
+        <div className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-bg-card tw:p-5 tw:sm:flex-row tw:sm:items-center tw:sm:justify-between">
+          <div className="tw:flex tw:min-w-0 tw:flex-1 tw:items-start tw:gap-3">
+            <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:text-[var(--badge-red-text)]">
+              <Trash2 size={18} />
+            </div>
+            <div className="tw:min-w-0">
+              <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
+                Delete Server
+              </h3>
+              <p className="tw:m-0 tw:mt-1 tw:text-xs tw:text-text-muted">
+                Warning: this action cannot be undone. All worlds,
+                configurations, and related files will be deleted.
+              </p>
+              {!isServerStopped && (
+                <p className="tw:m-0 tw:mt-1 tw:text-xs tw:font-medium tw:text-[var(--badge-amber-text)]">
+                  Stop the server first before deleting it.
+                </p>
+              )}
+            </div>
           </div>
           <Button
+            type="button"
             variant="danger"
+            className="tw:w-full tw:shrink-0 tw:justify-center tw:sm:w-auto"
+            onClick={onOpenDeleteModal}
             disabled={busy || !isServerStopped}
-            onClick={onDeleteServer}
           >
-            <Trash2 size={16} />
-            Delete
+            <Trash2 size={15} />
+            Delete Server
           </Button>
-        </section>
+        </div>
       )}
+
+      <Modal
+        isOpen={isSettingsModalOpen}
+        onClose={() => setIsSettingsModalOpen(false)}
+        title={settingsModalTitle}
+        contentClassName="tw:max-w-[440px]!"
+      >
+        <div className="tw:flex tw:flex-col tw:gap-5">
+          <p className="tw:m-0 tw:text-sm tw:leading-relaxed tw:text-text-muted">
+            {settingsModalMessage}
+          </p>
+          <div className="tw:flex tw:justify-end tw:gap-2.5 tw:border-t tw:border-border/60 tw:pt-4 tw:max-[640px]:flex-col tw:max-[640px]:[&_button]:w-full">
+            <Button type="button" onClick={() => setIsSettingsModalOpen(false)}>
+              OK
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         isOpen={isVersionModalOpen}
         onClose={() => {
           if (!isUpdatingVersion) setIsVersionModalOpen(false);
         }}
-        title={versionModalTitle || 'Server Version Update'}
+        title={versionModalTitle}
+        hideCloseButton={isUpdatingVersion}
       >
-        <div className="tw:grid tw:gap-4">
+        <div className="tw:flex tw:flex-col tw:gap-4">
           {isUpdatingVersion && (
-            <div className="tw:grid tw:gap-2.5">
-              <p className="tw:m-0 tw:text-sm tw:text-text-main">
-                {versionJob?.message ||
-                  `Updating ${server.name} to ${selectedVersion}…`}
-              </p>
-              <progress
-                aria-label="Version update progress"
-                className="tw:h-2 tw:w-full tw:accent-primary"
-                max={100}
-                value={
-                  versionJob?.progress === undefined
-                    ? undefined
-                    : Math.min(100, Math.max(0, versionJob.progress))
-                }
-              />
-              {versionPollError && (
-                <p className="tw:m-0 tw:text-xs tw:text-red-300">
-                  {versionPollError}
+            <div className="tw:flex tw:flex-col tw:items-center tw:gap-4 tw:text-center">
+              <div className="tw:grid tw:h-14 tw:w-14 tw:place-items-center tw:rounded-[18px] tw:border tw:border-white/12 tw:bg-blue-600/18 tw:text-blue-300">
+                <LoaderCircle size={28} className="tw:animate-spin" />
+              </div>
+              <div>
+                <strong className="tw:block tw:text-base tw:text-slate-50">
+                  Updating to {selectedVersion}
+                </strong>
+                <p className="tw:mb-0 tw:mt-1.5 tw:text-slate-300">
+                  Creating a backup and updating the server.
+                </p>
+              </div>
+              {versionJob && (
+                <div className="tw:w-full tw:text-left">
+                  <div
+                    aria-label="Version update progress"
+                    aria-valuemax={100}
+                    aria-valuemin={0}
+                    aria-valuenow={Math.round(versionJob.progress ?? 0)}
+                    className="tw:h-2 tw:overflow-hidden tw:rounded-full tw:bg-slate-700"
+                    role="progressbar"
+                  >
+                    <div
+                      className="tw:h-full tw:bg-blue-400 tw:transition-[width]"
+                      style={{ width: `${versionJob.progress ?? 0}%` }}
+                    />
+                  </div>
+                  <p className="tw:mb-0 tw:mt-1.5 tw:text-sm tw:text-slate-300">
+                    {cancelRequested
+                      ? 'Cancellation requested; waiting for safe restoration.'
+                      : versionPollError ||
+                        versionJob.message ||
+                        'Waiting for update progress.'}
+                  </p>
+                </div>
+              )}
+              {versionUpdateError && (
+                <p
+                  className="tw:m-0 tw:text-left tw:text-sm tw:text-red-300"
+                  role="alert"
+                >
+                  {versionUpdateError}
                 </p>
               )}
+              <div className="tw:grid tw:w-full tw:gap-2">
+                <span className="tw:relative tw:rounded-xl tw:border tw:border-slate-400/18 tw:bg-slate-900/42 tw:px-3 tw:py-2.5 tw:pl-[34px] tw:text-left tw:text-blue-100 tw:before:absolute tw:before:left-3 tw:before:top-1/2 tw:before:h-2 tw:before:w-2 tw:before:-translate-y-1/2 tw:before:rounded-full tw:before:bg-blue-400 tw:before:shadow-[0_0_0_4px_rgba(96,165,250,0.16)]">
+                  Backup server files
+                </span>
+                <span className="tw:relative tw:rounded-xl tw:border tw:border-slate-400/18 tw:bg-slate-900/42 tw:px-3 tw:py-2.5 tw:pl-[34px] tw:text-left tw:text-blue-100 tw:before:absolute tw:before:left-3 tw:before:top-1/2 tw:before:h-2 tw:before:w-2 tw:before:-translate-y-1/2 tw:before:rounded-full tw:before:bg-blue-400 tw:before:shadow-[0_0_0_4px_rgba(96,165,250,0.16)]">
+                  Install new server version
+                </span>
+              </div>
             </div>
           )}
-          {versionUpdateResult && (
-            <div className="tw:grid tw:gap-1.5 tw:rounded-lg tw:border tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:p-3.5 tw:text-sm tw:text-[var(--badge-emerald-text)]">
-              <p className="tw:m-0 tw:font-semibold">
-                Updated to {versionUpdateResult.version}
-              </p>
-              {versionUpdateResult.backupName && (
-                <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-                  Pre-update backup: {versionUpdateResult.backupName}
-                </p>
-              )}
-            </div>
-          )}
-          {versionUpdateError && (
-            <p
-              role="alert"
-              className="tw:m-0 tw:rounded-lg tw:border tw:border-danger/40 tw:bg-danger/10 tw:p-3.5 tw:text-sm tw:text-red-200"
-            >
-              {versionUpdateError}
-            </p>
-          )}
-          <div className="tw:flex tw:justify-end tw:gap-2">
-            {isUpdatingVersion && versionUpdateJobId && (
+          {isUpdatingVersion && versionUpdateJobId && (
+            <div className="tw:flex tw:justify-end tw:border-t tw:border-border/60 tw:pt-4">
               <Button
                 type="button"
                 variant="secondary"
-                disabled={isCancellingUpdate || cancelRequested}
                 onClick={() => void handleCancelVersionUpdate()}
+                disabled={isCancellingUpdate || cancelRequested}
               >
-                {cancelRequested ? 'Cancellation requested…' : 'Cancel'}
+                {cancelRequested
+                  ? 'Canceling safely…'
+                  : isCancellingUpdate
+                    ? 'Requesting cancellation…'
+                    : 'Cancel update'}
               </Button>
-            )}
-            {!isUpdatingVersion && (
+            </div>
+          )}
+          {!isUpdatingVersion && versionUpdateResult && (
+            <div className="tw:flex tw:flex-col tw:gap-4">
+              <div className="tw:flex tw:items-start tw:gap-3 tw:rounded-2xl tw:border tw:border-green-500/25 tw:bg-green-500/12 tw:p-3.5 tw:text-green-300">
+                <Shield size={22} />
+                <div>
+                  <strong className="tw:block tw:text-slate-50">
+                    Server updated to {versionUpdateResult.version}
+                  </strong>
+                  <span className="tw:mt-[3px] tw:block tw:text-slate-300">
+                    Backup created before applying changes.
+                  </span>
+                </div>
+              </div>
+              {versionUpdateResult.backupName && (
+                <div className="tw:grid tw:gap-1.5 tw:rounded-[14px] tw:border tw:border-slate-400/16 tw:bg-slate-900/38 tw:p-3">
+                  <span className="tw:text-[0.76rem] tw:font-bold tw:tracking-[0.08em] tw:text-slate-400 tw:uppercase">
+                    Backup
+                  </span>
+                  <code className="tw:break-words tw:text-sky-100">
+                    {versionUpdateResult.backupName}
+                  </code>
+                </div>
+              )}
+            </div>
+          )}
+          {!isUpdatingVersion && versionUpdateError && (
+            <div className="tw:flex tw:items-start tw:gap-3 tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:p-3.5 tw:text-[var(--badge-red-text)]">
+              <Ban size={20} className="tw:mt-0.5 tw:shrink-0" />
+              <div className="tw:min-w-0">
+                <strong className="tw:block tw:text-sm tw:text-text-main">
+                  Update failed
+                </strong>
+                <span className="tw:mt-1 tw:block tw:text-xs">
+                  {versionUpdateError}
+                </span>
+              </div>
+            </div>
+          )}
+          {!isUpdatingVersion && (
+            <div className="tw:flex tw:justify-end tw:gap-2.5 tw:border-t tw:border-border/60 tw:pt-4 tw:max-[640px]:flex-col tw:max-[640px]:[&_button]:w-full">
               <Button
                 type="button"
                 onClick={() => setIsVersionModalOpen(false)}
               >
-                Close
+                OK
               </Button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </Modal>
     </div>

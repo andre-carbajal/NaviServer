@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react';
+import { CircleHelp, Trash2 } from 'lucide-react';
 
 import type { Schema } from '../../types/plugins';
 
@@ -6,7 +6,7 @@ const inputClass =
   'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2.5 tw:text-[0.95rem] tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary tw:disabled:cursor-not-allowed tw:disabled:opacity-60';
 
 const toggleCardClass =
-  'tw:flex tw:cursor-pointer tw:items-start tw:gap-2.5 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/40 tw:px-3 tw:py-2.5 tw:text-sm tw:text-text-main tw:transition-colors tw:hover:border-primary/40 tw:has-[:disabled]:cursor-not-allowed tw:has-[:disabled]:opacity-60';
+  'tw:flex tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/40 tw:px-3 tw:py-2.5 tw:text-sm tw:text-text-main tw:transition-colors tw:hover:border-primary/40 tw:has-[:disabled]:cursor-not-allowed tw:has-[:disabled]:opacity-60';
 
 const ACRONYMS: Record<string, string> = {
   ip: 'IP',
@@ -73,9 +73,9 @@ export function SchemaForm({
   const objectFields = entries.filter(([, field]) => field.type === 'object');
 
   return (
-    <div className="tw:grid tw:gap-5">
+    <div className="tw:grid tw:gap-4">
       {valueFields.length > 0 && (
-        <div className="tw:grid tw:grid-cols-1 tw:gap-4 tw:sm:grid-cols-2">
+        <div className="tw:grid tw:grid-cols-1 tw:gap-3.5 tw:sm:grid-cols-2">
           {valueFields.map(([key, field]) => {
             const id = `${prefix}.${key}`;
             const current = value[key];
@@ -91,9 +91,16 @@ export function SchemaForm({
                   htmlFor={id}
                   className="tw:grid tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted"
                 >
-                  <span>
-                    {label}
-                    {required ? ' *' : ''}
+                  <span className="tw:inline-flex tw:items-center tw:gap-1.5">
+                    <span>
+                      {label}
+                      {required ? ' *' : ''}
+                    </span>
+                    {field.description && (
+                      <span title={field.description}>
+                        <CircleHelp size={13} aria-hidden="true" />
+                      </span>
+                    )}
                   </span>
                   {field.enum ? (
                     <select
@@ -183,16 +190,14 @@ export function SchemaForm({
                     />
                   )}
                 </label>
-                {(field.description ||
-                  field.type === 'array' ||
+                {(field.type === 'array' ||
                   (field.secret && current === '[REDACTED]')) && (
                   <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
                     <small
                       id={`${id}-help`}
                       className="tw:text-xs tw:text-text-muted"
                     >
-                      {field.description}
-                      {field.type === 'array' ? ' Enter a JSON array.' : ''}
+                      {field.type === 'array' ? 'Enter a JSON array.' : ''}
                       {field.secret && current === '[REDACTED]'
                         ? ' Saved value is hidden; leave blank to keep it.'
                         : ''}
@@ -218,7 +223,7 @@ export function SchemaForm({
       )}
 
       {booleanFields.length > 0 && (
-        <div className="tw:grid tw:grid-cols-1 tw:gap-2.5 tw:sm:grid-cols-2">
+        <div className="tw:grid tw:grid-cols-1 tw:gap-2 tw:pt-1 tw:sm:grid-cols-2">
           {booleanFields.map(([key, field]) => {
             const id = `${prefix}.${key}`;
             const current = value[key];
@@ -233,22 +238,11 @@ export function SchemaForm({
                   disabled={disabled}
                   checked={current === true}
                   onChange={(event) => set(event.target.checked)}
-                  aria-describedby={field.description ? `${id}-help` : undefined}
-                  className="tw:mt-0.5 tw:h-4 tw:w-4 tw:shrink-0 tw:cursor-pointer tw:accent-primary"
+                  className="tw:h-4 tw:w-4 tw:shrink-0 tw:cursor-pointer tw:accent-primary"
                 />
-                <span className="tw:grid tw:gap-0.5">
-                  <span className="tw:font-medium tw:text-text-main">
-                    {label}
-                    {required ? ' *' : ''}
-                  </span>
-                  {field.description && (
-                    <small
-                      id={`${id}-help`}
-                      className="tw:text-xs tw:text-text-muted"
-                    >
-                      {field.description}
-                    </small>
-                  )}
+                <span title={field.description}>
+                  {label}
+                  {required ? ' *' : ''}
                 </span>
               </label>
             );

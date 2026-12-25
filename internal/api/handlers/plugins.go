@@ -432,7 +432,8 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 	var configuration map[string]any
 	_ = json.Unmarshal(record.Configuration, &configuration)
 	if r.Method == "GET" {
-		h.writeJSON(w, http.StatusOK, map[string]any{"schema": schema, "revision": record.ConfigurationRevision, "configuration": sdk.RedactConfiguration(schema, configuration), "portAllocations": serverType.PortAllocations})
+		withDefaults := sdk.ApplyDefaults(schema, configuration)
+		h.writeJSON(w, http.StatusOK, map[string]any{"schema": schema, "revision": record.ConfigurationRevision, "configuration": sdk.RedactConfiguration(schema, withDefaults), "portAllocations": serverType.PortAllocations})
 		return
 	}
 	release, err := h.Supervisor.AcquireStopped(id)
