@@ -107,9 +107,6 @@ export function ServerDetailHeader({
   const primaryEndpoint =
     endpoints.find((endpoint) => !endpoint.address.includes('-')) ??
     endpoints[0];
-  const auxiliaryEndpoints = primaryEndpoint
-    ? endpoints.filter((endpoint) => endpoint.id !== primaryEndpoint.id)
-    : [];
 
   const hasEndpointsBar =
     Boolean(primaryEndpoint) ||
@@ -175,11 +172,6 @@ export function ServerDetailHeader({
                   aria-hidden="true"
                   className="tw:shrink-0 tw:text-text-muted"
                 />
-                {auxiliaryEndpoints.length > 0 && (
-                  <span className="tw:shrink-0 tw:rounded tw:bg-primary/15 tw:px-1.5 tw:py-0.5 tw:text-[0.65rem] tw:font-semibold tw:text-primary">
-                    Connect
-                  </span>
-                )}
                 <button
                   type="button"
                   aria-label={`Copy ${primaryEndpoint.label} address`}
@@ -199,20 +191,6 @@ export function ServerDetailHeader({
               />
             </div>
           )}
-          {auxiliaryEndpoints.map((endpoint) => (
-            <div
-              key={endpoint.id}
-              className="tw:inline-flex tw:h-8 tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-lg tw:border tw:border-border/60 tw:bg-bg-dark/30 tw:px-2.5 tw:text-text-muted"
-              title={`${endpoint.label} (${endpoint.protocol.toUpperCase()} port range for firewall / port forwarding) • Bind: ${endpoint.bind}`}
-            >
-              <span className="tw:shrink-0 tw:text-[0.7rem] tw:font-medium">
-                {endpoint.label} ({endpoint.protocol.toUpperCase()})
-              </span>
-              <span className="tw:min-w-0 tw:overflow-hidden tw:font-mono tw:text-xs tw:text-ellipsis tw:whitespace-nowrap">
-                {endpoint.address.split(':').slice(-1)[0]}
-              </span>
-            </div>
-          ))}
           {activeTunnelAddress && (
             <div className="tw:inline-flex tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1">
               <div

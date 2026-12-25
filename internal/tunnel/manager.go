@@ -934,10 +934,7 @@ func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agent
 		}
 	}
 
-	proto := "tcp"
-	if strings.Contains(strings.ToLower(srv.PluginID+srv.Loader), "bedrock") {
-		proto = "udp"
-	}
+	proto := PlayitProtocolForServer(srv)
 	localPort := srv.Port
 	if localPort <= 0 {
 		localPort = 25565
@@ -1023,6 +1020,10 @@ func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agent
 		tunID = tun.ID
 	}
 
+	if publicAddr != "" {
+		m.SyncBedrockServerProperties(srv, publicAddr)
+	}
+
 	if srv.Status == "RUNNING" || srv.Status == "STARTING" {
 		m.mu.Lock()
 		m.activeServers[srv.ID] = true
@@ -1070,6 +1071,10 @@ func (m *Manager) DisableForServer(ctx context.Context, serverID string) error {
 		}
 		m.DeleteRuntime(t.ID)
 		_ = m.store.DeleteTunnel(t.ID)
+	}
+
+	if srv, srvErr := m.store.GetServerByID(serverID); srvErr == nil && srv != nil {
+		m.SyncBedrockServerProperties(srv, "")
 	}
 
 	for aid := range affectedAgents {
@@ -1194,6 +1199,10 @@ func (m *Manager) StopForServer(serverID string) {
 		}
 		m.stopRuntime(t.ID)
 	}
+	if srv, srvErr := m.store.GetServerByID(serverID); srvErr == nil && srv != nil {
+		m.SyncBedrockServerProperties(srv, "")
+	}
+
 	for aid := range affectedAgents {
 		if !m.hasActiveServerForAgent(aid) {
 			m.stopAgentRuntime(aid)
@@ -1313,8 +1322,8 @@ func (m *Manager) syncPlayitPublicAddress(ctx context.Context, rt *tunnelRuntime
 			triedEnsure = true
 			proto := "tcp"
 			if effective.ServerID != nil && m.store != nil {
-				if srv, srvErr := m.store.GetServerByID(*effective.ServerID); srvErr == nil && srv != nil && strings.Contains(strings.ToLower(srv.PluginID), "bedrock") {
-					proto = "udp"
+				if srv, srvErr := m.store.GetServerByID(*effective.ServerID); srvErr == nil && srv != nil {
+					proto = PlayitProtocolForServer(srv)
 				}
 			}
 			ensured, ensureErr := client.EnsureTunnel(reqCtx, effective.Secret, effective.LocalPort, proto, effective.Name)

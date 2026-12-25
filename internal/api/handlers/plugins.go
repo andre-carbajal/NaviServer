@@ -494,6 +494,9 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusConflict, err.Error())
 		return
 	}
+	if h.TunnelManager != nil {
+		h.TunnelManager.SyncBedrockServerForActiveTunnel(latest)
+	}
 	raw, _ := json.Marshal(configuration)
 	if serverType.PortAllocations != nil {
 		err = h.Store.UpdatePluginConfigurationAndEndpoints(id, raw, assignedEndpoints, primaryPort)

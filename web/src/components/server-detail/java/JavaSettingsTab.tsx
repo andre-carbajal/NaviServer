@@ -115,6 +115,8 @@ export const JavaSettingsTab: React.FC<JavaSettingsTabProps> = ({
   } | null>(null);
 
   const canApplySettings = canEditSettings && isServerStopped;
+  const supportsAddons =
+    server.loader !== '' && server.loader.toLowerCase() !== 'vanilla';
 
   useEffect(() => {
     const resetSettingsIconState = window.setTimeout(() => {
@@ -472,7 +474,9 @@ export const JavaSettingsTab: React.FC<JavaSettingsTabProps> = ({
           Updating to {selectedVersion}
         </strong>
         <p className="tw:mb-0 tw:mt-1.5 tw:text-slate-300">
-          Creating a backup, updating the server, and checking addons.
+          {supportsAddons
+            ? 'Creating a backup, updating the server, and checking addons.'
+            : 'Creating a backup and updating the server.'}
         </p>
       </div>
       {versionUpdateJob && (
@@ -514,9 +518,11 @@ export const JavaSettingsTab: React.FC<JavaSettingsTabProps> = ({
         <span className="tw:relative tw:rounded-xl tw:border tw:border-slate-400/18 tw:bg-slate-900/42 tw:px-3 tw:py-2.5 tw:pl-[34px] tw:text-left tw:text-blue-100 tw:before:absolute tw:before:left-3 tw:before:top-1/2 tw:before:h-2 tw:before:w-2 tw:before:-translate-y-1/2 tw:before:rounded-full tw:before:bg-blue-400 tw:before:shadow-[0_0_0_4px_rgba(96,165,250,0.16)]">
           Install new server version
         </span>
-        <span className="tw:relative tw:rounded-xl tw:border tw:border-slate-400/18 tw:bg-slate-900/42 tw:px-3 tw:py-2.5 tw:pl-[34px] tw:text-left tw:text-blue-100 tw:before:absolute tw:before:left-3 tw:before:top-1/2 tw:before:h-2 tw:before:w-2 tw:before:-translate-y-1/2 tw:before:rounded-full tw:before:bg-blue-400 tw:before:shadow-[0_0_0_4px_rgba(96,165,250,0.16)]">
-          Update or disable incompatible addons
-        </span>
+        {supportsAddons && (
+          <span className="tw:relative tw:rounded-xl tw:border tw:border-slate-400/18 tw:bg-slate-900/42 tw:px-3 tw:py-2.5 tw:pl-[34px] tw:text-left tw:text-blue-100 tw:before:absolute tw:before:left-3 tw:before:top-1/2 tw:before:h-2 tw:before:w-2 tw:before:-translate-y-1/2 tw:before:rounded-full tw:before:bg-blue-400 tw:before:shadow-[0_0_0_4px_rgba(96,165,250,0.16)]">
+            Update or disable incompatible addons
+          </span>
+        )}
       </div>
     </div>
   );
@@ -549,32 +555,34 @@ export const JavaSettingsTab: React.FC<JavaSettingsTabProps> = ({
             {versionUpdateResult.backupName}
           </code>
         </div>
-        <div className="tw:grid tw:grid-cols-3 tw:gap-2.5 tw:max-[480px]:grid-cols-1">
-          <div className="tw:rounded-[14px] tw:border tw:border-slate-400/16 tw:bg-slate-900/38 tw:p-3">
-            <strong className="tw:block tw:text-xl tw:text-slate-50">
-              {updatedCount}
-            </strong>
-            <span className="tw:mt-[3px] tw:block tw:text-[0.78rem] tw:text-slate-400">
-              Addons updated
-            </span>
+        {supportsAddons && (
+          <div className="tw:grid tw:grid-cols-3 tw:gap-2.5 tw:max-[480px]:grid-cols-1">
+            <div className="tw:rounded-[14px] tw:border tw:border-slate-400/16 tw:bg-slate-900/38 tw:p-3">
+              <strong className="tw:block tw:text-xl tw:text-slate-50">
+                {updatedCount}
+              </strong>
+              <span className="tw:mt-[3px] tw:block tw:text-[0.78rem] tw:text-slate-400">
+                Addons updated
+              </span>
+            </div>
+            <div className="tw:rounded-[14px] tw:border tw:border-slate-400/16 tw:bg-slate-900/38 tw:p-3">
+              <strong className="tw:block tw:text-xl tw:text-slate-50">
+                {disabledCount}
+              </strong>
+              <span className="tw:mt-[3px] tw:block tw:text-[0.78rem] tw:text-slate-400">
+                Addons disabled
+              </span>
+            </div>
+            <div className="tw:rounded-[14px] tw:border tw:border-slate-400/16 tw:bg-slate-900/38 tw:p-3">
+              <strong className="tw:block tw:text-xl tw:text-slate-50">
+                {failedCount}
+              </strong>
+              <span className="tw:mt-[3px] tw:block tw:text-[0.78rem] tw:text-slate-400">
+                Addon failures
+              </span>
+            </div>
           </div>
-          <div className="tw:rounded-[14px] tw:border tw:border-slate-400/16 tw:bg-slate-900/38 tw:p-3">
-            <strong className="tw:block tw:text-xl tw:text-slate-50">
-              {disabledCount}
-            </strong>
-            <span className="tw:mt-[3px] tw:block tw:text-[0.78rem] tw:text-slate-400">
-              Addons disabled
-            </span>
-          </div>
-          <div className="tw:rounded-[14px] tw:border tw:border-slate-400/16 tw:bg-slate-900/38 tw:p-3">
-            <strong className="tw:block tw:text-xl tw:text-slate-50">
-              {failedCount}
-            </strong>
-            <span className="tw:mt-[3px] tw:block tw:text-[0.78rem] tw:text-slate-400">
-              Addon failures
-            </span>
-          </div>
-        </div>
+        )}
         {failedCount > 0 && addons && (
           <div className="tw:grid tw:gap-2">
             {addons.failed.slice(0, 3).map((failure) => (

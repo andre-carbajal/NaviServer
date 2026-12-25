@@ -324,7 +324,7 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 		tunnelType = "minecraft-bedrock"
 	} else if proto == "both" {
 		tunnelType = ""
-		portCount = 2
+		portCount = 1
 	}
 
 	runData, err := c.GetRunData(ctx, secret)
@@ -333,7 +333,7 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 	}
 	for i := range runData.Tunnels {
 		t := &runData.Tunnels[i]
-		if t.LocalPort == localPort && (t.Proto == "" || strings.EqualFold(t.Proto, proto) || proto == "both") {
+		if t.LocalPort == localPort && (t.Proto == "" || strings.EqualFold(t.Proto, proto)) {
 			return t, nil
 		}
 	}

@@ -556,8 +556,8 @@ func (h *TunnelsHandler) HandlePollPlayitClaim(w http.ResponseWriter, r *http.Re
 			if localPort <= 0 && srv.Port > 0 {
 				localPort = srv.Port
 			}
-			if proto == "" && strings.Contains(strings.ToLower(srv.PluginID), "bedrock") {
-				proto = "udp"
+			if proto == "" {
+				proto = tunnel.PlayitProtocolForServer(srv)
 			}
 		}
 	}

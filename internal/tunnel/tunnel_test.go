@@ -487,7 +487,7 @@ func TestPlayitMultiAgentCRUDAndSharedLifecycle(t *testing.T) {
 			tunnels := make([]map[string]any, 0, len(createdProtocols))
 			for port, proto := range createdProtocols {
 				domainName := fmt.Sprintf("srv-%d.gl.joinmc.link", port)
-				if proto == "udp" {
+				if proto == "udp" || proto == "both" {
 					domainName = fmt.Sprintf("bedrock-%d.gl.at.ply.gg", port)
 				}
 				tunnels = append(tunnels, map[string]any{
@@ -609,7 +609,7 @@ func TestPlayitMultiAgentCRUDAndSharedLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnableForServer(bedrock) failed: %v", err)
 	}
-	if bedrockView.Protocol != "udp" || bedrockView.PlayitTunnelID != "ptun-19132" || !strings.HasPrefix(bedrockView.PublicAddress, "bedrock-19132.gl.at.ply.gg:19132") {
+	if bedrockView.Protocol != "both" || bedrockView.PlayitTunnelID != "ptun-19132" || !strings.HasPrefix(bedrockView.PublicAddress, "bedrock-19132.gl.at.ply.gg:19132") {
 		t.Fatalf("unexpected bedrock tunnel view: %+v", bedrockView)
 	}
 
