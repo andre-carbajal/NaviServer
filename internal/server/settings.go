@@ -338,6 +338,32 @@ func (m *Manager) GetVersionOptions(id string) ([]string, error) {
 		return nil, fmt.Errorf("server not found")
 	}
 
+	if srv.PluginID != "" && srv.PluginID != "minecraft-java" && srv.PluginID != gamerecipes.ProviderID && m.Plugins != nil {
+		host, err := m.Plugins.Get(srv.PluginID)
+		if err != nil {
+			return nil, err
+		}
+		includeSnapshots := false
+		if len(srv.Configuration) > 0 {
+			var conf map[string]any
+			if json.Unmarshal(srv.Configuration, &conf) == nil {
+				if v, ok := conf["includeSnapshots"].(bool); ok {
+					includeSnapshots = v
+				}
+			}
+		}
+		var out struct {
+			Versions []string `json:"versions"`
+		}
+		if err := host.Call(context.Background(), "create.options", map[string]any{
+			"typeId": srv.TypeID,
+			"params": map[string]any{"includeSnapshots": includeSnapshots},
+		}, &out); err != nil {
+			return nil, err
+		}
+		return out.Versions, nil
+	}
+
 	versions, err := loader.GetLoaderVersions(srv.Loader, loader.LoaderOptions{
 		IncludeSnapshots: false,
 		IncludeUnstable:  false,

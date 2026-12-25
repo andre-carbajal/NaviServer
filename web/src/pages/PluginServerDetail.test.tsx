@@ -47,6 +47,8 @@ vi.mock('../services/api', () => ({
   api: {
     getServer: vi.fn(),
     getServerStats: vi.fn(),
+    getServerVersionOptions: vi.fn(),
+    updateServerVersion: vi.fn(),
     getPublicIP: vi.fn(),
     getServerIconUrl: vi.fn(() => '/icon'),
     stopServer: vi.fn(),
@@ -119,6 +121,12 @@ beforeEach(() => {
   vi.mocked(api.restartServer).mockResolvedValue({} as never);
   vi.mocked(api.killServer).mockResolvedValue({} as never);
   vi.mocked(api.deleteServer).mockResolvedValue({} as never);
+  vi.mocked(api.getServerVersionOptions).mockResolvedValue({
+    data: { versions: ['1.26.71', '1.26.70'] },
+  } as never);
+  vi.mocked(api.updateServerVersion).mockResolvedValue({
+    data: { version: '1.26.71', backup: 'pre-update.zip' },
+  } as never);
 });
 
 afterEach(() => {
@@ -311,13 +319,25 @@ describe('plugin server common controls', () => {
     expect(screen.queryByRole('link', { name: 'Backups' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Configuration' }));
     expect(
-      ((await screen.findByLabelText('transport')) as HTMLSelectElement).value,
+      ((await screen.findByLabelText('Transport')) as HTMLSelectElement).value,
     ).toBe('"nethernet"');
-    expect(screen.queryByLabelText('server-port')).toBeNull();
-    expect(screen.queryByLabelText('server-udp-ports')).toBeNull();
+    expect(screen.queryByLabelText('Server Port')).toBeNull();
+    expect(screen.queryByLabelText('Server UDP Ports')).toBeNull();
     expect(
-      (screen.getByLabelText('allow-list') as HTMLInputElement).checked,
+      (screen.getByLabelText('Allow List') as HTMLInputElement).checked,
     ).toBe(true);
+    expect(screen.getByText('Server Version')).toBeTruthy();
+    expect(await screen.findByRole('option', { name: '1.26.71' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Update Version/i }));
+    await waitFor(() =>
+      expect(api.updateServerVersion).toHaveBeenCalledWith(
+        'server-1',
+        expect.objectContaining({
+          version: '1.26.71',
+          includeDependencies: false,
+        }),
+      ),
+    );
   });
 
   it('keeps the running state and shared controls usable when the extension fails', async () => {

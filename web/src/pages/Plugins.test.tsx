@@ -236,7 +236,7 @@ describe('plugin administrator management', () => {
     expect(secret.placeholder).toContain('Unchanged');
     expect(screen.queryByDisplayValue('[REDACTED]')).toBeNull();
 
-    fireEvent.click(screen.getByLabelText('useModrinth'));
+    fireEvent.click(screen.getByLabelText('Use Modrinth'));
     fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
     await waitFor(() =>
       expect(pluginsApi.savePluginConfiguration).toHaveBeenCalledWith(

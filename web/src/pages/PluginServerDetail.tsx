@@ -14,7 +14,6 @@ import {
   Skull,
   Square,
   Terminal,
-  Trash2,
   Webhook,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -31,8 +30,8 @@ import {
 import { AuditLogsViewer } from '../components/audit/AuditLogsViewer';
 import { PluginIcon } from '../components/plugins/PluginIcon';
 import { PluginScreen } from '../components/plugins/PluginScreen';
-import { SchemaForm } from '../components/plugins/SchemaForm';
 import { ConsolePanel } from '../components/server-detail/ConsolePanel';
+import { PluginConfigurationTab } from '../components/server-detail/PluginConfigurationTab';
 import { SchedulesPanel } from '../components/server-detail/SchedulesPanel';
 import { ServerDetailHeader } from '../components/server-detail/ServerDetailHeader';
 import { ServerDetailNavigation } from '../components/server-detail/ServerDetailNavigation';
@@ -566,79 +565,37 @@ export default function PluginServerDetail({
         </Suspense>
       )}
       {tab === 'configuration' && showConfigTab && (
-        <div className="tw:grid tw:gap-4">
-          {canEditSettings && schema && config && (
-            <form
-              className="tw:grid tw:gap-4 tw:rounded-2xl tw:border tw:border-border tw:bg-bg-card tw:p-5"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void run(async () => {
-                  await pluginsApi.saveConfiguration(
-                    server.id,
-                    config.configuration,
-                    config.revision,
-                  );
-                  const response = await pluginsApi.configuration(server.id);
-                  setConfig(response.data);
-                });
-              }}
-            >
-              <h2 className="tw:m-0 tw:text-lg tw:font-semibold">
-                Configuration
-              </h2>
-              <SchemaForm
-                schema={schema}
-                value={config.configuration}
-                onChange={(configuration) =>
-                  setConfig({ ...config, configuration })
-                }
-                hiddenKeys={allocatedPortKeys}
-              />
-              <Button
-                type="submit"
-                className="tw:justify-self-start"
-                disabled={busy || server.status !== 'STOPPED'}
-              >
-                Save configuration
-              </Button>
-            </form>
-          )}
-          {admin && (
-            <section className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4 tw:rounded-2xl tw:border tw:border-danger/35 tw:bg-danger/5 tw:p-5">
-              <div className="tw:grid tw:gap-1">
-                <h2 className="tw:m-0 tw:text-base tw:font-semibold tw:text-red-300">
-                  Delete Server
-                </h2>
-                <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-                  Permanently remove this server and all its files. Stop the
-                  server first before deleting.
-                </p>
-              </div>
-              <Button
-                variant="danger"
-                disabled={busy || server.status !== 'STOPPED'}
-                onClick={() => {
-                  void showConfirm({
-                    title: 'Delete Server',
-                    message:
-                      'Delete this server and its files? This action cannot be undone.',
-                    confirmText: 'Delete',
-                    variant: 'danger',
-                  }).then((confirmed) => {
-                    if (!confirmed) return;
-                    void run(async () => {
-                      await api.deleteServer(server.id);
-                      void navigate('/');
-                    });
-                  });
-                }}
-              >
-                <Trash2 size={16} />
-                Delete
-              </Button>
-            </section>
-          )}
-        </div>
+        <PluginConfigurationTab
+          server={server}
+          typeName={typeName}
+          schema={schema}
+          config={config}
+          onConfigChange={setConfig}
+          allocatedPortKeys={allocatedPortKeys}
+          admin={admin}
+          canEditSettings={canEditSettings}
+          busy={busy}
+          onRefreshServer={async () => {
+            const response = await api.getServer(server.id);
+            setServer(response.data);
+          }}
+          onDeleteServer={() => {
+            void showConfirm({
+              title: 'Delete Server',
+              message:
+                'Delete this server and its files? This action cannot be undone.',
+              confirmText: 'Delete',
+              variant: 'danger',
+            }).then((confirmed) => {
+              if (!confirmed) return;
+              void run(async () => {
+                await api.deleteServer(server.id);
+                void navigate('/');
+              });
+            });
+          }}
+          onError={setError}
+        />
       )}
       {tab === 'schedules' && canManageSchedules && (
         <SchedulesPanel serverId={server.id} />

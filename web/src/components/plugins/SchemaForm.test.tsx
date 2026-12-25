@@ -23,11 +23,11 @@ describe('plugin declarative configuration', () => {
       />,
     );
     expect(screen.queryByText('Java')).toBeNull();
-    fireEvent.change(screen.getByLabelText('port'), {
+    fireEvent.change(screen.getByLabelText('Port'), {
       target: { value: '19132' },
     });
     expect(onChange).toHaveBeenCalledWith({ port: 19132 });
-    fireEvent.click(screen.getByLabelText('enabled'));
+    fireEvent.click(screen.getByLabelText('Enabled'));
     expect(onChange).toHaveBeenCalledWith({ enabled: true });
   });
   it('hides core-managed port mapping fields from schema forms', () => {
@@ -62,7 +62,7 @@ describe('plugin declarative configuration', () => {
         onChange={onChange}
       />,
     );
-    const input = screen.getByLabelText('password') as HTMLInputElement;
+    const input = screen.getByLabelText('Password') as HTMLInputElement;
     expect(input.type).toBe('password');
     expect(input.value).toBe('');
     expect(input.placeholder).toContain('Unchanged');
