@@ -364,6 +364,8 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 	}
 	if tunnelType != "" {
 		createReq["tunnel_type"] = tunnelType
+	} else {
+		createReq["tunnel_description"] = "Minecraft Bedrock Dedicated Server (NetherNet TCP+UDP)"
 	}
 
 	var created struct {
