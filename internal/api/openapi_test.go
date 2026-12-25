@@ -95,6 +95,22 @@ func TestOpenAPIAndDocsEndpoints(t *testing.T) {
 		}
 	})
 
+	t.Run("GET /api/openapi.json", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/openapi.json", nil)
+		rec := httptest.NewRecorder()
+		httpSrv.Handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", rec.Code)
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != "application/json; charset=utf-8" {
+			t.Fatalf("unexpected Content-Type: %q", ct)
+		}
+		if !strings.Contains(rec.Body.String(), `"openapi":"3.1.0"`) {
+			t.Fatalf("response body missing openapi 3.1.0 JSON field")
+		}
+	})
+
 	t.Run("GET /api/docs", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/docs", nil)
 		rec := httptest.NewRecorder()

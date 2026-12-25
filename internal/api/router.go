@@ -82,6 +82,16 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(openapispec.OpenAPISpec)
 	})
+	mux.HandleFunc("GET /api/openapi.json", func(w http.ResponseWriter, r *http.Request) {
+		payload, err := getOpenAPISpecJSON()
+		if err != nil {
+			http.Error(w, "Failed to render OpenAPI JSON", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(payload)
+	})
 	mux.HandleFunc("GET /api/docs", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
