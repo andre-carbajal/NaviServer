@@ -396,12 +396,18 @@ describe('embedded game selection', () => {
       </MemoryRouter>,
     );
     expect(screen.queryByLabelText('Name')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Install server' })).toBeNull();
     fireEvent.click(
       await screen.findByRole('button', { name: /Fixture native/ }),
     );
     expect(await screen.findByTitle('Fixture creation')).toBeTruthy();
+    expect(screen.queryByLabelText('Available games')).toBeNull();
     expect(screen.queryByLabelText(/existing installation path/i)).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Create server' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Change/ }));
+    expect(await screen.findByLabelText('Available games')).toBeTruthy();
+    expect(screen.queryByTitle('Fixture creation')).toBeNull();
   });
   it('blocks an executable plugin type with no declared create screen', async () => {
     vi.mocked(pluginsApi.types).mockResolvedValue({

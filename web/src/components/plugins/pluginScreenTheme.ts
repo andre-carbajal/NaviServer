@@ -28,7 +28,14 @@ html[data-theme="light"] { color-scheme: light; }
   border-color: var(--text-muted);
 }
 :where(textarea) { min-height: 5rem; resize: vertical; }
-:where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--primary); }
+:where(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--primary);
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+}
 :where(input, textarea)::placeholder { color: var(--text-muted); }
 :where(button) {
   min-height: 2.5rem;
@@ -83,7 +90,19 @@ html[data-theme="light"] { color-scheme: light; }
 :where(a) { color: var(--primary); text-decoration: underline; }
 :where(a:hover) { color: var(--primary-hover); }
 :where(label) { font-size: 0.9rem; color: var(--text-muted); }
-:where(label.toggle) { color: var(--text-main); gap: 0.5rem; }
+:where(label.toggle) {
+  color: var(--text-main);
+  font-size: 0.875rem;
+  gap: 0.625rem;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+  background: var(--bg-card);
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+:where(label.toggle:hover) { border-color: var(--text-muted); }
 :where(details) { border-top: 1px solid var(--border-color); }
 :where(summary) { color: var(--text-main); font-weight: 600; }
 :where([role="status"]) { font-size: 0.875rem; color: var(--text-muted); }

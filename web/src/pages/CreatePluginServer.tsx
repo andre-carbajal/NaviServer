@@ -1,3 +1,4 @@
+import { ArrowLeft, Check, ChevronRight } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -145,6 +146,18 @@ export default function CreatePluginServer({
       active = false;
     };
   }, [selected]);
+  const selectServerType = (type: ServerType | undefined) => {
+    setDraftValid(false);
+    setSelection(type ? `${type.pluginId}/${type.typeId}` : '');
+    setName('');
+    setVersion('');
+    setConfiguration(type ? schemaDefaults(type.configuration) : {});
+    setRequirements([]);
+    setAccepted([]);
+    setConsentReady(false);
+    setError('');
+  };
+  const step = selected ? 2 : 1;
   if (user?.role !== 'admin')
     return (
       <p
@@ -163,6 +176,37 @@ export default function CreatePluginServer({
       }
     >
       {!embedded && <h1 className="tw:m-0">Create server</h1>}
+      {!typesLoading && types.length > 0 && !jobId && (
+        <nav
+          aria-label="Server creation steps"
+          className="tw:flex tw:items-center tw:gap-3 tw:text-xs tw:font-medium"
+        >
+          <button
+            type="button"
+            disabled={busy || step === 1}
+            onClick={() => selectServerType(undefined)}
+            className={`tw:inline-flex tw:items-center tw:gap-2 tw:border-0 tw:bg-transparent tw:p-0 tw:text-xs tw:font-medium ${step === 1 ? 'tw:text-text-main' : 'tw:cursor-pointer tw:text-text-muted tw:hover:text-text-main'} tw:disabled:cursor-default`}
+          >
+            <span
+              className={`tw:flex tw:h-5 tw:w-5 tw:items-center tw:justify-center tw:rounded-full tw:text-[11px] tw:font-semibold ${step === 1 ? 'tw:bg-primary tw:text-white' : 'tw:bg-emerald-500/20 tw:text-[var(--badge-emerald-text)]'}`}
+            >
+              {step > 1 ? <Check size={12} aria-hidden="true" /> : '1'}
+            </span>
+            <span>Server type</span>
+          </button>
+          <span className="tw:h-px tw:flex-1 tw:bg-border" aria-hidden="true" />
+          <span
+            className={`tw:inline-flex tw:items-center tw:gap-2 ${step === 2 ? 'tw:text-text-main' : 'tw:text-text-muted'}`}
+          >
+            <span
+              className={`tw:flex tw:h-5 tw:w-5 tw:items-center tw:justify-center tw:rounded-full tw:text-[11px] tw:font-semibold ${step === 2 ? 'tw:bg-primary tw:text-white' : 'tw:border tw:border-border tw:bg-bg-dark tw:text-text-muted'}`}
+            >
+              2
+            </span>
+            <span>Configuration</span>
+          </span>
+        </nav>
+      )}
       {typesLoading && (
         <p
           role="status"
@@ -375,46 +419,36 @@ export default function CreatePluginServer({
         }}
       >
         <fieldset disabled={busy} className="tw:contents">
-          {embedded ? (
-            <div className="tw:grid tw:gap-2" aria-label="Available games">
-              {types.map((type) => (
-                <button
-                  key={`${type.pluginId}/${type.typeId}`}
-                  type="button"
-                  aria-pressed={selection === `${type.pluginId}/${type.typeId}`}
-                  onClick={() => {
-                    setDraftValid(false);
-                    setSelection(`${type.pluginId}/${type.typeId}`);
-                    setConfiguration(schemaDefaults(type.configuration));
-                    setRequirements([]);
-                    setAccepted([]);
-                    setConsentReady(false);
-                    setError('');
-                  }}
-                  className={`tw:flex tw:cursor-pointer tw:items-center tw:justify-between tw:rounded-lg tw:border tw:px-4 tw:py-3 tw:text-left tw:text-text-main tw:transition-colors ${selection === `${type.pluginId}/${type.typeId}` ? 'tw:border-primary tw:bg-primary/15' : 'tw:border-border tw:bg-bg-dark tw:hover:border-primary/60'}`}
-                >
-                  <span className="tw:flex tw:min-w-0 tw:items-center tw:gap-3">
-                    <PluginIcon
-                      key={`${type.pluginId}/${type.pluginVersion}/${type.icon}`}
-                      pluginId={type.pluginId}
-                      version={type.pluginVersion}
-                      icon={type.icon}
-                      name={type.name}
-                      className="tw:h-10 tw:w-10"
-                    />
-                    <span className="tw:font-semibold">{type.name}</span>
-                  </span>
-                  <span className="tw:text-xs tw:text-text-muted">
-                    {selection === `${type.pluginId}/${type.typeId}`
-                      ? 'Selected'
-                      : 'Select game'}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <>
-              {' '}
+          {step === 1 ? (
+            embedded ? (
+              <div className="tw:grid tw:gap-2" aria-label="Available games">
+                {types.map((type) => (
+                  <button
+                    key={`${type.pluginId}/${type.typeId}`}
+                    type="button"
+                    aria-pressed={false}
+                    onClick={() => selectServerType(type)}
+                    className="tw:flex tw:cursor-pointer tw:items-center tw:justify-between tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-left tw:text-text-main tw:transition-colors tw:hover:border-primary/60 tw:hover:bg-primary/5"
+                  >
+                    <span className="tw:flex tw:min-w-0 tw:items-center tw:gap-3">
+                      <PluginIcon
+                        key={`${type.pluginId}/${type.pluginVersion}/${type.icon}`}
+                        pluginId={type.pluginId}
+                        version={type.pluginVersion}
+                        icon={type.icon}
+                        name={type.name}
+                        className="tw:h-10 tw:w-10"
+                      />
+                      <span className="tw:font-semibold">{type.name}</span>
+                    </span>
+                    <span className="tw:inline-flex tw:items-center tw:gap-1 tw:text-xs tw:text-text-muted">
+                      Select game
+                      <ChevronRight size={14} aria-hidden="true" />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
               <label className="tw:grid tw:gap-1.5 tw:text-[0.9rem] tw:font-medium tw:text-text-muted">
                 Server type
                 <select
@@ -422,19 +456,12 @@ export default function CreatePluginServer({
                   required
                   value={selection}
                   onChange={(event) => {
-                    setDraftValid(false);
-                    setSelection(event.target.value);
                     const type = types.find(
-                      (type) =>
-                        `${type.pluginId}/${type.typeId}` ===
+                      (item) =>
+                        `${item.pluginId}/${item.typeId}` ===
                         event.target.value,
                     );
-                    setConfiguration(
-                      type ? schemaDefaults(type.configuration) : {},
-                    );
-                    setRequirements([]);
-                    setAccepted([]);
-                    setConsentReady(false);
+                    selectServerType(type);
                   }}
                 >
                   <option value="">Select server type…</option>
@@ -448,9 +475,37 @@ export default function CreatePluginServer({
                   ))}
                 </select>
               </label>
-            </>
+            )
+          ) : (
+            selected && (
+              <div className="tw:flex tw:items-center tw:justify-between tw:gap-3 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/60 tw:px-3.5 tw:py-2.5">
+                <span className="tw:flex tw:min-w-0 tw:items-center tw:gap-3">
+                  <PluginIcon
+                    key={`${selected.pluginId}/${selected.pluginVersion}/${selected.icon}`}
+                    pluginId={selected.pluginId}
+                    version={selected.pluginVersion}
+                    icon={selected.icon}
+                    name={selected.name}
+                    className="tw:h-9 tw:w-9"
+                  />
+                  <span className="tw:truncate tw:font-semibold tw:text-text-main">
+                    {selected.name}
+                  </span>
+                </span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => selectServerType(undefined)}
+                  className="tw:shrink-0 tw:px-3 tw:py-1.5 tw:text-xs"
+                >
+                  <ArrowLeft size={14} aria-hidden="true" />
+                  Change
+                </Button>
+              </div>
+            )
           )}
-          {(!embedded || selected) && creationReady && (
+          {step === 2 && selected && creationReady && (
             <>
               {isRecipe && selected?.recipe && (
                 <p className="tw:m-0 tw:text-sm tw:text-text-muted">
@@ -526,7 +581,7 @@ export default function CreatePluginServer({
             </>
           )}
         </fieldset>
-        {(!embedded || selected) && (
+        {step === 2 && selected && (
           <Button
             type="submit"
             disabled={
