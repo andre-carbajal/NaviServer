@@ -104,8 +104,15 @@ export function ServerDetailHeader({
         tun.enabled && (tun.status === 'running' || tun.status === 'starting'),
     );
 
+  const primaryEndpoint =
+    endpoints.find((endpoint) => !endpoint.address.includes('-')) ??
+    endpoints[0];
+  const auxiliaryEndpoints = primaryEndpoint
+    ? endpoints.filter((endpoint) => endpoint.id !== primaryEndpoint.id)
+    : [];
+
   const hasEndpointsBar =
-    endpoints.length > 0 ||
+    Boolean(primaryEndpoint) ||
     Boolean(activeTunnelAddress) ||
     hasPendingRunningTunnel;
 
@@ -143,7 +150,7 @@ export function ServerDetailHeader({
         </div>
 
         {children && (
-          <div className="tw:flex tw:shrink-0 tw:items-center tw:gap-2 tw:max-[540px]:!w-full tw:max-[540px]:!justify-between">
+          <div className="tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2 tw:max-[540px]:!w-full tw:max-[540px]:!justify-between">
             {children}
           </div>
         )}
@@ -154,42 +161,56 @@ export function ServerDetailHeader({
           className="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-2 tw:border-t tw:border-border/60 tw:pt-2.5"
           aria-label="Server endpoints"
         >
-          {endpoints.map((endpoint) => (
+          {primaryEndpoint && (
             <div
-              key={endpoint.id}
+              key={primaryEndpoint.id}
               className="tw:inline-flex tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1"
             >
               <div
                 className="tw:inline-flex tw:h-8 tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/60 tw:px-2.5"
-                title={`${endpoint.label} (${endpoint.protocol.toUpperCase()}) • Bind: ${endpoint.bind}`}
+                title={`${primaryEndpoint.label} (${primaryEndpoint.protocol.toUpperCase()}) • Bind: ${primaryEndpoint.bind}`}
               >
                 <ServerIcon
                   size={13}
                   aria-hidden="true"
                   className="tw:shrink-0 tw:text-text-muted"
                 />
-                {endpoints.length > 1 && (
-                  <span className="tw:shrink-0 tw:text-[0.7rem] tw:font-semibold tw:text-text-muted">
-                    {endpoint.label}
+                {auxiliaryEndpoints.length > 0 && (
+                  <span className="tw:shrink-0 tw:rounded tw:bg-primary/15 tw:px-1.5 tw:py-0.5 tw:text-[0.65rem] tw:font-semibold tw:text-primary">
+                    Connect
                   </span>
                 )}
                 <button
                   type="button"
-                  aria-label={`Copy ${endpoint.label} address`}
+                  aria-label={`Copy ${primaryEndpoint.label} address`}
                   className="tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-xs tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-text-main tw:transition-colors tw:duration-150 hover:tw:text-primary"
-                  onClick={() => copy(endpoint.address)}
-                  title="Click to copy"
+                  onClick={() => copy(primaryEndpoint.address)}
+                  title="Click to copy server connection address"
                 >
-                  {endpoint.address}
+                  {primaryEndpoint.address}
                 </button>
               </div>
               <CopyButton
-                text={endpoint.address}
+                text={primaryEndpoint.address}
                 variant="secondary"
-                title={`Copy ${endpoint.label} address`}
-                aria-label={`Copy ${endpoint.label} address`}
+                title={`Copy ${primaryEndpoint.label} address`}
+                aria-label={`Copy ${primaryEndpoint.label} address`}
                 className="tw:!h-8 tw:!w-8 tw:!min-h-[32px] tw:!min-w-[32px] tw:shrink-0 tw:p-0"
               />
+            </div>
+          )}
+          {auxiliaryEndpoints.map((endpoint) => (
+            <div
+              key={endpoint.id}
+              className="tw:inline-flex tw:h-8 tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-lg tw:border tw:border-border/60 tw:bg-bg-dark/30 tw:px-2.5 tw:text-text-muted"
+              title={`${endpoint.label} (${endpoint.protocol.toUpperCase()} port range for firewall / port forwarding) • Bind: ${endpoint.bind}`}
+            >
+              <span className="tw:shrink-0 tw:text-[0.7rem] tw:font-medium">
+                {endpoint.label} ({endpoint.protocol.toUpperCase()})
+              </span>
+              <span className="tw:min-w-0 tw:overflow-hidden tw:font-mono tw:text-xs tw:text-ellipsis tw:whitespace-nowrap">
+                {endpoint.address.split(':').slice(-1)[0]}
+              </span>
             </div>
           ))}
           {activeTunnelAddress && (

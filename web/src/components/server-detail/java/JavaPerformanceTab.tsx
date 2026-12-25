@@ -51,6 +51,7 @@ interface JavaPerformanceTabProps {
   rangeEnd: number;
   ramDomainMax: number;
   formatTimeTick: (timestamp: number) => string;
+  extraMetrics?: React.ReactNode;
 }
 
 export const JavaPerformanceTab: React.FC<JavaPerformanceTabProps> = ({
@@ -64,6 +65,7 @@ export const JavaPerformanceTab: React.FC<JavaPerformanceTabProps> = ({
   rangeEnd,
   ramDomainMax,
   formatTimeTick,
+  extraMetrics,
 }) => {
   const chartShellRef = useRef<HTMLDivElement>(null);
   const [chartSize, setChartSize] = useState({ width: 0, height: 0 });
@@ -84,6 +86,7 @@ export const JavaPerformanceTab: React.FC<JavaPerformanceTabProps> = ({
 
     updateSize();
 
+    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => updateSize());
     observer.observe(node);
     return () => observer.disconnect();
@@ -137,21 +140,32 @@ export const JavaPerformanceTab: React.FC<JavaPerformanceTabProps> = ({
   return (
     <div className="tw:grid tw:grid-cols-2 tw:content-start tw:gap-3 tw:xl:grid-cols-4">
       <ServerMetricCard icon={<Cpu size={16} />} title="CPU Usage">
-        {server.status === 'RUNNING' ? `${stats.cpu.toFixed(1)}%` : 'Offline'}
+        {server.status === 'RUNNING'
+          ? isStatsOffline
+            ? 'Unavailable'
+            : `${stats.cpu.toFixed(1)}%`
+          : 'Offline'}
       </ServerMetricCard>
       <ServerMetricCard icon={<MemoryStick size={16} />} title="RAM Usage">
         {server.status === 'RUNNING'
-          ? `${(stats.ram / 1024 / 1024).toFixed(0)} MB / ${server.ram} MB`
+          ? isStatsOffline
+            ? 'Unavailable'
+            : server.ram > 0
+              ? `${(stats.ram / 1024 / 1024).toFixed(0)} MB / ${server.ram} MB`
+              : `${(stats.ram / 1024 / 1024).toFixed(0)} MB`
           : 'Offline'}
       </ServerMetricCard>
       <ServerMetricCard icon={<Clock3 size={16} />} title="Uptime">
         {server.status === 'RUNNING'
-          ? formatDuration(stats.uptimeSeconds)
+          ? isStatsOffline
+            ? 'Unavailable'
+            : formatDuration(stats.uptimeSeconds)
           : 'Offline'}
       </ServerMetricCard>
       <ServerMetricCard icon={<HardDrive size={16} />} title="Disk">
-        {formatBytes(stats.disk)}
+        {isStatsOffline ? 'Unavailable' : formatBytes(stats.disk)}
       </ServerMetricCard>
+      {extraMetrics}
 
       <div className="tw:col-span-full tw:flex tw:min-w-0 tw:flex-col tw:gap-3 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5">
         <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2.5">

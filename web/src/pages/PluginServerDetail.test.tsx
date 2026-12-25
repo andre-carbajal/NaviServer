@@ -303,10 +303,12 @@ describe('plugin server common controls', () => {
     );
 
     expect(await screen.findByText('Minecraft Bedrock')).toBeTruthy();
-    expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Offline').length).toBeGreaterThan(0);
+    expect(screen.getByText('Performance Graph')).toBeTruthy();
     expect(screen.getByText('join.example:19132')).toBeTruthy();
     expect(screen.queryByText(/Players:/)).toBeNull();
     expect(screen.queryByRole('button', { name: /add-ons|mods/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Backups' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Configuration' }));
     expect(
       ((await screen.findByLabelText('transport')) as HTMLSelectElement).value,
@@ -316,7 +318,6 @@ describe('plugin server common controls', () => {
     expect(
       (screen.getByLabelText('allow-list') as HTMLInputElement).checked,
     ).toBe(true);
-    expect(screen.getByRole('link', { name: 'Backups' })).toBeTruthy();
   });
 
   it('keeps the running state and shared controls usable when the extension fails', async () => {
@@ -336,9 +337,7 @@ describe('plugin server common controls', () => {
     ).toBe(false);
     expect(screen.getByRole('button', { name: 'Console' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Files' })).toBeTruthy();
-    expect(
-      screen.getByRole('link', { name: 'Backups' }).getAttribute('href'),
-    ).toBe('/servers/server-1/backups');
+    expect(screen.queryByRole('link', { name: 'Backups' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Game settings' }));
     expect(await screen.findByText('Extension failed to load.')).toBeTruthy();
@@ -384,7 +383,7 @@ describe('plugin server common controls', () => {
     expect(screen.queryByRole('button', { name: 'Console' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Files' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Backups' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Backups' })).toBeNull();
     expect(container.querySelector('header')?.className).toContain(
       'tw:flex-col',
     );
@@ -403,24 +402,26 @@ describe('plugin server common controls', () => {
       </MemoryRouter>,
     );
 
-    const restartBtn = await screen.findByRole('button', { name: 'Restart' });
-    const killBtn = screen.getByRole('button', { name: 'Kill' });
-    expect(screen.getByRole('button', { name: 'Share' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Share' })).toBeTruthy();
+    const moreBtn = screen.getByRole('button', { name: 'More server actions' });
+    fireEvent.click(moreBtn);
+    const restartBtn = screen.getByRole('button', { name: 'Restart' });
     expect((restartBtn as HTMLButtonElement).disabled).toBe(false);
-    expect((killBtn as HTMLButtonElement).disabled).toBe(false);
-
     fireEvent.click(restartBtn);
     await waitFor(() =>
       expect(api.restartServer).toHaveBeenCalledWith('server-1'),
     );
 
+    fireEvent.click(moreBtn);
+    const killBtn = screen.getByRole('button', { name: 'Kill' });
+    expect((killBtn as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(killBtn);
     await waitFor(() =>
       expect(api.killServer).toHaveBeenCalledWith('server-1'),
     );
   });
 
-  it('confirms server deletion via modal dialog instead of window.confirm', async () => {
+  it('confirms server deletion via modal dialog inside Configuration instead of window.confirm', async () => {
     const stoppedServer: Server = { ...server, status: 'STOPPED' };
     vi.mocked(api.getServer).mockResolvedValue({
       data: stoppedServer,
@@ -433,18 +434,22 @@ describe('plugin server common controls', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Configuration' }),
+    );
     const deleteButtons = await screen.findAllByRole('button', {
       name: 'Delete',
     });
     fireEvent.click(deleteButtons[0]);
     expect(confirmSpy).not.toHaveBeenCalled();
-    expect(await screen.findByText('Delete Server')).toBeTruthy();
+    expect(
+      (await screen.findAllByText('Delete Server')).length,
+    ).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(api.deleteServer).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    expect(await screen.findByText('Delete Server')).toBeTruthy();
     const buttons = screen.getAllByRole('button', { name: 'Delete' });
     fireEvent.click(buttons[buttons.length - 1]);
     await waitFor(() =>
