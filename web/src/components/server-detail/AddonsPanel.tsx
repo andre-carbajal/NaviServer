@@ -70,6 +70,7 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
   const [searching, setSearching] = useState(false);
   const [searchingMore, setSearchingMore] = useState(false);
   const [searchResults, setSearchResults] = useState<AddonSearchResult[]>([]);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [searchOffset, setSearchOffset] = useState(0);
   const [searchHasMore, setSearchHasMore] = useState(false);
   const [includeDependencies, setIncludeDependencies] = useState(true);
@@ -176,6 +177,7 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
       } else {
         setSearching(true);
       }
+      setSearchError(null);
       setError(null);
       try {
         const response = await api.searchAddons(server.id, {
@@ -199,7 +201,16 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
         setSearchOffset(response.data.nextOffset || offset + nextItems.length);
         setSearchHasMore(Boolean(response.data.hasMore));
       } catch (err) {
-        setError(getApiErrorMessage(err, 'Search failed'));
+        if (searchRequestRef.current !== requestId) {
+          return;
+        }
+        const message = getApiErrorMessage(err, 'Search failed');
+        setSearchError(message);
+        if (!append) {
+          setSearchResults([]);
+          setSearchOffset(0);
+        }
+        setSearchHasMore(false);
       } finally {
         if (searchRequestRef.current === requestId) {
           if (append) {
@@ -289,6 +300,7 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
     setSelectedCategories([]);
     setShowFiltersMobile(false);
     setSearchResults([]);
+    setSearchError(null);
     setSearchOffset(0);
     setSearchHasMore(false);
     setSelectedInstalls({});
@@ -871,12 +883,15 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
         onSearchSourceChange={(nextSource) => {
           setSearchSource(nextSource);
           setSelectedCategories([]);
+          setSearchResults([]);
+          setSearchError(null);
           setSearchOffset(0);
           setSearchHasMore(false);
         }}
         searching={searching}
         searchingMore={searchingMore}
         searchHasMore={searchHasMore}
+        searchError={searchError}
         availableVersions={availableVersions}
         selectedGameVersion={selectedGameVersion}
         onGameVersionChange={(version) => {

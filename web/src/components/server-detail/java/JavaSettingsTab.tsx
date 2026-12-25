@@ -715,7 +715,6 @@ export const JavaSettingsTab: React.FC<JavaSettingsTabProps> = ({
                         </span>
                       </span>
                       <Input
-                        className="tw:sm:max-w-[180px]"
                         type="number"
                         min={0}
                         value={settingsDraft.spawnProtection ?? 16}
@@ -730,7 +729,9 @@ export const JavaSettingsTab: React.FC<JavaSettingsTabProps> = ({
                     </label>
 
                     <div className="tw:grid tw:grid-cols-1 tw:gap-2 tw:pt-1 tw:sm:col-span-2 tw:sm:grid-cols-2">
-                      <label className={SETTINGS_TOGGLE_CLASS}>
+                      <label
+                        className={`${SETTINGS_TOGGLE_CLASS} tw:sm:col-span-2`}
+                      >
                         <input
                           type="checkbox"
                           checked={settingsDraft.onlineMode}
@@ -1167,7 +1168,7 @@ export const JavaSettingsTab: React.FC<JavaSettingsTabProps> = ({
               </div>
             </div>
 
-            <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4 tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-bg-card tw:p-5">
+            <div className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-bg-card tw:p-5 tw:sm:flex-row tw:sm:items-center tw:sm:justify-between">
               <div className="tw:flex tw:min-w-0 tw:flex-1 tw:items-start tw:gap-3">
                 <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:text-[var(--badge-red-text)]">
                   <Trash2 size={18} />
@@ -1190,6 +1191,7 @@ export const JavaSettingsTab: React.FC<JavaSettingsTabProps> = ({
               <Button
                 type="button"
                 variant="danger"
+                className="tw:w-full tw:shrink-0 tw:justify-center tw:sm:w-auto"
                 onClick={onOpenDeleteModal}
                 disabled={isDeletingServer || !isServerStopped}
               >

@@ -647,6 +647,8 @@ const ServerDetail: React.FC = () => {
                   </Button>
                   <button
                     type="button"
+                    aria-label="More server actions"
+                    title="More server actions"
                     className="tw:flex tw:h-[38px] tw:w-[38px] tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-border tw:bg-white/[0.03] tw:p-0 tw:text-text-muted tw:hover:bg-white/[0.06] tw:hover:text-text-main tw:disabled:cursor-not-allowed tw:disabled:opacity-55"
                     onClick={() => setIsPowerMenuOpen((prev) => !prev)}
                     disabled={powerControlState.moreDisabled}

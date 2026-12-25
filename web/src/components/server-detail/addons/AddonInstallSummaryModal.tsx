@@ -79,6 +79,7 @@ export const AddonInstallSummaryModal: React.FC<
                 </div>
               </div>
               <select
+                aria-label="Select version"
                 className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:max-[769px]:px-3 tw:max-[769px]:py-2.5 tw:max-[769px]:text-base"
                 value={selectedVersionByKey[key] || ''}
                 onChange={(e) => onSelectVersion(key, e.target.value)}
@@ -157,7 +158,7 @@ export const AddonInstallSummaryModal: React.FC<
           )}
         </section>
       )}
-      <div className="tw:mt-3 tw:grid tw:grid-cols-[1fr_auto] tw:gap-2.5">
+      <div className="tw:mt-4 tw:flex tw:flex-wrap tw:justify-end tw:gap-2.5 tw:max-[480px]:flex-col tw:max-[480px]:[&_button]:w-full">
         <Button variant="secondary" onClick={onClose}>
           Back
         </Button>

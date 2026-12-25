@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../services/api';
@@ -179,5 +180,59 @@ describe('AddonsPanel install filters', () => {
         }),
       );
     });
+  });
+
+  it('clears stale results and shows an inline error banner with Plugins link when CurseForge search fails', async () => {
+    vi.mocked(api.searchAddons).mockImplementation((_id, params) => {
+      if (params.source === 'curseforge') {
+        return Promise.reject({
+          isAxiosError: true,
+          response: {
+            status: 424,
+            data: { error: 'CurseForge API key is not configured' },
+          },
+        });
+      }
+      return Promise.resolve({
+        data: {
+          items: [
+            {
+              source: 'modrinth',
+              projectId: 'gvQqBUqZ',
+              projectName: 'Lithium',
+              authorName: 'jellysquid3',
+            },
+          ],
+          hasMore: false,
+          nextOffset: 1,
+        },
+      }) as never;
+    });
+
+    render(
+      <MemoryRouter>
+        <AddonsPanel
+          server={testServer}
+          canManage={true}
+          confirmAction={vi.fn().mockResolvedValue(true)}
+        />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText('Installed Mods');
+    fireEvent.click(screen.getByRole('button', { name: 'Install Mods' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Lithium')).toBeTruthy();
+
+    fireEvent.change(within(dialog).getByLabelText('Platform'), {
+      target: { value: 'curseforge' },
+    });
+
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain('CurseForge API key is not configured');
+    expect(within(dialog).queryByText('Lithium')).toBeNull();
+    const pluginsLink = within(alert).getByRole('link', { name: 'Plugins' });
+    expect(pluginsLink.getAttribute('href')).toBe('/plugins');
   });
 });

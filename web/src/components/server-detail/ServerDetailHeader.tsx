@@ -160,7 +160,7 @@ export function ServerDetailHeader({
               className="tw:inline-flex tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1"
             >
               <div
-                className="tw:inline-flex tw:h-7 tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/60 tw:px-2.5"
+                className="tw:inline-flex tw:h-8 tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/60 tw:px-2.5"
                 title={`${endpoint.label} (${endpoint.protocol.toUpperCase()}) • Bind: ${endpoint.bind}`}
               >
                 <ServerIcon
@@ -188,14 +188,14 @@ export function ServerDetailHeader({
                 variant="secondary"
                 title={`Copy ${endpoint.label} address`}
                 aria-label={`Copy ${endpoint.label} address`}
-                className="tw:!h-7 tw:!w-7 tw:!min-h-7 tw:!min-w-7 tw:shrink-0 tw:p-0"
+                className="tw:!h-8 tw:!w-8 tw:!min-h-[32px] tw:!min-w-[32px] tw:shrink-0 tw:p-0"
               />
             </div>
           ))}
           {activeTunnelAddress && (
             <div className="tw:inline-flex tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1">
               <div
-                className="tw:inline-flex tw:h-7 tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-lg tw:border tw:border-emerald-500/35 tw:bg-emerald-500/10 tw:px-2.5"
+                className="tw:inline-flex tw:h-8 tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-lg tw:border tw:border-emerald-500/35 tw:bg-emerald-500/10 tw:px-2.5"
                 title="Playit.gg public tunnel address"
               >
                 <Globe
@@ -218,14 +218,14 @@ export function ServerDetailHeader({
                 variant="secondary"
                 title="Copy Playit.gg tunnel address"
                 aria-label="Copy Playit.gg tunnel address"
-                className="tw:!h-7 tw:!w-7 tw:!min-h-7 tw:!min-w-7 tw:shrink-0 tw:p-0"
+                className="tw:!h-8 tw:!w-8 tw:!min-h-[32px] tw:!min-w-[32px] tw:shrink-0 tw:p-0"
               />
             </div>
           )}
           {hasPendingRunningTunnel && (
             <Link
               to="/tunnels"
-              className="tw:inline-flex tw:h-7 tw:items-center tw:gap-1.5 tw:rounded-lg tw:border tw:border-indigo-500/35 tw:bg-indigo-500/10 tw:px-2.5 tw:text-xs tw:font-medium tw:text-indigo-300 tw:no-underline hover:tw:bg-indigo-500/20"
+              className="tw:inline-flex tw:h-8 tw:items-center tw:gap-1.5 tw:rounded-lg tw:border tw:border-indigo-500/35 tw:bg-indigo-500/10 tw:px-2.5 tw:text-xs tw:font-medium tw:text-indigo-300 tw:no-underline hover:tw:bg-indigo-500/20"
             >
               <Globe size={12} aria-hidden="true" />
               <span>Playit.gg active</span>

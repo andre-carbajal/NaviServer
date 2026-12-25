@@ -135,7 +135,7 @@ export const JavaPerformanceTab: React.FC<JavaPerformanceTabProps> = ({
   }
 
   return (
-    <div className="tw:grid tw:grid-cols-4 tw:content-start tw:gap-3 tw:max-[1024px]:grid-cols-2 tw:max-[640px]:grid-cols-1">
+    <div className="tw:grid tw:grid-cols-2 tw:content-start tw:gap-3 tw:xl:grid-cols-4">
       <ServerMetricCard icon={<Cpu size={16} />} title="CPU Usage">
         {server.status === 'RUNNING' ? `${stats.cpu.toFixed(1)}%` : 'Offline'}
       </ServerMetricCard>
@@ -154,17 +154,17 @@ export const JavaPerformanceTab: React.FC<JavaPerformanceTabProps> = ({
       </ServerMetricCard>
 
       <div className="tw:col-span-full tw:flex tw:min-w-0 tw:flex-col tw:gap-3 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5">
-        <div className="tw:flex tw:items-center tw:justify-between tw:gap-2.5">
-          <h2 className="tw:m-0 tw:text-[1.2rem] tw:leading-[1.2]">
+        <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2.5">
+          <h2 className="tw:m-0 tw:whitespace-nowrap tw:text-[1.2rem] tw:leading-[1.2]">
             Performance Graph
           </h2>
           {!performanceEmptyState && (
-            <div className="tw:inline-flex tw:gap-1 tw:rounded-full tw:border tw:border-border tw:bg-white/3 tw:p-1">
+            <div className="tw:inline-flex tw:flex-wrap tw:gap-1 tw:rounded-full tw:border tw:border-border tw:bg-white/3 tw:p-1">
               {(Object.keys(RANGE_TO_MS) as ChartRange[]).map((range) => (
                 <button
                   key={range}
                   type="button"
-                  className={`tw:cursor-pointer tw:rounded-full tw:border-0 tw:bg-transparent tw:px-2.5 tw:py-1 tw:text-text-muted ${chartRange === range ? 'tw:bg-primary/20 tw:text-white' : ''}`}
+                  className={`tw:inline-flex tw:min-h-[32px] tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-full tw:border-0 tw:bg-transparent tw:px-2.5 tw:py-1 tw:text-xs tw:font-medium tw:text-text-muted ${chartRange === range ? 'tw:bg-primary/20 tw:text-white' : ''}`}
                   onClick={() => onChartRangeChange(range)}
                 >
                   {range}
@@ -210,7 +210,7 @@ export const JavaPerformanceTab: React.FC<JavaPerformanceTabProps> = ({
                         data={visibleHistory}
                         margin={{
                           top: 12,
-                          right: 20,
+                          right: 28,
                           left: 12,
                           bottom: 12,
                         }}
@@ -227,7 +227,7 @@ export const JavaPerformanceTab: React.FC<JavaPerformanceTabProps> = ({
                           stroke="var(--text-muted)"
                           tickFormatter={formatTimeTick}
                           minTickGap={24}
-                          padding={{ left: 8, right: 8 }}
+                          padding={{ left: 8, right: 16 }}
                         />
                         <YAxis
                           domain={[0, 100]}
@@ -288,7 +288,7 @@ export const JavaPerformanceTab: React.FC<JavaPerformanceTabProps> = ({
                         data={visibleHistory}
                         margin={{
                           top: 12,
-                          right: 20,
+                          right: 28,
                           left: 12,
                           bottom: 12,
                         }}
@@ -305,7 +305,7 @@ export const JavaPerformanceTab: React.FC<JavaPerformanceTabProps> = ({
                           stroke="var(--text-muted)"
                           tickFormatter={formatTimeTick}
                           minTickGap={24}
-                          padding={{ left: 8, right: 8 }}
+                          padding={{ left: 8, right: 16 }}
                         />
                         <YAxis
                           domain={[0, ramDomainMax]}

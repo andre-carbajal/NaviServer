@@ -386,10 +386,13 @@ describe('plugin server common controls', () => {
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Backups' })).toBeTruthy();
     expect(container.querySelector('header')?.className).toContain(
-      'max-[1024px]:!flex-col',
+      'tw:flex-col',
     );
     expect(container.querySelector('nav')?.className).toContain(
-      'max-[640px]:grid-cols-2',
+      'tw:grid-cols-2',
+    );
+    expect(container.querySelector('nav')?.className).toContain(
+      'tw:sm:grid-cols-4',
     );
   });
 

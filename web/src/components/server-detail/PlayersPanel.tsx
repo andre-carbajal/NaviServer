@@ -222,30 +222,33 @@ export const PlayersPanel = ({
           {canModerate && (
             <form
               onSubmit={(event) => void handleWhitelistSubmit(event)}
-              className="tw:flex tw:flex-wrap tw:items-center tw:gap-2"
+              className="tw:flex tw:flex-col tw:gap-2"
             >
-              <div className="tw:min-w-[180px] tw:flex-1">
-                <Input
-                  type="text"
-                  value={newWhitelistPlayer}
-                  onChange={(event) =>
-                    setNewWhitelistPlayer(event.target.value)
+              <div className="tw:flex tw:flex-col tw:gap-2 tw:sm:flex-row tw:sm:items-center">
+                <div className="tw:min-w-0 tw:flex-1">
+                  <Input
+                    type="text"
+                    value={newWhitelistPlayer}
+                    onChange={(event) =>
+                      setNewWhitelistPlayer(event.target.value)
+                    }
+                    placeholder="Player username (e.g. Notch)"
+                    disabled={isActionLoading || !isServerRunning}
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  className="tw:w-full tw:justify-center tw:sm:w-auto"
+                  disabled={
+                    isActionLoading ||
+                    !isServerRunning ||
+                    !newWhitelistPlayer.trim()
                   }
-                  placeholder="Player username (e.g. Notch)"
-                  disabled={isActionLoading || !isServerRunning}
-                />
+                >
+                  <Plus size={14} />
+                  Add Player
+                </Button>
               </div>
-              <Button
-                type="submit"
-                disabled={
-                  isActionLoading ||
-                  !isServerRunning ||
-                  !newWhitelistPlayer.trim()
-                }
-              >
-                <Plus size={14} />
-                Add Player
-              </Button>
               {!isServerRunning && (
                 <p className="tw:m-0 tw:w-full tw:text-xs tw:text-text-muted">
                   Start the server to add players to the whitelist (Minecraft
