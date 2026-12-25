@@ -1,3 +1,5 @@
+import { PlusCircle, Server as ServerIcon } from 'lucide-react';
+
 import React, { useEffect, useState } from 'react';
 
 import { api } from '../../services/api';
@@ -125,26 +127,79 @@ const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
           <span className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted">
             Restore To
           </span>
-          <div className="tw:mb-2.5 tw:flex tw:gap-2.5">
-            <label>
+          <div
+            role="radiogroup"
+            aria-label="Restore To"
+            className="tw:grid tw:grid-cols-2 tw:gap-2.5"
+          >
+            <label
+              className={`tw:flex tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-lg tw:border tw:px-3.5 tw:py-2.5 tw:text-sm tw:font-medium tw:transition-colors tw:focus-within:ring-2 tw:focus-within:ring-primary/40 ${
+                mode === 'existing'
+                  ? 'tw:border-primary tw:bg-primary/10 tw:text-text-main'
+                  : 'tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:text-text-muted tw:hover:border-border tw:hover:text-text-main'
+              }`}
+            >
               <input
                 type="radio"
                 name="mode"
                 value="existing"
                 checked={mode === 'existing'}
                 onChange={() => setMode('existing')}
-              />{' '}
-              Existing Server
+                className="tw:sr-only"
+              />
+              <span
+                aria-hidden="true"
+                className={`tw:flex tw:h-4 tw:w-4 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-full tw:border-2 tw:transition-colors ${
+                  mode === 'existing'
+                    ? 'tw:border-primary'
+                    : 'tw:border-[var(--border-input)]'
+                }`}
+              >
+                {mode === 'existing' && (
+                  <span className="tw:h-2 tw:w-2 tw:rounded-full tw:bg-primary" />
+                )}
+              </span>
+              <ServerIcon
+                size={15}
+                aria-hidden="true"
+                className="tw:shrink-0"
+              />
+              <span className="tw:truncate">Existing Server</span>
             </label>
-            <label>
+
+            <label
+              className={`tw:flex tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-lg tw:border tw:px-3.5 tw:py-2.5 tw:text-sm tw:font-medium tw:transition-colors tw:focus-within:ring-2 tw:focus-within:ring-primary/40 ${
+                mode === 'new'
+                  ? 'tw:border-primary tw:bg-primary/10 tw:text-text-main'
+                  : 'tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:text-text-muted tw:hover:border-border tw:hover:text-text-main'
+              }`}
+            >
               <input
                 type="radio"
                 name="mode"
                 value="new"
                 checked={mode === 'new'}
                 onChange={() => setMode('new')}
-              />{' '}
-              New Server
+                className="tw:sr-only"
+              />
+              <span
+                aria-hidden="true"
+                className={`tw:flex tw:h-4 tw:w-4 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-full tw:border-2 tw:transition-colors ${
+                  mode === 'new'
+                    ? 'tw:border-primary'
+                    : 'tw:border-[var(--border-input)]'
+                }`}
+              >
+                {mode === 'new' && (
+                  <span className="tw:h-2 tw:w-2 tw:rounded-full tw:bg-primary" />
+                )}
+              </span>
+              <PlusCircle
+                size={15}
+                aria-hidden="true"
+                className="tw:shrink-0"
+              />
+              <span className="tw:truncate">New Server</span>
             </label>
           </div>
         </div>

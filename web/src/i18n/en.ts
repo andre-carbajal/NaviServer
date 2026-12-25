@@ -236,7 +236,15 @@ export const en = {
 
   // Users
   'users.title': 'User Management',
+  'users.subtitle': 'Manage panel accounts, roles, and per-server permissions.',
   'users.createUser': 'Create User',
+  'users.searchPlaceholder': 'Search users...',
+  'users.filterAll': 'All',
+  'users.filterAdmins': 'Admins',
+  'users.filterUsers': 'Users',
+  'users.you': 'You',
+  'users.fullAccess': 'Full access',
+  'users.empty': 'No users found.',
   'users.username': 'Username',
   'users.role': 'Role',
   'users.permissions': 'Permissions',

@@ -242,7 +242,16 @@ export const es: Record<TranslationKey, string> = {
 
   // Users
   'users.title': 'Gestión de usuarios',
+  'users.subtitle':
+    'Administra cuentas del panel, roles y permisos por servidor.',
   'users.createUser': 'Crear usuario',
+  'users.searchPlaceholder': 'Buscar usuarios...',
+  'users.filterAll': 'Todos',
+  'users.filterAdmins': 'Admins',
+  'users.filterUsers': 'Usuarios',
+  'users.you': 'Tú',
+  'users.fullAccess': 'Acceso total',
+  'users.empty': 'No se encontraron usuarios.',
   'users.username': 'Usuario',
   'users.role': 'Rol',
   'users.permissions': 'Permisos',
