@@ -408,7 +408,7 @@ export const TunnelsPanel: React.FC = () => {
 
   return (
     <div className="tw:flex tw:flex-col tw:gap-5">
-      <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4">
+      <div className="tw:flex tw:flex-col tw:gap-3 tw:sm:flex-row tw:sm:items-center tw:sm:justify-between">
         <div className="tw:min-w-0 tw:flex-1">
           <h1 className="tw:m-0">{t('tunnels.title')}</h1>
           <p className="tw:mb-0 tw:mt-1 tw:text-sm tw:text-text-muted">
@@ -418,12 +418,13 @@ export const TunnelsPanel: React.FC = () => {
         <div className="tw:flex tw:shrink-0 tw:items-center tw:gap-2">
           <Button
             variant="secondary"
+            className="tw:min-h-[38px] tw:min-w-[38px]"
             onClick={() => void fetchAgents()}
             aria-label={t('tunnels.refreshAriaLabel')}
           >
             <RefreshCw size={15} />
           </Button>
-          <Button onClick={openLinkModal}>
+          <Button className="tw:min-h-[38px]" onClick={openLinkModal}>
             <Plus size={16} />
             {t('tunnels.linkAgent')}
           </Button>
@@ -486,7 +487,7 @@ export const TunnelsPanel: React.FC = () => {
                   <div className="tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2">
                     <Button
                       variant="primary"
-                      className="tw:px-3 tw:py-1.5 tw:text-xs"
+                      className="tw:min-h-[38px] tw:px-3 tw:py-1.5 tw:text-xs"
                       onClick={() => openAddTunnelModal(agent)}
                       aria-label={`Add tunnel to ${agent.name}`}
                     >
@@ -495,7 +496,7 @@ export const TunnelsPanel: React.FC = () => {
                     </Button>
                     <Button
                       variant="secondary"
-                      className="tw:px-3 tw:py-1.5 tw:text-xs"
+                      className="tw:min-h-[38px] tw:px-3 tw:py-1.5 tw:text-xs"
                       onClick={() => openLogsModal(agent)}
                       aria-label={`Logs for ${agent.name}`}
                     >
@@ -504,7 +505,7 @@ export const TunnelsPanel: React.FC = () => {
                     </Button>
                     <Button
                       variant="secondary"
-                      className="tw:px-2.5 tw:py-1.5 tw:text-xs"
+                      className="tw:min-h-[38px] tw:min-w-[38px] tw:px-2.5 tw:py-1.5 tw:text-xs"
                       aria-label={`Rename ${agent.name}`}
                       onClick={() => openRenameModal(agent)}
                     >
@@ -512,7 +513,7 @@ export const TunnelsPanel: React.FC = () => {
                     </Button>
                     <Button
                       variant="danger"
-                      className="tw:px-2.5 tw:py-1.5 tw:text-xs"
+                      className="tw:min-h-[38px] tw:min-w-[38px] tw:px-2.5 tw:py-1.5 tw:text-xs"
                       aria-label={`Delete ${agent.name}`}
                       onClick={() => setAgentToDelete(agent)}
                     >
@@ -566,7 +567,7 @@ export const TunnelsPanel: React.FC = () => {
                             {tunnel.server_id && (
                               <Button
                                 variant="danger"
-                                className="tw:px-2 tw:py-1 tw:text-xs"
+                                className="tw:min-h-[38px] tw:min-w-[38px] tw:px-2.5 tw:py-1.5 tw:text-xs"
                                 aria-label={`Remove tunnel ${tunnel.name || serverName}`}
                                 onClick={() => setTunnelToDelete(tunnel)}
                               >
@@ -775,7 +776,7 @@ export const TunnelsPanel: React.FC = () => {
           <div className="tw:flex tw:justify-end">
             <Button
               variant="secondary"
-              className="tw:px-3 tw:py-1.5 tw:text-xs"
+              className="tw:min-h-[38px] tw:px-3 tw:py-1.5 tw:text-xs"
               disabled={loadingLogs || !logsAgent}
               onClick={() => logsAgent && void fetchLogs(logsAgent)}
             >

@@ -61,8 +61,8 @@ export const NetworkSettingsCards: React.FC<NetworkSettingsCardsProps> = ({
         <h2>{t('settings.portPoolTitle')}</h2>
         <p>{t('settings.portPoolDescription')}</p>
 
-        <div>
-          <div className="tw:mb-[15px]">
+        <div className="tw:mb-[15px] tw:grid tw:grid-cols-1 tw:gap-4 tw:sm:grid-cols-2">
+          <div>
             <label
               htmlFor="settings-start-port"
               className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"
@@ -86,7 +86,7 @@ export const NetworkSettingsCards: React.FC<NetworkSettingsCardsProps> = ({
               onChange={onPortRangeChange}
             />
           </div>
-          <div className="tw:mb-[15px]">
+          <div>
             <label
               htmlFor="settings-end-port"
               className="tw:mb-2 tw:block tw:text-[0.9rem] tw:text-text-muted"

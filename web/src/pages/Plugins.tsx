@@ -342,8 +342,8 @@ function PluginCard({
           </div>
         </form>
 
-        <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-border/60 tw:pt-3.5">
-          <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-wrap tw:items-center tw:gap-2.5">
+        <div className="tw:flex tw:flex-col tw:border-t tw:border-border/60 tw:pt-3.5">
+          <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
             <input
               className={`${input} tw:max-w-sm tw:min-w-[200px] tw:flex-1`}
               aria-label={`Update version for ${record.manifest.name}`}
@@ -363,7 +363,7 @@ function PluginCard({
               {t('plugins.update')}
             </Button>
           </div>
-          <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+          <p className="tw:m-0 tw:mt-2 tw:w-full tw:text-xs tw:text-text-muted">
             {t('plugins.footerHint')}
           </p>
         </div>

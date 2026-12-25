@@ -535,6 +535,8 @@ const Backups: React.FC = () => {
             className="tw:max-[640px]:min-w-0 tw:max-[640px]:flex-1 tw:max-[640px]:justify-center tw:max-[640px]:px-2"
             onClick={handleUploadClick}
             variant="secondary"
+            aria-label={t('backups.uploadBackup')}
+            title={t('backups.uploadBackup')}
           >
             <Upload size={20} />{' '}
             <span className="tw:max-[640px]:hidden">
@@ -544,6 +546,8 @@ const Backups: React.FC = () => {
           <Button
             className="tw:max-[640px]:min-w-0 tw:max-[640px]:flex-1 tw:max-[640px]:justify-center tw:max-[640px]:px-2"
             onClick={() => setCreateModalOpen(true)}
+            aria-label={t('backups.createBackup')}
+            title={t('backups.createBackup')}
           >
             <Plus size={20} />{' '}
             <span className="tw:max-[640px]:hidden">
@@ -591,7 +595,7 @@ const Backups: React.FC = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('backups.searchPlaceholder')}
                 aria-label="Search backups"
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:py-1.5 tw:pr-3 tw:pl-8 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary"
+                className="tw:box-border tw:min-h-[40px] tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:py-2 tw:pr-3 tw:pl-8 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary"
               />
             </div>
           )}
@@ -711,7 +715,8 @@ const Backups: React.FC = () => {
                     {user?.role === 'admin' && (
                       <button
                         type="button"
-                        className="tw:flex tw:h-8 tw:w-8 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-transparent tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-150 tw:hover:border-border tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+                        className="tw:flex tw:min-h-[40px] tw:min-w-[40px] tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-transparent tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-150 tw:hover:border-border tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+                        aria-label={t('backups.editAssociation')}
                         title={t('backups.editAssociation')}
                         onClick={() => handleEditClick(backup)}
                       >
@@ -719,7 +724,8 @@ const Backups: React.FC = () => {
                       </button>
                     )}
                     <a
-                      className="tw:flex tw:h-8 tw:w-8 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-transparent tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-150 tw:hover:border-border tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+                      className="tw:flex tw:min-h-[40px] tw:min-w-[40px] tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-transparent tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-150 tw:hover:border-border tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+                      aria-label={t('backups.download')}
                       title={t('backups.download')}
                       href={api.getBackupDownloadUrl(backup.name)}
                       target="_blank"
@@ -729,7 +735,8 @@ const Backups: React.FC = () => {
                     </a>
                     <button
                       type="button"
-                      className="tw:flex tw:h-8 tw:w-8 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-transparent tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-150 tw:hover:border-border tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+                      className="tw:flex tw:min-h-[40px] tw:min-w-[40px] tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-transparent tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-150 tw:hover:border-border tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
+                      aria-label={t('backups.restore')}
                       title={t('backups.restore')}
                       onClick={() => handleRestoreClick(backup.name)}
                     >
@@ -737,7 +744,8 @@ const Backups: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      className="tw:flex tw:h-8 tw:w-8 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-transparent tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-150 tw:hover:border-red-500/30 tw:hover:bg-red-500/10 tw:hover:text-[var(--badge-red-text)]"
+                      className="tw:flex tw:min-h-[40px] tw:min-w-[40px] tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-transparent tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-all tw:duration-150 tw:hover:border-red-500/30 tw:hover:bg-red-500/10 tw:hover:text-[var(--badge-red-text)]"
+                      aria-label={t('common.delete')}
                       title={t('common.delete')}
                       onClick={() => handleDelete(backup.name)}
                     >

@@ -115,7 +115,7 @@ export const SftpSettingsCard: React.FC<SftpSettingsCardProps> = ({
             {t('settings.sftpHostFingerprint')}
           </div>
           <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-            <code className="tw:max-w-full tw:overflow-x-auto tw:rounded tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-1 tw:font-mono tw:text-xs tw:text-text-main">
+            <code className="tw:max-w-full tw:break-all tw:rounded tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-1 tw:font-mono tw:text-xs tw:text-text-main">
               {sftpSettings.host_fingerprint}
             </code>
             <CopyButton

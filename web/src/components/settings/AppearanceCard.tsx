@@ -26,7 +26,7 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
       <h2>{t('settings.appearanceTitle')}</h2>
       <p>{t('settings.appearanceDescription')}</p>
 
-      <div className="tw:grid tw:grid-cols-1 tw:gap-5 tw:md:grid-cols-2">
+      <div className="tw:flex tw:flex-wrap tw:items-start tw:justify-start tw:gap-x-10 tw:gap-y-5">
         <div>
           <div className="tw:mb-2 tw:flex tw:items-center tw:gap-1.5 tw:text-[0.9rem] tw:text-text-muted">
             <Languages size={16} />
