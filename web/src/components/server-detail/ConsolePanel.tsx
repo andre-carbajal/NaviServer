@@ -2,6 +2,7 @@ import type { FormEventHandler, KeyboardEventHandler } from 'react';
 
 import type { Server } from '../../types';
 import { Button } from '../ui/Button';
+import { INPUT_CLASS } from '../ui/FormField';
 import ConsoleView from './ConsoleView';
 
 interface ConsolePanelProps {
@@ -28,24 +29,7 @@ export const ConsolePanel = ({
   onSubmit,
 }: ConsolePanelProps) => (
   <div className="tw:flex tw:h-full tw:min-w-0 tw:flex-col tw:gap-2.5 tw:overflow-x-hidden tw:max-[1024px]:h-auto">
-    <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
-      <h2 className="tw:m-0">Console</h2>
-      <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3 tw:text-sm">
-        <span aria-label={`Server status: ${serverStatus}`}>
-          Server {serverStatus}
-        </span>
-        <span
-          className={connected ? 'tw:text-green-400' : 'tw:text-red-300'}
-          aria-label={`Console WebSocket ${connected ? 'connected' : 'disconnected'}`}
-        >
-          {connected ? '● WebSocket connected' : '○ WebSocket disconnected'}
-        </span>
-      </div>
-    </div>
-    <p className="tw:m-0 tw:text-xs tw:text-gray-400">
-      Console history is buffered in memory and is cleared when NaviServer
-      restarts.
-    </p>
+    <h2 className="tw:m-0">Console</h2>
     <ConsoleView
       emptyMessage={
         serverStatus === 'STOPPED'
@@ -71,7 +55,7 @@ export const ConsolePanel = ({
         value={command}
         onChange={(event) => onCommandChange(event.target.value)}
         onKeyDown={onKeyDown}
-        className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:disabled:cursor-not-allowed tw:disabled:opacity-60 tw:max-[1024px]:text-base tw:min-w-0"
+        className={`${INPUT_CLASS} tw:min-w-0 tw:py-2.5`}
         placeholder={
           canWrite
             ? 'Type a command...'

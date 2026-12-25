@@ -38,11 +38,16 @@ const renderPanel = (
   );
 
 describe('ConsolePanel', () => {
-  it('distinguishes a stopped server from an empty running console', () => {
+  it('distinguishes a stopped server from an empty running console without redundant chrome', () => {
     const { unmount } = renderPanel('STOPPED');
 
-    expect(screen.getByText('Server STOPPED')).toBeTruthy();
-    expect(screen.getByText('● WebSocket connected')).toBeTruthy();
+    expect(screen.queryByText('Server STOPPED')).toBeNull();
+    expect(screen.queryByText('● WebSocket connected')).toBeNull();
+    expect(
+      screen.queryByText(
+        /Console history is buffered in memory and is cleared when NaviServer restarts/i,
+      ),
+    ).toBeNull();
     expect(
       screen.getByText(
         'Server is stopped. No output is available in the console history.',
