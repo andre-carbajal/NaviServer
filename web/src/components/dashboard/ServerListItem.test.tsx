@@ -83,7 +83,7 @@ describe('dashboard plugin capabilities and metrics', () => {
     expect(screen.getByText('Ticks: Unavailable')).toBeTruthy();
   });
 
-  it('shows primary endpoint address and extra endpoint badge for multi-endpoint servers', async () => {
+  it('shows primary endpoint address without extra endpoint badge for multi-endpoint servers', async () => {
     render(
       <MemoryRouter>
         <ServerListItem
@@ -108,7 +108,7 @@ describe('dashboard plugin capabilities and metrics', () => {
     );
 
     expect(await screen.findByText('lan:7551')).toBeTruthy();
-    expect(screen.getByText('+1')).toBeTruthy();
+    expect(screen.queryByText('+1')).toBeNull();
   });
 
   it('shows No public endpoints for networkless servers instead of port 0', async () => {

@@ -212,14 +212,6 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
                       {address}
                     </button>
                   </div>
-                  {endpoints.length > 1 && (
-                    <span
-                      title={extraEndpointsTitle}
-                      className="tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-1.5 tw:py-0.5 tw:font-mono tw:text-[0.68rem] tw:text-text-muted"
-                    >
-                      +{endpoints.length - 1}
-                    </span>
-                  )}
 
                   <CopyButton
                     text={address}
