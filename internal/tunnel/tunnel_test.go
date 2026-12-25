@@ -474,6 +474,7 @@ func TestPlayitMultiAgentCRUDAndSharedLifecycle(t *testing.T) {
 	var mu sync.Mutex
 	deletedTunnelIDs := []string{}
 	createdProtocols := map[int]string{}
+	createdTunnelTypes := map[int]string{}
 	nextTunnelNum := 0
 
 	mockAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -511,8 +512,9 @@ func TestPlayitMultiAgentCRUDAndSharedLifecycle(t *testing.T) {
 			})
 		case "/tunnels/create":
 			var req struct {
-				PortType string `json:"port_type"`
-				Origin   struct {
+				PortType   string `json:"port_type"`
+				TunnelType string `json:"tunnel_type"`
+				Origin     struct {
 					Data struct {
 						LocalPort int `json:"local_port"`
 					} `json:"data"`
@@ -522,6 +524,7 @@ func TestPlayitMultiAgentCRUDAndSharedLifecycle(t *testing.T) {
 			mu.Lock()
 			nextTunnelNum++
 			createdProtocols[req.Origin.Data.LocalPort] = req.PortType
+			createdTunnelTypes[req.Origin.Data.LocalPort] = req.TunnelType
 			tid := fmt.Sprintf("ptun-%d", req.Origin.Data.LocalPort)
 			mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -611,6 +614,16 @@ func TestPlayitMultiAgentCRUDAndSharedLifecycle(t *testing.T) {
 	}
 	if bedrockView.Protocol != "both" || bedrockView.PlayitTunnelID != "ptun-19132" || !strings.HasPrefix(bedrockView.PublicAddress, "bedrock-19132.gl.at.ply.gg:19132") {
 		t.Fatalf("unexpected bedrock tunnel view: %+v", bedrockView)
+	}
+	mu.Lock()
+	gotBedrockType := createdTunnelTypes[19132]
+	gotJavaType := createdTunnelTypes[25565]
+	mu.Unlock()
+	if gotJavaType != "minecraft-java" {
+		t.Fatalf("expected java tunnel_type minecraft-java, got %q", gotJavaType)
+	}
+	if gotBedrockType != "nethernet-with-signaling" {
+		t.Fatalf("expected bedrock tunnel_type nethernet-with-signaling, got %q", gotBedrockType)
 	}
 
 	// Start bedrock server -> still only 1 shared playitd process!

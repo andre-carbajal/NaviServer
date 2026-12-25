@@ -323,7 +323,7 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 	if proto == "udp" {
 		tunnelType = "minecraft-bedrock"
 	} else if proto == "both" {
-		tunnelType = ""
+		tunnelType = "nethernet-with-signaling"
 		portCount = 1
 	}
 
