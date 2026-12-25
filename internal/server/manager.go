@@ -105,6 +105,9 @@ func sanitizeFolderName(name string) string {
 
 func folderNameForRename(name string) (string, error) {
 	name = strings.TrimSpace(name)
+	if len([]rune(name)) < 3 {
+		return "", fmt.Errorf("server name must be at least 3 characters")
+	}
 	folderName := strings.ReplaceAll(name, " ", "_")
 	if name == "" || !validFolderName.MatchString(folderName) || strings.Contains(folderName, "..") || folderName == "." {
 		return "", fmt.Errorf("invalid server name: use letters, numbers, spaces, '.', '_' or '-'")
@@ -264,6 +267,9 @@ func (m *Manager) StartCreateServerJob(name, loaderType string, options loader.L
 }
 
 func (m *Manager) CreateServer(name string, loaderType string, options loader.LoaderOptions, version string, ram int, progressChan chan<- domain.ProgressEvent) (*domain.Server, error) {
+	if len([]rune(strings.TrimSpace(name))) < 3 {
+		return nil, fmt.Errorf("server name must be at least 3 characters")
+	}
 	if strings.ContainsAny(name, "\\/:*?\"<>|") || strings.Contains(name, "..") {
 		return nil, fmt.Errorf("invalid server name: contains forbidden characters")
 	}

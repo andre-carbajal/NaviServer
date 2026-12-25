@@ -11,6 +11,7 @@ import (
 	gamerecipes "naviserver/internal/recipes"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -30,6 +31,9 @@ type ProvisionRequest struct {
 }
 
 func (m *Manager) Provision(ctx context.Context, request ProvisionRequest) (record *domain.Server, resultErr error) {
+	if len([]rune(strings.TrimSpace(request.Name))) < 3 {
+		return nil, fmt.Errorf("server name must be at least 3 characters")
+	}
 	if m.Plugins == nil {
 		return nil, fmt.Errorf("plugin platform unavailable")
 	}

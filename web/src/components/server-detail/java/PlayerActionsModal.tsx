@@ -1,4 +1,4 @@
-import { Ban, Globe, Shield, Trash2, UserX } from 'lucide-react';
+import { Ban, Globe, Shield, ShieldCheck, Trash2, UserX } from 'lucide-react';
 
 import React from 'react';
 
@@ -8,6 +8,7 @@ import { Modal } from '../../ui/Modal';
 export interface SelectedPlayerAction extends PlayerInfo {
   isOnline: boolean;
   isOperator: boolean;
+  isWhitelisted: boolean;
 }
 
 interface PlayerActionsModalProps {
@@ -78,6 +79,23 @@ export const PlayerActionsModal: React.FC<PlayerActionsModalProps> = ({
           >
             <Shield size={16} className="tw:text-primary" />
             {selectedPlayer?.isOperator ? 'Remove Operator' : 'Make Operator'}
+          </button>
+          <button
+            type="button"
+            className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-3.5 tw:py-2.5 tw:text-sm tw:font-medium tw:text-text-main tw:transition-colors tw:hover:border-emerald-500/40 tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
+            disabled={isLoading || !selectedPlayer}
+            onClick={async () => {
+              if (!selectedPlayer) return;
+              await onRunConsoleAction(
+                `whitelist ${selectedPlayer.isWhitelisted ? 'remove' : 'add'} ${selectedPlayer.name}`,
+              );
+              onClose();
+            }}
+          >
+            <ShieldCheck size={16} className="tw:text-emerald-400" />
+            {selectedPlayer?.isWhitelisted
+              ? 'Remove from Whitelist'
+              : 'Add to Whitelist'}
           </button>
           <button
             type="button"

@@ -68,6 +68,12 @@ func ReadAdapterSettings(srv *domain.Server, root string) (*ServerSettings, erro
 	if val, ok := props.Get("hardcore"); ok {
 		settings.Hardcore = parseBoolOrDefault(val, settings.Hardcore)
 	}
+	if val, ok := props.Get("white-list"); ok {
+		settings.WhiteList = parseBoolOrDefault(val, settings.WhiteList)
+	}
+	if val, ok := props.Get("enforce-whitelist"); ok {
+		settings.EnforceWhitelist = parseBoolOrDefault(val, settings.EnforceWhitelist)
+	}
 	if val, ok := props.Get("max-players"); ok {
 		settings.MaxPlayers = parseIntOrDefault(val, settings.MaxPlayers)
 	}
@@ -107,6 +113,8 @@ func ApplyAdapterSettings(root string, next ServerSettings) error {
 		"allow-flight":         formatBool(next.AllowFlight),
 		"enable-command-block": formatBool(next.EnableCommandBlock),
 		"hardcore":             formatBool(next.Hardcore),
+		"white-list":           formatBool(next.WhiteList),
+		"enforce-whitelist":    formatBool(next.EnforceWhitelist),
 		"max-players":          strconv.Itoa(next.MaxPlayers),
 		"view-distance":        strconv.Itoa(next.ViewDistance),
 		"simulation-distance":  strconv.Itoa(next.SimulationDistance),

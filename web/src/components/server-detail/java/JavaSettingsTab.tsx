@@ -38,7 +38,6 @@ import {
 import { Button } from '../../ui/Button';
 import { Input, Select } from '../../ui/FormField';
 import { Modal } from '../../ui/Modal';
-import { ServerPlayitCard } from '../ServerPlayitCard';
 
 const SETTINGS_TOGGLE_CLASS =
   'tw:flex tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/40 tw:px-3 tw:py-2.5 tw:text-sm tw:text-text-main tw:transition-colors tw:hover:border-primary/40';
@@ -639,6 +638,7 @@ export const JavaSettingsTab: React.FC<JavaSettingsTabProps> = ({
                           updateSettingsField('name', e.target.value)
                         }
                         disabled={!canApplySettings}
+                        minLength={3}
                         maxLength={64}
                       />
                     </label>
@@ -793,6 +793,37 @@ export const JavaSettingsTab: React.FC<JavaSettingsTabProps> = ({
                           disabled={!canApplySettings}
                         />
                         <span>Hardcore Mode</span>
+                      </label>
+
+                      <label className={SETTINGS_TOGGLE_CLASS}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(settingsDraft.whiteList)}
+                          onChange={(e) =>
+                            updateSettingsField('whiteList', e.target.checked)
+                          }
+                          disabled={!canApplySettings}
+                        />
+                        <span title="Only allow players listed in whitelist.json to join.">
+                          Whitelist
+                        </span>
+                      </label>
+
+                      <label className={SETTINGS_TOGGLE_CLASS}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(settingsDraft.enforceWhitelist)}
+                          onChange={(e) =>
+                            updateSettingsField(
+                              'enforceWhitelist',
+                              e.target.checked,
+                            )
+                          }
+                          disabled={!canApplySettings}
+                        />
+                        <span title="Kick online players who are not on the whitelist when it is reloaded.">
+                          Enforce Whitelist
+                        </span>
                       </label>
                     </div>
                   </div>
@@ -1135,12 +1166,6 @@ export const JavaSettingsTab: React.FC<JavaSettingsTabProps> = ({
                 </div>
               </div>
             </div>
-
-            <ServerPlayitCard
-              server={server}
-              canManage={canEditSettings}
-              onTunnelChange={() => void onRefreshServer()}
-            />
 
             <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4 tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-bg-card tw:p-5">
               <div className="tw:flex tw:min-w-0 tw:flex-1 tw:items-start tw:gap-3">

@@ -58,6 +58,8 @@ import {
   type BannedListItem,
   type BannedPlayerEntry,
   type OperatorEntry,
+  type PlayerListItem,
+  type WhitelistEntry,
   usePlayerLists,
 } from '../hooks/usePlayerLists';
 import { useServerLifecycle } from '../hooks/useServerLifecycle';
@@ -68,7 +70,10 @@ import { api } from '../services/api';
 import type { Server } from '../types';
 import { getApiErrorMessage } from '../utils/apiError';
 import { hasServerPermission } from '../utils/permissions';
-import { getPowerControlState } from '../utils/serverDetail';
+import {
+  getPowerControlState,
+  upsertPropertyLine,
+} from '../utils/serverDetail';
 
 const FileExplorer = React.lazy(
   () => import('../components/server-detail/FileExplorer'),
@@ -118,6 +123,8 @@ const ServerDetail: React.FC = () => {
   const [playerFilter, setPlayerFilter] = useState<PlayerFilter>('all');
   const [playersSearch, setPlayersSearch] = useState('');
   const [operators, setOperators] = useState<OperatorEntry[]>([]);
+  const [whitelist, setWhitelist] = useState<WhitelistEntry[]>([]);
+  const [whitelistEnabled, setWhitelistEnabled] = useState(false);
   const [bannedPlayers, setBannedPlayers] = useState<BannedPlayerEntry[]>([]);
   const [bannedIps, setBannedIps] = useState<BannedIPEntry[]>([]);
   const [selectedPlayer, setSelectedPlayer] =
@@ -245,15 +252,27 @@ const ServerDetail: React.FC = () => {
   );
 
   const refreshPlayerLists = useCallback(async () => {
-    const [nextOps, nextBannedPlayers, nextBannedIps] = await Promise.all([
-      readJsonList<OperatorEntry>('/ops.json'),
-      readJsonList<BannedPlayerEntry>('/banned-players.json'),
-      readJsonList<BannedIPEntry>('/banned-ips.json'),
-    ]);
+    const [nextOps, nextWhitelist, nextBannedPlayers, nextBannedIps, propsRes] =
+      await Promise.all([
+        readJsonList<OperatorEntry>('/ops.json'),
+        readJsonList<WhitelistEntry>('/whitelist.json'),
+        readJsonList<BannedPlayerEntry>('/banned-players.json'),
+        readJsonList<BannedIPEntry>('/banned-ips.json'),
+        id
+          ? api.getFileContent(id, '/server.properties').catch(() => null)
+          : Promise.resolve(null),
+      ]);
     setOperators(nextOps);
+    setWhitelist(nextWhitelist);
     setBannedPlayers(nextBannedPlayers);
     setBannedIps(nextBannedIps);
-  }, [readJsonList]);
+    if (propsRes?.data) {
+      const match = /^white-list\s*=\s*(.+)$/im.exec(String(propsRes.data));
+      if (match) {
+        setWhitelistEnabled(match[1].trim().toLowerCase() === 'true');
+      }
+    }
+  }, [id, readJsonList]);
 
   useEffect(() => {
     if (!id || activeTab !== 'players') return;
@@ -390,11 +409,15 @@ const ServerDetail: React.FC = () => {
   const {
     onlineItems,
     operatorItems,
+    whitelistItems,
     bannedItems,
     operatorNameSet,
     operatorUuidSet,
+    whitelistNameSet,
+    whitelistUuidSet,
     filteredOnlineItems,
     filteredOperatorItems,
+    filteredWhitelistItems,
     filteredBannedItems,
   } = usePlayerLists(
     players,
@@ -402,6 +425,7 @@ const ServerDetail: React.FC = () => {
     bannedPlayers,
     bannedIps,
     playersSearch,
+    whitelist,
   );
 
   const queuePlayerDataRefresh = () => {
@@ -477,6 +501,77 @@ const ServerDetail: React.FC = () => {
       await runConsoleAction(`pardon ${item.label}`);
     } else {
       await runConsoleAction(`pardon-ip ${item.label}`);
+    }
+  };
+
+  const handleToggleWhitelist = async (enabled: boolean) => {
+    if (!canModeratePlayers || !id) return;
+    if (server?.status === 'RUNNING') {
+      await runConsoleAction(enabled ? 'whitelist on' : 'whitelist off');
+      setWhitelistEnabled(enabled);
+      return;
+    }
+    try {
+      setIsPlayerActionLoading(true);
+      const fileRes = await api.getFileContent(id, '/server.properties');
+      const rawContent = String(fileRes.data ?? '');
+      const patched = upsertPropertyLine(
+        rawContent,
+        'white-list',
+        enabled ? 'true' : 'false',
+      );
+      await api.saveFileContent(id, '/server.properties', patched);
+      setWhitelistEnabled(enabled);
+      queuePlayerDataRefresh();
+    } catch (err) {
+      await showAlert({
+        title: 'Whitelist Update Failed',
+        message: getApiErrorMessage(err, 'Failed to update whitelist setting.'),
+        variant: 'danger',
+      });
+    } finally {
+      setIsPlayerActionLoading(false);
+    }
+  };
+
+  const handleAddWhitelist = async (playerName: string) => {
+    if (!canModeratePlayers) return;
+    const clean = playerName.trim();
+    if (!clean) return;
+    await runConsoleAction(`whitelist add ${clean}`);
+  };
+
+  const handleRemoveWhitelist = async (player: PlayerListItem) => {
+    if (!canModeratePlayers || !id) return;
+    if (server?.status === 'RUNNING') {
+      await runConsoleAction(`whitelist remove ${player.name}`);
+      return;
+    }
+    try {
+      setIsPlayerActionLoading(true);
+      const nextList = whitelist.filter((entry) => {
+        if (player.uuid && entry.uuid) {
+          return entry.uuid.toLowerCase() !== player.uuid.toLowerCase();
+        }
+        return (entry.name || '').toLowerCase() !== player.name.toLowerCase();
+      });
+      await api.saveFileContent(
+        id,
+        '/whitelist.json',
+        JSON.stringify(nextList, null, 2),
+      );
+      setWhitelist(nextList);
+    } catch (err) {
+      await showAlert({
+        title: 'Whitelist Update Failed',
+        message: getApiErrorMessage(
+          err,
+          'Failed to remove player from whitelist.',
+        ),
+        variant: 'danger',
+      });
+    } finally {
+      setIsPlayerActionLoading(false);
     }
   };
 
@@ -689,16 +784,23 @@ const ServerDetail: React.FC = () => {
             canModerate={canModeratePlayers}
             filter={playerFilter}
             isActionLoading={isPlayerActionLoading}
+            isServerRunning={server.status === 'RUNNING'}
             maxPlayers={stats.maxPlayers}
             online={filteredOnlineItems}
             onlineCount={onlineItems.length}
             onlinePlayers={stats.onlinePlayers}
             operators={filteredOperatorItems}
             operatorCount={operatorItems.length}
+            whitelist={filteredWhitelistItems}
+            whitelistCount={whitelistItems.length}
+            whitelistEnabled={whitelistEnabled}
             search={playersSearch}
+            onAddWhitelist={handleAddWhitelist}
             onFilterChange={setPlayerFilter}
             onPardon={handlePardon}
+            onRemoveWhitelist={handleRemoveWhitelist}
             onSearchChange={setPlayersSearch}
+            onToggleWhitelist={handleToggleWhitelist}
             onSelectPlayer={(player, isOperator) => {
               if (!canModeratePlayers) return;
               const normalizedName = player.name.toLowerCase();
@@ -712,6 +814,11 @@ const ServerDetail: React.FC = () => {
                   operatorNameSet.has(normalizedName) ||
                   Boolean(
                     normalizedUuid && operatorUuidSet.has(normalizedUuid),
+                  ),
+                isWhitelisted:
+                  whitelistNameSet.has(normalizedName) ||
+                  Boolean(
+                    normalizedUuid && whitelistUuidSet.has(normalizedUuid),
                   ),
               });
               setIsPlayerActionsOpen(true);

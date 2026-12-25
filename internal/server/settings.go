@@ -47,6 +47,8 @@ type ServerSettings struct {
 	AllowFlight         bool   `json:"allowFlight"`
 	EnableCommandBlock  bool   `json:"enableCommandBlock"`
 	Hardcore            bool   `json:"hardcore"`
+	WhiteList           bool   `json:"whiteList"`
+	EnforceWhitelist    bool   `json:"enforceWhitelist"`
 	MaxPlayers          int    `json:"maxPlayers"`
 	ViewDistance        int    `json:"viewDistance"`
 	SimulationDistance  int    `json:"simulationDistance"`
@@ -151,6 +153,12 @@ func (m *Manager) GetServerSettings(id string) (*ServerSettings, error) {
 	}
 	if val, ok := props.Get("hardcore"); ok {
 		settings.Hardcore = parseBoolOrDefault(val, settings.Hardcore)
+	}
+	if val, ok := props.Get("white-list"); ok {
+		settings.WhiteList = parseBoolOrDefault(val, settings.WhiteList)
+	}
+	if val, ok := props.Get("enforce-whitelist"); ok {
+		settings.EnforceWhitelist = parseBoolOrDefault(val, settings.EnforceWhitelist)
 	}
 	if val, ok := props.Get("max-players"); ok {
 		settings.MaxPlayers = parseIntOrDefault(val, settings.MaxPlayers)
@@ -287,6 +295,8 @@ func (m *Manager) UpdateServerSettings(id string, next ServerSettings) error {
 		"allow-flight":         formatBool(next.AllowFlight),
 		"enable-command-block": formatBool(next.EnableCommandBlock),
 		"hardcore":             formatBool(next.Hardcore),
+		"white-list":           formatBool(next.WhiteList),
+		"enforce-whitelist":    formatBool(next.EnforceWhitelist),
 		"max-players":          strconv.Itoa(next.MaxPlayers),
 		"view-distance":        strconv.Itoa(next.ViewDistance),
 		"simulation-distance":  strconv.Itoa(next.SimulationDistance),
@@ -474,6 +484,9 @@ func validateSettings(next ServerSettings) error {
 	name := strings.TrimSpace(next.Name)
 	if name == "" {
 		return fmt.Errorf("name is required")
+	}
+	if len([]rune(name)) < 3 {
+		return fmt.Errorf("server name must be at least 3 characters")
 	}
 	if next.RAM < 512 || next.RAM > 262144 {
 		return fmt.Errorf("ram must be between 512 and 262144 MB")

@@ -88,6 +88,8 @@ export const normalizeServerSettings = (
       ? settings.requiredJavaVersion
       : 0,
   onlineMode: settings.onlineMode ?? true,
+  whiteList: settings.whiteList ?? false,
+  enforceWhitelist: settings.enforceWhitelist ?? false,
   spawnProtection:
     Number.isFinite(settings.spawnProtection) && settings.spawnProtection >= 0
       ? settings.spawnProtection

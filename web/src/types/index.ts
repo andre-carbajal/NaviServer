@@ -513,6 +513,8 @@ export interface ServerSettings {
   allowFlight: boolean;
   enableCommandBlock: boolean;
   hardcore: boolean;
+  whiteList?: boolean;
+  enforceWhitelist?: boolean;
   maxPlayers: number;
   viewDistance: number;
   simulationDistance: number;

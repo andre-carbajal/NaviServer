@@ -9,6 +9,11 @@ export interface OperatorEntry {
   bypassesPlayerLimit?: boolean;
 }
 
+export interface WhitelistEntry {
+  uuid?: string;
+  name?: string;
+}
+
 export interface BannedPlayerEntry {
   uuid?: string;
   name?: string;
@@ -31,7 +36,7 @@ export interface PlayerListItem {
   name: string;
   uuid?: string;
   isOnline: boolean;
-  source: 'online' | 'operator';
+  source: 'online' | 'operator' | 'whitelist';
 }
 
 export interface BannedListItem {
@@ -48,6 +53,7 @@ export const buildPlayerLists = (
   bannedPlayers: BannedPlayerEntry[],
   bannedIps: BannedIPEntry[],
   search: string,
+  whitelist: WhitelistEntry[] = [],
 ) => {
   const query = search.trim().toLowerCase();
   const names = new Set(players.map((player) => player.name.toLowerCase()));
@@ -77,6 +83,16 @@ export const buildPlayerLists = (
     ),
     source: 'operator',
   }));
+  const whitelistItems: PlayerListItem[] = whitelist.map((entry, index) => ({
+    key: `wl-${entry.uuid || entry.name || index}`,
+    name: entry.name || entry.uuid || `Player ${index + 1}`,
+    uuid: entry.uuid,
+    isOnline: Boolean(
+      (entry.name && names.has(entry.name.toLowerCase())) ||
+      (entry.uuid && ids.has(entry.uuid.toLowerCase())),
+    ),
+    source: 'whitelist',
+  }));
   const bannedItems: BannedListItem[] = [
     ...bannedPlayers.map((entry, index) => ({
       key: `bp-${entry.uuid || entry.name || index}`,
@@ -95,6 +111,7 @@ export const buildPlayerLists = (
   return {
     onlineItems,
     operatorItems,
+    whitelistItems,
     bannedItems,
     operatorNameSet: new Set(
       operators.flatMap((entry) =>
@@ -106,10 +123,29 @@ export const buildPlayerLists = (
         entry.uuid ? [entry.uuid.toLowerCase()] : [],
       ),
     ),
+    whitelistNameSet: new Set(
+      whitelist.flatMap((entry) =>
+        entry.name ? [entry.name.toLowerCase()] : [],
+      ),
+    ),
+    whitelistUuidSet: new Set(
+      whitelist.flatMap((entry) =>
+        entry.uuid ? [entry.uuid.toLowerCase()] : [],
+      ),
+    ),
     filteredOnlineItems: onlineItems.filter((entry) =>
       matches(entry.name, entry.uuid),
     ),
     filteredOperatorItems: operatorItems
+      .toSorted((a, b) =>
+        a.isOnline === b.isOnline
+          ? a.name.localeCompare(b.name)
+          : a.isOnline
+            ? -1
+            : 1,
+      )
+      .filter((entry) => matches(entry.name, entry.uuid)),
+    filteredWhitelistItems: whitelistItems
       .toSorted((a, b) =>
         a.isOnline === b.isOnline
           ? a.name.localeCompare(b.name)
@@ -130,9 +166,17 @@ export const usePlayerLists = (
   bannedPlayers: BannedPlayerEntry[],
   bannedIps: BannedIPEntry[],
   search: string,
+  whitelist: WhitelistEntry[] = [],
 ) =>
   useMemo(
     () =>
-      buildPlayerLists(players, operators, bannedPlayers, bannedIps, search),
-    [bannedIps, bannedPlayers, operators, players, search],
+      buildPlayerLists(
+        players,
+        operators,
+        bannedPlayers,
+        bannedIps,
+        search,
+        whitelist,
+      ),
+    [bannedIps, bannedPlayers, operators, players, search, whitelist],
   );

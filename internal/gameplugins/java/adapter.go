@@ -283,6 +283,9 @@ func Handle(ctx context.Context, method string, raw json.RawMessage) (any, error
 		if err != nil {
 			return nil, err
 		}
+		if err := applyProperties(c); err != nil {
+			return nil, err
+		}
 		return sdk.ExecutionPlan{Executable: cmd.Path, Args: cmd.Args[1:], Directory: c.Directory, Endpoints: []sdk.Endpoint{{Name: "game", Protocol: "tcp", Port: c.Port}}, Stop: sdk.StopPlan{Command: "stop", TimeoutSeconds: 30}, ReadyPattern: `Done \(`}, nil
 	case "provision.install", "provision.update":
 		if err := validate(c); err != nil {
@@ -365,6 +368,9 @@ func Handle(ctx context.Context, method string, raw json.RawMessage) (any, error
 				return nil, err
 			}
 			if err = os.Rename(stage, c.Directory); err != nil {
+				return nil, err
+			}
+			if err = applyProperties(c); err != nil {
 				return nil, err
 			}
 		}
@@ -520,19 +526,34 @@ func applyProperties(c sdk.ServerContext) error {
 		return err
 	}
 	lines := strings.Split(string(b), "\n")
-	seen := false
+	seenPort := false
+	seenWhitelist := false
+	seenEnforceWhitelist := false
 	for i, line := range lines {
 		if strings.HasPrefix(strings.TrimSpace(line), "#") {
 			continue
 		}
 		kv := strings.SplitN(line, "=", 2)
-		if len(kv) == 2 && strings.TrimSpace(kv[0]) == "server-port" {
-			lines[i] = fmt.Sprintf("server-port=%d", c.Port)
-			seen = true
+		if len(kv) == 2 {
+			switch strings.TrimSpace(kv[0]) {
+			case "server-port":
+				lines[i] = fmt.Sprintf("server-port=%d", c.Port)
+				seenPort = true
+			case "white-list":
+				seenWhitelist = true
+			case "enforce-whitelist":
+				seenEnforceWhitelist = true
+			}
 		}
 	}
-	if !seen {
+	if !seenPort {
 		lines = append(lines, fmt.Sprintf("server-port=%d", c.Port))
+	}
+	if !seenWhitelist {
+		lines = append(lines, "white-list=false")
+	}
+	if !seenEnforceWhitelist {
+		lines = append(lines, "enforce-whitelist=false")
 	}
 	tmp, err := os.CreateTemp(c.Directory, ".properties-")
 	if err != nil {
