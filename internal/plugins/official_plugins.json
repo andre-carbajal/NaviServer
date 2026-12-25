@@ -21,8 +21,7 @@
     "name": "Minecraft Bedrock",
     "description": "Official Minecraft Bedrock Dedicated Server plugin for Linux and Windows.",
     "repository": "https://github.com/andre-carbajal/plugin-minecraft-bedrock",
-    "seed": true,
-    "seedVersion": "1.0.0",
+    "seed": false,
     "required": false,
     "platforms": [
       { "os": "linux", "arch": "amd64" },

@@ -108,4 +108,27 @@ func TestHandshakeManifestComparisonNormalizesJSONDefaultsAndRejectsChanges(t *t
 	if sameManifestDeclarations(original, decoded) {
 		t.Fatal("changed resource declarations accepted")
 	}
+
+	// Per-platform release archives narrow manifest.json to a single target
+	// platform while the binary's handshake reports all supported platforms.
+	multiPlatform := original
+	multiPlatform.Platforms = []sdk.Platform{
+		{OS: "linux", Arch: "amd64", Distribution: "ubuntu", MinVersion: "22.04"},
+		{OS: "windows", Arch: "amd64"},
+	}
+	packaged := original
+	packaged.Platforms = []sdk.Platform{
+		{OS: "linux", Arch: "amd64", Distribution: "ubuntu", MinVersion: "22.04"},
+	}
+	if !sameManifestDeclarations(multiPlatform, packaged) {
+		t.Fatal("multi-platform binary handshake matching single-platform package rejected")
+	}
+	altered := multiPlatform
+	altered.Platforms = []sdk.Platform{
+		{OS: "linux", Arch: "amd64", Distribution: "ubuntu", MinVersion: "20.04"},
+		{OS: "windows", Arch: "amd64"},
+	}
+	if sameManifestDeclarations(altered, packaged) {
+		t.Fatal("altered target platform minVersion accepted")
+	}
 }

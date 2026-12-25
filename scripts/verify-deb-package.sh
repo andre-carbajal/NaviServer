@@ -14,9 +14,6 @@ trap 'rm -rf "$root"' EXIT
 dpkg-deb -x "$package" "$root"
 
 plugins=(minecraft-java)
-if [[ "$arch" == "amd64" ]]; then
-    plugins+=(minecraft-bedrock)
-fi
 
 required_paths=(
     opt/naviserver/naviserver-server

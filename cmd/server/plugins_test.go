@@ -182,21 +182,30 @@ func TestPluginStartupDefaultPackageHandshakeAndRemovalPersistence(t *testing.T)
 		closeStartupPlatform(platform)
 	}()
 	records := platform.List()
-	if len(records) != 2 || records[0].Manifest.ID != testBedrockPluginID || records[1].Manifest.ID != testJavaPluginID || platform.Snapshot == nil || manager.Plugins != platform || supervisor.Plugins != platform {
-		t.Fatal("default package/core wiring missing")
+	if len(records) != 1 || records[0].Manifest.ID != testJavaPluginID || platform.Snapshot == nil || manager.Plugins != platform || supervisor.Plugins != platform {
+		t.Fatalf("expected only seeded Java plugin to be installed by default, got %+v", records)
 	}
-	for _, id := range []string{testJavaPluginID, testBedrockPluginID} {
-		host, hostErr := platform.Get(id)
-		if hostErr != nil {
-			t.Fatal(hostErr)
-		}
-		if !sdk.SupportsPlatform(host.Manifest, runtime.GOOS, runtime.GOARCH) {
-			continue
-		}
+	host, hostErr := platform.Get(testJavaPluginID)
+	if hostErr != nil {
+		t.Fatal(hostErr)
+	}
+	if sdk.SupportsPlatform(host.Manifest, runtime.GOOS, runtime.GOARCH) {
 		var manifest any
 		if hostErr = host.Call(context.Background(), "handshake", nil, &manifest); hostErr != nil {
-			t.Fatalf("default %s adapter handshake failed: %v", id, hostErr)
+			t.Fatalf("default %s adapter handshake failed: %v", testJavaPluginID, hostErr)
 		}
+	}
+	foundBedrockInCatalog := false
+	for _, entry := range platform.OfficialCatalog() {
+		if entry.ID == testBedrockPluginID {
+			foundBedrockInCatalog = true
+			if entry.Installed {
+				t.Fatalf("expected %s to remain uninstalled by default in official catalog", testBedrockPluginID)
+			}
+		}
+	}
+	if !foundBedrockInCatalog {
+		t.Fatalf("expected %s to appear in official catalog", testBedrockPluginID)
 	}
 	assertJavaAdapterLaunchUsesCoreSupervisor(t, root, supervisor, store)
 	for _, status := range []string{"STOPPED", "RUNNING"} {
@@ -224,14 +233,14 @@ func TestPluginStartupDefaultPackageHandshakeAndRemovalPersistence(t *testing.T)
 	}
 	defer closeStartupPlatform(restarted)
 	records = restarted.List()
-	if len(records) != 2 || records[0].Manifest.ID != testBedrockPluginID || records[1].Manifest.ID != testJavaPluginID {
-		t.Fatalf("ordinary startup lost a default plugin: %+v", records)
+	if len(records) != 1 || records[0].Manifest.ID != testJavaPluginID {
+		t.Fatalf("ordinary startup lost the default plugin: %+v", records)
 	}
-	if !records[1].Required || records[0].Required {
-		t.Fatal("only the default Java plugin should be reported as required")
+	if !records[0].Required {
+		t.Fatal("the default Java plugin should be reported as required")
 	}
-	if records[1].Source != "https://github.com/andre-carbajal/plugin-minecraft-java" || records[0].Source != "https://github.com/andre-carbajal/plugin-minecraft-bedrock" {
-		t.Fatalf("expected seeded plugins to record official repository sources, got %+v", records)
+	if records[0].Source != "https://github.com/andre-carbajal/plugin-minecraft-java" {
+		t.Fatalf("expected seeded plugin to record official repository source, got %+v", records)
 	}
 	payload, err := store.LoadPluginInventory()
 	if err != nil || len(payload) == 0 {

@@ -50,7 +50,15 @@ func NewHost(manifest sdk.Manifest, directory string) *Host {
 
 // Compare the wire representation, not Go interface concrete types: declarative
 // defaults authored as int become float64 after JSON decoding.
+// Release packages narrow manifest.json's platforms list to the single target
+// archive while the compiled plugin binary reports all platforms it supports,
+// so every platform declared in expected must appear identically in actual.
 func sameManifestDeclarations(actual, expected sdk.Manifest) bool {
+	if !containsAllPlatforms(actual.Platforms, expected.Platforms) {
+		return false
+	}
+	actual.Platforms = nil
+	expected.Platforms = nil
 	left, err := json.Marshal(actual)
 	if err != nil {
 		return false
@@ -60,6 +68,18 @@ func sameManifestDeclarations(actual, expected sdk.Manifest) bool {
 		return false
 	}
 	return bytes.Equal(left, right)
+}
+
+func containsAllPlatforms(actual, expected []sdk.Platform) bool {
+	if len(expected) == 0 {
+		return len(actual) == 0
+	}
+	for _, want := range expected {
+		if !slices.Contains(actual, want) {
+			return false
+		}
+	}
+	return true
 }
 func (h *Host) Available() bool {
 	h.mu.Lock()

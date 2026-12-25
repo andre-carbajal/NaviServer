@@ -50,7 +50,7 @@ func TestOfficialPluginsManifestAndHelpers(t *testing.T) {
 	if !ok {
 		t.Fatal("minecraft-bedrock missing from official catalog")
 	}
-	if !bedrockPlugin.Seed || bedrockPlugin.Required || bedrockPlugin.SeedVersion != "1.0.0" {
+	if bedrockPlugin.Seed || bedrockPlugin.Required || bedrockPlugin.SeedVersion != "" {
 		t.Fatalf("unexpected minecraft-bedrock metadata: %+v", bedrockPlugin)
 	}
 	if bedrockPlugin.Repository != "https://github.com/andre-carbajal/plugin-minecraft-bedrock" {
