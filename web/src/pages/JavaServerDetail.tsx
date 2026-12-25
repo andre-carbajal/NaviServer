@@ -1,48 +1,25 @@
 import axios from 'axios';
 import {
-  Ban,
   BarChart3,
-  CircleHelp,
   Clock3,
-  Cpu,
-  Download,
-  Gamepad2,
-  Gauge,
-  Globe,
   HardDrive,
   LoaderCircle,
-  MemoryStick,
   MoreVertical,
   Package,
   Play,
-  PowerOff,
   RotateCcw,
   ScrollText,
   Settings2,
   Share2,
-  Shield,
   Skull,
   Square,
   Terminal,
-  Trash2,
-  Upload,
-  UserX,
   Users,
   Webhook,
 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { v4 as uuidv4 } from 'uuid';
 
-import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react';
+import type { FormEvent, KeyboardEvent } from 'react';
 import React, {
   Suspense,
   useCallback,
@@ -63,13 +40,17 @@ import { SchedulesPanel } from '../components/server-detail/SchedulesPanel';
 import { ServerDetailHeader } from '../components/server-detail/ServerDetailHeader';
 import { ServerDetailNavigation } from '../components/server-detail/ServerDetailNavigation';
 import { ServerDetailShell } from '../components/server-detail/ServerDetailShell';
-import { ServerMetricCard } from '../components/server-detail/ServerMetricCard';
 import ShareModal from '../components/server-detail/ShareModal';
+import { DeleteServerModal } from '../components/server-detail/java/DeleteServerModal';
+import { JavaPerformanceTab } from '../components/server-detail/java/JavaPerformanceTab';
+import { JavaSettingsTab } from '../components/server-detail/java/JavaSettingsTab';
+import {
+  PlayerActionsModal,
+  type SelectedPlayerAction,
+} from '../components/server-detail/java/PlayerActionsModal';
 import { Button } from '../components/ui/Button';
-import { Modal } from '../components/ui/Modal';
 import { WebhooksPanel } from '../components/webhooks/WebhooksPanel';
 import { useAuth } from '../context/AuthContext';
-import { useUploads } from '../context/UploadContext';
 import { useConsole } from '../hooks/useConsole';
 import { useModalDialog } from '../hooks/useModalDialog';
 import {
@@ -79,85 +60,22 @@ import {
   type OperatorEntry,
   usePlayerLists,
 } from '../hooks/usePlayerLists';
-import { usePluginJob } from '../hooks/usePluginJob';
 import { useServerLifecycle } from '../hooks/useServerLifecycle';
 import { useServerStats } from '../hooks/useServerStats';
+import { useServerStatsHistory } from '../hooks/useServerStatsHistory';
 import { useTranslation } from '../i18n';
 import { api } from '../services/api';
-import { pluginsApi } from '../services/plugins';
-import type {
-  PlayerInfo,
-  Server,
-  ServerSettings,
-  ServerVersionUpdateResult,
-} from '../types';
+import type { Server } from '../types';
 import { getApiErrorMessage } from '../utils/apiError';
 import { hasServerPermission } from '../utils/permissions';
-import {
-  FALLBACK_RAM_MAX_MB,
-  MANAGED_JAVA_VERSIONS,
-  RAM_MIN_MB,
-  clampRamAllocation,
-  getPowerControlState,
-  isFutureMinecraftVersion,
-  normalizeServerSettings,
-  readIntPropertyFromContent,
-  upsertPropertyLine,
-} from '../utils/serverDetail';
+import { getPowerControlState } from '../utils/serverDetail';
 
 const FileExplorer = React.lazy(
   () => import('../components/server-detail/FileExplorer'),
 );
 
-type ChartRange = '1m' | '5m' | '30m' | '1h' | '4h';
-
-interface StatSnapshot {
-  ts: number;
-  cpu: number;
-  ramMb: number;
-}
-
-interface SelectedPlayerAction extends PlayerInfo {
-  isOnline: boolean;
-  isOperator: boolean;
-}
-
-const RANGE_TO_MS: Record<ChartRange, number> = {
-  '1m': 60 * 1000,
-  '5m': 5 * 60 * 1000,
-  '30m': 30 * 60 * 1000,
-  '1h': 60 * 60 * 1000,
-  '4h': 4 * 60 * 60 * 1000,
-};
-
-const MAX_HISTORY_WINDOW_MS = RANGE_TO_MS['4h'];
 const SERVER_POLL_MS = 2000;
 const SERVER_POLL_MAX_BACKOFF_MS = 30000;
-const SETTINGS_INPUT_CLASS =
-  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary tw:disabled:cursor-not-allowed tw:disabled:opacity-60';
-const SETTINGS_TOGGLE_CLASS =
-  'tw:flex tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/40 tw:px-3 tw:py-2.5 tw:text-sm tw:text-text-main tw:transition-colors tw:hover:border-primary/40';
-
-const formatBytes = (bytes: number) => {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return (
-    Number.parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
-  );
-};
-
-const formatDuration = (seconds: number) => {
-  if (!seconds || seconds < 0) return '0s';
-  const hrs = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  const secs = Math.floor(seconds % 60);
-
-  if (hrs > 0) return `${hrs}h ${mins}m ${secs}s`;
-  if (mins > 0) return `${mins}m ${secs}s`;
-  return `${secs}s`;
-};
 
 type DetailTab =
   | 'performance'
@@ -182,7 +100,6 @@ const ServerDetail: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { t } = useTranslation();
-  const { enqueueUpload } = useUploads();
   const { showAlert, showConfirm, modalDialog } = useModalDialog();
 
   const [server, setServer] = useState<Server | null>(null);
@@ -195,47 +112,6 @@ const ServerDetail: React.FC = () => {
   const [serverIconVersion, setServerIconVersion] = useState(() => Date.now());
   const [activeTab, setActiveTab] = useState<DetailTab>('performance');
   const [isPowerMenuOpen, setIsPowerMenuOpen] = useState(false);
-  const [chartRange, setChartRange] = useState<ChartRange>('1m');
-  const [statsHistory, setStatsHistory] = useState<StatSnapshot[]>([]);
-  const [settingsDraft, setSettingsDraft] = useState<ServerSettings | null>(
-    null,
-  );
-  const [settingsSnapshot, setSettingsSnapshot] =
-    useState<ServerSettings | null>(null);
-  const [isLoadingSettings, setIsLoadingSettings] = useState(false);
-  const [isSavingSettings, setIsSavingSettings] = useState(false);
-  const [systemMemoryMb, setSystemMemoryMb] = useState<number | null>(null);
-  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
-  const [settingsModalTitle, setSettingsModalTitle] = useState('');
-  const [settingsModalMessage, setSettingsModalMessage] = useState('');
-  const [selectedSettingsIcon, setSelectedSettingsIcon] = useState<File | null>(
-    null,
-  );
-  const [settingsIconPreview, setSettingsIconPreview] = useState<string | null>(
-    null,
-  );
-  const [settingsIconError, setSettingsIconError] = useState(false);
-  const [isUploadingSettingsIcon, setIsUploadingSettingsIcon] = useState(false);
-  const [isRemovingSettingsIcon, setIsRemovingSettingsIcon] = useState(false);
-  const [isIconUploadModalOpen, setIsIconUploadModalOpen] = useState(false);
-  const [iconUploadModalTitle, setIconUploadModalTitle] = useState('');
-  const [iconUploadModalMessage, setIconUploadModalMessage] = useState('');
-  const [versionOptions, setVersionOptions] = useState<string[]>([]);
-  const [selectedVersion, setSelectedVersion] = useState('');
-  const [isUpdatingVersion, setIsUpdatingVersion] = useState(false);
-  const [versionUpdateJobId, setVersionUpdateJobId] = useState<string | null>(
-    null,
-  );
-  const [isCancellingVersionUpdate, setIsCancellingVersionUpdate] =
-    useState(false);
-  const [versionUpdateCancelRequested, setVersionUpdateCancelRequested] =
-    useState(false);
-  const [isVersionUpdateModalOpen, setIsVersionUpdateModalOpen] =
-    useState(false);
-  const [versionUpdateModalTitle, setVersionUpdateModalTitle] = useState('');
-  const [versionUpdateResult, setVersionUpdateResult] =
-    useState<ServerVersionUpdateResult | null>(null);
-  const [versionUpdateError, setVersionUpdateError] = useState('');
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteConfirmName, setDeleteConfirmName] = useState('');
   const [isDeletingServer, setIsDeletingServer] = useState(false);
@@ -249,16 +125,8 @@ const ServerDetail: React.FC = () => {
   const [isPlayerActionsOpen, setIsPlayerActionsOpen] = useState(false);
   const [isPlayerActionLoading, setIsPlayerActionLoading] = useState(false);
   const powerMenuRef = useRef<HTMLDivElement>(null);
-  const settingsIconInputRef = useRef<HTMLInputElement>(null);
-  const chartShellRef = useRef<HTMLDivElement>(null);
-  const versionUpdateRequestRef = useRef<{
-    serverId: string;
-    version: string;
-    requestId: string;
-  } | null>(null);
   const serverPollDelayRef = useRef(SERVER_POLL_MS);
   const hasLoggedServerOfflineRef = useRef(false);
-  const [chartSize, setChartSize] = useState({ width: 0, height: 0 });
 
   const { logs, sendCommand, isConnected, commandError } = useConsole(id || '');
   const {
@@ -266,6 +134,23 @@ const ServerDetail: React.FC = () => {
     history: preloadedHistory,
     isOffline: isStatsOffline,
   } = useServerStats(id || '', server?.status === 'RUNNING');
+
+  const {
+    chartRange,
+    setChartRange,
+    visibleHistory,
+    rangeStart,
+    rangeEnd,
+    ramDomainMax,
+    formatTimeTick,
+  } = useServerStatsHistory({
+    preloadedHistory,
+    isRunning: server?.status === 'RUNNING',
+    cpu: stats.cpu,
+    ramBytes: stats.ram,
+    serverRamMb: server?.ram,
+  });
+
   const fetchServer = useCallback(async (): Promise<boolean> => {
     if (!id) return false;
     try {
@@ -344,16 +229,6 @@ const ServerDetail: React.FC = () => {
     return () => window.clearTimeout(resetCommandState);
   }, [server?.status]);
 
-  useEffect(() => {
-    const resetSettingsIconState = window.setTimeout(() => {
-      setSelectedSettingsIcon(null);
-      setSettingsIconPreview(null);
-      setSettingsIconError(false);
-    }, 0);
-
-    return () => window.clearTimeout(resetSettingsIconState);
-  }, [server?.id]);
-
   const readJsonList = useCallback(
     async <T,>(path: string): Promise<T[]> => {
       if (!id) return [];
@@ -397,65 +272,6 @@ const ServerDetail: React.FC = () => {
   }, [activeTab, id, refreshPlayerLists]);
 
   useEffect(() => {
-    if (!preloadedHistory.length) return;
-
-    const seeded: StatSnapshot[] = preloadedHistory
-      .map((sample) => {
-        const ts = Date.parse(sample.timestamp);
-        if (!Number.isFinite(ts)) return null;
-        return {
-          ts,
-          cpu: sample.cpu_percent,
-          ramMb: sample.memory_bytes / 1024 / 1024,
-        };
-      })
-      .filter((item): item is StatSnapshot => item !== null)
-      .sort((a, b) => a.ts - b.ts);
-
-    if (!seeded.length) return;
-
-    const seedTimer = window.setTimeout(() => {
-      setStatsHistory((prev) => {
-        const merged = new Map<number, StatSnapshot>();
-        for (const item of seeded) {
-          merged.set(item.ts, item);
-        }
-        for (const item of prev) {
-          merged.set(item.ts, item);
-        }
-        const sorted = Array.from(merged.values()).sort((a, b) => a.ts - b.ts);
-        const latestTs = sorted[sorted.length - 1]?.ts ?? Date.now();
-        const cutoff = latestTs - MAX_HISTORY_WINDOW_MS;
-        return sorted.filter((item) => item.ts >= cutoff);
-      });
-    }, 0);
-
-    return () => window.clearTimeout(seedTimer);
-  }, [preloadedHistory]);
-
-  useEffect(() => {
-    if (server?.status !== 'RUNNING') {
-      return;
-    }
-
-    const nextSnapshot: StatSnapshot = {
-      ts: Date.now(),
-      cpu: stats.cpu,
-      ramMb: stats.ram / 1024 / 1024,
-    };
-
-    const snapshotTimeout = window.setTimeout(() => {
-      setStatsHistory((prev) => {
-        const cutoff = nextSnapshot.ts - MAX_HISTORY_WINDOW_MS;
-        const pruned = prev.filter((item) => item.ts >= cutoff);
-        return [...pruned, nextSnapshot];
-      });
-    }, 0);
-
-    return () => window.clearTimeout(snapshotTimeout);
-  }, [server?.status, stats.cpu, stats.ram]);
-
-  useEffect(() => {
     const closePowerMenu = (event: MouseEvent) => {
       if (
         powerMenuRef.current &&
@@ -468,380 +284,6 @@ const ServerDetail: React.FC = () => {
     document.addEventListener('mousedown', closePowerMenu);
     return () => document.removeEventListener('mousedown', closePowerMenu);
   }, []);
-
-  useEffect(() => {
-    const node = chartShellRef.current;
-    if (!node) return;
-
-    const updateSize = () => {
-      const width = node.clientWidth;
-      const height = node.clientHeight;
-      setChartSize((prev) =>
-        prev.width === width && prev.height === height
-          ? prev
-          : { width, height },
-      );
-    };
-
-    updateSize();
-
-    const observer = new ResizeObserver(() => updateSize());
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [activeTab, loading]);
-
-  const canEditServerSettings = hasServerPermission(
-    server?.permissions,
-    'settings.edit',
-    user?.role === 'admin',
-  );
-
-  const fetchSettingsData = useCallback(async () => {
-    if (!id || !canEditServerSettings) return;
-    try {
-      setIsLoadingSettings(true);
-      const [settingsRes, versionsRes, resourcesRes] = await Promise.all([
-        api.getServerSettings(id),
-        api.getServerVersionOptions(id),
-        api.getSystemResources().catch(() => null),
-      ]);
-      const maxRamMb = resourcesRes?.data.totalMemoryMb ?? settingsRes.data.ram;
-      if (resourcesRes) {
-        setSystemMemoryMb(resourcesRes.data.totalMemoryMb);
-      }
-      let normalizedSettings = normalizeServerSettings(
-        settingsRes.data,
-        maxRamMb,
-      );
-      if (
-        !Number.isFinite(settingsRes.data.spawnProtection) ||
-        (settingsRes.data.spawnProtection ?? -1) < 0
-      ) {
-        try {
-          const fileRes = await api.getFileContent(id, '/server.properties');
-          const rawContent = String(fileRes.data ?? '');
-          const fromFile = readIntPropertyFromContent(
-            rawContent,
-            'spawn-protection',
-          );
-          if (fromFile !== null && fromFile >= 0) {
-            normalizedSettings = {
-              ...normalizedSettings,
-              spawnProtection: fromFile,
-            };
-          }
-        } catch (err) {
-          console.debug(
-            'Unable to read spawn-protection from server.properties fallback:',
-            err,
-          );
-        }
-      }
-      const currentVersion = settingsRes.data.version || '';
-      const futureVersions = (versionsRes.data.versions || []).filter(
-        (version) => isFutureMinecraftVersion(version, currentVersion),
-      );
-      setSettingsSnapshot(normalizedSettings);
-      setSettingsDraft(normalizedSettings);
-      setVersionOptions(futureVersions);
-      setSelectedVersion(futureVersions[0] || '');
-    } catch (err) {
-      console.error('Failed to load server settings:', err);
-    } finally {
-      setIsLoadingSettings(false);
-    }
-  }, [canEditServerSettings, id]);
-
-  const onVersionUpdateJobSucceeded = useCallback(
-    (_serverId: string) => void fetchServer(),
-    [fetchServer],
-  );
-  const { job: versionUpdateJob, pollError: versionUpdatePollError } =
-    usePluginJob(versionUpdateJobId, onVersionUpdateJobSucceeded);
-
-  useEffect(() => {
-    if (!versionUpdateJob || versionUpdateJob.state === 'running') return;
-
-    versionUpdateRequestRef.current = null;
-    setIsUpdatingVersion(false);
-    setIsCancellingVersionUpdate(false);
-    setVersionUpdateCancelRequested(false);
-    const result = versionUpdateJob.result as
-      ServerVersionUpdateResult | undefined;
-    if (versionUpdateJob.state === 'succeeded' && result?.version) {
-      setVersionUpdateModalTitle('Version Updated');
-      setVersionUpdateError('');
-      setVersionUpdateResult(result);
-      void Promise.all([fetchServer(), fetchSettingsData()]);
-      return;
-    }
-
-    const recovery = result?.reconciliationRequired
-      ? ' The automatic backup could not be restored; inspect the server and backup before retrying.'
-      : result?.restored
-        ? ' The pre-update backup was restored.'
-        : '';
-    setVersionUpdateModalTitle('Version Update Failed');
-    setVersionUpdateError(
-      `${versionUpdateJob.error || 'The operation did not complete.'}${recovery}`,
-    );
-    if (result?.restored || result?.reconciliationRequired) {
-      void Promise.all([fetchServer(), fetchSettingsData()]);
-    }
-  }, [fetchServer, fetchSettingsData, versionUpdateJob]);
-
-  useEffect(() => {
-    if (activeTab !== 'settings' || !canEditServerSettings) return;
-
-    const fetchSettingsTimeout = window.setTimeout(() => {
-      void fetchSettingsData();
-    }, 0);
-
-    return () => window.clearTimeout(fetchSettingsTimeout);
-  }, [activeTab, canEditServerSettings, fetchSettingsData]);
-
-  const handleSaveSettings = async () => {
-    if (!server || !settingsDraft) return;
-    try {
-      setIsSavingSettings(true);
-      const expectedSpawnProtection = settingsDraft.spawnProtection;
-      await api.updateServerSettings(server.id, settingsDraft);
-
-      try {
-        const refreshed = await api.getServerSettings(server.id);
-        const normalized = normalizeServerSettings(
-          refreshed.data,
-          systemMemoryMb ?? undefined,
-        );
-        if (normalized.spawnProtection !== expectedSpawnProtection) {
-          const fileRes = await api.getFileContent(
-            server.id,
-            '/server.properties',
-          );
-          const rawContent = String(fileRes.data ?? '');
-          const patched = upsertPropertyLine(
-            rawContent,
-            'spawn-protection',
-            String(expectedSpawnProtection),
-          );
-          if (patched !== rawContent) {
-            await api.saveFileContent(server.id, '/server.properties', patched);
-          }
-        }
-      } catch (err) {
-        console.warn(
-          'Unable to verify spawn-protection via settings API, skipping fallback patch:',
-          err,
-        );
-      }
-
-      await Promise.all([fetchServer(), fetchSettingsData()]);
-      setSettingsModalTitle('Settings Saved');
-      setSettingsModalMessage('Settings saved successfully.');
-      setIsSettingsModalOpen(true);
-    } catch (err) {
-      console.error('Failed to save settings:', err);
-      let errorMessage = 'Failed to save settings.';
-      if (axios.isAxiosError(err)) {
-        const responseMessage =
-          typeof err.response?.data === 'string'
-            ? err.response.data
-            : (err.response?.data as { error?: string; message?: string })
-                ?.error ||
-              (err.response?.data as { error?: string; message?: string })
-                ?.message;
-        if (responseMessage) {
-          errorMessage = responseMessage;
-        }
-      }
-      setSettingsModalTitle('Save Failed');
-      setSettingsModalMessage(errorMessage);
-      setIsSettingsModalOpen(true);
-    } finally {
-      setIsSavingSettings(false);
-    }
-  };
-
-  const handleSettingsIconSelected = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setSelectedSettingsIcon(file);
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setSettingsIconPreview(reader.result as string);
-      setSettingsIconError(false);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleUploadSettingsIcon = async () => {
-    if (!server || !selectedSettingsIcon) return;
-    const file = selectedSettingsIcon;
-    try {
-      setIsUploadingSettingsIcon(true);
-      await enqueueUpload(
-        {
-          file,
-          name: file.name,
-          target: { kind: 'server-icon', serverId: server.id },
-          contentType: file.type,
-        },
-        {
-          onComplete: () => {
-            setIsUploadingSettingsIcon(false);
-            setServerIconVersion(Date.now());
-            setIconError(false);
-            setSettingsIconError(false);
-            setIconUploadModalTitle('Icon Updated');
-            setIconUploadModalMessage('Server icon uploaded successfully.');
-            setIsIconUploadModalOpen(true);
-          },
-          onError: (message) => {
-            setIsUploadingSettingsIcon(false);
-            setIconUploadModalTitle('Icon Upload Failed');
-            setIconUploadModalMessage(message);
-            setIsIconUploadModalOpen(true);
-          },
-        },
-      );
-      setSelectedSettingsIcon(null);
-      setSettingsIconPreview(null);
-      if (settingsIconInputRef.current) {
-        settingsIconInputRef.current.value = '';
-      }
-    } catch (err) {
-      console.error('Failed to upload server icon:', err);
-      let errorMessage = 'Failed to upload server icon.';
-      if (axios.isAxiosError(err)) {
-        const responseMessage =
-          typeof err.response?.data === 'string'
-            ? err.response.data
-            : (err.response?.data as { error?: string; message?: string })
-                ?.error ||
-              (err.response?.data as { error?: string; message?: string })
-                ?.message;
-        if (responseMessage) {
-          errorMessage = responseMessage;
-        }
-      }
-      setIconUploadModalTitle('Icon Upload Failed');
-      setIconUploadModalMessage(errorMessage);
-      setIsIconUploadModalOpen(true);
-      setIsUploadingSettingsIcon(false);
-    }
-  };
-
-  const handleRemoveSettingsIcon = async () => {
-    if (!server) return;
-    if (selectedSettingsIcon && settingsIconError) {
-      setSelectedSettingsIcon(null);
-      setSettingsIconPreview(null);
-      if (settingsIconInputRef.current) {
-        settingsIconInputRef.current.value = '';
-      }
-      return;
-    }
-    try {
-      setIsRemovingSettingsIcon(true);
-      await api.deleteServerIcon(server.id);
-      setSelectedSettingsIcon(null);
-      setSettingsIconPreview(null);
-      if (settingsIconInputRef.current) {
-        settingsIconInputRef.current.value = '';
-      }
-      setServerIconVersion(Date.now());
-      setIconError(true);
-      setSettingsIconError(true);
-      setIconUploadModalTitle('Icon Removed');
-      setIconUploadModalMessage('Server icon removed successfully.');
-      setIsIconUploadModalOpen(true);
-    } catch (err) {
-      console.error('Failed to remove server icon:', err);
-      setIconUploadModalTitle('Icon Removal Failed');
-      setIconUploadModalMessage(
-        getApiErrorMessage(err, 'Failed to remove server icon.'),
-      );
-      setIsIconUploadModalOpen(true);
-    } finally {
-      setIsRemovingSettingsIcon(false);
-    }
-  };
-
-  const handleVersionUpdate = async () => {
-    if (!server || !selectedVersion) return;
-    let acceptedAsyncJob = false;
-    try {
-      setVersionUpdateResult(null);
-      setVersionUpdateError('');
-      setVersionUpdateJobId(null);
-      setVersionUpdateCancelRequested(false);
-      setVersionUpdateModalTitle('Updating Server Version');
-      setIsVersionUpdateModalOpen(true);
-      setIsUpdatingVersion(true);
-      if (
-        versionUpdateRequestRef.current?.serverId !== server.id ||
-        versionUpdateRequestRef.current?.version !== selectedVersion
-      ) {
-        versionUpdateRequestRef.current = {
-          serverId: server.id,
-          version: selectedVersion,
-          requestId: uuidv4(),
-        };
-      }
-      const result = await api.updateServerVersion(server.id, {
-        version: selectedVersion,
-        includeDependencies: true,
-        requestId: versionUpdateRequestRef.current.requestId,
-      });
-      if ('id' in result.data && 'status' in result.data) {
-        acceptedAsyncJob = true;
-        setVersionUpdateJobId(result.data.id);
-        return;
-      }
-      await Promise.all([fetchServer(), fetchSettingsData()]);
-      versionUpdateRequestRef.current = null;
-      setVersionUpdateModalTitle('Version Updated');
-      setVersionUpdateResult(result.data);
-    } catch (err) {
-      console.error('Failed to update server version:', err);
-      let errorMessage = 'Failed to update server version.';
-      if (axios.isAxiosError(err)) {
-        const responseMessage =
-          typeof err.response?.data === 'string'
-            ? err.response.data
-            : (err.response?.data as { error?: string; message?: string })
-                ?.error ||
-              (err.response?.data as { error?: string; message?: string })
-                ?.message;
-        if (responseMessage) {
-          errorMessage = responseMessage;
-        }
-      }
-      setVersionUpdateModalTitle('Version Update Failed');
-      setVersionUpdateError(errorMessage);
-    } finally {
-      if (!acceptedAsyncJob) setIsUpdatingVersion(false);
-    }
-  };
-
-  const handleCancelVersionUpdate = async () => {
-    if (!versionUpdateJobId || isCancellingVersionUpdate) return;
-    try {
-      setIsCancellingVersionUpdate(true);
-      await pluginsApi.cancelJob(versionUpdateJobId);
-      setVersionUpdateCancelRequested(true);
-    } catch (err) {
-      setVersionUpdateError(
-        getApiErrorMessage(
-          err,
-          'Cancellation could not be confirmed. The update may have completed; keep this window open while its state is checked.',
-        ),
-      );
-    } finally {
-      setIsCancellingVersionUpdate(false);
-    }
-  };
 
   const handleDeleteServer = async () => {
     if (!server) return;
@@ -895,47 +337,6 @@ const ServerDetail: React.FC = () => {
     }
   };
 
-  const selectedRangeMs = RANGE_TO_MS[chartRange];
-  const rangeEnd = statsHistory[statsHistory.length - 1]?.ts ?? 0;
-  const rangeStart = rangeEnd - selectedRangeMs;
-
-  const visibleHistory = useMemo(() => {
-    const inRange = statsHistory.filter(
-      (point) => point.ts >= rangeStart && point.ts <= rangeEnd,
-    );
-
-    if (inRange.length > 0) {
-      return inRange;
-    }
-
-    if (statsHistory.length > 0) {
-      return [statsHistory[statsHistory.length - 1]];
-    }
-
-    return [];
-  }, [rangeEnd, rangeStart, statsHistory]);
-
-  const ramDomainMax = useMemo(() => {
-    const dataMax = visibleHistory.reduce(
-      (acc, point) => Math.max(acc, point.ramMb),
-      0,
-    );
-    return Math.max(server?.ram || 0, dataMax, 1);
-  }, [server?.ram, visibleHistory]);
-
-  const formatTimeTick = useCallback(
-    (timestamp: number) => {
-      const includeSeconds = selectedRangeMs <= RANGE_TO_MS['5m'];
-      return new Date(timestamp).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: includeSeconds ? '2-digit' : undefined,
-        hour12: false,
-      });
-    },
-    [selectedRangeMs],
-  );
-
   const isAdmin = user?.role === 'admin';
   const canControlPower = hasServerPermission(
     server?.permissions,
@@ -978,209 +379,11 @@ const ServerDetail: React.FC = () => {
     isAdmin,
   );
   const isServerStopped = server?.status === 'STOPPED';
-  const canApplySettings = canEditSettings && isServerStopped;
   const supportsAddons = ['paper', 'fabric', 'forge', 'neoforge'].includes(
     server?.loader || '',
   );
   const addonsLabel =
     server?.loader === 'paper' ? t('serverTabs.plugins') : t('serverTabs.mods');
-
-  const renderVersionUpdateProgress = () => (
-    <div className="tw:flex tw:flex-col tw:items-center tw:gap-4 tw:text-center">
-      <div className="tw:grid tw:h-14 tw:w-14 tw:place-items-center tw:rounded-[18px] tw:border tw:border-white/12 tw:bg-blue-600/18 tw:text-blue-300">
-        <LoaderCircle size={28} className="tw:animate-spin" />
-      </div>
-      <div>
-        <strong className="tw:block tw:text-base tw:text-slate-50">
-          Updating to {selectedVersion}
-        </strong>
-        <p className="tw:mb-0 tw:mt-1.5 tw:text-slate-300">
-          Creating a backup, updating the server, and checking addons.
-        </p>
-      </div>
-      {versionUpdateJob && (
-        <div className="tw:w-full tw:text-left">
-          <div
-            aria-label="Version update progress"
-            aria-valuemax={100}
-            aria-valuemin={0}
-            aria-valuenow={Math.round(versionUpdateJob.progress ?? 0)}
-            className="tw:h-2 tw:overflow-hidden tw:rounded-full tw:bg-slate-700"
-            role="progressbar"
-          >
-            <div
-              className="tw:h-full tw:bg-blue-400 tw:transition-[width]"
-              style={{ width: `${versionUpdateJob.progress ?? 0}%` }}
-            />
-          </div>
-          <p className="tw:mb-0 tw:mt-1.5 tw:text-sm tw:text-slate-300">
-            {versionUpdateCancelRequested
-              ? 'Cancellation requested; waiting for safe restoration.'
-              : versionUpdatePollError ||
-                versionUpdateJob.message ||
-                'Waiting for update progress.'}
-          </p>
-        </div>
-      )}
-      {versionUpdateError && (
-        <p
-          className="tw:m-0 tw:text-left tw:text-sm tw:text-red-300"
-          role="alert"
-        >
-          {versionUpdateError}
-        </p>
-      )}
-      <div className="tw:grid tw:w-full tw:gap-2">
-        <span className="tw:relative tw:rounded-xl tw:border tw:border-slate-400/18 tw:bg-slate-900/42 tw:px-3 tw:py-2.5 tw:pl-[34px] tw:text-left tw:text-blue-100 tw:before:absolute tw:before:left-3 tw:before:top-1/2 tw:before:h-2 tw:before:w-2 tw:before:-translate-y-1/2 tw:before:rounded-full tw:before:bg-blue-400 tw:before:shadow-[0_0_0_4px_rgba(96,165,250,0.16)]">
-          Backup server files
-        </span>
-        <span className="tw:relative tw:rounded-xl tw:border tw:border-slate-400/18 tw:bg-slate-900/42 tw:px-3 tw:py-2.5 tw:pl-[34px] tw:text-left tw:text-blue-100 tw:before:absolute tw:before:left-3 tw:before:top-1/2 tw:before:h-2 tw:before:w-2 tw:before:-translate-y-1/2 tw:before:rounded-full tw:before:bg-blue-400 tw:before:shadow-[0_0_0_4px_rgba(96,165,250,0.16)]">
-          Install new server version
-        </span>
-        <span className="tw:relative tw:rounded-xl tw:border tw:border-slate-400/18 tw:bg-slate-900/42 tw:px-3 tw:py-2.5 tw:pl-[34px] tw:text-left tw:text-blue-100 tw:before:absolute tw:before:left-3 tw:before:top-1/2 tw:before:h-2 tw:before:w-2 tw:before:-translate-y-1/2 tw:before:rounded-full tw:before:bg-blue-400 tw:before:shadow-[0_0_0_4px_rgba(96,165,250,0.16)]">
-          Update or disable incompatible addons
-        </span>
-      </div>
-    </div>
-  );
-
-  const renderVersionUpdateResult = () => {
-    if (!versionUpdateResult) return null;
-    const addons = versionUpdateResult.addons;
-    const updatedCount = addons?.updated.length ?? 0;
-    const disabledCount = addons?.disabled.length ?? 0;
-    const failedCount = addons?.failed.length ?? 0;
-
-    return (
-      <div className="tw:flex tw:flex-col tw:gap-4">
-        <div className="tw:flex tw:items-start tw:gap-3 tw:rounded-2xl tw:border tw:border-green-500/25 tw:bg-green-500/12 tw:p-3.5 tw:text-green-300">
-          <Shield size={22} />
-          <div>
-            <strong className="tw:block tw:text-slate-50">
-              Server updated to {versionUpdateResult.version}
-            </strong>
-            <span className="tw:mt-[3px] tw:block tw:text-slate-300">
-              Backup created before applying changes.
-            </span>
-          </div>
-        </div>
-        <div className="tw:grid tw:gap-1.5 tw:rounded-[14px] tw:border tw:border-slate-400/16 tw:bg-slate-900/38 tw:p-3">
-          <span className="tw:text-[0.76rem] tw:font-bold tw:tracking-[0.08em] tw:text-slate-400 tw:uppercase">
-            Backup
-          </span>
-          <code className="tw:break-words tw:text-sky-100">
-            {versionUpdateResult.backupName}
-          </code>
-        </div>
-        <div className="tw:grid tw:grid-cols-3 tw:gap-2.5 tw:max-[480px]:grid-cols-1">
-          <div className="tw:rounded-[14px] tw:border tw:border-slate-400/16 tw:bg-slate-900/38 tw:p-3">
-            <strong className="tw:block tw:text-xl tw:text-slate-50">
-              {updatedCount}
-            </strong>
-            <span className="tw:mt-[3px] tw:block tw:text-[0.78rem] tw:text-slate-400">
-              Addons updated
-            </span>
-          </div>
-          <div className="tw:rounded-[14px] tw:border tw:border-slate-400/16 tw:bg-slate-900/38 tw:p-3">
-            <strong className="tw:block tw:text-xl tw:text-slate-50">
-              {disabledCount}
-            </strong>
-            <span className="tw:mt-[3px] tw:block tw:text-[0.78rem] tw:text-slate-400">
-              Addons disabled
-            </span>
-          </div>
-          <div className="tw:rounded-[14px] tw:border tw:border-slate-400/16 tw:bg-slate-900/38 tw:p-3">
-            <strong className="tw:block tw:text-xl tw:text-slate-50">
-              {failedCount}
-            </strong>
-            <span className="tw:mt-[3px] tw:block tw:text-[0.78rem] tw:text-slate-400">
-              Addon failures
-            </span>
-          </div>
-        </div>
-        {failedCount > 0 && addons && (
-          <div className="tw:grid tw:gap-2">
-            {addons.failed.slice(0, 3).map((failure) => (
-              <p
-                key={failure.id}
-                className="tw:m-0 tw:rounded-xl tw:bg-red-400/12 tw:p-2.5 tw:text-red-200"
-              >
-                <strong>{failure.name || failure.id}:</strong> {failure.reason}
-              </p>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  };
-  const isDeleteNameMatch =
-    deleteConfirmName.trim() !== '' &&
-    deleteConfirmName.trim() === (server?.name || '');
-  const isServerOnlineForChart =
-    server?.status === 'RUNNING' && !isStatsOffline;
-  const performanceEmptyState = (() => {
-    switch (server?.status) {
-      case 'STOPPED':
-        return {
-          title: 'Server is offline',
-          description: 'Start the server to view CPU and RAM performance.',
-        };
-      case 'STARTING':
-        return {
-          title: 'Server is starting',
-          description: 'Performance data will appear when startup finishes.',
-        };
-      case 'STOPPING':
-        return {
-          title: 'Server is stopping',
-          description: 'Performance data is unavailable while it shuts down.',
-        };
-      case 'CREATING':
-        return {
-          title: 'Server is being created',
-          description: 'Performance data will appear when setup finishes.',
-        };
-      case 'RUNNING':
-        return isStatsOffline
-          ? {
-              title: 'Performance data unavailable',
-              description: 'Waiting for the statistics connection to recover.',
-            }
-          : null;
-      default:
-        return null;
-    }
-  })();
-  let chartOverlayMessage: string | null = null;
-  if (isServerOnlineForChart) {
-    if (chartSize.width <= 0 || chartSize.height <= 0) {
-      chartOverlayMessage = 'Preparing chart layout...';
-    } else if (visibleHistory.length === 0) {
-      chartOverlayMessage = 'Waiting for performance data...';
-    }
-  }
-
-  const ramAllocationMaxMb = Math.max(
-    RAM_MIN_MB,
-    systemMemoryMb ?? server?.ram ?? settingsDraft?.ram ?? FALLBACK_RAM_MAX_MB,
-  );
-
-  const updateSettingsField = <K extends keyof ServerSettings>(
-    field: K,
-    value: ServerSettings[K],
-  ) => {
-    setSettingsDraft((prev) => {
-      if (!prev) return prev;
-
-      return {
-        ...prev,
-        [field]:
-          field === 'ram'
-            ? clampRamAllocation(Number(value), ramAllocationMaxMb)
-            : value,
-      };
-    });
-  };
 
   const players = useMemo(() => stats.players ?? [], [stats.players]);
   const canModeratePlayers = canWriteConsole;
@@ -1200,8 +403,6 @@ const ServerDetail: React.FC = () => {
     bannedIps,
     playersSearch,
   );
-
-  const selectedPlayerCanDeleteData = Boolean(selectedPlayer?.id?.trim());
 
   const queuePlayerDataRefresh = () => {
     setTimeout(() => {
@@ -1262,7 +463,7 @@ const ServerDetail: React.FC = () => {
       console.error('Failed to delete player data:', err);
       await showAlert({
         title: 'Delete Failed',
-        message: 'Failed to delete player data.',
+        message: getApiErrorMessage(err, 'Failed to delete player data.'),
         variant: 'danger',
       });
     } finally {
@@ -1453,231 +654,18 @@ const ServerDetail: React.FC = () => {
         }
       >
         {activeTab === 'performance' && (
-          <div className="tw:grid tw:grid-cols-4 tw:content-start tw:gap-3 tw:max-[1024px]:grid-cols-2 tw:max-[640px]:grid-cols-1">
-            <ServerMetricCard icon={<Cpu size={16} />} title="CPU Usage">
-              {server.status === 'RUNNING'
-                ? `${stats.cpu.toFixed(1)}%`
-                : 'Offline'}
-            </ServerMetricCard>
-            <ServerMetricCard
-              icon={<MemoryStick size={16} />}
-              title="RAM Usage"
-            >
-              {server.status === 'RUNNING'
-                ? `${(stats.ram / 1024 / 1024).toFixed(0)} MB / ${server.ram} MB`
-                : 'Offline'}
-            </ServerMetricCard>
-            <ServerMetricCard icon={<Clock3 size={16} />} title="Uptime">
-              {server.status === 'RUNNING'
-                ? formatDuration(stats.uptimeSeconds)
-                : 'Offline'}
-            </ServerMetricCard>
-            <ServerMetricCard icon={<HardDrive size={16} />} title="Disk">
-              {formatBytes(stats.disk)}
-            </ServerMetricCard>
-
-            <div className="tw:col-span-full tw:flex tw:min-w-0 tw:flex-col tw:gap-3 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5">
-              <div className="tw:flex tw:items-center tw:justify-between tw:gap-2.5">
-                <h2 className="tw:m-0 tw:text-[1.2rem] tw:leading-[1.2]">
-                  Performance Graph
-                </h2>
-                {!performanceEmptyState && (
-                  <div className="tw:inline-flex tw:gap-1 tw:rounded-full tw:border tw:border-border tw:bg-white/3 tw:p-1">
-                    {(Object.keys(RANGE_TO_MS) as ChartRange[]).map((range) => (
-                      <button
-                        key={range}
-                        type="button"
-                        className={`tw:cursor-pointer tw:rounded-full tw:border-0 tw:bg-transparent tw:px-2.5 tw:py-1 tw:text-text-muted ${chartRange === range ? 'tw:bg-primary/20 tw:text-white' : ''}`}
-                        onClick={() => setChartRange(range)}
-                      >
-                        {range}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div
-                className="tw:grid tw:min-w-0 tw:grid-cols-1 tw:gap-3"
-                ref={chartShellRef}
-              >
-                {performanceEmptyState ? (
-                  <div
-                    className="tw:col-span-full tw:flex tw:min-h-[280px] tw:flex-col tw:items-center tw:justify-center tw:gap-2 tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark tw:p-6 tw:text-center tw:text-text-muted"
-                    role="status"
-                  >
-                    <PowerOff size={32} aria-hidden="true" />
-                    <strong className="tw:text-[1.05rem] tw:text-text-main">
-                      {performanceEmptyState.title}
-                    </strong>
-                    <span className="tw:max-w-[360px]">
-                      {performanceEmptyState.description}
-                    </span>
-                  </div>
-                ) : (
-                  <>
-                    <section className="tw:flex tw:min-w-0 tw:flex-col tw:gap-2">
-                      <h3 className="tw:m-0 tw:text-[0.95rem] tw:text-text-muted">
-                        CPU Usage
-                      </h3>
-                      <div className="server-v2-chart-shell tw:relative tw:h-[280px] tw:min-h-[250px] tw:min-w-0 tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark">
-                        {chartSize.width > 0 && chartSize.height > 0 ? (
-                          <ResponsiveContainer
-                            width="100%"
-                            height="100%"
-                            minWidth={0}
-                            minHeight={0}
-                            initialDimension={{ width: 1, height: 1 }}
-                          >
-                            <LineChart
-                              data={visibleHistory}
-                              margin={{
-                                top: 12,
-                                right: 20,
-                                left: 12,
-                                bottom: 12,
-                              }}
-                            >
-                              <CartesianGrid
-                                strokeDasharray="3 3"
-                                stroke="rgba(255,255,255,0.08)"
-                              />
-                              <XAxis
-                                dataKey="ts"
-                                type="number"
-                                scale="time"
-                                domain={[rangeStart, rangeEnd]}
-                                stroke="var(--text-muted)"
-                                tickFormatter={formatTimeTick}
-                                minTickGap={24}
-                                padding={{ left: 8, right: 8 }}
-                              />
-                              <YAxis
-                                domain={[0, 100]}
-                                tickFormatter={(value) => `${value}%`}
-                                stroke="var(--text-muted)"
-                                width={60}
-                              />
-                              <Tooltip
-                                labelFormatter={(value) =>
-                                  formatTimeTick(Number(value))
-                                }
-                                formatter={(value) => [
-                                  `${Number(value ?? 0).toFixed(1)}%`,
-                                  'CPU',
-                                ]}
-                                contentStyle={{
-                                  background: '#1e1e1e',
-                                  border: '1px solid var(--border-color)',
-                                  borderRadius: '8px',
-                                }}
-                                labelStyle={{ color: 'var(--text-main)' }}
-                              />
-                              <Line
-                                type="monotone"
-                                dataKey="cpu"
-                                name="CPU"
-                                stroke="#60a5fa"
-                                strokeWidth={2}
-                                dot={false}
-                                isAnimationActive={false}
-                              />
-                            </LineChart>
-                          </ResponsiveContainer>
-                        ) : null}
-
-                        {chartOverlayMessage && (
-                          <div className="tw:absolute tw:inset-0 tw:flex tw:h-full tw:items-center tw:justify-center tw:bg-[rgba(26,26,26,0.4)] tw:text-text-muted tw:pointer-events-none">
-                            {chartOverlayMessage}
-                          </div>
-                        )}
-                      </div>
-                    </section>
-
-                    <section className="tw:flex tw:min-w-0 tw:flex-col tw:gap-2">
-                      <h3 className="tw:m-0 tw:text-[0.95rem] tw:text-text-muted">
-                        RAM Usage
-                      </h3>
-                      <div className="server-v2-chart-shell tw:relative tw:h-[280px] tw:min-h-[250px] tw:min-w-0 tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark">
-                        {chartSize.width > 0 && chartSize.height > 0 ? (
-                          <ResponsiveContainer
-                            width="100%"
-                            height="100%"
-                            minWidth={0}
-                            minHeight={0}
-                            initialDimension={{ width: 1, height: 1 }}
-                          >
-                            <LineChart
-                              data={visibleHistory}
-                              margin={{
-                                top: 12,
-                                right: 20,
-                                left: 12,
-                                bottom: 12,
-                              }}
-                            >
-                              <CartesianGrid
-                                strokeDasharray="3 3"
-                                stroke="rgba(255,255,255,0.08)"
-                              />
-                              <XAxis
-                                dataKey="ts"
-                                type="number"
-                                scale="time"
-                                domain={[rangeStart, rangeEnd]}
-                                stroke="var(--text-muted)"
-                                tickFormatter={formatTimeTick}
-                                minTickGap={24}
-                                padding={{ left: 8, right: 8 }}
-                              />
-                              <YAxis
-                                domain={[0, ramDomainMax]}
-                                tickFormatter={(value) =>
-                                  `${Math.round(Number(value))}MB`
-                                }
-                                stroke="var(--text-muted)"
-                                width={68}
-                              />
-                              <Tooltip
-                                labelFormatter={(value) =>
-                                  formatTimeTick(Number(value))
-                                }
-                                formatter={(value) => [
-                                  `${Math.round(Number(value ?? 0))} MB`,
-                                  'RAM',
-                                ]}
-                                contentStyle={{
-                                  background: '#1e1e1e',
-                                  border: '1px solid var(--border-color)',
-                                  borderRadius: '8px',
-                                }}
-                                labelStyle={{ color: 'var(--text-main)' }}
-                              />
-                              <Line
-                                type="monotone"
-                                dataKey="ramMb"
-                                name="RAM"
-                                stroke="#a855f7"
-                                strokeWidth={2}
-                                dot={false}
-                                isAnimationActive={false}
-                              />
-                            </LineChart>
-                          </ResponsiveContainer>
-                        ) : null}
-
-                        {chartOverlayMessage && (
-                          <div className="tw:absolute tw:inset-0 tw:flex tw:h-full tw:items-center tw:justify-center tw:bg-[rgba(26,26,26,0.4)] tw:text-text-muted tw:pointer-events-none">
-                            {chartOverlayMessage}
-                          </div>
-                        )}
-                      </div>
-                    </section>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
+          <JavaPerformanceTab
+            server={server}
+            stats={stats}
+            isStatsOffline={isStatsOffline}
+            chartRange={chartRange}
+            onChartRangeChange={setChartRange}
+            visibleHistory={visibleHistory}
+            rangeStart={rangeStart}
+            rangeEnd={rangeEnd}
+            ramDomainMax={ramDomainMax}
+            formatTimeTick={formatTimeTick}
+          />
         )}
 
         {activeTab === 'console' && canReadConsole && (
@@ -1769,861 +757,47 @@ const ServerDetail: React.FC = () => {
         {activeTab === 'audit' && <AuditLogsViewer serverId={server.id} />}
 
         {activeTab === 'settings' && (
-          <div className="tw:flex tw:flex-col tw:gap-4">
-            {!canEditSettings && (
-              <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
-                <h2>Server Settings</h2>
-                <p>Only admins can edit server settings.</p>
-              </div>
-            )}
-            {canEditSettings && (isLoadingSettings || !settingsDraft) && (
-              <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:[&_h2]:mt-0 tw:[&_h2]:mb-2">
-                <p>Loading settings...</p>
-              </div>
-            )}
-            {canEditSettings && !isLoadingSettings && settingsDraft && (
-              <>
-                <div className="tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-card">
-                  <div className="tw:grid tw:grid-cols-1 tw:divide-y tw:divide-border tw:xl:grid-cols-2 tw:xl:divide-x tw:xl:divide-y-0">
-                    <div className="tw:flex tw:flex-col tw:gap-4 tw:p-5">
-                      <div className="tw:flex tw:items-center tw:gap-3">
-                        <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
-                          <Gamepad2 size={18} />
-                        </div>
-                        <div>
-                          <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
-                            Gameplay
-                          </h3>
-                          <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-                            General gameplay settings
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="tw:grid tw:grid-cols-1 tw:gap-3.5 tw:sm:grid-cols-2">
-                        <label className="tw:flex tw:flex-col tw:gap-1.5 tw:sm:col-span-2">
-                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                            Server Name
-                            <span title="Display name used across NaviServer.">
-                              <CircleHelp size={13} />
-                            </span>
-                          </span>
-                          <input
-                            className={SETTINGS_INPUT_CLASS}
-                            value={settingsDraft.name}
-                            onChange={(e) =>
-                              updateSettingsField('name', e.target.value)
-                            }
-                            disabled={!canApplySettings}
-                            maxLength={64}
-                          />
-                        </label>
-
-                        <label className="tw:flex tw:flex-col tw:gap-1.5">
-                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                            Game Mode
-                            <span title="Default game mode for new players.">
-                              <CircleHelp size={13} />
-                            </span>
-                          </span>
-                          <select
-                            className={SETTINGS_INPUT_CLASS}
-                            value={settingsDraft.gamemode}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'gamemode',
-                                e.target.value as ServerSettings['gamemode'],
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          >
-                            <option value="survival">Survival</option>
-                            <option value="creative">Creative</option>
-                            <option value="adventure">Adventure</option>
-                            <option value="spectator">Spectator</option>
-                          </select>
-                        </label>
-
-                        <label className="tw:flex tw:flex-col tw:gap-1.5">
-                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                            Difficulty
-                            <span title="World difficulty level.">
-                              <CircleHelp size={13} />
-                            </span>
-                          </span>
-                          <select
-                            className={SETTINGS_INPUT_CLASS}
-                            value={settingsDraft.difficulty}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'difficulty',
-                                e.target.value as ServerSettings['difficulty'],
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          >
-                            <option value="peaceful">Peaceful</option>
-                            <option value="easy">Easy</option>
-                            <option value="normal">Normal</option>
-                            <option value="hard">Hard</option>
-                          </select>
-                        </label>
-
-                        <label className="tw:flex tw:flex-col tw:gap-1.5 tw:sm:col-span-2">
-                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                            Server Message (MOTD)
-                            <span title="Server list message players see.">
-                              <CircleHelp size={13} />
-                            </span>
-                          </span>
-                          <input
-                            className={SETTINGS_INPUT_CLASS}
-                            value={settingsDraft.motd}
-                            onChange={(e) =>
-                              updateSettingsField('motd', e.target.value)
-                            }
-                            disabled={!canApplySettings}
-                          />
-                        </label>
-
-                        <label className="tw:flex tw:flex-col tw:gap-1.5 tw:sm:col-span-2">
-                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                            Spawn Protection
-                            <span title="Spawn protection radius in blocks. Set 0 to disable.">
-                              <CircleHelp size={13} />
-                            </span>
-                          </span>
-                          <input
-                            className={`${SETTINGS_INPUT_CLASS} tw:sm:max-w-[180px]`}
-                            type="number"
-                            min={0}
-                            value={settingsDraft.spawnProtection ?? 16}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'spawnProtection',
-                                Math.max(0, Number(e.target.value)),
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          />
-                        </label>
-
-                        <div className="tw:grid tw:grid-cols-1 tw:gap-2 tw:pt-1 tw:sm:col-span-2 tw:sm:grid-cols-2">
-                          <label className={SETTINGS_TOGGLE_CLASS}>
-                            <input
-                              type="checkbox"
-                              checked={settingsDraft.onlineMode}
-                              onChange={(e) =>
-                                updateSettingsField(
-                                  'onlineMode',
-                                  e.target.checked,
-                                )
-                              }
-                              disabled={!canApplySettings}
-                            />
-                            <span title="Verify player accounts with Mojang/Microsoft authentication.">
-                              Online Mode
-                            </span>
-                          </label>
-
-                          <label className={SETTINGS_TOGGLE_CLASS}>
-                            <input
-                              type="checkbox"
-                              checked={settingsDraft.pvp}
-                              onChange={(e) =>
-                                updateSettingsField('pvp', e.target.checked)
-                              }
-                              disabled={!canApplySettings}
-                            />
-                            <span>Enable PvP</span>
-                          </label>
-
-                          <label className={SETTINGS_TOGGLE_CLASS}>
-                            <input
-                              type="checkbox"
-                              checked={settingsDraft.allowFlight}
-                              onChange={(e) =>
-                                updateSettingsField(
-                                  'allowFlight',
-                                  e.target.checked,
-                                )
-                              }
-                              disabled={!canApplySettings}
-                            />
-                            <span>Allow Flying</span>
-                          </label>
-
-                          <label className={SETTINGS_TOGGLE_CLASS}>
-                            <input
-                              type="checkbox"
-                              checked={settingsDraft.enableCommandBlock}
-                              onChange={(e) =>
-                                updateSettingsField(
-                                  'enableCommandBlock',
-                                  e.target.checked,
-                                )
-                              }
-                              disabled={!canApplySettings}
-                            />
-                            <span>Enable Command Blocks</span>
-                          </label>
-
-                          <label className={SETTINGS_TOGGLE_CLASS}>
-                            <input
-                              type="checkbox"
-                              checked={settingsDraft.hardcore}
-                              onChange={(e) =>
-                                updateSettingsField(
-                                  'hardcore',
-                                  e.target.checked,
-                                )
-                              }
-                              disabled={!canApplySettings}
-                            />
-                            <span>Hardcore Mode</span>
-                          </label>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="tw:flex tw:flex-col tw:gap-4 tw:p-5">
-                      <div className="tw:flex tw:items-center tw:gap-3">
-                        <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
-                          <Gauge size={18} />
-                        </div>
-                        <div>
-                          <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
-                            Performance
-                          </h3>
-                          <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-                            Optimize server performance settings
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="tw:grid tw:grid-cols-1 tw:gap-3.5 tw:sm:grid-cols-2">
-                        <label className="tw:flex tw:flex-col tw:gap-1.5">
-                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                            Max Players
-                            <span title="Maximum connected players.">
-                              <CircleHelp size={13} />
-                            </span>
-                          </span>
-                          <input
-                            className={SETTINGS_INPUT_CLASS}
-                            type="number"
-                            min={1}
-                            max={1000}
-                            value={settingsDraft.maxPlayers}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'maxPlayers',
-                                Math.max(1, Number(e.target.value)),
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          />
-                        </label>
-
-                        <label className="tw:flex tw:flex-col tw:gap-1.5">
-                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                            View Distance
-                            <span title="Chunks sent to players.">
-                              <CircleHelp size={13} />
-                            </span>
-                          </span>
-                          <input
-                            className={SETTINGS_INPUT_CLASS}
-                            type="number"
-                            min={2}
-                            max={32}
-                            value={settingsDraft.viewDistance}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'viewDistance',
-                                Math.max(2, Number(e.target.value)),
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          />
-                        </label>
-
-                        <label className="tw:flex tw:flex-col tw:gap-1.5">
-                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                            Simulation Distance
-                            <span title="Chunks actively simulated.">
-                              <CircleHelp size={13} />
-                            </span>
-                          </span>
-                          <input
-                            className={SETTINGS_INPUT_CLASS}
-                            type="number"
-                            min={2}
-                            max={32}
-                            value={settingsDraft.simulationDistance}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'simulationDistance',
-                                Math.max(2, Number(e.target.value)),
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          />
-                        </label>
-
-                        <label className="tw:flex tw:flex-col tw:gap-1.5">
-                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                            RAM Allocation (MB)
-                          </span>
-                          <input
-                            className={SETTINGS_INPUT_CLASS}
-                            type="number"
-                            min={RAM_MIN_MB}
-                            max={ramAllocationMaxMb}
-                            step={256}
-                            value={settingsDraft.ram}
-                            onChange={(e) =>
-                              updateSettingsField('ram', Number(e.target.value))
-                            }
-                            disabled={!canApplySettings}
-                          />
-                        </label>
-
-                        <label className="tw:flex tw:flex-col tw:gap-1.5 tw:sm:col-span-2">
-                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                            Java Version
-                            <span title="Java runtime used by this server and its managed loader operations.">
-                              <CircleHelp size={13} />
-                            </span>
-                          </span>
-                          <select
-                            className={SETTINGS_INPUT_CLASS}
-                            value={settingsDraft.javaVersion}
-                            onChange={(e) =>
-                              updateSettingsField(
-                                'javaVersion',
-                                Number(e.target.value),
-                              )
-                            }
-                            disabled={!canApplySettings}
-                          >
-                            <option value={0}>
-                              Automatic
-                              {settingsDraft.requiredJavaVersion > 0
-                                ? ` (Java ${settingsDraft.requiredJavaVersion})`
-                                : ''}
-                            </option>
-                            {MANAGED_JAVA_VERSIONS.map((version) => (
-                              <option key={version} value={version}>
-                                Java {version}
-                              </option>
-                            ))}
-                          </select>
-                          {settingsDraft.javaVersion > 0 &&
-                            settingsDraft.requiredJavaVersion > 0 &&
-                            settingsDraft.javaVersion <
-                              settingsDraft.requiredJavaVersion && (
-                              <span className="tw:text-xs tw:text-[var(--badge-amber-text)]">
-                                Java {settingsDraft.javaVersion} is below the
-                                required Java{' '}
-                                {settingsDraft.requiredJavaVersion} version and
-                                may fail to start this server.
-                              </span>
-                            )}
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-border tw:bg-bg-dark/40 tw:px-5 tw:py-3.5">
-                    <div className="tw:text-xs tw:text-text-muted">
-                      {!isServerStopped ? (
-                        <span className="tw:font-medium tw:text-[var(--badge-amber-text)]">
-                          Stop the server first to modify gameplay or
-                          performance settings.
-                        </span>
-                      ) : settingsSnapshot &&
-                        JSON.stringify(settingsSnapshot) !==
-                          JSON.stringify(settingsDraft) ? (
-                        <span className="tw:font-medium tw:text-primary">
-                          Unsaved changes in Gameplay &amp; Performance.
-                        </span>
-                      ) : (
-                        <span>
-                          Gameplay &amp; Performance settings are up to date.
-                        </span>
-                      )}
-                    </div>
-                    <Button
-                      type="button"
-                      onClick={handleSaveSettings}
-                      disabled={
-                        isSavingSettings ||
-                        !canApplySettings ||
-                        !settingsSnapshot ||
-                        JSON.stringify(settingsSnapshot) ===
-                          JSON.stringify(settingsDraft)
-                      }
-                    >
-                      <Settings2 size={16} />
-                      {isSavingSettings ? 'Saving...' : 'Save Settings'}
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="tw:grid tw:grid-cols-1 tw:gap-4 tw:xl:grid-cols-2">
-                  <div className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-                    <div className="tw:flex tw:items-center tw:gap-3">
-                      <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
-                        <Upload size={18} />
-                      </div>
-                      <div>
-                        <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
-                          Server Icon
-                        </h3>
-                        <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-                          Upload a new icon for this server
-                        </p>
-                      </div>
-                    </div>
-                    <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-4">
-                      <div className="tw:flex tw:h-16 tw:w-16 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)]">
-                        {settingsIconPreview && (
-                          <img
-                            src={settingsIconPreview}
-                            alt="Selected server icon"
-                            className="tw:h-full tw:w-full tw:object-cover"
-                          />
-                        )}
-                        {!settingsIconPreview && !settingsIconError && (
-                          <img
-                            src={`${api.getServerIconUrl(server.id)}?v=${serverIconVersion}`}
-                            alt="Current server icon"
-                            className="tw:h-full tw:w-full tw:object-cover tw:[image-rendering:pixelated]"
-                            onError={() => setSettingsIconError(true)}
-                          />
-                        )}
-                        {!settingsIconPreview && settingsIconError && (
-                          <span className="tw:text-[1.35rem] tw:font-bold tw:text-text-muted">
-                            {server.name.charAt(0).toUpperCase()}
-                          </span>
-                        )}
-                      </div>
-                      <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-2">
-                        <input
-                          ref={settingsIconInputRef}
-                          type="file"
-                          aria-label="Server icon image"
-                          accept="image/png,image/jpeg"
-                          onChange={handleSettingsIconSelected}
-                          hidden
-                        />
-                        <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            onClick={() => {
-                              if (settingsIconInputRef.current) {
-                                settingsIconInputRef.current.value = '';
-                                settingsIconInputRef.current.click();
-                              }
-                            }}
-                            disabled={isUploadingSettingsIcon}
-                          >
-                            Choose Image
-                          </Button>
-                          <Button
-                            type="button"
-                            onClick={handleUploadSettingsIcon}
-                            disabled={
-                              isUploadingSettingsIcon ||
-                              isRemovingSettingsIcon ||
-                              !selectedSettingsIcon
-                            }
-                          >
-                            {isUploadingSettingsIcon
-                              ? 'Uploading...'
-                              : 'Upload Icon'}
-                          </Button>
-                          {(!settingsIconError || selectedSettingsIcon) && (
-                            <Button
-                              type="button"
-                              variant="danger"
-                              onClick={handleRemoveSettingsIcon}
-                              disabled={
-                                isUploadingSettingsIcon ||
-                                isRemovingSettingsIcon
-                              }
-                            >
-                              <Trash2 size={15} />
-                              {isRemovingSettingsIcon
-                                ? 'Removing...'
-                                : 'Remove Icon'}
-                            </Button>
-                          )}
-                        </div>
-                        <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-                          Recommended size: 64x64. Supported formats: PNG, JPG.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-                    <div className="tw:flex tw:items-center tw:gap-3">
-                      <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
-                        <Download size={18} />
-                      </div>
-                      <div>
-                        <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
-                          Server Version
-                        </h3>
-                        <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-                          Update the Minecraft version for this server
-                        </p>
-                      </div>
-                    </div>
-                    <div className="tw:flex tw:flex-col tw:gap-2.5">
-                      <div className="tw:flex tw:flex-wrap tw:items-end tw:gap-2.5">
-                        <label className="tw:flex tw:min-w-[200px] tw:flex-1 tw:flex-col tw:gap-1.5">
-                          <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                            Select New Version
-                            <span title="Only versions available for the current loader are shown.">
-                              <CircleHelp size={13} />
-                            </span>
-                          </span>
-                          <select
-                            className={SETTINGS_INPUT_CLASS}
-                            value={selectedVersion}
-                            onChange={(e) => setSelectedVersion(e.target.value)}
-                            disabled={!canApplySettings || isUpdatingVersion}
-                          >
-                            {versionOptions.length > 0 ? (
-                              versionOptions.map((option) => (
-                                <option key={option} value={option}>
-                                  {option}
-                                </option>
-                              ))
-                            ) : (
-                              <option value="">
-                                No future versions available
-                              </option>
-                            )}
-                          </select>
-                        </label>
-                        <Button
-                          type="button"
-                          onClick={handleVersionUpdate}
-                          disabled={
-                            !canApplySettings ||
-                            isUpdatingVersion ||
-                            !selectedVersion ||
-                            selectedVersion === server.version
-                          }
-                        >
-                          {isUpdatingVersion ? 'Updating...' : 'Update Version'}
-                        </Button>
-                      </div>
-                      {versionOptions.length === 0 && (
-                        <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-                          Current version ({server.version}) is already the
-                          latest available.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4 tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-bg-card tw:p-5">
-                  <div className="tw:flex tw:min-w-0 tw:flex-1 tw:items-start tw:gap-3">
-                    <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:text-[var(--badge-red-text)]">
-                      <Trash2 size={18} />
-                    </div>
-                    <div className="tw:min-w-0">
-                      <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
-                        Delete Server
-                      </h3>
-                      <p className="tw:m-0 tw:mt-1 tw:text-xs tw:text-text-muted">
-                        Warning: this action cannot be undone. All worlds,
-                        configurations, and related files will be deleted.
-                      </p>
-                      {!isServerStopped && (
-                        <p className="tw:m-0 tw:mt-1 tw:text-xs tw:font-medium tw:text-[var(--badge-amber-text)]">
-                          Stop the server first before deleting it.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="danger"
-                    onClick={() => {
-                      setDeleteConfirmName('');
-                      setIsDeleteModalOpen(true);
-                    }}
-                    disabled={isDeletingServer || !isServerStopped}
-                  >
-                    <Trash2 size={15} />
-                    Delete Server
-                  </Button>
-                </div>
-              </>
-            )}
-          </div>
+          <JavaSettingsTab
+            server={server}
+            canEditSettings={canEditSettings}
+            isServerStopped={isServerStopped}
+            serverIconVersion={serverIconVersion}
+            onIconUpdated={() => {
+              setServerIconVersion(Date.now());
+              setIconError(false);
+            }}
+            onIconRemoved={() => {
+              setServerIconVersion(Date.now());
+              setIconError(true);
+            }}
+            onRefreshServer={fetchServer}
+            isDeletingServer={isDeletingServer}
+            onOpenDeleteModal={() => {
+              setDeleteConfirmName('');
+              setIsDeleteModalOpen(true);
+            }}
+          />
         )}
       </ServerDetailShell>
 
-      <Modal
+      <PlayerActionsModal
         isOpen={isPlayerActionsOpen}
         onClose={() => setIsPlayerActionsOpen(false)}
-        title="Player Actions"
-        contentClassName="tw:max-w-[440px]!"
-      >
-        <div className="tw:flex tw:flex-col tw:gap-4">
-          <p className="tw:m-0 tw:text-sm tw:text-text-muted">
-            Select an action for{' '}
-            <strong className="tw:text-text-main">
-              {selectedPlayer?.name || 'player'}
-            </strong>
-            .
-          </p>
+        selectedPlayer={selectedPlayer}
+        isLoading={isPlayerActionLoading}
+        onRunConsoleAction={runConsoleAction}
+        onDeletePlayerData={handleDeletePlayerData}
+      />
 
-          <div className="tw:flex tw:flex-col tw:gap-2">
-            <button
-              type="button"
-              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-3.5 tw:py-2.5 tw:text-sm tw:font-medium tw:text-text-main tw:transition-colors tw:hover:border-primary/40 tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
-              disabled={isPlayerActionLoading || !selectedPlayer?.isOnline}
-              title={
-                selectedPlayer?.isOnline === false
-                  ? 'Player is offline, cannot be kicked.'
-                  : undefined
-              }
-              onClick={async () => {
-                if (!selectedPlayer) return;
-                await runConsoleAction(`kick ${selectedPlayer.name}`);
-                setIsPlayerActionsOpen(false);
-              }}
-            >
-              <UserX size={16} className="tw:text-text-muted" />
-              Kick Player
-            </button>
-            <button
-              type="button"
-              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-3.5 tw:py-2.5 tw:text-sm tw:font-medium tw:text-text-main tw:transition-colors tw:hover:border-primary/40 tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
-              disabled={isPlayerActionLoading || !selectedPlayer}
-              onClick={async () => {
-                if (!selectedPlayer) return;
-                await runConsoleAction(
-                  `${selectedPlayer.isOperator ? 'deop' : 'op'} ${selectedPlayer.name}`,
-                );
-                setIsPlayerActionsOpen(false);
-              }}
-            >
-              <Shield size={16} className="tw:text-primary" />
-              {selectedPlayer?.isOperator ? 'Remove Operator' : 'Make Operator'}
-            </button>
-            <button
-              type="button"
-              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-xl tw:border tw:border-amber-500/30 tw:bg-amber-500/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:font-medium tw:text-[var(--badge-amber-text)] tw:transition-colors tw:hover:bg-amber-500/20 tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
-              disabled={isPlayerActionLoading || !selectedPlayer}
-              onClick={async () => {
-                if (!selectedPlayer) return;
-                await runConsoleAction(`ban ${selectedPlayer.name}`);
-                setIsPlayerActionsOpen(false);
-              }}
-            >
-              <Ban size={16} />
-              Ban Player
-            </button>
-            <button
-              type="button"
-              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-xl tw:border tw:border-amber-500/30 tw:bg-amber-500/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:font-medium tw:text-[var(--badge-amber-text)] tw:transition-colors tw:hover:bg-amber-500/20 tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
-              disabled={isPlayerActionLoading || !selectedPlayer}
-              onClick={async () => {
-                if (!selectedPlayer) return;
-                await runConsoleAction(`ban-ip ${selectedPlayer.name}`);
-                setIsPlayerActionsOpen(false);
-              }}
-            >
-              <Globe size={16} />
-              Ban IP Address
-            </button>
-            <button
-              type="button"
-              className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:px-3.5 tw:py-2.5 tw:text-sm tw:font-medium tw:text-[var(--badge-red-text)] tw:transition-colors tw:hover:bg-red-500/20 tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
-              disabled={
-                isPlayerActionLoading ||
-                !selectedPlayer ||
-                !selectedPlayerCanDeleteData
-              }
-              onClick={handleDeletePlayerData}
-              title={
-                selectedPlayerCanDeleteData
-                  ? undefined
-                  : 'Player UUID is required to delete playerdata.'
-              }
-            >
-              <Trash2 size={16} />
-              Delete Player Data
-            </button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
-        isOpen={isSettingsModalOpen}
-        onClose={() => setIsSettingsModalOpen(false)}
-        title={settingsModalTitle}
-        contentClassName="tw:max-w-[440px]!"
-      >
-        <div className="tw:flex tw:flex-col tw:gap-5">
-          <p className="tw:m-0 tw:text-sm tw:leading-relaxed tw:text-text-muted">
-            {settingsModalMessage}
-          </p>
-          <div className="tw:flex tw:justify-end tw:gap-2.5 tw:border-t tw:border-border/60 tw:pt-4 tw:max-[640px]:flex-col tw:max-[640px]:[&_button]:w-full">
-            <Button type="button" onClick={() => setIsSettingsModalOpen(false)}>
-              OK
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
-        isOpen={isVersionUpdateModalOpen}
-        onClose={() => {
-          if (!isUpdatingVersion) setIsVersionUpdateModalOpen(false);
-        }}
-        title={versionUpdateModalTitle}
-        hideCloseButton={isUpdatingVersion}
-      >
-        <div className="tw:flex tw:flex-col tw:gap-4">
-          {isUpdatingVersion && renderVersionUpdateProgress()}
-          {isUpdatingVersion && versionUpdateJobId && (
-            <div className="tw:flex tw:justify-end tw:border-t tw:border-border/60 tw:pt-4">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={handleCancelVersionUpdate}
-                disabled={
-                  isCancellingVersionUpdate || versionUpdateCancelRequested
-                }
-              >
-                {versionUpdateCancelRequested
-                  ? 'Canceling safely…'
-                  : isCancellingVersionUpdate
-                    ? 'Requesting cancellation…'
-                    : 'Cancel update'}
-              </Button>
-            </div>
-          )}
-          {!isUpdatingVersion &&
-            versionUpdateResult &&
-            renderVersionUpdateResult()}
-          {!isUpdatingVersion && versionUpdateError && (
-            <div className="tw:flex tw:items-start tw:gap-3 tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:p-3.5 tw:text-[var(--badge-red-text)]">
-              <Ban size={20} className="tw:mt-0.5 tw:shrink-0" />
-              <div className="tw:min-w-0">
-                <strong className="tw:block tw:text-sm tw:text-text-main">
-                  Update failed
-                </strong>
-                <span className="tw:mt-1 tw:block tw:text-xs">
-                  {versionUpdateError}
-                </span>
-              </div>
-            </div>
-          )}
-          {!isUpdatingVersion && (
-            <div className="tw:flex tw:justify-end tw:gap-2.5 tw:border-t tw:border-border/60 tw:pt-4 tw:max-[640px]:flex-col tw:max-[640px]:[&_button]:w-full">
-              <Button
-                type="button"
-                onClick={() => setIsVersionUpdateModalOpen(false)}
-              >
-                OK
-              </Button>
-            </div>
-          )}
-        </div>
-      </Modal>
-
-      <Modal
-        isOpen={isIconUploadModalOpen}
-        onClose={() => setIsIconUploadModalOpen(false)}
-        title={iconUploadModalTitle}
-        contentClassName="tw:max-w-[440px]!"
-      >
-        <div className="tw:flex tw:flex-col tw:gap-5">
-          <p className="tw:m-0 tw:text-sm tw:leading-relaxed tw:text-text-muted">
-            {iconUploadModalMessage}
-          </p>
-          <div className="tw:flex tw:justify-end tw:gap-2.5 tw:border-t tw:border-border/60 tw:pt-4 tw:max-[640px]:flex-col tw:max-[640px]:[&_button]:w-full">
-            <Button
-              type="button"
-              variant="primary"
-              onClick={() => setIsIconUploadModalOpen(false)}
-            >
-              OK
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
+      <DeleteServerModal
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}
-        title="Delete Server"
-        contentClassName="tw:max-w-[460px]!"
-      >
-        <div className="tw:flex tw:flex-col tw:gap-4">
-          <div className="tw:flex tw:items-start tw:gap-3.5 tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:p-3.5">
-            <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/15 tw:text-[var(--badge-red-text)]">
-              <Trash2 size={18} />
-            </div>
-            <div className="tw:min-w-0 tw:text-sm tw:leading-relaxed">
-              <p className="tw:m-0 tw:font-medium tw:text-text-main">
-                Delete server <strong>{server?.name}</strong>?
-              </p>
-              <p className="tw:m-0 tw:mt-1 tw:text-xs tw:text-[var(--badge-red-text)]">
-                This action cannot be undone. All worlds, configurations, and
-                related files will be permanently removed.
-              </p>
-            </div>
-          </div>
-
-          <label className="tw:flex tw:flex-col tw:gap-1.5">
-            <span className="tw:text-xs tw:font-medium tw:text-text-muted">
-              Type <strong className="tw:text-text-main">{server?.name}</strong>{' '}
-              to confirm deletion
-            </span>
-            <input
-              className={SETTINGS_INPUT_CLASS}
-              aria-label="Confirm server name"
-              value={deleteConfirmName}
-              onChange={(e) => setDeleteConfirmName(e.target.value)}
-              placeholder="Type the server name"
-            />
-          </label>
-
-          <div className="tw:flex tw:justify-end tw:gap-2.5 tw:border-t tw:border-border/60 tw:pt-4 tw:max-[640px]:flex-col tw:max-[640px]:[&_button]:w-full">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setIsDeleteModalOpen(false)}
-              disabled={isDeletingServer}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="danger"
-              onClick={handleDeleteServer}
-              disabled={!isDeleteNameMatch || isDeletingServer}
-            >
-              <Trash2 size={15} />
-              {isDeletingServer ? 'Deleting...' : 'Delete Server'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        serverName={server.name}
+        confirmName={deleteConfirmName}
+        onConfirmNameChange={setDeleteConfirmName}
+        isDeleting={isDeletingServer}
+        onConfirmDelete={handleDeleteServer}
+      />
 
       <ShareModal
         isOpen={isShareModalOpen}
