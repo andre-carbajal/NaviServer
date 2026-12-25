@@ -27,15 +27,10 @@ import (
 
 type PluginHandler struct{ *BaseHandler }
 
-func pluginJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
-}
-func pluginError(w http.ResponseWriter, err error) { http.Error(w, err.Error(), http.StatusConflict) }
 func (h *PluginHandler) Management(w http.ResponseWriter, r *http.Request) {
 	manager := h.Manager.Plugins
 	if manager == nil {
-		http.Error(w, "plugin platform unavailable", http.StatusServiceUnavailable)
+		h.writeError(w, http.StatusServiceUnavailable, "plugin platform unavailable")
 		return
 	}
 	id := r.PathValue("id")
@@ -43,32 +38,32 @@ func (h *PluginHandler) Management(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/plugins/github-credentials":
 		switch r.Method {
 		case "GET":
-			pluginJSON(w, map[string]bool{"configured": manager.HasGitHubToken()})
+			h.writeJSON(w, http.StatusOK, map[string]bool{"configured": manager.HasGitHubToken()})
 		case "PUT":
 			var body struct {
 				Token string `json:"token"`
 			}
 			if json.NewDecoder(r.Body).Decode(&body) != nil {
-				http.Error(w, "invalid request", 400)
+				h.writeError(w, http.StatusBadRequest, "invalid request")
 				return
 			}
 			if err := manager.SetGitHubToken(body.Token); err != nil {
-				pluginError(w, err)
+				h.writeError(w, http.StatusConflict, err.Error())
 				return
 			}
-			pluginJSON(w, map[string]bool{"configured": manager.HasGitHubToken()})
+			h.writeJSON(w, http.StatusOK, map[string]bool{"configured": manager.HasGitHubToken()})
 		case "DELETE":
 			if err := manager.SetGitHubToken(""); err != nil {
-				pluginError(w, err)
+				h.writeError(w, http.StatusConflict, err.Error())
 				return
 			}
-			pluginJSON(w, map[string]bool{"configured": false})
+			h.writeJSON(w, http.StatusOK, map[string]bool{"configured": false})
 		}
 	case r.Method == "GET":
-		pluginJSON(w, manager.List())
+		h.writeJSON(w, http.StatusOK, manager.List())
 	case r.Method == "DELETE":
 		if err := manager.Remove(id); err != nil {
-			pluginError(w, err)
+			h.writeError(w, http.StatusConflict, err.Error())
 			return
 		}
 		h.recordAudit(r, "plugin.uninstall", "plugin", id, "", nil)
@@ -79,35 +74,35 @@ func (h *PluginHandler) Management(w http.ResponseWriter, r *http.Request) {
 			IntervalHours int  `json:"intervalHours"`
 		}
 		if json.NewDecoder(r.Body).Decode(&body) != nil {
-			http.Error(w, "invalid request", 400)
+			h.writeError(w, http.StatusBadRequest, "invalid request")
 			return
 		}
 		if err := manager.SetPolicy(id, body.Auto, body.IntervalHours); err != nil {
-			pluginError(w, err)
+			h.writeError(w, http.StatusConflict, err.Error())
 			return
 		}
-		pluginJSON(w, map[string]bool{"updated": true})
+		h.writeJSON(w, http.StatusOK, map[string]bool{"updated": true})
 	case r.Method == "POST":
 		var body struct{ Repository, Version string }
 		if json.NewDecoder(r.Body).Decode(&body) != nil {
-			http.Error(w, "invalid request", 400)
+			h.writeError(w, http.StatusBadRequest, "invalid request")
 			return
 		}
 		if id == "" {
 			record, err := manager.Install(r.Context(), body.Repository, body.Version)
 			if err != nil {
-				pluginError(w, err)
+				h.writeError(w, http.StatusConflict, err.Error())
 				return
 			}
 			h.recordAudit(r, "plugin.install", "plugin", record.Manifest.ID, "", map[string]any{
 				"repository": body.Repository,
 				"version":    record.Version,
 			})
-			pluginJSON(w, record)
+			h.writeJSON(w, http.StatusOK, record)
 		} else {
 			record, err := manager.Update(r.Context(), id, body.Version)
 			if err != nil {
-				pluginError(w, err)
+				h.writeError(w, http.StatusConflict, err.Error())
 				return
 			}
 			h.recordAudit(r, "plugin.update", "plugin", record.Manifest.ID, "", map[string]any{
@@ -117,45 +112,45 @@ func (h *PluginHandler) Management(w http.ResponseWriter, r *http.Request) {
 				"plugin_id": record.Manifest.ID,
 				"version":   record.Version,
 			})
-			pluginJSON(w, record)
+			h.writeJSON(w, http.StatusOK, record)
 		}
 	}
 }
 func (h *PluginHandler) Types(w http.ResponseWriter, r *http.Request) {
 	if h.Manager.Plugins == nil {
-		pluginJSON(w, []any{})
+		h.writeJSON(w, http.StatusOK, []any{})
 		return
 	}
 	result, err := h.Manager.Plugins.ServerTypes()
 	if err != nil {
-		http.Error(w, "server type registry unavailable", http.StatusServiceUnavailable)
+		h.writeError(w, http.StatusServiceUnavailable, "server type registry unavailable")
 		return
 	}
-	pluginJSON(w, result)
+	h.writeJSON(w, http.StatusOK, result)
 }
 
 // Recipes imports and lists administrator-reviewed local recipe documents.
 func (h *PluginHandler) Recipes(w http.ResponseWriter, r *http.Request) {
 	if h.Manager == nil || h.Manager.Plugins == nil {
-		http.Error(w, "recipe registry unavailable", http.StatusServiceUnavailable)
+		h.writeError(w, http.StatusServiceUnavailable, "recipe registry unavailable")
 		return
 	}
 	if r.Method == http.MethodGet {
 		revisions, err := h.Manager.Plugins.RecipeRevisions()
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+			h.writeError(w, http.StatusServiceUnavailable, err.Error())
 			return
 		}
-		pluginJSON(w, revisions)
+		h.writeJSON(w, http.StatusOK, revisions)
 		return
 	}
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, gamerecipes.MaxDocument+1))
 	if err != nil || len(raw) > gamerecipes.MaxDocument {
-		http.Error(w, "recipe document too large or unreadable", http.StatusRequestEntityTooLarge)
+		h.writeError(w, http.StatusRequestEntityTooLarge, "recipe document too large or unreadable")
 		return
 	}
 	revision, err := h.Manager.Plugins.ImportRecipe(raw)
@@ -164,16 +159,15 @@ func (h *PluginHandler) Recipes(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(err.Error(), "immutable") || strings.Contains(err.Error(), "already owned") {
 			status = http.StatusConflict
 		}
-		http.Error(w, err.Error(), status)
+		h.writeError(w, status, err.Error())
 		return
 	}
-	w.WriteHeader(http.StatusCreated)
-	pluginJSON(w, revision)
+	h.writeJSON(w, http.StatusCreated, revision)
 }
 
 func (h *PluginHandler) RecipeTerms(w http.ResponseWriter, r *http.Request) {
 	if h.Manager == nil || h.Manager.Plugins == nil {
-		http.Error(w, "recipe registry unavailable", http.StatusServiceUnavailable)
+		h.writeError(w, http.StatusServiceUnavailable, "recipe registry unavailable")
 		return
 	}
 	ref := gamerecipes.Ref{ID: r.PathValue("id"), Version: r.PathValue("version"), Digest: r.URL.Query().Get("digest")}
@@ -182,7 +176,7 @@ func (h *PluginHandler) RecipeTerms(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	pluginJSON(w, revision.Document.Terms)
+	h.writeJSON(w, http.StatusOK, revision.Document.Terms)
 }
 func (h *PluginHandler) Contributions(w http.ResponseWriter, r *http.Request) {
 	result := []map[string]any{}
@@ -194,7 +188,7 @@ func (h *PluginHandler) Contributions(w http.ResponseWriter, r *http.Request) {
 			result = append(result, map[string]any{"pluginId": record.Manifest.ID, "version": record.Version, "ui": record.UI})
 		}
 	}
-	pluginJSON(w, result)
+	h.writeJSON(w, http.StatusOK, result)
 }
 func (h *PluginHandler) Provision(w http.ResponseWriter, r *http.Request) {
 	var payload struct {
@@ -202,15 +196,15 @@ func (h *PluginHandler) Provision(w http.ResponseWriter, r *http.Request) {
 		ImportPath json.RawMessage `json:"importPath"`
 	}
 	if json.NewDecoder(r.Body).Decode(&payload) != nil {
-		http.Error(w, "invalid request", 400)
+		h.writeError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
 	if payload.ImportPath != nil {
-		http.Error(w, "importPath is not supported for server creation", http.StatusBadRequest)
+		h.writeError(w, http.StatusBadRequest, "importPath is not supported for server creation")
 		return
 	}
 	request := payload.ProvisionRequest
-	claims, _ := r.Context().Value(domain.UserContextKey).(map[string]string)
+	claims, _ := h.userClaims(r)
 	request.ActorID = claims["id"]
 	request.RequestID = strings.TrimSpace(request.RequestID)
 	for i := range request.Consent {
@@ -219,7 +213,7 @@ func (h *PluginHandler) Provision(w http.ResponseWriter, r *http.Request) {
 	}
 	if request.PluginID != gamerecipes.ProviderID {
 		if h.Manager == nil || h.Manager.Plugins == nil {
-			http.Error(w, "plugin registry unavailable", http.StatusServiceUnavailable)
+			h.writeError(w, http.StatusServiceUnavailable, "plugin registry unavailable")
 			return
 		}
 		host, err := h.Manager.Plugins.Get(request.PluginID)
@@ -235,16 +229,16 @@ func (h *PluginHandler) Provision(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if !creationAvailable {
-			http.Error(w, "server type is not available for plugin-based creation", http.StatusBadRequest)
+			h.writeError(w, http.StatusBadRequest, "server type is not available for plugin-based creation")
 			return
 		}
 	}
 	if h.Manager.Jobs == nil {
-		http.Error(w, "operation registry unavailable", 503)
+		h.writeError(w, http.StatusServiceUnavailable, "operation registry unavailable")
 		return
 	}
 	if request.PluginID == gamerecipes.ProviderID && strings.TrimSpace(request.RequestID) == "" {
-		http.Error(w, "recipe provisioning requires a requestId for safe retries", http.StatusBadRequest)
+		h.writeError(w, http.StatusBadRequest, "recipe provisioning requires a requestId for safe retries")
 		return
 	}
 	run := func(ctx context.Context, id string) (any, error) {
@@ -255,14 +249,14 @@ func (h *PluginHandler) Provision(w http.ResponseWriter, r *http.Request) {
 	if request.RequestID == "" {
 		job, err := h.Manager.Jobs.Start("provision", request.PluginID, claims["id"], run)
 		if err != nil {
-			http.Error(w, "operation could not be persisted", http.StatusServiceUnavailable)
+			h.writeError(w, http.StatusServiceUnavailable, "operation could not be persisted")
 			return
 		}
 		operationID = job.ID
 	} else {
 		fingerprint, err := provisionFingerprint(request)
 		if err != nil {
-			http.Error(w, "invalid provision request", http.StatusBadRequest)
+			h.writeError(w, http.StatusBadRequest, "invalid provision request")
 			return
 		}
 		job, err := h.Manager.Jobs.StartIdempotent("provision", request.PluginID, claims["id"], request.RequestID, fingerprint, run)
@@ -271,14 +265,12 @@ func (h *PluginHandler) Provision(w http.ResponseWriter, r *http.Request) {
 			if errors.Is(err, operations.ErrIdempotencyConflict) {
 				status = http.StatusConflict
 			}
-			http.Error(w, err.Error(), status)
+			h.writeError(w, status, err.Error())
 			return
 		}
 		operationID = job.ID
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(202)
-	pluginJSON(w, map[string]string{"id": operationID, "status": "running"})
+	h.writeJSON(w, http.StatusAccepted, map[string]string{"id": operationID, "status": "running"})
 
 }
 
@@ -310,21 +302,21 @@ func provisionFingerprint(request server.ProvisionRequest) (string, error) {
 func (h *PluginHandler) Consent(w http.ResponseWriter, r *http.Request) {
 	host, err := h.Manager.Plugins.Get(r.PathValue("id"))
 	if err != nil {
-		pluginError(w, err)
+		h.writeError(w, http.StatusConflict, err.Error())
 		return
 	}
 	var requirements []sdk.ConsentRequirement
 	err = host.Call(r.Context(), "consent.requirements", sdk.ServerContext{TypeID: r.URL.Query().Get("typeId")}, &requirements)
 	if err != nil {
-		pluginError(w, err)
+		h.writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	pluginJSON(w, requirements)
+	h.writeJSON(w, http.StatusOK, requirements)
 }
 
 func (h *PluginHandler) PluginConfiguration(w http.ResponseWriter, r *http.Request) {
 	if h.Manager == nil || h.Manager.Plugins == nil || h.Store == nil {
-		http.Error(w, "plugin configuration unavailable", http.StatusServiceUnavailable)
+		h.writeError(w, http.StatusServiceUnavailable, "plugin configuration unavailable")
 		return
 	}
 	id := r.PathValue("id")
@@ -351,11 +343,11 @@ func (h *PluginHandler) PluginConfiguration(w http.ResponseWriter, r *http.Reque
 	}
 	configuration, revision, err := load()
 	if err != nil {
-		http.Error(w, "plugin configuration unavailable", http.StatusInternalServerError)
+		h.writeError(w, http.StatusInternalServerError, "plugin configuration unavailable")
 		return
 	}
 	if r.Method == http.MethodGet {
-		pluginJSON(w, map[string]any{"schema": schema, "revision": revision, "configuration": sdk.RedactConfiguration(schema, configuration)})
+		h.writeJSON(w, http.StatusOK, map[string]any{"schema": schema, "revision": revision, "configuration": sdk.RedactConfiguration(schema, configuration)})
 		return
 	}
 	var body struct {
@@ -366,54 +358,54 @@ func (h *PluginHandler) PluginConfiguration(w http.ResponseWriter, r *http.Reque
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&body) != nil || body.Configuration == nil {
-		http.Error(w, "configuration object required", http.StatusBadRequest)
+		h.writeError(w, http.StatusBadRequest, "configuration object required")
 		return
 	}
 	var trailing any
 	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-		http.Error(w, "invalid request", http.StatusBadRequest)
+		h.writeError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
 	if body.Revision != revision {
-		http.Error(w, "configuration changed; reload before saving", http.StatusConflict)
+		h.writeError(w, http.StatusConflict, "configuration changed; reload before saving")
 		return
 	}
 	body.Configuration = preserveSecrets(schema, configuration, body.Configuration)
 	configuration = sdk.ApplyDefaults(schema, body.Configuration)
 	if err = sdk.ValidateConfiguration(schema, configuration); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		h.writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	encoded, err := json.Marshal(configuration)
 	if err != nil {
-		http.Error(w, "invalid configuration", http.StatusBadRequest)
+		h.writeError(w, http.StatusBadRequest, "invalid configuration")
 		return
 	}
 	if err = h.Store.UpdatePluginGlobalConfiguration(id, revision, encoded); err != nil {
 		if errors.Is(err, storage.ErrStalePluginConfiguration) {
-			http.Error(w, "configuration changed; reload before saving", http.StatusConflict)
+			h.writeError(w, http.StatusConflict, "configuration changed; reload before saving")
 		} else {
-			http.Error(w, "plugin configuration could not be saved", http.StatusInternalServerError)
+			h.writeError(w, http.StatusInternalServerError, "plugin configuration could not be saved")
 		}
 		return
 	}
-	pluginJSON(w, map[string]any{"updated": true, "revision": revision + 1})
+	h.writeJSON(w, http.StatusOK, map[string]any{"updated": true, "revision": revision + 1})
 }
 
 func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	record, err := h.Store.GetServerByID(id)
 	if err != nil || record == nil {
-		http.Error(w, "server not found", 404)
+		h.writeError(w, http.StatusNotFound, "server not found")
 		return
 	}
 	if record.PluginID == gamerecipes.ProviderID {
-		http.Error(w, "recipe configuration is immutable after creation", http.StatusConflict)
+		h.writeError(w, http.StatusConflict, "recipe configuration is immutable after creation")
 		return
 	}
 	host, err := h.Manager.Plugins.Get(record.PluginID)
 	if err != nil {
-		pluginError(w, err)
+		h.writeError(w, http.StatusConflict, err.Error())
 		return
 	}
 	var serverType *sdk.ServerType
@@ -424,19 +416,19 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if serverType == nil {
-		http.Error(w, "server type unavailable", http.StatusConflict)
+		h.writeError(w, http.StatusConflict, "server type unavailable")
 		return
 	}
 	schema := serverType.Configuration
 	var configuration map[string]any
 	_ = json.Unmarshal(record.Configuration, &configuration)
 	if r.Method == "GET" {
-		pluginJSON(w, map[string]any{"schema": schema, "revision": record.ConfigurationRevision, "configuration": sdk.RedactConfiguration(schema, configuration), "portAllocations": serverType.PortAllocations})
+		h.writeJSON(w, http.StatusOK, map[string]any{"schema": schema, "revision": record.ConfigurationRevision, "configuration": sdk.RedactConfiguration(schema, configuration), "portAllocations": serverType.PortAllocations})
 		return
 	}
 	release, err := h.Supervisor.AcquireStopped(id)
 	if err != nil {
-		pluginError(w, err)
+		h.writeError(w, http.StatusConflict, err.Error())
 		return
 	}
 	defer release()
@@ -445,20 +437,20 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 		Configuration map[string]any `json:"configuration"`
 	}
 	if json.NewDecoder(r.Body).Decode(&body) != nil {
-		http.Error(w, "invalid request", 400)
+		h.writeError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
 	latest, err := h.Store.GetServerByID(id)
 	if err != nil || latest == nil {
-		http.Error(w, "server not found", 404)
+		h.writeError(w, http.StatusNotFound, "server not found")
 		return
 	}
 	if latest.ConfigurationRevision != body.Revision {
-		http.Error(w, "configuration changed; reload before saving", 409)
+		h.writeError(w, http.StatusConflict, "configuration changed; reload before saving")
 		return
 	}
 	if body.Configuration == nil {
-		http.Error(w, "configuration object required", 400)
+		h.writeError(w, http.StatusBadRequest, "configuration object required")
 		return
 	}
 	_ = json.Unmarshal(latest.Configuration, &configuration)
@@ -471,16 +463,16 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 	if serverType.PortAllocations != nil {
 		configuration, assignedEndpoints, primaryPort, releasePorts, err = server.PortAllocatorFor(h.Store).Prepare(*serverType, configuration, latest.Endpoints, latest.ID)
 		if err != nil {
-			pluginError(w, err)
+			h.writeError(w, http.StatusConflict, err.Error())
 			return
 		}
 		defer releasePorts()
 		if err = sdk.ValidateConfiguration(schema, configuration); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			h.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	} else if err = sdk.ValidateConfiguration(schema, configuration); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		h.writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	input := h.Supervisor.Context(latest)
@@ -489,7 +481,7 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 	input.Endpoints = assignedEndpoints
 	var output any
 	if err = host.Call(r.Context(), "configuration.apply", input, &output); err != nil {
-		pluginError(w, err)
+		h.writeError(w, http.StatusConflict, err.Error())
 		return
 	}
 	raw, _ := json.Marshal(configuration)
@@ -499,10 +491,10 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 		err = h.Store.UpdatePluginConfiguration(id, raw)
 	}
 	if err != nil {
-		pluginError(w, err)
+		h.writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	pluginJSON(w, map[string]bool{"updated": true})
+	h.writeJSON(w, http.StatusOK, map[string]bool{"updated": true})
 }
 func (h *PluginHandler) Assets(w http.ResponseWriter, r *http.Request) {
 	host, err := h.Manager.Plugins.Get(r.PathValue("id"))
@@ -580,18 +572,18 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 		Params                           json.RawMessage
 	}
 	if json.NewDecoder(r.Body).Decode(&body) != nil {
-		http.Error(w, "invalid request", 400)
+		h.writeError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
 	release := h.Manager.Plugins.Acquire(r.PathValue("id"))
 	defer release()
 	host, err := h.Manager.Plugins.Get(r.PathValue("id"))
 	if err != nil {
-		pluginError(w, err)
+		h.writeError(w, http.StatusConflict, err.Error())
 		return
 	}
 	if body.PluginVersion == "" || body.PluginVersion != host.Manifest.Version {
-		http.Error(w, "stale plugin contribution", http.StatusConflict)
+		h.writeError(w, http.StatusConflict, "stale plugin contribution")
 		return
 	}
 	var contribution *sdk.UIContribution
@@ -602,7 +594,7 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if contribution == nil || body.ResourcePath == "" || body.ResourcePath != contribution.Path {
-		http.Error(w, "stale plugin contribution resource", http.StatusConflict)
+		h.writeError(w, http.StatusConflict, "stale plugin contribution resource")
 		return
 	}
 	allowed := false
@@ -621,39 +613,39 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !allowed || operation == nil {
-		http.Error(w, "operation not declared for contribution", 403)
+		h.writeError(w, http.StatusForbidden, "operation not declared for contribution")
 		return
 	}
-	claims, _ := r.Context().Value(domain.UserContextKey).(map[string]string)
+	claims, _ := h.userClaims(r)
 	if operation.Scope == "create" {
 		if claims["role"] != "admin" || operation.Permission != "admin" || contribution.Scope != "create" || contribution.TypeID == "" || body.ServerID != "" {
-			http.Error(w, "Forbidden", 403)
+			h.writeError(w, http.StatusForbidden, "Forbidden")
 			return
 		}
 		if strings.HasPrefix(contribution.TypeID, "recipe.") {
 			if body.Recipe == nil {
-				http.Error(w, "recipe revision pin required", http.StatusForbidden)
+				h.writeError(w, http.StatusForbidden, "recipe revision pin required")
 				return
 			}
 			provider, providerErr := h.Manager.Plugins.ResolveRecipeProvider(*body.Recipe)
 			serverType, typeErr := h.Manager.Plugins.ResolveType(gamerecipes.ProviderID, contribution.TypeID, body.Recipe)
 			if providerErr != nil || provider == nil || provider.Record.Manifest.ID != host.Manifest.ID || typeErr != nil || !contributionHasCapabilities(*contribution, serverType.Capabilities) {
-				http.Error(w, "incompatible recipe provider contribution", http.StatusForbidden)
+				h.writeError(w, http.StatusForbidden, "incompatible recipe provider contribution")
 				return
 			}
 		} else if body.Recipe != nil {
-			http.Error(w, "unexpected recipe revision pin", http.StatusBadRequest)
+			h.writeError(w, http.StatusBadRequest, "unexpected recipe revision pin")
 			return
 		}
 	} else if operation.Scope == "global" {
 		if claims["role"] != "admin" || contribution.Scope != "global" {
-			http.Error(w, "Forbidden", 403)
+			h.writeError(w, http.StatusForbidden, "Forbidden")
 			return
 		}
 	} else {
 		record, err := h.Store.GetServerByID(body.ServerID)
 		if err != nil || record == nil || contribution.Scope != "server" || (contribution.TypeID != "" && record.TypeID != contribution.TypeID) {
-			http.Error(w, "Forbidden", 403)
+			h.writeError(w, http.StatusForbidden, "Forbidden")
 			return
 		}
 		var capabilities sdk.Capabilities
@@ -662,13 +654,13 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 			provider, providerErr := h.Manager.Plugins.ResolveRecipeProvider(ref)
 			serverType, typeErr := h.Manager.Plugins.ResolveType(gamerecipes.ProviderID, record.TypeID, &ref)
 			if body.Recipe == nil || *body.Recipe != ref || contribution.TypeID != record.TypeID || providerErr != nil || provider == nil || provider.Record.Manifest.ID != host.Manifest.ID || typeErr != nil {
-				http.Error(w, "incompatible or stale recipe provider contribution", http.StatusForbidden)
+				h.writeError(w, http.StatusForbidden, "incompatible or stale recipe provider contribution")
 				return
 			}
 			capabilities = serverType.Capabilities
 		} else {
 			if record.PluginID != host.Manifest.ID || body.Recipe != nil {
-				http.Error(w, "Forbidden", 403)
+				h.writeError(w, http.StatusForbidden, "Forbidden")
 				return
 			}
 			for _, item := range host.Manifest.Types {
@@ -678,7 +670,7 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if !contributionHasCapabilities(*contribution, capabilities) {
-			http.Error(w, "contribution capability unavailable", http.StatusForbidden)
+			h.writeError(w, http.StatusForbidden, "contribution capability unavailable")
 			return
 		}
 		if !h.checkPermission(r, body.ServerID, func(p *domain.Permission) bool {
@@ -687,28 +679,28 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 			}
 			return p.CanViewConsole
 		}) {
-			http.Error(w, "Forbidden", 403)
+			h.writeError(w, http.StatusForbidden, "Forbidden")
 			return
 		}
 	}
 	if reservedContext(body.Params) {
-		http.Error(w, "operation params cannot override server context", 400)
+		h.writeError(w, http.StatusBadRequest, "operation params cannot override server context")
 		return
 	}
 	secretValues := []string{}
 	if schema := host.Manifest.PluginConfiguration; schema != nil {
 		if h.Store == nil {
-			http.Error(w, "plugin configuration unavailable", http.StatusServiceUnavailable)
+			h.writeError(w, http.StatusServiceUnavailable, "plugin configuration unavailable")
 			return
 		}
 		raw, _, err := h.Store.GetPluginConfiguration(host.Manifest.ID)
 		if err != nil {
-			http.Error(w, "plugin configuration unavailable", http.StatusInternalServerError)
+			h.writeError(w, http.StatusInternalServerError, "plugin configuration unavailable")
 			return
 		}
 		configuration := map[string]any{}
 		if err = json.Unmarshal(raw, &configuration); err != nil || configuration == nil {
-			http.Error(w, "plugin configuration unavailable", http.StatusInternalServerError)
+			h.writeError(w, http.StatusInternalServerError, "plugin configuration unavailable")
 			return
 		}
 		secretValues = schemaSecretStrings(*schema, configuration)
@@ -719,10 +711,10 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 		input = map[string]any{"typeId": contribution.TypeID, "params": body.Params}
 	}
 	if err = host.Call(r.Context(), body.Method, input, &result); err != nil {
-		pluginError(w, fmt.Errorf("extension operation failed"))
+		h.writeError(w, http.StatusConflict, "extension operation failed")
 		return
 	}
-	pluginJSON(w, redactPluginSecrets(result, secretValues))
+	h.writeJSON(w, http.StatusOK, redactPluginSecrets(result, secretValues))
 }
 
 func contributionHasCapabilities(contribution sdk.UIContribution, capabilities sdk.Capabilities) bool {
@@ -869,18 +861,18 @@ func (h *PluginHandler) Job(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	claims, _ := r.Context().Value(domain.UserContextKey).(map[string]string)
+	claims, _ := h.userClaims(r)
 	if claims["role"] != "admin" && claims["id"] != job.OwnerID {
-		http.Error(w, "Forbidden", 403)
+		h.writeError(w, http.StatusForbidden, "Forbidden")
 		return
 	}
 	if r.Method == "DELETE" {
 		if !h.Manager.Jobs.Cancel(job.ID) {
-			http.Error(w, "operation is not running", 409)
+			h.writeError(w, http.StatusConflict, "operation is not running")
 			return
 		}
 		w.WriteHeader(202)
 		return
 	}
-	pluginJSON(w, job)
+	h.writeJSON(w, http.StatusOK, job)
 }

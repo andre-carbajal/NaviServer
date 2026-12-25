@@ -61,7 +61,7 @@ func (h *UploadHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, view)
+	h.writeJSON(w, http.StatusCreated, view)
 }
 
 func (h *UploadHandler) HandleGet(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +80,7 @@ func (h *UploadHandler) HandleGet(w http.ResponseWriter, r *http.Request) {
 		h.writeUploadError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, view)
+	h.writeJSON(w, http.StatusOK, view)
 }
 
 func (h *UploadHandler) HandleChunk(w http.ResponseWriter, r *http.Request) {
@@ -126,7 +126,7 @@ func (h *UploadHandler) HandleChunk(w http.ResponseWriter, r *http.Request) {
 		h.writeUploadError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, view)
+	h.writeJSON(w, http.StatusOK, view)
 }
 
 func (h *UploadHandler) HandleComplete(w http.ResponseWriter, r *http.Request) {
@@ -149,7 +149,7 @@ func (h *UploadHandler) HandleComplete(w http.ResponseWriter, r *http.Request) {
 		h.writeUploadError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusAccepted, view)
+	h.writeJSON(w, http.StatusAccepted, view)
 }
 
 func (h *UploadHandler) HandleDelete(w http.ResponseWriter, r *http.Request) {
@@ -189,8 +189,7 @@ func (h *UploadHandler) authorize(kind upload.Kind, serverID, role string, r *ht
 }
 
 func uploadUser(r *http.Request) (string, string, bool) {
-	value := r.Context().Value(domain.UserContextKey)
-	claims, ok := value.(map[string]string)
+	claims, ok := userClaims(r)
 	if !ok {
 		return "", "", false
 	}
@@ -248,11 +247,5 @@ func (h *UploadHandler) writeUploadError(w http.ResponseWriter, err error) {
 			status = http.StatusInternalServerError
 		}
 	}
-	http.Error(w, fmt.Sprintf("%v", err), status)
-}
-
-func writeJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	h.writeError(w, status, fmt.Sprintf("%v", err))
 }

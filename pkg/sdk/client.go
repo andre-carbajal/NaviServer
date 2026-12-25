@@ -147,32 +147,6 @@ func (c *Client) put(path string, body interface{}) error {
 	return nil
 }
 
-func (c *Client) putNoContent(path string, body interface{}) error {
-	resp, err := c.doRequest(http.MethodPut, path, body)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
-		bodyBytes, _ := io.ReadAll(resp.Body)
-		return newAPIError(resp.StatusCode, bodyBytes)
-	}
-	return nil
-}
-
-func (c *Client) postNoContent(path string, body interface{}) error {
-	resp, err := c.doRequest(http.MethodPost, path, body)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusAccepted {
-		bodyBytes, _ := io.ReadAll(resp.Body)
-		return newAPIError(resp.StatusCode, bodyBytes)
-	}
-	return nil
-}
-
 func newAPIError(statusCode int, body []byte) error {
 	return &APIError{
 		StatusCode: statusCode,

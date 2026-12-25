@@ -349,9 +349,6 @@ func (m *Manager) ResolveType(pluginID, typeID string, ref *gamerecipes.Ref) (sd
 	return sdk.ServerType{}, errors.New("server type not found")
 }
 
-//go:fix inline
-func ptrRecipeRef(ref gamerecipes.Ref) *gamerecipes.Ref { return new(ref) }
-
 func compareRecipeVersions(a, b string) int {
 	left, right := strings.Split(a, "."), strings.Split(b, ".")
 	for i := range 3 {

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"naviserver/internal/addons"
@@ -59,6 +60,39 @@ func NewBaseHandler(
 	}
 }
 
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	http.Error(w, msg, status)
+}
+
+func userClaims(r *http.Request) (map[string]string, bool) {
+	if r == nil {
+		return nil, false
+	}
+	claims, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	if !ok || claims == nil {
+		return nil, false
+	}
+	return claims, true
+}
+
+func (h *BaseHandler) writeJSON(w http.ResponseWriter, status int, payload any) {
+	writeJSON(w, status, payload)
+}
+
+func (h *BaseHandler) writeError(w http.ResponseWriter, status int, msg string) {
+	writeError(w, status, msg)
+}
+
+func (h *BaseHandler) userClaims(r *http.Request) (map[string]string, bool) {
+	return userClaims(r)
+}
+
 func (h *BaseHandler) emitWebhook(event, serverID string, data map[string]any) {
 	if h != nil && h.Webhooks != nil {
 		h.Webhooks.Emit(event, serverID, data)
@@ -90,7 +124,7 @@ func (h *BaseHandler) recordAudit(r *http.Request, action, resourceType, resourc
 	var userID, username, ip string
 	if r != nil {
 		ip = audit.ClientIP(r, h.trustProxy())
-		if claims, ok := r.Context().Value(domain.UserContextKey).(map[string]string); ok {
+		if claims, ok := h.userClaims(r); ok {
 			userID = claims["id"]
 			username = claims["username"]
 			if username == "" && userID != "" && h.Store != nil {
@@ -154,11 +188,10 @@ func (h *BaseHandler) hasAnyPermission(r *http.Request, serverID string, perms .
 }
 
 func (h *BaseHandler) checkPermission(r *http.Request, serverID string, check func(*domain.Permission) bool) bool {
-	userCtx := r.Context().Value(domain.UserContextKey)
-	if userCtx == nil {
+	claims, ok := h.userClaims(r)
+	if !ok {
 		return false
 	}
-	claims := userCtx.(map[string]string)
 	role := claims["role"]
 	if role == "admin" {
 		return true
