@@ -2,6 +2,7 @@ package jvm
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,9 +16,17 @@ import (
 	"time"
 )
 
+const (
+	defaultAdoptiumBaseURL  = "https://api.adoptium.net"
+	defaultGitHubAPIBaseURL = "https://api.github.com"
+)
+
 type Manager struct {
-	RuntimesPath string
-	Context      context.Context
+	RuntimesPath     string
+	Context          context.Context
+	HTTPClient       *http.Client
+	AdoptiumBaseURL  string
+	GitHubAPIBaseURL string
 }
 
 func NewManager(runtimesPath string) *Manager {
@@ -111,9 +120,13 @@ func (m *Manager) downloadAndInstall(version int, destDir string) error {
 		return fmt.Errorf("unsupported architecture: %s", arch)
 	}
 
+	adoptiumBase := strings.TrimRight(strings.TrimSpace(m.AdoptiumBaseURL), "/")
+	if adoptiumBase == "" {
+		adoptiumBase = defaultAdoptiumBaseURL
+	}
 	url := fmt.Sprintf(
-		"https://api.adoptium.net/v3/binary/latest/%d/ga/%s/%s/jre/hotspot/normal/eclipse",
-		version, apiOS, arch,
+		"%s/v3/binary/latest/%d/ga/%s/%s/jre/hotspot/normal/eclipse",
+		adoptiumBase, version, apiOS, arch,
 	)
 
 	fmt.Printf("Downloading JRE from: %s\n", url)
@@ -129,19 +142,24 @@ func (m *Manager) downloadAndInstall(version int, destDir string) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return err
+	client := m.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: 5 * time.Minute}
 	}
-	resp, err := (&http.Client{Timeout: 5 * time.Minute}).Do(req)
+
+	resp, err := m.fetchArchive(ctx, client, url)
 	if err != nil {
-		return fmt.Errorf("network error: %w", err)
+		fallbackURL, fbErr := m.resolveTemurinGitHubAssetURL(ctx, client, version, apiOS, arch, ext)
+		if fbErr != nil {
+			return fmt.Errorf("%w (GitHub fallback failed: %v)", err, fbErr)
+		}
+		fmt.Printf("Adoptium API unavailable (%v); falling back to GitHub Releases: %s\n", err, fallbackURL)
+		resp, err = m.fetchArchive(ctx, client, fallbackURL)
+		if err != nil {
+			return fmt.Errorf("Temurin GitHub download failed: %w", err)
+		}
 	}
 	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != 200 {
-		return fmt.Errorf("Adoptium API error: %d", resp.StatusCode)
-	}
 
 	copyErr := func() error {
 		_, err := io.Copy(tmpFile, resp.Body)
@@ -235,4 +253,74 @@ func validateJavaVersion(javaPath string, required int) (bool, error) {
 	}
 
 	return major >= required, nil
+}
+
+func (m *Manager) fetchArchive(ctx context.Context, client *http.Client, url string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "NaviServer/3.0")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("network error: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("Adoptium API error: %d", resp.StatusCode)
+	}
+	return resp, nil
+}
+
+func (m *Manager) resolveTemurinGitHubAssetURL(ctx context.Context, client *http.Client, version int, apiOS, arch, ext string) (string, error) {
+	ghBase := strings.TrimRight(strings.TrimSpace(m.GitHubAPIBaseURL), "/")
+	if ghBase == "" {
+		ghBase = defaultGitHubAPIBaseURL
+	}
+	releaseURL := fmt.Sprintf("%s/repos/adoptium/temurin%d-binaries/releases/latest", ghBase, version)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releaseURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "NaviServer/3.0")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("GitHub API error: %d", resp.StatusCode)
+	}
+
+	var release struct {
+		Assets []struct {
+			Name               string `json:"name"`
+			BrowserDownloadURL string `json:"browser_download_url"`
+		} `json:"assets"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&release); err != nil {
+		return "", err
+	}
+
+	jreNeedle := fmt.Sprintf("jre_%s_%s_hotspot_", arch, apiOS)
+	jdkNeedle := fmt.Sprintf("jdk_%s_%s_hotspot_", arch, apiOS)
+	var jdkFallback string
+	for _, asset := range release.Assets {
+		if !strings.HasSuffix(asset.Name, ext) || strings.TrimSpace(asset.BrowserDownloadURL) == "" {
+			continue
+		}
+		if strings.Contains(asset.Name, jreNeedle) {
+			return asset.BrowserDownloadURL, nil
+		}
+		if jdkFallback == "" && strings.Contains(asset.Name, jdkNeedle) {
+			jdkFallback = asset.BrowserDownloadURL
+		}
+	}
+	if jdkFallback != "" {
+		return jdkFallback, nil
+	}
+	return "", fmt.Errorf("no Temurin Java %d asset found for %s/%s (%s)", version, apiOS, arch, ext)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"sync"
 
@@ -176,6 +177,7 @@ func (r *Registry) run(job *Job, ctx context.Context, run func(context.Context, 
 			r.persistTerminalLocked(job)
 			return
 		}
+		log.Printf("operation %s (%s/%s) failed: %v", job.ID, job.Kind, job.PluginID, err)
 		job.Error = "Operation failed; inspect plugin availability and existing data before retrying"
 		switch {
 		case errors.Is(err, ErrReconciliationRequired):
