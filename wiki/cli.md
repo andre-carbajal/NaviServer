@@ -136,7 +136,7 @@ naviserver-cli tunnel start <tunnel-id>
 naviserver-cli tunnel stop <tunnel-id>
 ```
 
-Lists configured pluggable tunnels (`cloudflared`, `playit`, `frp`) with runtime status and `public_address`, or starts/stops a tunnel subprocess.
+Lists configured Playit.gg tunnels with runtime status and `public_address`, or starts/stops a tunnel subprocess.
 
 ## Recipe validation command (offline)
 

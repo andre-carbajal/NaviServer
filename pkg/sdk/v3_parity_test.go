@@ -39,11 +39,11 @@ func TestV3ParitySDKMethods(t *testing.T) {
 		case "GET /servers/srv-1/webhooks":
 			_, _ = w.Write([]byte(`{"webhooks":[{"id":"wh-s1","name":"SrvHook","format":"json","events":["server.stopped"],"enabled":true}]}`))
 		case "GET /tunnels":
-			_, _ = w.Write([]byte(`{"tunnels":[{"id":"tun-1","name":"CF","provider":"cloudflared","status":"stopped","local_port":25565}]}`))
+			_, _ = w.Write([]byte(`{"tunnels":[{"id":"tun-1","name":"Playit","provider":"playit","status":"stopped","local_port":25565}]}`))
 		case "POST /tunnels/tun-1/start":
-			_, _ = w.Write([]byte(`{"tunnel":{"id":"tun-1","name":"CF","provider":"cloudflared","status":"running","local_port":25565}}`))
+			_, _ = w.Write([]byte(`{"tunnel":{"id":"tun-1","name":"Playit","provider":"playit","status":"running","local_port":25565}}`))
 		case "POST /tunnels/tun-1/stop":
-			_, _ = w.Write([]byte(`{"tunnel":{"id":"tun-1","name":"CF","provider":"cloudflared","status":"stopped","local_port":25565}}`))
+			_, _ = w.Write([]byte(`{"tunnel":{"id":"tun-1","name":"Playit","provider":"playit","status":"stopped","local_port":25565}}`))
 		case "GET /settings/sftp":
 			_, _ = w.Write([]byte(`{"enabled":true,"bind_address":"0.0.0.0","port":2022,"running":true,"host_fingerprint":"SHA256:abc"}`))
 		default:

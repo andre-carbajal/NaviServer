@@ -20,6 +20,10 @@ import type {
   FileEntry,
   LoginResponse,
   Permission,
+  PlayitBinaryStatus,
+  PlayitClaimPollRequest,
+  PlayitClaimPollResponse,
+  PlayitClaimSession,
   SFTPSettings,
   Schedule,
   ScheduleInput,
@@ -235,6 +239,19 @@ export const api = {
   listServerTunnels: (serverId: string) =>
     apiInstance.get<{ tunnels: Tunnel[] }>(
       `/servers/${encodeURIComponent(serverId)}/tunnels`,
+    ),
+  getPlayitStatus: () =>
+    apiInstance.get<PlayitBinaryStatus>('/tunnels/playit/status'),
+  installPlayitBinary: () =>
+    apiInstance.post<{ installed: boolean; binary_path: string }>(
+      '/tunnels/playit/install',
+    ),
+  startPlayitClaim: () =>
+    apiInstance.post<PlayitClaimSession>('/tunnels/playit/claim'),
+  pollPlayitClaim: (data: PlayitClaimPollRequest) =>
+    apiInstance.post<PlayitClaimPollResponse>(
+      '/tunnels/playit/claim/poll',
+      data,
     ),
   listSchedules: (serverId: string) =>
     apiInstance.get<{ schedules: Schedule[] }>(

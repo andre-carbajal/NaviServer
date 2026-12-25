@@ -3,9 +3,7 @@ package domain
 import "time"
 
 const (
-	TunnelProviderCloudflared = "cloudflared"
-	TunnelProviderPlayit      = "playit"
-	TunnelProviderFRP         = "frp"
+	TunnelProviderPlayit = "playit"
 )
 
 const (
@@ -16,12 +14,7 @@ const (
 )
 
 func IsValidTunnelProvider(provider string) bool {
-	switch provider {
-	case TunnelProviderCloudflared, TunnelProviderPlayit, TunnelProviderFRP:
-		return true
-	default:
-		return false
-	}
+	return provider == TunnelProviderPlayit
 }
 
 type Tunnel struct {

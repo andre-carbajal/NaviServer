@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -77,7 +78,7 @@ func (r *apiMockTunnelRunner) Start(ctx context.Context, bin string, args []stri
 	r.mu.Unlock()
 	go func() {
 		_, _ = fmt.Fprintln(p.stdoutW, "tunnel started")
-		_, _ = fmt.Fprintln(p.stderrW, "https://public-srv.trycloudflare.com")
+		_, _ = fmt.Fprintln(p.stderrW, "public-srv.gl.joinmc.link")
 	}()
 	return p, nil
 }
@@ -346,8 +347,8 @@ func TestPhase4TunnelsAPIAndPublicLinkIntegration(t *testing.T) {
 
 	// Create tunnel for srv-1 with secret.
 	rec = doJSONReq(t, handler, http.MethodPost, "/tunnels", adminTok, map[string]any{
-		"name":       "Alpha CF",
-		"provider":   "cloudflared",
+		"name":       "Alpha Playit",
+		"provider":   "playit",
 		"server_id":  "srv-1",
 		"local_port": 25565,
 		"secret":     "top-secret-token",
@@ -370,8 +371,8 @@ func TestPhase4TunnelsAPIAndPublicLinkIntegration(t *testing.T) {
 
 	// Update tunnel omitting secret -> secret must be preserved.
 	rec = doJSONReq(t, handler, http.MethodPut, "/tunnels/"+tid, adminTok, map[string]any{
-		"name":       "Alpha CF Updated",
-		"provider":   "cloudflared",
+		"name":       "Alpha Playit Updated",
+		"provider":   "playit",
 		"server_id":  "srv-1",
 		"local_port": 25565,
 		"enabled":    true,
@@ -397,7 +398,7 @@ func TestPhase4TunnelsAPIAndPublicLinkIntegration(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		rec = doJSONReq(t, handler, http.MethodGet, "/tunnels", adminTok, nil)
-		if strings.Contains(rec.Body.String(), "https://public-srv.trycloudflare.com") {
+		if strings.Contains(rec.Body.String(), "public-srv.gl.joinmc.link") {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)
@@ -438,7 +439,7 @@ func TestPhase4TunnelsAPIAndPublicLinkIntegration(t *testing.T) {
 	}
 	var pubInfo map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &pubInfo)
-	if pubInfo["tunnel_address"] != "https://public-srv.trycloudflare.com" {
+	if pubInfo["tunnel_address"] != "public-srv.gl.joinmc.link" {
 		t.Fatalf("expected tunnel_address in public link response, got %+v", pubInfo)
 	}
 
@@ -466,5 +467,126 @@ func TestPhase4TunnelsAPIAndPublicLinkIntegration(t *testing.T) {
 		if err != nil || len(logs) == 0 {
 			t.Fatalf("expected audit log for %s, got count=%d err=%v", action, len(logs), err)
 		}
+	}
+}
+
+func TestPhase4PlayitBrowserClaimAndPollEndpoints(t *testing.T) {
+	apiSrv, handler, store, adminTok, aliceTok, _ := setupPhase4TestAPI(t)
+
+	approved := false
+	mockPlayit := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/claim/setup":
+			state := tunnel.PlayitClaimWaitingUser
+			if approved {
+				state = tunnel.PlayitClaimUserAccepted
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "success", "data": state})
+		case "/claim/exchange":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "success",
+				"data":   map[string]string{"secret_key": "playit-exchanged-secret"},
+			})
+		case "/agents/rundata":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "success",
+				"data": map[string]any{
+					"agent_id":       "agent-1",
+					"agent_type":     "self-managed",
+					"account_status": "ready",
+					"tunnels": []map[string]any{
+						{
+							"id":              "ptun-1",
+							"proto":           "tcp",
+							"local_ip":        "127.0.0.1",
+							"local_port":      25565,
+							"assigned_domain": "alpha.gl.joinmc.link",
+							"port":            map[string]int{"from": 25565, "to": 25565},
+						},
+					},
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer mockPlayit.Close()
+
+	apiSrv.TunnelManager.SetPlayitClient(&tunnel.PlayitClient{
+		APIBase:    mockPlayit.URL,
+		WebBase:    "https://playit.gg",
+		HTTPClient: mockPlayit.Client(),
+	})
+
+	// Non-admin rejected on Playit routes.
+	rec := doJSONReq(t, handler, http.MethodPost, "/tunnels/playit/claim", aliceTok, nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-admin on playit claim, got %d", rec.Code)
+	}
+
+	// Status endpoint works for admin.
+	rec = doJSONReq(t, handler, http.MethodGet, "/tunnels/playit/status", adminTok, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on playit status, got %d", rec.Code)
+	}
+
+	// Start claim session.
+	rec = doJSONReq(t, handler, http.MethodPost, "/tunnels/playit/claim", adminTok, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 starting playit claim, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var session tunnel.PlayitClaimSession
+	_ = json.Unmarshal(rec.Body.Bytes(), &session)
+	if session.Code == "" || !strings.HasPrefix(session.ClaimURL, "https://playit.gg/claim/") {
+		t.Fatalf("unexpected playit claim session: %+v", session)
+	}
+
+	// Poll before approval -> linked=false.
+	rec = doJSONReq(t, handler, http.MethodPost, "/tunnels/playit/claim/poll", adminTok, map[string]any{
+		"code":               session.Code,
+		"name":               "Alpha Playit",
+		"server_id":          "srv-1",
+		"auto_create_tunnel": true,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 polling pending claim, got %d", rec.Code)
+	}
+	var pendingResp map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &pendingResp)
+	if pendingResp["linked"] != false || pendingResp["status"] != tunnel.PlayitClaimWaitingUser {
+		t.Fatalf("unexpected pending poll response: %+v", pendingResp)
+	}
+
+	// Approve in browser -> poll exchanges key, creates encrypted tunnel, redacts raw secret.
+	approved = true
+	rec = doJSONReq(t, handler, http.MethodPost, "/tunnels/playit/claim/poll", adminTok, map[string]any{
+		"code":               session.Code,
+		"name":               "Alpha Playit",
+		"server_id":          "srv-1",
+		"auto_create_tunnel": true,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 polling approved claim, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "playit-exchanged-secret") {
+		t.Fatal("exchanged Playit secret key must never leak in API response")
+	}
+	var linkedResp struct {
+		Status        string            `json:"status"`
+		Linked        bool              `json:"linked"`
+		PublicAddress string            `json:"public_address"`
+		Tunnel        domain.TunnelView `json:"tunnel"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &linkedResp)
+	if !linkedResp.Linked || linkedResp.PublicAddress != "alpha.gl.joinmc.link" {
+		t.Fatalf("unexpected linked response: %+v", linkedResp)
+	}
+	if !linkedResp.Tunnel.HasSecret || linkedResp.Tunnel.Hostname != "alpha.gl.joinmc.link" || linkedResp.Tunnel.Provider != domain.TunnelProviderPlayit {
+		t.Fatalf("unexpected auto-created Playit tunnel: %+v", linkedResp.Tunnel)
+	}
+
+	stored, err := store.GetTunnel(linkedResp.Tunnel.ID)
+	if err != nil || stored == nil || stored.Secret != "playit-exchanged-secret" {
+		t.Fatalf("expected stored tunnel secret to match exchanged key, got %v (err=%v)", stored, err)
 	}
 }

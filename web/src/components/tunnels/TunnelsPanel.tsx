@@ -1,7 +1,10 @@
 import {
+  Download,
   Edit,
+  ExternalLink,
   Globe,
-  Lock,
+  Link2,
+  Loader2,
   Play,
   Plus,
   RefreshCw,
@@ -10,16 +13,17 @@ import {
   Trash2,
 } from 'lucide-react';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useTranslation } from '../../i18n';
 import { api } from '../../services/api';
 import type {
+  PlayitBinaryStatus,
+  PlayitClaimSession,
   Server,
   Tunnel,
   TunnelInput,
   TunnelProvider,
-  TunnelStatus,
 } from '../../types';
 import { getApiErrorMessage } from '../../utils/apiError';
 import ConfirmationModal from '../ConfirmationModal';
@@ -29,25 +33,6 @@ import { Modal } from '../ui/Modal';
 
 const INPUT_CLASS =
   'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:text-sm tw:text-text-main tw:outline-none tw:focus:border-primary';
-
-const PROVIDER_LABELS: Record<TunnelProvider, string> = {
-  cloudflared: 'Cloudflared',
-  playit: 'Playit.gg',
-  frp: 'FRP',
-};
-
-const PROVIDER_BADGE_CLASSES: Record<TunnelProvider, string> = {
-  cloudflared: 'tw:border-orange-500/35 tw:bg-orange-500/15 tw:text-orange-300',
-  playit: 'tw:border-indigo-500/35 tw:bg-indigo-500/15 tw:text-indigo-300',
-  frp: 'tw:border-cyan-500/35 tw:bg-cyan-500/15 tw:text-cyan-300',
-};
-
-const STATUS_BADGE_CLASSES: Record<TunnelStatus, string> = {
-  running: 'tw:border-emerald-500/30 tw:bg-emerald-500/15 tw:text-emerald-300',
-  starting: 'tw:border-amber-500/30 tw:bg-amber-500/15 tw:text-amber-300',
-  error: 'tw:border-red-500/30 tw:bg-red-500/15 tw:text-red-300',
-  stopped: 'tw:border-border tw:bg-white/5 tw:text-text-muted',
-};
 
 interface TunnelsPanelProps {
   serverId?: string;
@@ -67,7 +52,7 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingTunnel, setEditingTunnel] = useState<Tunnel | null>(null);
   const [name, setName] = useState('');
-  const [provider, setProvider] = useState<TunnelProvider>('cloudflared');
+  const provider: TunnelProvider = 'playit';
   const [selectedServerId, setSelectedServerId] = useState<string>(
     serverId ?? '',
   );
@@ -89,6 +74,23 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [logsError, setLogsError] = useState('');
 
+  const [playitStatus, setPlayitStatus] = useState<PlayitBinaryStatus | null>(
+    null,
+  );
+  const [installingPlayit, setInstallingPlayit] = useState(false);
+  const [startingClaim, setStartingClaim] = useState(false);
+  const [claimSession, setClaimSession] = useState<PlayitClaimSession | null>(
+    null,
+  );
+  const [claimError, setClaimError] = useState('');
+  const pollTimeoutRef = useRef<number | null>(null);
+  const claimPollContextRef = useRef<{
+    tunnelId?: string;
+    name: string;
+    serverId: string;
+    localPort: number;
+  }>({ name: '', serverId: '', localPort: 25565 });
+
   const fetchTunnels = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -107,6 +109,21 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
   useEffect(() => {
     void fetchTunnels();
   }, [fetchTunnels]);
+
+  useEffect(() => {
+    const hasPendingPlayitAddress = tunnels.some(
+      (item) =>
+        item.provider === 'playit' &&
+        (item.status === 'running' || item.status === 'starting') &&
+        !item.public_address,
+    );
+    if (!hasPendingPlayitAddress) return;
+
+    const timer = window.setInterval(() => {
+      void fetchTunnels();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [tunnels, fetchTunnels]);
 
   useEffect(() => {
     if (serverId || !api.getServers) return;
@@ -128,12 +145,164 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
     };
   }, [serverId]);
 
+  const stopClaimPolling = useCallback(() => {
+    if (pollTimeoutRef.current !== null) {
+      window.clearTimeout(pollTimeoutRef.current);
+      pollTimeoutRef.current = null;
+    }
+    setClaimSession(null);
+    setStartingClaim(false);
+  }, []);
+
+  const refreshPlayitStatus = useCallback(async () => {
+    if (!api.getPlayitStatus) return;
+    try {
+      const res = await api.getPlayitStatus();
+      setPlayitStatus(res.data ?? null);
+    } catch {
+      setPlayitStatus(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isFormOpen || provider !== 'playit') {
+      stopClaimPolling();
+      setClaimError('');
+      return;
+    }
+    void refreshPlayitStatus();
+  }, [isFormOpen, provider, refreshPlayitStatus, stopClaimPolling]);
+
+  useEffect(() => {
+    return () => {
+      if (pollTimeoutRef.current !== null) {
+        window.clearTimeout(pollTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  claimPollContextRef.current = {
+    tunnelId: editingTunnel?.id,
+    name: name.trim(),
+    serverId: selectedServerId,
+    localPort: Number.parseInt(localPort, 10) || 25565,
+  };
+
+  useEffect(() => {
+    if (!claimSession || !isFormOpen || provider !== 'playit') return;
+    if (!api.pollPlayitClaim) return;
+
+    let cancelled = false;
+
+    const schedulePoll = (delayMs: number) => {
+      pollTimeoutRef.current = window.setTimeout(async () => {
+        if (cancelled) return;
+        const ctx = claimPollContextRef.current;
+        try {
+          const matchedServer = servers.find((s) => s.id === ctx.serverId);
+          const effectiveName = matchedServer
+            ? matchedServer.name
+            : ctx.name || 'Playit.gg Tunnel';
+          const effectivePort = matchedServer?.port || ctx.localPort;
+          const res = await api.pollPlayitClaim({
+            code: claimSession.code,
+            ...(ctx.tunnelId ? { tunnel_id: ctx.tunnelId } : {}),
+            name: effectiveName,
+            ...(ctx.serverId ? { server_id: ctx.serverId } : {}),
+            local_port: effectivePort,
+            auto_create_tunnel: !ctx.tunnelId,
+          });
+          if (cancelled) return;
+
+          const data = res.data;
+          if (data.linked) {
+            setClaimSession(null);
+            setIsFormOpen(false);
+            setStatusNotice({
+              type: 'success',
+              message: data.public_address
+                ? `${t('tunnels.playitClaimSuccess')} (${data.public_address})`
+                : t('tunnels.playitClaimSuccess'),
+            });
+            await fetchTunnels();
+            return;
+          }
+
+          if (data.status === 'UserRejected') {
+            setClaimSession(null);
+            setClaimError(t('tunnels.playitClaimRejected'));
+            return;
+          }
+
+          setClaimSession((prev) =>
+            prev ? { ...prev, status: data.status } : prev,
+          );
+          schedulePoll(2000);
+        } catch (err) {
+          if (cancelled) return;
+          setClaimError(
+            getApiErrorMessage(err, 'Failed to poll Playit.gg claim status.'),
+          );
+          schedulePoll(3000);
+        }
+      }, delayMs);
+    };
+
+    schedulePoll(1500);
+
+    return () => {
+      cancelled = true;
+      if (pollTimeoutRef.current !== null) {
+        window.clearTimeout(pollTimeoutRef.current);
+        pollTimeoutRef.current = null;
+      }
+    };
+  }, [claimSession, fetchTunnels, isFormOpen, provider, servers, t]);
+
+  const handleInstallPlayit = async () => {
+    if (!api.installPlayitBinary) return;
+    setInstallingPlayit(true);
+    setClaimError('');
+    try {
+      await api.installPlayitBinary();
+      await refreshPlayitStatus();
+    } catch (err) {
+      setClaimError(
+        getApiErrorMessage(err, 'Failed to install Playit.gg agent binary.'),
+      );
+    } finally {
+      setInstallingPlayit(false);
+    }
+  };
+
+  const handleStartPlayitClaim = async () => {
+    if (!api.startPlayitClaim) return;
+    setStartingClaim(true);
+    setClaimError('');
+    try {
+      const res = await api.startPlayitClaim();
+      const session = res.data;
+      setClaimSession(session);
+      if (session?.claim_url) {
+        window.open(session.claim_url, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err) {
+      setClaimError(
+        getApiErrorMessage(err, 'Failed to start Playit.gg browser linking.'),
+      );
+    } finally {
+      setStartingClaim(false);
+    }
+  };
+
   const openCreateModal = () => {
+    const defaultServer = serverId
+      ? servers.find((s) => s.id === serverId)
+      : servers[0];
     setEditingTunnel(null);
-    setName('');
-    setProvider('cloudflared');
-    setSelectedServerId(serverId ?? '');
-    setLocalPort('25565');
+    setSelectedServerId(defaultServer ? defaultServer.id : (serverId ?? ''));
+    setName(defaultServer ? defaultServer.name : '');
+    setLocalPort(defaultServer ? String(defaultServer.port) : '25565');
     setHostname('');
     setBinaryPath('');
     setArgs('');
@@ -141,15 +310,20 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
     setEnabled(true);
     setAutoStart(false);
     setFormError('');
+    setClaimError('');
+    stopClaimPolling();
     setIsFormOpen(true);
   };
 
-  const openEditModal = (tunnel: Tunnel) => {
+  const openEditModal = (tunnel: Tunnel, autoLinkPlayit = false) => {
+    const resolvedServerId = tunnel.server_id || servers[0]?.id || '';
+    const matched = resolvedServerId
+      ? servers.find((s) => s.id === resolvedServerId)
+      : undefined;
     setEditingTunnel(tunnel);
-    setName(tunnel.name);
-    setProvider(tunnel.provider);
-    setSelectedServerId(tunnel.server_id ?? '');
-    setLocalPort(String(tunnel.local_port));
+    setName(matched ? matched.name : tunnel.name);
+    setSelectedServerId(resolvedServerId);
+    setLocalPort(String(matched ? matched.port : tunnel.local_port));
     setHostname(tunnel.hostname ?? '');
     setBinaryPath(tunnel.binary_path ?? '');
     setArgs(Array.isArray(tunnel.args) ? tunnel.args.join(' ') : '');
@@ -157,19 +331,32 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
     setEnabled(tunnel.enabled);
     setAutoStart(tunnel.auto_start);
     setFormError('');
+    setClaimError('');
+    stopClaimPolling();
     setIsFormOpen(true);
+    if (autoLinkPlayit) {
+      void handleStartPlayitClaim();
+    }
   };
 
   const handleServerChange = (nextServerId: string) => {
     setSelectedServerId(nextServerId);
     const matched = servers.find((s) => s.id === nextServerId);
-    if (matched && matched.port) {
-      setLocalPort(String(matched.port));
+    if (matched) {
+      setName(matched.name);
+      if (matched.port) {
+        setLocalPort(String(matched.port));
+      }
     }
   };
 
   const handleSubmitForm = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!selectedServerId) {
+      setFormError('Please select a server.');
+      return;
+    }
+
     const trimmedName = name.trim();
     const parsedPort = Number.parseInt(localPort, 10);
 
@@ -191,8 +378,8 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
       name: trimmedName,
       provider,
       local_port: parsedPort,
-      enabled,
-      auto_start: autoStart,
+      enabled: selectedServerId ? true : enabled,
+      auto_start: selectedServerId ? false : autoStart,
       ...(selectedServerId ? { server_id: selectedServerId } : {}),
       ...(hostname.trim() ? { hostname: hostname.trim() } : {}),
       ...(binaryPath.trim() ? { binary_path: binaryPath.trim() } : {}),
@@ -405,119 +592,58 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
               tunnel.status === 'running' || tunnel.status === 'starting';
             const isBusy = actionTunnelId === tunnel.id;
             const serverName = getServerName(tunnel.server_id);
+            const displayAddress =
+              tunnel.public_address?.trim() || tunnel.hostname?.trim() || '';
 
             return (
               <div
                 key={tunnel.id}
                 className="tw:flex tw:flex-col tw:gap-3 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4"
               >
-                <div className="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-3">
-                  <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-1.5">
-                    <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                      <span className="tw:text-base tw:font-semibold tw:text-text-main">
-                        {tunnel.name}
-                      </span>
-                      <span
-                        className={`tw:rounded-full tw:border tw:px-2 tw:py-0.5 tw:text-xs tw:font-medium ${PROVIDER_BADGE_CLASSES[tunnel.provider]}`}
-                      >
-                        {PROVIDER_LABELS[tunnel.provider] ?? tunnel.provider}
-                      </span>
-                      <span
-                        className={`tw:rounded-full tw:border tw:px-2 tw:py-0.5 tw:text-xs tw:font-medium tw:capitalize ${STATUS_BADGE_CLASSES[tunnel.status]}`}
-                      >
-                        {tunnel.status}
-                      </span>
-                      {tunnel.auto_start && (
-                        <span className="tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2 tw:py-0.5 tw:text-xs tw:text-text-muted">
-                          {t('tunnels.autoStart')}
-                        </span>
-                      )}
-                      {tunnel.has_secret && (
-                        <span className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:px-2 tw:py-0.5 tw:text-xs tw:text-[var(--badge-emerald-text)]">
-                          <Lock size={11} />
-                          {t('tunnels.secret')}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3 tw:text-xs tw:text-text-muted">
-                      <span>
-                        {t('tunnels.local')}{' '}
-                        <code className="tw:font-mono tw:text-text-main">
-                          localhost:{tunnel.local_port}
-                        </code>
-                      </span>
-                      {serverName && (
-                        <span>
-                          {t('common.server')}:{' '}
-                          <strong className="tw:font-medium tw:text-text-main">
-                            {serverName}
-                          </strong>
-                        </span>
-                      )}
-                      {tunnel.hostname && (
-                        <span>
-                          {t('tunnels.hostname')}{' '}
-                          <code className="tw:font-mono tw:text-text-main">
-                            {tunnel.hostname}
-                          </code>
-                        </span>
-                      )}
-                    </div>
-
-                    {tunnel.public_address && (
-                      <div className="tw:mt-1 tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                        <span className="tw:text-xs tw:text-text-muted">
-                          {t('tunnels.publicAddress')}
-                        </span>
-                        <code className="tw:rounded tw:border tw:border-emerald-500/25 tw:bg-emerald-500/10 tw:px-2.5 tw:py-0.5 tw:font-mono tw:text-xs tw:text-[var(--badge-emerald-text)]">
-                          {tunnel.public_address}
-                        </code>
-                        <CopyButton
-                          text={tunnel.public_address}
-                          className="tw:px-2 tw:py-0.5 tw:text-xs"
-                          aria-label={`Copy public address for ${tunnel.name}`}
-                        >
-                          {t('common.copy')}
-                        </CopyButton>
-                      </div>
-                    )}
-
-                    {tunnel.last_error && (
-                      <div
-                        role="alert"
-                        className="tw:mt-1 tw:rounded-md tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:px-2.5 tw:py-1.5 tw:text-xs tw:text-[var(--badge-red-text)]"
-                      >
-                        {tunnel.last_error}
-                      </div>
-                    )}
+                <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
+                  <div className="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-2">
+                    <span className="tw:text-base tw:font-semibold tw:text-text-main">
+                      {tunnel.name}
+                    </span>
                   </div>
 
                   {!serverId && (
-                    <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                      {isActive ? (
+                    <div className="tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2">
+                      {tunnel.provider === 'playit' && !tunnel.has_secret && (
                         <Button
-                          variant="danger"
+                          variant="secondary"
                           className="tw:px-3 tw:py-1.5 tw:text-xs"
-                          disabled={isBusy}
-                          onClick={() => void handleStop(tunnel)}
-                          aria-label={`Stop ${tunnel.name}`}
+                          onClick={() => openEditModal(tunnel, true)}
+                          aria-label={`Link Playit for ${tunnel.name}`}
                         >
-                          <Square size={13} />
-                          {isBusy ? t('tunnels.stopping') : t('common.stop')}
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="primary"
-                          className="tw:px-3 tw:py-1.5 tw:text-xs"
-                          disabled={isBusy || !tunnel.enabled}
-                          onClick={() => void handleStart(tunnel)}
-                          aria-label={`Start ${tunnel.name}`}
-                        >
-                          <Play size={13} />
-                          {isBusy ? t('tunnels.starting') : t('common.start')}
+                          <Link2 size={13} />
+                          {t('tunnels.playitLinkExistingButton')}
                         </Button>
                       )}
+                      {!tunnel.server_id &&
+                        (isActive ? (
+                          <Button
+                            variant="danger"
+                            className="tw:px-3 tw:py-1.5 tw:text-xs"
+                            disabled={isBusy}
+                            onClick={() => void handleStop(tunnel)}
+                            aria-label={`Stop ${tunnel.name}`}
+                          >
+                            <Square size={13} />
+                            {isBusy ? t('tunnels.stopping') : t('common.stop')}
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="primary"
+                            className="tw:px-3 tw:py-1.5 tw:text-xs"
+                            disabled={isBusy || !tunnel.enabled}
+                            onClick={() => void handleStart(tunnel)}
+                            aria-label={`Start ${tunnel.name}`}
+                          >
+                            <Play size={13} />
+                            {isBusy ? t('tunnels.starting') : t('common.start')}
+                          </Button>
+                        ))}
                       <Button
                         variant="secondary"
                         className="tw:px-3 tw:py-1.5 tw:text-xs"
@@ -546,6 +672,54 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
                     </div>
                   )}
                 </div>
+
+                <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-x-4 tw:gap-y-1 tw:text-xs tw:text-text-muted">
+                  {serverName && (
+                    <span>
+                      {t('common.server')}:{' '}
+                      <strong className="tw:font-medium tw:text-text-main">
+                        {serverName}
+                      </strong>
+                    </span>
+                  )}
+                  <span>
+                    {t('tunnels.local')}{' '}
+                    <code className="tw:font-mono tw:text-text-main">
+                      localhost:{tunnel.local_port}
+                    </code>
+                  </span>
+                </div>
+
+                {displayAddress && (
+                  <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:rounded-lg tw:border tw:border-emerald-500/25 tw:bg-emerald-500/10 tw:px-3 tw:py-2">
+                    <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-2">
+                      <Globe
+                        size={14}
+                        className="tw:shrink-0 tw:text-[var(--badge-emerald-text)]"
+                      />
+                      <code className="tw:break-all tw:font-mono tw:text-xs tw:font-medium tw:text-[var(--badge-emerald-text)]">
+                        {displayAddress}
+                      </code>
+                    </div>
+                    <CopyButton
+                      text={displayAddress}
+                      variant="secondary"
+                      className="tw:shrink-0 tw:px-2.5 tw:py-1 tw:text-xs"
+                      aria-label={`Copy public address for ${tunnel.name}`}
+                    >
+                      {t('common.copy')}
+                    </CopyButton>
+                  </div>
+                )}
+
+                {tunnel.last_error && (
+                  <div
+                    role="alert"
+                    className="tw:rounded-md tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:px-2.5 tw:py-1.5 tw:text-xs tw:text-[var(--badge-red-text)]"
+                  >
+                    {tunnel.last_error}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -573,182 +747,137 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
             </div>
           )}
 
-          <div className="tw:grid tw:grid-cols-1 tw:gap-3 tw:sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="tunnel-name"
-                className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
-              >
-                {t('common.name')}
-              </label>
-              <input
-                id="tunnel-name"
-                type="text"
-                className={INPUT_CLASS}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Survival Tunnel"
-                required
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="tunnel-provider"
-                className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
-              >
-                {t('tunnels.provider')}
-              </label>
-              <select
-                id="tunnel-provider"
-                className={INPUT_CLASS}
-                value={provider}
-                onChange={(e) => setProvider(e.target.value as TunnelProvider)}
-              >
-                <option value="cloudflared">Cloudflared</option>
-                <option value="playit">Playit.gg</option>
-                <option value="frp">FRP</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="tw:grid tw:grid-cols-1 tw:gap-3 tw:sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="tunnel-server"
-                className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
-              >
-                {t('tunnels.serverOptional')}
-              </label>
-              <select
-                id="tunnel-server"
-                className={INPUT_CLASS}
-                value={selectedServerId}
-                onChange={(e) => handleServerChange(e.target.value)}
-              >
-                <option value="">{t('tunnels.noneCustomPort')}</option>
-                {servers.map((server) => (
+          <div>
+            <label
+              htmlFor="tunnel-server"
+              className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
+            >
+              {t('common.server')}
+            </label>
+            <select
+              id="tunnel-server"
+              className={INPUT_CLASS}
+              value={selectedServerId}
+              onChange={(e) => handleServerChange(e.target.value)}
+              disabled={servers.length === 0}
+              required
+            >
+              {servers.length === 0 ? (
+                <option value="">{t('dashboard.empty')}</option>
+              ) : (
+                servers.map((server) => (
                   <option key={server.id} value={server.id}>
                     {server.name} (:{server.port})
                   </option>
-                ))}
-              </select>
+                ))
+              )}
+            </select>
+          </div>
+
+          {provider === 'playit' && (
+            <div className="tw:flex tw:flex-col tw:gap-3 tw:rounded-lg tw:border tw:border-indigo-500/30 tw:bg-indigo-500/5 tw:p-3.5">
+              <div className="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-2">
+                <div>
+                  <div className="tw:flex tw:items-center tw:gap-1.5 tw:text-sm tw:font-semibold tw:text-text-main">
+                    <Link2 size={15} className="tw:text-indigo-400" />
+                    <span>{t('tunnels.playitLinkTitle')}</span>
+                  </div>
+                  <p className="tw:mb-0 tw:mt-1 tw:text-xs tw:text-text-muted">
+                    {t('tunnels.playitLinkHint')}
+                  </p>
+                </div>
+
+                {playitStatus &&
+                  !playitStatus.installed &&
+                  playitStatus.platform_supported && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="tw:px-2.5 tw:py-1 tw:text-xs"
+                      disabled={installingPlayit}
+                      onClick={() => void handleInstallPlayit()}
+                    >
+                      <Download size={13} />
+                      {installingPlayit
+                        ? t('tunnels.playitInstallingBinary')
+                        : t('tunnels.playitInstallBinary')}
+                    </Button>
+                  )}
+              </div>
+
+              {playitStatus && !playitStatus.installed && (
+                <p className="tw:m-0 tw:text-xs tw:text-amber-300">
+                  {t('tunnels.playitBinaryMissing')}
+                </p>
+              )}
+
+              {claimError && (
+                <div
+                  role="alert"
+                  className="tw:rounded-md tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:px-2.5 tw:py-1.5 tw:text-xs tw:text-[var(--badge-red-text)]"
+                >
+                  {claimError}
+                </div>
+              )}
+
+              {claimSession ? (
+                <div className="tw:flex tw:flex-col tw:gap-2 tw:rounded-md tw:border tw:border-indigo-500/25 tw:bg-bg-dark/60 tw:p-3">
+                  <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+                    <div className="tw:flex tw:items-center tw:gap-2 tw:text-xs">
+                      <Loader2
+                        size={14}
+                        className="tw:animate-spin tw:text-indigo-400"
+                      />
+                      <span className="tw:font-medium tw:text-text-main">
+                        {claimSession.status === 'WaitingForUser'
+                          ? t('tunnels.playitClaimWaitingUser')
+                          : t('tunnels.playitClaimWaitingVisit')}
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="tw:px-2.5 tw:py-1 tw:text-xs"
+                      onClick={stopClaimPolling}
+                    >
+                      {t('tunnels.playitStopLinking')}
+                    </Button>
+                  </div>
+
+                  <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:text-xs">
+                    <span className="tw:text-text-muted">
+                      {t('tunnels.playitClaimCodeLabel')}
+                    </span>
+                    <code className="tw:rounded tw:border tw:border-border tw:bg-bg-card tw:px-2 tw:py-0.5 tw:font-mono tw:text-text-main">
+                      {claimSession.code}
+                    </code>
+                    <a
+                      href={claimSession.claim_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="tw:inline-flex tw:items-center tw:gap-1 tw:font-medium tw:text-indigo-400 tw:underline hover:tw:text-indigo-300"
+                    >
+                      {t('tunnels.playitClaimOpenBrowser')}
+                      <ExternalLink size={12} />
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                  <Button
+                    type="button"
+                    variant={editingTunnel ? 'secondary' : 'primary'}
+                    className="tw:px-3 tw:py-1.5 tw:text-xs"
+                    disabled={startingClaim || isSaving || !selectedServerId}
+                    onClick={() => void handleStartPlayitClaim()}
+                  >
+                    <ExternalLink size={13} />
+                    {t('tunnels.playitLinkButton')}
+                  </Button>
+                </div>
+              )}
             </div>
-
-            <div>
-              <label
-                htmlFor="tunnel-local-port"
-                className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
-              >
-                {t('tunnels.localPort')}
-              </label>
-              <input
-                id="tunnel-local-port"
-                type="number"
-                min={1}
-                max={65535}
-                step={1}
-                className={INPUT_CLASS}
-                value={localPort}
-                onChange={(e) => setLocalPort(e.target.value)}
-                required
-              />
-            </div>
-          </div>
-
-          <div className="tw:grid tw:grid-cols-1 tw:gap-3 tw:sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="tunnel-hostname"
-                className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
-              >
-                {t('tunnels.hostnameOptional')}
-              </label>
-              <input
-                id="tunnel-hostname"
-                type="text"
-                className={INPUT_CLASS}
-                value={hostname}
-                onChange={(e) => setHostname(e.target.value)}
-                placeholder="mc.example.com"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="tunnel-binary-path"
-                className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
-              >
-                {t('tunnels.binaryPathOptional')}
-              </label>
-              <input
-                id="tunnel-binary-path"
-                type="text"
-                className={INPUT_CLASS}
-                value={binaryPath}
-                onChange={(e) => setBinaryPath(e.target.value)}
-                placeholder={t('tunnels.binaryPathPlaceholder')}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="tunnel-args"
-              className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
-            >
-              {t('tunnels.extraArgsOptional')}
-            </label>
-            <input
-              id="tunnel-args"
-              type="text"
-              className={INPUT_CLASS}
-              value={args}
-              onChange={(e) => setArgs(e.target.value)}
-              placeholder="--protocol quic"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="tunnel-secret"
-              className="tw:mb-1.5 tw:block tw:text-xs tw:font-medium tw:text-text-muted"
-            >
-              {t('tunnels.secretOptional')}
-            </label>
-            <input
-              id="tunnel-secret"
-              type="password"
-              className={INPUT_CLASS}
-              value={secret}
-              onChange={(e) => setSecret(e.target.value)}
-              placeholder={
-                editingTunnel?.has_secret
-                  ? t('settings.backupSecretConfigured')
-                  : t('tunnels.secretPlaceholder')
-              }
-            />
-          </div>
-
-          <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-5">
-            <label className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:text-sm tw:text-text-main">
-              <input
-                type="checkbox"
-                checked={enabled}
-                onChange={(e) => setEnabled(e.target.checked)}
-              />
-              <span>{t('common.enabled')}</span>
-            </label>
-
-            <label className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:text-sm tw:text-text-main">
-              <input
-                type="checkbox"
-                checked={autoStart}
-                onChange={(e) => setAutoStart(e.target.checked)}
-              />
-              <span>{t('tunnels.autoStartOnBoot')}</span>
-            </label>
-          </div>
+          )}
 
           <div className="tw:mt-2 tw:flex tw:justify-end tw:gap-2.5">
             <Button
@@ -759,13 +888,11 @@ export const TunnelsPanel: React.FC<TunnelsPanelProps> = ({ serverId }) => {
             >
               {t('common.cancel')}
             </Button>
-            <Button type="submit" disabled={isSaving}>
-              {isSaving
-                ? t('common.saving')
-                : editingTunnel
-                  ? t('tunnels.saveTunnel')
-                  : t('tunnels.createTunnel')}
-            </Button>
+            {editingTunnel && (
+              <Button type="submit" disabled={isSaving || !selectedServerId}>
+                {isSaving ? t('common.saving') : t('tunnels.saveTunnel')}
+              </Button>
+            )}
           </div>
         </form>
       </Modal>

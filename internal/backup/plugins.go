@@ -100,17 +100,17 @@ func (m *Manager) AcquireBackupLease(id string) (func(), error) {
 const backupMetadataName = ".naviserver-backup.json"
 
 type archiveMetadata struct {
-	HasMetadata          bool            `json:"-"`
-	Includes             []string        `json:"includes,omitempty"`
-	Excludes             []string        `json:"excludes,omitempty"`
-	SchemaVersion        int             `json:"schemaVersion"`
-	PluginID             string          `json:"pluginId"`
-	TypeID               string          `json:"typeId"`
-	Configuration        json.RawMessage `json:"configuration,omitempty"`
-	Version              string          `json:"version,omitempty"`
-	Loader               string          `json:"loader,omitempty"`
-	JavaVersion          int             `json:"javaVersion,omitempty"`
-	RAM                  int             `json:"ram,omitempty"`
+	HasMetadata   bool            `json:"-"`
+	Includes      []string        `json:"includes,omitempty"`
+	Excludes      []string        `json:"excludes,omitempty"`
+	SchemaVersion int             `json:"schemaVersion"`
+	PluginID      string          `json:"pluginId"`
+	TypeID        string          `json:"typeId"`
+	Configuration json.RawMessage `json:"configuration,omitempty"`
+	Version       string          `json:"version,omitempty"`
+	Loader        string          `json:"loader,omitempty"`
+	JavaVersion   int             `json:"javaVersion,omitempty"`
+	RAM           int             `json:"ram,omitempty"`
 	Port          int             `json:"port,omitempty"`
 	CustomArgs    string          `json:"customArgs,omitempty"`
 }

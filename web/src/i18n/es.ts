@@ -370,7 +370,7 @@ export const es: Record<TranslationKey, string> = {
   'tunnels.serverTitle': 'Túneles del servidor',
   'tunnels.globalTitle': 'Túneles administrados',
   'tunnels.description':
-    'Expón servidores locales al exterior mediante Cloudflared, Playit.gg o FRP sin reenvío manual de puertos.',
+    'Expón servidores locales al exterior mediante Playit.gg sin reenvío manual de puertos.',
   'tunnels.refreshAriaLabel': 'Actualizar túneles',
   'tunnels.createTunnel': 'Crear túnel',
   'tunnels.editTunnel': 'Editar túnel',
@@ -379,6 +379,12 @@ export const es: Record<TranslationKey, string> = {
   'tunnels.empty': 'Aún no hay túneles configurados.',
   'tunnels.autoStart': 'Inicio automático',
   'tunnels.autoStartOnBoot': 'Iniciar automáticamente al arrancar',
+  'tunnels.autoWithServer': 'Auto con servidor',
+  'tunnels.autoWithServerHint':
+    'Se inicia y detiene automáticamente con el servidor seleccionado.',
+  'tunnels.enable': 'Activar',
+  'tunnels.disable': 'Desactivar',
+  'tunnels.disabledBadge': 'Desactivado',
   'tunnels.secret': 'Secreto',
   'tunnels.local': 'Local:',
   'tunnels.hostname': 'Nombre de host:',
@@ -401,6 +407,24 @@ export const es: Record<TranslationKey, string> = {
   'tunnels.noLogs': 'Aún no hay registros disponibles.',
   'tunnels.deleteTitle': 'Eliminar túnel',
   'tunnels.deleteMessage': '¿Seguro que quieres eliminar "{name}"?',
+  'tunnels.playitLinkTitle': 'Vinculación con Playit.gg por navegador',
+  'tunnels.playitLinkHint':
+    'Vincula tu cuenta de Playit.gg desde el navegador para obtener automáticamente la clave del agente y crear la dirección pública.',
+  'tunnels.playitLinkButton': 'Vincular cuenta por navegador',
+  'tunnels.playitLinkExistingButton': 'Vincular Playit',
+  'tunnels.playitInstallBinary': 'Instalar agente Playit',
+  'tunnels.playitInstallingBinary': 'Instalando agente...',
+  'tunnels.playitBinaryInstalled': 'Agente Playit listo',
+  'tunnels.playitBinaryMissing':
+    'No se encontró el binario de Playit en el equipo.',
+  'tunnels.playitClaimOpenBrowser': 'Abrir autorización en Playit.gg',
+  'tunnels.playitClaimWaitingVisit':
+    'Abre el enlace de arriba en tu navegador para autorizar este agente...',
+  'tunnels.playitClaimWaitingUser': 'Esperando confirmación en Playit.gg...',
+  'tunnels.playitClaimRejected': 'Se rechazó la autorización en Playit.gg.',
+  'tunnels.playitClaimSuccess': 'Cuenta de Playit.gg vinculada correctamente.',
+  'tunnels.playitClaimCodeLabel': 'Código de vinculación:',
+  'tunnels.playitStopLinking': 'Cancelar vinculación',
 
   // Plugins
   'plugins.adminRequired': 'La gestión de plugins requiere un administrador.',

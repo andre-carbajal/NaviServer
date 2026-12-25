@@ -634,6 +634,10 @@ func (h *ServerHandler) HandleDeleteServer(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if h.TunnelManager != nil {
+		h.TunnelManager.DeleteForServer(id)
+	}
+
 	if err := h.Manager.DeleteServer(id); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "must be stopped") {
 			http.Error(w, err.Error(), http.StatusConflict)

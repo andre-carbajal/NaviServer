@@ -50,11 +50,11 @@ func TestCLIV3ParityHandlers(t *testing.T) {
 		case "DELETE /webhooks/wh-1":
 			_, _ = w.Write([]byte(`{"deleted":true}`))
 		case "GET /tunnels":
-			_, _ = w.Write([]byte(`{"tunnels":[{"id":"t1","name":"CF","provider":"cloudflared","status":"stopped","local_port":25565}]}`))
+			_, _ = w.Write([]byte(`{"tunnels":[{"id":"t1","name":"Playit","provider":"playit","status":"stopped","local_port":25565}]}`))
 		case "POST /tunnels/t1/start":
-			_, _ = w.Write([]byte(`{"tunnel":{"id":"t1","name":"CF","provider":"cloudflared","status":"running","local_port":25565}}`))
+			_, _ = w.Write([]byte(`{"tunnel":{"id":"t1","name":"Playit","provider":"playit","status":"running","local_port":25565}}`))
 		case "POST /tunnels/t1/stop":
-			_, _ = w.Write([]byte(`{"tunnel":{"id":"t1","name":"CF","provider":"cloudflared","status":"stopped","local_port":25565}}`))
+			_, _ = w.Write([]byte(`{"tunnel":{"id":"t1","name":"Playit","provider":"playit","status":"stopped","local_port":25565}}`))
 		default:
 			http.NotFound(w, r)
 		}

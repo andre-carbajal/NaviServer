@@ -24,7 +24,7 @@ The [README](../../README.md) describes the end-user value and distribution choi
 - Manage Java runtimes, server settings, lifecycle, status, resource/player metrics (including an in-memory 120-sample metrics history ring-buffer), and live console traffic.
 - Browse, edit, upload, and download server files (both in the browser and via the optional embedded SFTP-only server with OpenSSH public key authentication); manage add-ons and backups (online or offline, stored locally or on S3-compatible object storage).
 - Automate recurring server operations with 5-field cron schedules and task chains, and emit outbound HMAC-SHA256 JSON or Discord webhooks.
-- Manage local users with 11 granular per-server RBAC permissions, TOTP 2FA + recovery codes, revocable `jti` sessions, scoped `nvs_` personal API keys, rate-limited auth/public endpoints, and an `ActivityLog` audit trail; optionally enable public server links (disabled by default) and pluggable outbound tunnels (`cloudflared`, `playit`, `frp`).
+- Manage local users with 11 granular per-server RBAC permissions, TOTP 2FA + recovery codes, revocable `jti` sessions, scoped `nvs_` personal API keys, rate-limited auth/public endpoints, and an `ActivityLog` audit trail; optionally enable public server links (disabled by default) and Playit.gg outbound tunnels.
 - Use a localized (`en`/`es`) browser interface with `dark`/`light`/`system` theme switching served by the daemon, inspect the embedded OpenAPI 3.1 reference (`/api/docs`, `/api/openapi.yaml`), or run non-interactive commands with `naviserver-cli`.
 - Install as a native application/service or run in Docker; migrate legacy NaviServer 1.x data.
 

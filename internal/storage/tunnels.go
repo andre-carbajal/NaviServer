@@ -265,6 +265,13 @@ func (s *GormStore) DeleteTunnel(id string) error {
 	return nil
 }
 
+func (s *GormStore) DeleteTunnelsByServerID(serverID string) error {
+	if strings.TrimSpace(serverID) == "" {
+		return nil
+	}
+	return s.db.Delete(&TunnelRecord{}, "server_id = ?", serverID).Error
+}
+
 func (s *GormStore) tunnelRecordToDomain(rec TunnelRecord) (*domain.Tunnel, error) {
 	var args []string
 	if rec.Args != "" {

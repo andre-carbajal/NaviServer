@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Cpu,
+  Globe,
   HardDrive,
   MemoryStick,
   Play,
@@ -15,7 +16,7 @@ import React, { useEffect, useState } from 'react';
 import { useCopy } from '../../hooks/useCopy';
 import { useTranslation } from '../../i18n';
 import { api } from '../../services/api';
-import type { Server, ServerStats } from '../../types';
+import type { Server, ServerStats, Tunnel } from '../../types';
 import { formatBytes } from '../../utils/format';
 import {
   hasAnyServerPermission,
@@ -42,6 +43,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
   const [publicIP, setPublicIP] = useState<string>(
     typeof window !== 'undefined' ? window.location.hostname : 'localhost',
   );
+  const [serverTunnels, setServerTunnels] = useState<Tunnel[]>([]);
   const { copy } = useCopy(1200);
   const { t } = useTranslation();
 
@@ -59,6 +61,52 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
 
     fetchPublicIP();
   }, []);
+
+  useEffect(() => {
+    if (!api.listServerTunnels) return;
+    let active = true;
+
+    const loadTunnels = () => {
+      void api
+        .listServerTunnels(server.id)
+        .then((res) => {
+          if (active) {
+            setServerTunnels(res.data?.tunnels ?? []);
+          }
+        })
+        .catch(() => {});
+    };
+
+    loadTunnels();
+    if (server.status !== 'RUNNING') {
+      return () => {
+        active = false;
+      };
+    }
+
+    const timer = window.setInterval(loadTunnels, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [server.id, server.status]);
+
+  const activeTunnelAddress =
+    serverTunnels
+      .find(
+        (tun) =>
+          tun.enabled &&
+          (tun.public_address?.trim() ||
+            (tun.status === 'running' && tun.hostname?.trim())),
+      )
+      ?.public_address?.trim() ||
+    serverTunnels
+      .find(
+        (tun) =>
+          tun.enabled && tun.status === 'running' && tun.hostname?.trim(),
+      )
+      ?.hostname?.trim() ||
+    '';
 
   const endpoints = getDisplayServerEndpoints(server, publicIP);
   const primaryEndpoint = endpoints[0];
@@ -188,6 +236,36 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
               )}
             </div>
           </div>
+          {activeTunnelAddress && (
+            <div className="tw:mt-1 tw:flex tw:min-w-0 tw:items-center tw:gap-1.5">
+              <div
+                className="tw:inline-flex tw:h-6 tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-[7px] tw:border tw:border-emerald-500/35 tw:bg-emerald-500/10 tw:px-2"
+                title="Playit.gg public tunnel address"
+              >
+                <Globe
+                  size={13}
+                  aria-hidden="true"
+                  className="tw:shrink-0 tw:text-[var(--badge-emerald-text)]"
+                />
+                <button
+                  type="button"
+                  onClick={() => copy(activeTunnelAddress)}
+                  aria-label="Copy Playit.gg tunnel address"
+                  className="tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-[0.78rem] tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-[var(--badge-emerald-text)] tw:transition-opacity hover:tw:opacity-85"
+                  title={t('dashboard.clickToCopy')}
+                >
+                  {activeTunnelAddress}
+                </button>
+              </div>
+              <CopyButton
+                text={activeTunnelAddress}
+                aria-label="Copy Playit.gg tunnel address"
+                variant="secondary"
+                title={t('dashboard.copyToClipboard')}
+                className="tw:inline-flex tw:!h-6 tw:!min-h-6 tw:!w-6 tw:!min-w-0 tw:!p-0 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-visible tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:text-[var(--text-secondary)] tw:transition-none tw:hover:bg-[var(--bg-elevated-hover)] tw:hover:text-[var(--text-primary)]"
+              />
+            </div>
+          )}
         </div>
       </div>
 

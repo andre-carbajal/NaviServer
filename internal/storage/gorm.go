@@ -419,6 +419,7 @@ func (s *GormStore) GetServerByID(id string) (*domain.Server, error) {
 }
 
 func (s *GormStore) DeleteServer(id string) error {
+	_ = s.DeleteTunnelsByServerID(id)
 	return s.db.Delete(&Server{}, "id = ?", id).Error
 }
 

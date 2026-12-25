@@ -23,22 +23,26 @@ vi.mock('../../services/api', () => ({
     stopTunnel: vi.fn(),
     getTunnelLogs: vi.fn(),
     getServers: vi.fn(),
+    getPlayitStatus: vi.fn(),
+    installPlayitBinary: vi.fn(),
+    startPlayitClaim: vi.fn(),
+    pollPlayitClaim: vi.fn(),
   },
 }));
 
 const runningTunnel: Tunnel = {
   id: 'tun-1',
-  name: 'Survival Cloudflare',
-  provider: 'cloudflared',
+  name: 'Survival Playit',
+  provider: 'playit',
   server_id: 'srv-1',
   local_port: 25565,
-  hostname: 'play.example.com',
-  args: ['--protocol', 'quic'],
+  hostname: 'play.gl.joinmc.link',
+  args: ['--stdout'],
   enabled: true,
   auto_start: true,
   has_secret: true,
   status: 'running',
-  public_address: 'play.example.com:25565',
+  public_address: 'play.gl.joinmc.link',
   created_at: '2026-04-01T00:00:00Z',
   updated_at: '2026-04-01T00:00:00Z',
 };
@@ -107,7 +111,37 @@ describe('TunnelsPanel', () => {
     } as never);
     vi.mocked(api.getTunnelLogs).mockResolvedValue({
       data: {
-        logs: ['[cloudflared] tunnel registered', '[cloudflared] connected'],
+        logs: ['[playit] tunnel registered', '[playit] connected'],
+      },
+    } as never);
+    vi.mocked(api.getPlayitStatus).mockResolvedValue({
+      data: {
+        installed: true,
+        binary_path: '/opt/naviserver/bin/playitd',
+        platform_supported: true,
+        os: 'linux',
+        arch: 'amd64',
+      },
+    } as never);
+    vi.mocked(api.installPlayitBinary).mockResolvedValue({
+      data: {
+        installed: true,
+        binary_path: '/opt/naviserver/bin/playitd',
+      },
+    } as never);
+    vi.mocked(api.startPlayitClaim).mockResolvedValue({
+      data: {
+        code: 'abc123def0',
+        claim_url: 'https://playit.gg/claim/abc123def0',
+        status: 'WaitingForUserVisit',
+      },
+    } as never);
+    vi.mocked(api.pollPlayitClaim).mockResolvedValue({
+      data: {
+        status: 'UserAccepted',
+        linked: true,
+        public_address: 'friends.gl.joinmc.link',
+        tunnel: stoppedTunnel,
       },
     } as never);
   });
@@ -116,15 +150,19 @@ describe('TunnelsPanel', () => {
     cleanup();
   });
 
-  it('lists tunnels with provider/status badges, live public address, and handles start/stop/logs', async () => {
+  it('lists tunnels cleanly with live public address and handles start/logs', async () => {
     render(<TunnelsPanel />);
 
-    expect(await screen.findByText('Survival Cloudflare')).toBeTruthy();
-    expect(screen.getByText('Cloudflared')).toBeTruthy();
-    expect(screen.getByText('running')).toBeTruthy();
-    expect(screen.getByText('play.example.com:25565')).toBeTruthy();
+    expect(await screen.findByText('Survival Playit')).toBeTruthy();
+    expect(screen.queryByText('Playit.gg')).toBeNull();
+    expect(screen.queryByText('running')).toBeNull();
+    expect(screen.queryByText('stopped')).toBeNull();
+    expect(screen.queryByText('Auto with server')).toBeNull();
+    expect(screen.queryByText('Secret')).toBeNull();
+    expect(
+      screen.getAllByText('play.gl.joinmc.link').length,
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Creative Playit')).toBeTruthy();
-    expect(screen.getByText('Playit.gg')).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Start Creative Playit' }),
@@ -134,85 +172,91 @@ describe('TunnelsPanel', () => {
     });
     expect(await screen.findByText('creative.playit.gg:12345')).toBeTruthy();
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Stop Survival Cloudflare' }),
-    );
-    await waitFor(() => {
-      expect(api.stopTunnel).toHaveBeenCalledWith('tun-1');
-    });
+    expect(
+      screen.queryByRole('button', { name: 'Disable Survival Playit' }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Stop Survival Playit' }),
+    ).toBeNull();
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Logs for Survival Cloudflare' }),
+      screen.getByRole('button', { name: 'Logs for Survival Playit' }),
     );
     expect(
-      await screen.findByText(/\[cloudflared\] tunnel registered/i),
+      await screen.findByText(/\[playit\] tunnel registered/i),
     ).toBeTruthy();
     expect(api.getTunnelLogs).toHaveBeenCalledWith('tun-1');
   });
 
-  it('creates a new tunnel via modal', async () => {
+  it('creates a new playit tunnel exclusively via Playit.gg browser linking using server name and port', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     render(<TunnelsPanel />);
-    await screen.findByText('Survival Cloudflare');
+    await screen.findByText('Survival Playit');
 
     fireEvent.click(screen.getByRole('button', { name: /Create Tunnel/i }));
     const dialog = screen.getByRole('dialog');
 
-    fireEvent.change(within(dialog).getByLabelText('Name'), {
-      target: { value: 'FRP Proxy' },
-    });
-    fireEvent.change(within(dialog).getByLabelText('Provider'), {
-      target: { value: 'frp' },
-    });
-    fireEvent.change(within(dialog).getByLabelText('Local Port'), {
-      target: { value: '25570' },
-    });
-    fireEvent.change(
-      within(dialog).getByLabelText('Extra Arguments (Optional)'),
-      {
-        target: { value: '--protocol quic --loglevel debug' },
-      },
-    );
-    fireEvent.change(
-      within(dialog).getByLabelText('Secret / Token (Optional)'),
-      {
-        target: { value: 'frp-token-123' },
-      },
-    );
-    fireEvent.click(within(dialog).getByLabelText('Auto-start on boot'));
+    expect(
+      within(dialog).queryByLabelText('Secret / Token (Optional)'),
+    ).toBeNull();
+    expect(within(dialog).queryByLabelText('Hostname (Optional)')).toBeNull();
+    expect(
+      within(dialog).queryByRole('button', { name: 'Create Tunnel' }),
+    ).toBeNull();
+
+    // First server ("Survival", port 25565) is auto-selected; Server is required and no redundant summary or agent-ready pill is shown.
+    expect(within(dialog).getByLabelText('Server')).toBeTruthy();
+    expect(within(dialog).queryByText('None (Custom Port)')).toBeNull();
+    expect(within(dialog).queryByText('Playit agent ready')).toBeNull();
+    expect(within(dialog).queryByLabelText('Name')).toBeNull();
+    expect(within(dialog).queryByLabelText('Local Port')).toBeNull();
 
     fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Create Tunnel' }),
+      within(dialog).getByRole('button', { name: /Link Account via Browser/i }),
     );
 
     await waitFor(() => {
-      expect(api.createTunnel).toHaveBeenCalledWith({
-        name: 'FRP Proxy',
-        provider: 'frp',
-        local_port: 25570,
-        args: ['--protocol', 'quic', '--loglevel', 'debug'],
-        enabled: true,
-        auto_start: true,
-        secret: 'frp-token-123',
-      });
+      expect(api.startPlayitClaim).toHaveBeenCalledTimes(1);
     });
+    await waitFor(
+      () => {
+        expect(api.pollPlayitClaim).toHaveBeenCalledWith(
+          expect.objectContaining({
+            code: 'abc123def0',
+            name: 'Survival',
+            server_id: 'srv-1',
+            local_port: 25565,
+            auto_create_tunnel: true,
+          }),
+        );
+      },
+      { timeout: 3000 },
+    );
+    openSpy.mockRestore();
   });
 
-  it('shows configured secret placeholder when editing a tunnel with has_secret and supports delete', async () => {
+  it('keeps edit modal minimal without advanced manual fields and supports delete', async () => {
     render(<TunnelsPanel />);
-    await screen.findByText('Survival Cloudflare');
+    await screen.findByText('Survival Playit');
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Edit Survival Cloudflare' }),
+      screen.getByRole('button', { name: 'Edit Survival Playit' }),
     );
     const editDialog = screen.getByRole('dialog');
-    const secretInput = within(editDialog).getByLabelText(
-      'Secret / Token (Optional)',
-    ) as HTMLInputElement;
-    expect(secretInput.placeholder).toBe('Configured — leave blank to keep');
-    const argsInput = within(editDialog).getByLabelText(
-      'Extra Arguments (Optional)',
-    ) as HTMLInputElement;
-    expect(argsInput.value).toBe('--protocol quic');
+    expect(
+      within(editDialog).queryByLabelText('Secret / Token (Optional)'),
+    ).toBeNull();
+    expect(
+      within(editDialog).queryByLabelText('Extra Arguments (Optional)'),
+    ).toBeNull();
+    expect(
+      within(editDialog).queryByLabelText('Hostname (Optional)'),
+    ).toBeNull();
+    expect(
+      within(editDialog).getByRole('button', {
+        name: /Link Account via Browser/i,
+      }),
+    ).toBeTruthy();
 
     fireEvent.click(within(editDialog).getByRole('button', { name: 'Cancel' }));
 
@@ -226,5 +270,44 @@ describe('TunnelsPanel', () => {
     await waitFor(() => {
       expect(api.deleteTunnel).toHaveBeenCalledWith('tun-2');
     });
+  });
+
+  it('links a Playit.gg tunnel via browser claim and polling', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    render(<TunnelsPanel />);
+    await screen.findByText('Creative Playit');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Link Playit for Creative Playit' }),
+    );
+    const dialog = screen.getByRole('dialog');
+
+    await waitFor(() => {
+      expect(api.startPlayitClaim).toHaveBeenCalledTimes(1);
+    });
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://playit.gg/claim/abc123def0',
+      '_blank',
+      'noopener,noreferrer',
+    );
+    expect(await within(dialog).findByText('abc123def0')).toBeTruthy();
+
+    await waitFor(
+      () => {
+        expect(api.pollPlayitClaim).toHaveBeenCalledWith(
+          expect.objectContaining({
+            code: 'abc123def0',
+            tunnel_id: 'tun-2',
+            auto_create_tunnel: false,
+          }),
+        );
+      },
+      { timeout: 3000 },
+    );
+
+    expect(
+      await screen.findByText(/Playit\.gg account linked successfully/i),
+    ).toBeTruthy();
+    openSpy.mockRestore();
   });
 });

@@ -130,11 +130,13 @@ type tunnelRuntime struct {
 type Manager struct {
 	store     *storage.GormStore
 	panelPort int
+	dataDir   string
 
 	mu        sync.RWMutex
 	providers map[string]Provider
 	runtimes  map[string]*tunnelRuntime
 	runner    CommandRunner
+	playit    *PlayitClient
 }
 
 func NewManager(store *storage.GormStore, panelPort int) *Manager {
@@ -144,11 +146,45 @@ func NewManager(store *storage.GormStore, panelPort int) *Manager {
 		providers: make(map[string]Provider),
 		runtimes:  make(map[string]*tunnelRuntime),
 		runner:    execCommandRunner{},
+		playit:    NewPlayitClient(),
 	}
-	m.RegisterProvider(CloudflaredProvider{})
 	m.RegisterProvider(PlayitProvider{})
-	m.RegisterProvider(FRPProvider{})
 	return m
+}
+
+// SetDataDir sets the directory used for managed tunnel binaries and runtime state.
+func (m *Manager) SetDataDir(dir string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.dataDir = strings.TrimSpace(dir)
+}
+
+// DataDir returns the configured data directory.
+func (m *Manager) DataDir() string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.dataDir
+}
+
+// Playit returns the configured Playit.gg API & binary client.
+func (m *Manager) Playit() *PlayitClient {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.playit == nil {
+		return NewPlayitClient()
+	}
+	return m.playit
+}
+
+// SetPlayitClient overrides the Playit.gg client (primarily for testing).
+func (m *Manager) SetPlayitClient(client *PlayitClient) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if client == nil {
+		m.playit = NewPlayitClient()
+		return
+	}
+	m.playit = client
 }
 
 func (m *Manager) SetCommandRunner(r CommandRunner) {
@@ -307,6 +343,11 @@ func (m *Manager) Start(id string) (*domain.TunnelView, error) {
 			}
 		}
 	}
+	if effective.Provider == domain.TunnelProviderPlayit && strings.TrimSpace(effective.BinaryPath) == "" {
+		if st := DetectPlayitBinary("", m.DataDir()); st.Installed {
+			effective.BinaryPath = st.BinaryPath
+		}
+	}
 
 	bin, args, env, err := provider.BuildCommand(effective, effective.Secret)
 	if err != nil {
@@ -382,6 +423,10 @@ func (m *Manager) Start(id string) (*domain.TunnelView, error) {
 	ioWG.Add(2)
 	go readStream(proc.Stdout())
 	go readStream(proc.Stderr())
+
+	if effective.Provider == domain.TunnelProviderPlayit && strings.TrimSpace(effective.Secret) != "" {
+		go m.syncPlayitPublicAddress(procCtx, rt, proc, effective)
+	}
 
 	go func() {
 		defer close(done)
@@ -475,7 +520,22 @@ func (m *Manager) DeleteRuntime(id string) {
 	m.mu.Unlock()
 }
 
-// StartAutoStart launches all enabled tunnels with auto_start=true.
+// DeleteForServer stops and deletes all tunnels attached to the given server.
+func (m *Manager) DeleteForServer(serverID string) {
+	if m == nil || m.store == nil || strings.TrimSpace(serverID) == "" {
+		return
+	}
+	tunnels, err := m.store.ListTunnelsByServerID(serverID)
+	if err == nil {
+		for _, t := range tunnels {
+			m.DeleteRuntime(t.ID)
+		}
+	}
+	_ = m.store.DeleteTunnelsByServerID(serverID)
+}
+
+// StartAutoStart launches enabled standalone tunnels with auto_start=true.
+// Tunnels bound to a server follow that server's start/stop lifecycle automatically.
 func (m *Manager) StartAutoStart(ctx context.Context) {
 	if m == nil || m.store == nil {
 		return
@@ -488,7 +548,57 @@ func (m *Manager) StartAutoStart(ctx context.Context) {
 		if ctx != nil && ctx.Err() != nil {
 			return
 		}
+		if t.ServerID != nil && strings.TrimSpace(*t.ServerID) != "" {
+			continue
+		}
 		_, _ = m.Start(t.ID)
+	}
+}
+
+// StartForServer starts all enabled tunnels attached to the given server.
+func (m *Manager) StartForServer(serverID string) {
+	if m == nil || m.store == nil || strings.TrimSpace(serverID) == "" {
+		return
+	}
+	tunnels, err := m.store.ListTunnelsByServerID(serverID)
+	if err != nil {
+		return
+	}
+	for _, t := range tunnels {
+		if !t.Enabled {
+			continue
+		}
+		if t.Provider == domain.TunnelProviderPlayit && !t.HasSecret && strings.TrimSpace(t.Secret) == "" {
+			continue
+		}
+		_, _ = m.Start(t.ID)
+	}
+}
+
+// StopForServer stops all running tunnels attached to the given server.
+func (m *Manager) StopForServer(serverID string) {
+	if m == nil || m.store == nil || strings.TrimSpace(serverID) == "" {
+		return
+	}
+	tunnels, err := m.store.ListTunnelsByServerID(serverID)
+	if err != nil {
+		return
+	}
+	for _, t := range tunnels {
+		m.stopRuntime(t.ID)
+	}
+}
+
+// HandleServerEvent automatically starts or stops server-attached tunnels on server lifecycle transitions.
+func (m *Manager) HandleServerEvent(event, serverID string) {
+	if m == nil || strings.TrimSpace(serverID) == "" {
+		return
+	}
+	switch event {
+	case domain.WebhookEventServerStarted:
+		go m.StartForServer(serverID)
+	case domain.WebhookEventServerStopped, domain.WebhookEventServerCrashed:
+		go m.StopForServer(serverID)
 	}
 }
 
@@ -529,4 +639,105 @@ func (m *Manager) Shutdown(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+func (m *Manager) syncPlayitPublicAddress(ctx context.Context, rt *tunnelRuntime, proc Process, effective domain.Tunnel) {
+	delays := []time.Duration{
+		200 * time.Millisecond,
+		3 * time.Second,
+		10 * time.Second,
+		30 * time.Second,
+	}
+	client := m.Playit()
+	triedEnsure := false
+	loggedStatus := false
+
+	for attempt := 0; ; attempt++ {
+		delay := delays[len(delays)-1]
+		if attempt < len(delays) {
+			delay = delays[attempt]
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+
+		m.mu.RLock()
+		stillActive := rt.proc == proc && rt.status == domain.TunnelStatusRunning
+		existingAddr := strings.TrimSpace(rt.publicAddress)
+		m.mu.RUnlock()
+		if !stillActive || existingAddr != "" {
+			return
+		}
+
+		reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		rd, err := client.GetRunData(reqCtx, effective.Secret)
+		if err != nil {
+			cancel()
+			continue
+		}
+
+		if !loggedStatus && rd.AccountStatus != "" && rd.AccountStatus != "ready" {
+			loggedStatus = true
+			rt.logs.Append("[naviserver] Playit.gg account status: " + rd.AccountStatus + " (check https://playit.gg/account/tunnels)")
+		}
+
+		addr := pickPlayitPublicAddress(rd.Tunnels, effective.LocalPort)
+		if addr == "" && !triedEnsure && len(rd.Tunnels) == 0 && len(rd.Pending) == 0 {
+			triedEnsure = true
+			proto := "tcp"
+			if effective.ServerID != nil && m.store != nil {
+				if srv, srvErr := m.store.GetServerByID(*effective.ServerID); srvErr == nil && srv != nil && strings.Contains(strings.ToLower(srv.PluginID), "bedrock") {
+					proto = "udp"
+				}
+			}
+			ensured, ensureErr := client.EnsureTunnel(reqCtx, effective.Secret, effective.LocalPort, proto, effective.Name)
+			if ensureErr != nil {
+				rt.logs.Append("[naviserver] Playit.gg tunnel auto-create note: " + ensureErr.Error())
+			} else if ensured != nil {
+				addr = ensured.PublicAddress()
+			}
+		}
+		cancel()
+
+		addr = strings.TrimSpace(addr)
+		if addr == "" {
+			continue
+		}
+
+		m.mu.Lock()
+		if rt.proc == proc && rt.status == domain.TunnelStatusRunning {
+			rt.publicAddress = addr
+			rt.logs.Append("[naviserver] Playit.gg public address detected: " + addr)
+		}
+		m.mu.Unlock()
+
+		if m.store != nil && strings.TrimSpace(effective.Hostname) == "" {
+			if stored, err := m.store.GetTunnel(effective.ID); err == nil && stored != nil && strings.TrimSpace(stored.Hostname) == "" {
+				stored.Hostname = addr
+				_ = m.store.UpdateTunnel(stored, false)
+			}
+		}
+		return
+	}
+}
+
+func pickPlayitPublicAddress(tunnels []PlayitAgentTunnel, localPort int) string {
+	var fallback string
+	for _, t := range tunnels {
+		addr := t.PublicAddress()
+		if addr == "" {
+			continue
+		}
+		if localPort > 0 && t.LocalPort == localPort {
+			return addr
+		}
+		if fallback == "" {
+			fallback = addr
+		}
+	}
+	return fallback
 }

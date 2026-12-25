@@ -33,7 +33,7 @@ tags:
   - name: SFTP
     description: Embedded SFTP server configuration and connection details
   - name: Tunnels
-    description: Reverse tunnel management (cloudflared, playit, frp)
+    description: Playit.gg reverse tunnel management
   - name: Public Links
     description: Shareable read-only server status links
   - name: Audit Logs
@@ -204,7 +204,7 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        provider: { type: string, enum: [cloudflared, playit, frp] }
+        provider: { type: string, enum: [playit] }
         server_id: { type: [string, "null"] }
         binary_path: { type: string }
         local_port: { type: integer }
@@ -1357,6 +1357,30 @@ paths:
           schema: { type: string }
       responses:
         "200": { description: Tunnel logs }
+  /tunnels/playit/status:
+    get:
+      tags: [Tunnels]
+      summary: Check Playit.gg agent binary availability (admin)
+      responses:
+        "200": { description: Binary installation status }
+  /tunnels/playit/install:
+    post:
+      tags: [Tunnels]
+      summary: Download official Playit.gg agent binary (admin)
+      responses:
+        "200": { description: Playit agent installed }
+  /tunnels/playit/claim:
+    post:
+      tags: [Tunnels]
+      summary: Start a Playit.gg browser claim session (admin)
+      responses:
+        "200": { description: Claim session with authorization URL }
+  /tunnels/playit/claim/poll:
+    post:
+      tags: [Tunnels]
+      summary: Poll Playit.gg browser approval and store exchanged agent secret (admin)
+      responses:
+        "200": { description: Claim status and linked tunnel details }
   /servers/{id}/tunnels:
     get:
       tags: [Tunnels]

@@ -1,11 +1,19 @@
 package tunnel
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -82,46 +90,8 @@ func (r *mockRunner) Start(ctx context.Context, bin string, args []string, env [
 }
 
 func TestProviderBuildCommandAndParsing(t *testing.T) {
-	srvID := "srv-1"
-
-	// 1. Cloudflared quick tunnel
-	cf := CloudflaredProvider{}
-	bin, args, env, err := cf.BuildCommand(domain.Tunnel{
-		Provider:  domain.TunnelProviderCloudflared,
-		LocalPort: 23008,
-	}, "")
-	if err != nil {
-		t.Fatalf("cloudflared quick tunnel error: %v", err)
-	}
-	if bin != "cloudflared" || len(env) != 0 || !strings.Contains(strings.Join(args, " "), "http://127.0.0.1:23008") {
-		t.Fatalf("unexpected cloudflared quick cmd: bin=%s args=%v env=%v", bin, args, env)
-	}
-
-	// Cloudflared named tunnel with token
-	_, args, env, err = cf.BuildCommand(domain.Tunnel{
-		Provider: domain.TunnelProviderCloudflared,
-		Hostname: "panel.example.com",
-	}, "cf-secret-token")
-	if err != nil {
-		t.Fatalf("cloudflared token tunnel error: %v", err)
-	}
-	if strings.Contains(strings.Join(args, " "), "cf-secret-token") {
-		t.Fatal("secret token should be passed via env, not command args")
-	}
-	if len(env) != 1 || env[0] != "TUNNEL_TOKEN=cf-secret-token" {
-		t.Fatalf("expected TUNNEL_TOKEN env, got %v", env)
-	}
-
-	if got := cf.ParsePublicAddress("INF |  https://cool-server-123.trycloudflare.com  |", domain.Tunnel{}); got != "https://cool-server-123.trycloudflare.com" {
-		t.Fatalf("expected trycloudflare URL, got %q", got)
-	}
-	if got := cf.ParsePublicAddress("INF Registered tunnel connection connIndex=0", domain.Tunnel{Hostname: "panel.example.com"}); got != "panel.example.com" {
-		t.Fatalf("expected configured hostname, got %q", got)
-	}
-
-	// 2. Playit
 	pl := PlayitProvider{}
-	bin, args, env, err = pl.BuildCommand(domain.Tunnel{
+	bin, args, env, err := pl.BuildCommand(domain.Tunnel{
 		Provider: domain.TunnelProviderPlayit,
 		Args:     []string{"--stdout"},
 	}, "playit-key")
@@ -134,24 +104,8 @@ func TestProviderBuildCommandAndParsing(t *testing.T) {
 	if got := pl.ParsePublicAddress("Minecraft tunnel ready: awesome.gl.joinmc.link:25565", domain.Tunnel{}); got != "awesome.gl.joinmc.link:25565" {
 		t.Fatalf("expected playit address, got %q", got)
 	}
-
-	// 3. FRP
-	frp := FRPProvider{}
-	bin, args, env, err = frp.BuildCommand(domain.Tunnel{
-		Name:      "mc-server",
-		Provider:  domain.TunnelProviderFRP,
-		ServerID:  &srvID,
-		LocalPort: 25565,
-		Hostname:  "frp.example.com",
-	}, "frp-secret")
-	if err != nil {
-		t.Fatalf("frp build error: %v", err)
-	}
-	if bin != "frpc" || args[0] != "tcp" || !strings.Contains(strings.Join(args, " "), "-l 25565") || len(env) != 1 || env[0] != "FRP_TOKEN=frp-secret" {
-		t.Fatalf("unexpected frp cmd: bin=%s args=%v env=%v", bin, args, env)
-	}
-	if got := frp.ParsePublicAddress("[mc-server] start proxy success", domain.Tunnel{Hostname: "frp.example.com"}); got != "frp.example.com" {
-		t.Fatalf("expected frp hostname, got %q", got)
+	if got := pl.ParsePublicAddress("tunnel running", domain.Tunnel{Hostname: "survival.joinmc.link"}); got != "survival.joinmc.link" {
+		t.Fatalf("expected configured hostname, got %q", got)
 	}
 }
 
@@ -165,7 +119,7 @@ func TestTunnelSecretEncryptionAndPreservation(t *testing.T) {
 
 	tun := &domain.Tunnel{
 		Name:      "Panel Tunnel",
-		Provider:  domain.TunnelProviderCloudflared,
+		Provider:  domain.TunnelProviderPlayit,
 		LocalPort: 23008,
 		Enabled:   true,
 		Secret:    "my-sensitive-token",
@@ -212,7 +166,7 @@ func TestTunnelManagerLifecycleAndRingBuffer(t *testing.T) {
 	srvID := "srv-1"
 	tun := &domain.Tunnel{
 		Name:      "Game Tunnel",
-		Provider:  domain.TunnelProviderCloudflared,
+		Provider:  domain.TunnelProviderPlayit,
 		ServerID:  &srvID,
 		LocalPort: 25565,
 		Enabled:   true,
@@ -236,22 +190,22 @@ func TestTunnelManagerLifecycleAndRingBuffer(t *testing.T) {
 		t.Fatalf("expected status running, got %s", view.Status)
 	}
 
-	// Emit >200 lines including a trycloudflare URL.
+	// Emit >200 lines including a Playit.gg public address.
 	for i := 1; i <= 250; i++ {
 		_, _ = fmt.Fprintf(proc.stdoutW, "line-%d\n", i)
 	}
-	_, _ = fmt.Fprintln(proc.stderrW, "INF | https://alpha-mc.trycloudflare.com |")
+	_, _ = fmt.Fprintln(proc.stderrW, "INF | alpha-mc.gl.joinmc.link |")
 
 	// Wait briefly for log reader goroutines to process.
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if addr := mgr.GetRunningPublicAddressForServer(srvID); addr == "https://alpha-mc.trycloudflare.com" {
+		if addr := mgr.GetRunningPublicAddressForServer(srvID); addr == "alpha-mc.gl.joinmc.link" {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
 
-	if got := mgr.GetRunningPublicAddressForServer(srvID); got != "https://alpha-mc.trycloudflare.com" {
+	if got := mgr.GetRunningPublicAddressForServer(srvID); got != "alpha-mc.gl.joinmc.link" {
 		t.Fatalf("expected parsed public address, got %q", got)
 	}
 
@@ -275,21 +229,236 @@ func TestTunnelManagerLifecycleAndRingBuffer(t *testing.T) {
 		t.Fatalf("expected empty public address after stop, got %q", got)
 	}
 
-	// Test AutoStart & Shutdown.
+	// Test server-bound lifecycle (StartForServer / StopForServer) & Shutdown.
+	tun.Secret = "srv-secret"
+	if err := store.UpdateTunnel(tun, true); err != nil {
+		t.Fatal(err)
+	}
 	autoProc := newMockProcess()
 	runner.nextProc = autoProc
-	mgr.StartAutoStart(context.Background())
+	mgr.StartForServer(srvID)
 
 	v2, _ := mgr.GetView(tun.ID)
 	if v2.Status != domain.TunnelStatusRunning {
-		t.Fatalf("expected auto_start tunnel to be running, got %s", v2.Status)
+		t.Fatalf("expected server-attached tunnel to start with server, got %s", v2.Status)
+	}
+
+	mgr.StopForServer(srvID)
+	v3, _ := mgr.GetView(tun.ID)
+	if v3.Status != domain.TunnelStatusStopped {
+		t.Fatalf("expected server-attached tunnel stopped when server stops, got %s", v3.Status)
+	}
+
+	// Deleting the server must automatically delete its attached tunnels.
+	mgr.DeleteForServer(srvID)
+	remaining, err := store.ListTunnelsByServerID(srvID)
+	if err != nil || len(remaining) != 0 {
+		t.Fatalf("expected attached tunnels deleted with server, got %d (err=%v)", len(remaining), err)
 	}
 
 	if err := mgr.Shutdown(context.Background()); err != nil {
 		t.Fatalf("Shutdown failed: %v", err)
 	}
-	v3, _ := mgr.GetView(tun.ID)
-	if v3.Status != domain.TunnelStatusStopped {
-		t.Fatalf("expected tunnel stopped after shutdown, got %s", v3.Status)
+}
+
+func TestPlayitClaimExchangeEnsureTunnelAndBinaryInstall(t *testing.T) {
+	var claimApproved bool
+	var createdTunnel bool
+	var sawAuth string
+
+	assetName, isTarGz, supported := playitBinaryAssetName(runtime.GOOS, runtime.GOARCH)
+	var apiSrv *httptest.Server
+	apiSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/claim/setup":
+			state := PlayitClaimWaitingVisit
+			if claimApproved {
+				state = PlayitClaimUserAccepted
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "success", "data": state})
+		case r.Method == http.MethodPost && r.URL.Path == "/claim/exchange":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "success",
+				"data":   map[string]string{"secret_key": "agent-secret-xyz"},
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/agents/rundata":
+			sawAuth = r.Header.Get("Authorization")
+			tunnels := []map[string]any{}
+			if createdTunnel {
+				tunnels = append(tunnels, map[string]any{
+					"id":              "ptun-1",
+					"proto":           "tcp",
+					"local_ip":        "127.0.0.1",
+					"local_port":      25565,
+					"assigned_domain": "survival.gl.joinmc.link",
+					"port":            map[string]int{"from": 25565, "to": 25565},
+				})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "success",
+				"data": map[string]any{
+					"agent_id":       "agent-uuid-1",
+					"agent_type":     "self-managed",
+					"account_status": "ready",
+					"tunnels":        tunnels,
+				},
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/tunnels/create":
+			createdTunnel = true
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "success",
+				"data":   map[string]string{"id": "ptun-1"},
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/releases/latest":
+			http.Redirect(w, r, apiSrv.URL+"/releases/tag/v0.16.0", http.StatusFound)
+		case r.Method == http.MethodGet && r.URL.Path == "/releases/tag/v0.16.0":
+			w.WriteHeader(http.StatusOK)
+		case r.Method == http.MethodGet && assetName != "" && r.URL.Path == "/releases/download/v0.16.0/"+assetName:
+			if isTarGz {
+				var buf bytes.Buffer
+				gz := gzip.NewWriter(&buf)
+				tw := tar.NewWriter(gz)
+				body := []byte("#!/bin/sh\necho playitd\n")
+				_ = tw.WriteHeader(&tar.Header{Name: "playit-macos-universal/playitd", Mode: 0755, Size: int64(len(body))})
+				_, _ = tw.Write(body)
+				_ = tw.Close()
+				_ = gz.Close()
+				_, _ = w.Write(buf.Bytes())
+			} else {
+				_, _ = w.Write([]byte("binary-payload"))
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer apiSrv.Close()
+
+	client := &PlayitClient{
+		APIBase:      apiSrv.URL,
+		WebBase:      "https://playit.gg",
+		ReleasesBase: apiSrv.URL + "/releases",
+		HTTPClient:   apiSrv.Client(),
+	}
+
+	ctx := context.Background()
+	session, err := client.StartClaim(ctx)
+	if err != nil {
+		t.Fatalf("StartClaim error: %v", err)
+	}
+	if len(session.Code) != 10 || session.ClaimURL != "https://playit.gg/claim/"+session.Code || session.Status != PlayitClaimWaitingVisit {
+		t.Fatalf("unexpected claim session: %+v", session)
+	}
+
+	claimApproved = true
+	state, err := client.SetupClaim(ctx, session.Code)
+	if err != nil || state != PlayitClaimUserAccepted {
+		t.Fatalf("expected UserAccepted, got state=%q err=%v", state, err)
+	}
+
+	secret, err := client.ExchangeClaim(ctx, session.Code)
+	if err != nil || secret != "agent-secret-xyz" {
+		t.Fatalf("unexpected exchanged secret: %q err=%v", secret, err)
+	}
+
+	ensured, err := client.EnsureTunnel(ctx, secret, 25565, "tcp", "Survival")
+	if err != nil {
+		t.Fatalf("EnsureTunnel error: %v", err)
+	}
+	if sawAuth != "agent-key agent-secret-xyz" {
+		t.Fatalf("expected Authorization agent-key header, got %q", sawAuth)
+	}
+	if got := ensured.PublicAddress(); got != "survival.gl.joinmc.link" {
+		t.Fatalf("expected public address survival.gl.joinmc.link, got %q", got)
+	}
+
+	if supported {
+		dataDir := t.TempDir()
+		binPath, err := client.InstallPlayitBinary(ctx, dataDir)
+		if err != nil {
+			t.Fatalf("InstallPlayitBinary error: %v", err)
+		}
+		if _, err := os.Stat(binPath); err != nil {
+			t.Fatalf("installed binary missing at %s: %v", binPath, err)
+		}
+		detected := DetectPlayitBinary("", dataDir)
+		if !detected.Installed || detected.BinaryPath != binPath {
+			t.Fatalf("expected DetectPlayitBinary to locate managed binary %s, got %+v", binPath, detected)
+		}
+	}
+}
+
+func TestPlayitStartSyncsPublicAddressFromRunData(t *testing.T) {
+	store, err := storage.NewGormStore(filepath.Join(t.TempDir(), "playit-sync.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	store.SetSecretKey("sync-test-secret")
+
+	srvID := "srv-sync"
+	tun := &domain.Tunnel{
+		Name:      "Auto Sync Playit",
+		Provider:  domain.TunnelProviderPlayit,
+		ServerID:  &srvID,
+		LocalPort: 25565,
+		Enabled:   true,
+		Secret:    "playit-secret-sync",
+	}
+	if err := store.CreateTunnel(tun); err != nil {
+		t.Fatal(err)
+	}
+
+	mockAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/agents/rundata" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "success",
+				"data": map[string]any{
+					"agent_id": "agent-sync",
+					"tunnels": []map[string]any{
+						{
+							"id":              "ptun-sync",
+							"proto":           "tcp",
+							"local_ip":        "127.0.0.1",
+							"local_port":      25565,
+							"assigned_domain": "synced-mc.gl.joinmc.link",
+							"port":            map[string]int{"from": 25565, "to": 25565},
+						},
+					},
+				},
+			})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer mockAPI.Close()
+
+	mgr := NewManager(store, 23008)
+	runner := &mockRunner{nextProc: newMockProcess()}
+	mgr.SetCommandRunner(runner)
+	mgr.SetPlayitClient(&PlayitClient{
+		APIBase:    mockAPI.URL,
+		WebBase:    "https://playit.gg",
+		HTTPClient: mockAPI.Client(),
+	})
+	defer func() { _ = mgr.Shutdown(context.Background()) }()
+
+	if _, err := mgr.Start(tun.ID); err != nil {
+		t.Fatalf("Start failed: %v", err)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if addr := mgr.GetRunningPublicAddressForServer(srvID); addr == "synced-mc.gl.joinmc.link" {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if got := mgr.GetRunningPublicAddressForServer(srvID); got != "synced-mc.gl.joinmc.link" {
+		t.Fatalf("expected synced public address, got %q", got)
+	}
+
+	reloaded, err := store.GetTunnel(tun.ID)
+	if err != nil || reloaded == nil || reloaded.Hostname != "synced-mc.gl.joinmc.link" || reloaded.Secret != "playit-secret-sync" {
+		t.Fatalf("expected persisted hostname and preserved secret, got %+v (err=%v)", reloaded, err)
 	}
 }

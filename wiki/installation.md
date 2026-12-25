@@ -25,10 +25,7 @@ SFTP server** (disabled by default; default port `2022`), also publish `-p 2022:
 ## Optional: Embedded SFTP and Tunnel Providers
 
 - **Embedded SFTP server**: Built directly into the NaviServer binary — no external `sshd` or OS user setup is required. Enable it in **Settings -> Embedded SFTP Server** or via `NAVISERVER_SFTP_ENABLED=true` (see [configuration](configuration.md)).
-- **Pluggable Tunnel Providers (`cloudflared`, `playit`, `frp`)**: NaviServer supervises external tunnel binaries rather than bundling proprietary binaries. To expose the panel or game servers through a tunnel without opening router ports, install the provider binary you want on the host (or inside your container image) so it is available on `PATH`, or configure its explicit `binary_path` in the **Tunnels** UI:
-  - **Cloudflare Tunnel**: install [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
-  - **Playit.gg**: install the [`playit`](https://playit.gg/download) agent
-  - **FRP (Fast Reverse Proxy)**: install [`frpc`](https://github.com/fatedier/frp/releases)
+- **Playit.gg Tunnel Integration**: NaviServer supports exposing game servers through **Playit.gg** without opening router ports. You can link your Playit.gg account from the **Tunnels** UI via the browser and install the official [`playit`](https://playit.gg/download) agent automatically (or point to an existing `playitd`/`playit` binary on `PATH` or via `binary_path`).
 
 Back up the volume before upgrades or migrations:
 

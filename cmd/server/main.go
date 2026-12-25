@@ -315,7 +315,13 @@ func startDaemonService(ctx context.Context) {
 	}
 
 	tunnelManager := tunnel.NewManager(store, cfg.API.Port)
+	tunnelManager.SetDataDir(configDir)
 	tunnelManager.StartAutoStart(ctx)
+
+	supervisor.OnEvent = func(event, serverID string, data map[string]any) {
+		webhookDispatcher.Emit(event, serverID, data)
+		tunnelManager.HandleServerEvent(event, serverID)
+	}
 
 	apiServer := api.NewAPIServer(
 		srvMgr,

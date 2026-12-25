@@ -1,10 +1,11 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Globe, Server as ServerIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { type ReactNode, useEffect, useState } from 'react';
 
+import { useCopy } from '../../hooks/useCopy';
 import { api } from '../../services/api';
-import type { Server } from '../../types';
+import type { Server, Tunnel } from '../../types';
 import { getDisplayServerEndpoints } from '../../utils/serverEndpoints';
 import { CopyButton } from '../ui/CopyButton';
 
@@ -31,6 +32,8 @@ export function ServerDetailHeader({
   const [publicIP, setPublicIP] = useState(
     typeof window !== 'undefined' ? window.location.hostname : 'localhost',
   );
+  const [serverTunnels, setServerTunnels] = useState<Tunnel[]>([]);
+  const { copy } = useCopy(1500);
   const endpoints = getDisplayServerEndpoints(server, publicIP);
 
   useEffect(() => {
@@ -47,6 +50,59 @@ export function ServerDetailHeader({
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!api.listServerTunnels) return;
+    let active = true;
+
+    const loadTunnels = () => {
+      void api
+        .listServerTunnels(server.id)
+        .then((res) => {
+          if (active) {
+            setServerTunnels(res.data?.tunnels ?? []);
+          }
+        })
+        .catch(() => {});
+    };
+
+    loadTunnels();
+    if (server.status !== 'RUNNING') {
+      return () => {
+        active = false;
+      };
+    }
+
+    const timer = window.setInterval(loadTunnels, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [server.id, server.status]);
+
+  const activeTunnelAddress =
+    serverTunnels
+      .find(
+        (tun) =>
+          tun.enabled &&
+          (tun.public_address?.trim() ||
+            (tun.status === 'running' && tun.hostname?.trim())),
+      )
+      ?.public_address?.trim() ||
+    serverTunnels
+      .find(
+        (tun) =>
+          tun.enabled && tun.status === 'running' && tun.hostname?.trim(),
+      )
+      ?.hostname?.trim() ||
+    '';
+
+  const hasPendingRunningTunnel =
+    !activeTunnelAddress &&
+    serverTunnels.some(
+      (tun) =>
+        tun.enabled && (tun.status === 'running' || tun.status === 'starting'),
+    );
 
   return (
     <header className="tw:flex tw:min-w-0 tw:items-center tw:gap-3.5 tw:rounded-2xl tw:border tw:border-border tw:bg-bg-card tw:p-3.5 tw:max-[1024px]:!flex-col tw:max-[1024px]:!items-stretch tw:max-[1024px]:!gap-2.5 tw:max-[1024px]:!p-3">
@@ -75,50 +131,99 @@ export function ServerDetailHeader({
                 {server.status}
               </span>
             </div>
-            <div className="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-2 tw:text-[0.9rem] tw:text-text-muted tw:max-[640px]:text-[0.82rem]">
-              {subtitle}
+            <div className="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-x-2 tw:gap-y-1.5 tw:text-[0.9rem] tw:text-text-muted tw:max-[640px]:text-[0.82rem]">
+              <div className="tw:inline-flex tw:items-center tw:gap-2">
+                {subtitle}
+              </div>
+              {(endpoints.length > 0 ||
+                activeTunnelAddress ||
+                hasPendingRunningTunnel) && (
+                <div
+                  className="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-2"
+                  aria-label="Server endpoints"
+                >
+                  {endpoints.map((endpoint) => (
+                    <div
+                      key={endpoint.id}
+                      className="tw:inline-flex tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1"
+                    >
+                      <div
+                        className="tw:inline-flex tw:h-7 tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/60 tw:px-2.5"
+                        title={`${endpoint.label} (${endpoint.protocol.toUpperCase()}) • Bind: ${endpoint.bind}`}
+                      >
+                        <ServerIcon
+                          size={13}
+                          aria-hidden="true"
+                          className="tw:shrink-0 tw:text-text-muted"
+                        />
+                        {endpoints.length > 1 && (
+                          <span className="tw:shrink-0 tw:text-[0.7rem] tw:font-semibold tw:text-text-muted">
+                            {endpoint.label}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={`Copy ${endpoint.label} address`}
+                          className="tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-xs tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-text-main tw:transition-colors tw:duration-150 hover:tw:text-primary"
+                          onClick={() => copy(endpoint.address)}
+                          title="Click to copy"
+                        >
+                          {endpoint.address}
+                        </button>
+                      </div>
+                      <CopyButton
+                        text={endpoint.address}
+                        variant="secondary"
+                        title={`Copy ${endpoint.label} address`}
+                        aria-label={`Copy ${endpoint.label} address`}
+                        className="tw:!h-7 tw:!w-7 tw:!min-h-7 tw:!min-w-7 tw:shrink-0 tw:p-0"
+                      />
+                    </div>
+                  ))}
+                  {activeTunnelAddress && (
+                    <div className="tw:inline-flex tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1">
+                      <div
+                        className="tw:inline-flex tw:h-7 tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-lg tw:border tw:border-emerald-500/35 tw:bg-emerald-500/10 tw:px-2.5"
+                        title="Playit.gg public tunnel address"
+                      >
+                        <Globe
+                          size={13}
+                          aria-hidden="true"
+                          className="tw:shrink-0 tw:text-[var(--badge-emerald-text)]"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Copy Playit.gg tunnel address"
+                          className="tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-xs tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-[var(--badge-emerald-text)] tw:transition-opacity hover:tw:opacity-85"
+                          onClick={() => copy(activeTunnelAddress)}
+                          title="Click to copy Playit.gg address"
+                        >
+                          {activeTunnelAddress}
+                        </button>
+                      </div>
+                      <CopyButton
+                        text={activeTunnelAddress}
+                        variant="secondary"
+                        title="Copy Playit.gg tunnel address"
+                        aria-label="Copy Playit.gg tunnel address"
+                        className="tw:!h-7 tw:!w-7 tw:!min-h-7 tw:!min-w-7 tw:shrink-0 tw:p-0"
+                      />
+                    </div>
+                  )}
+                  {hasPendingRunningTunnel && (
+                    <Link
+                      to="/tunnels"
+                      className="tw:inline-flex tw:h-7 tw:items-center tw:gap-1.5 tw:rounded-lg tw:border tw:border-indigo-500/35 tw:bg-indigo-500/10 tw:px-2.5 tw:text-xs tw:font-medium tw:text-indigo-300 tw:no-underline hover:tw:bg-indigo-500/20"
+                    >
+                      <Globe size={12} aria-hidden="true" />
+                      <span>Playit.gg active</span>
+                    </Link>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
-      </div>
-
-      <div
-        className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-wrap tw:items-center tw:gap-2 tw:max-[1024px]:!w-full"
-        aria-label="Server endpoints"
-      >
-        {endpoints.length ? (
-          endpoints.map((endpoint) => (
-            <div
-              key={endpoint.id}
-              className="tw:flex tw:min-w-0 tw:flex-col tw:gap-1 tw:rounded-lg tw:border tw:border-white/10 tw:bg-white/4 tw:px-2.5 tw:py-1.5"
-            >
-              <span className="tw:flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-semibold tw:text-text-main">
-                {endpoint.label}
-                <span className="tw:font-normal tw:uppercase tw:text-text-muted">
-                  {endpoint.protocol}
-                </span>
-              </span>
-              <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-1.5">
-                <span className="tw:font-mono tw:text-xs tw:text-text-main">
-                  {endpoint.address}
-                </span>
-                <CopyButton
-                  text={endpoint.address}
-                  title={`Copy ${endpoint.label} address`}
-                  aria-label={`Copy ${endpoint.label} address`}
-                  className="tw:!h-6 tw:!w-6 tw:!min-h-6 tw:!min-w-6 tw:shrink-0 tw:p-0"
-                />
-              </div>
-              <span className="tw:text-[0.7rem] tw:text-text-muted">
-                Bind: {endpoint.bind}
-              </span>
-            </div>
-          ))
-        ) : (
-          <span className="tw:text-sm tw:text-text-muted">
-            No public endpoints
-          </span>
-        )}
       </div>
 
       {children && (

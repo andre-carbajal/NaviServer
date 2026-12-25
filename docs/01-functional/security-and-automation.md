@@ -207,13 +207,13 @@ NaviServer dispatches asynchronous outbound webhook notifications for operationa
   - Authorized operators (`admin` or `files.read`) retrieve ready-to-copy connection details (host, port, `<username>.<serverId>`, `can_write`, `host_fingerprint`) via `GET /servers/{id}/sftp-info` and the File Explorer **SFTP Connection** panel.
 - **Audit trail**: SFTP logins, failed logins, file writes/deletes/renames, and SFTP settings updates emit `ActivityLog` entries (`sftp.login`, `sftp.login_failed`, `sftp.file_write`, `sftp.file_delete`, `sftp.file_rename`).
 
-### 3. Pluggable Tunnel Providers (`cloudflared`, `playit`, `frp`)
+### 3. Playit.gg Tunnel Integration
 
-- Administrators can configure and supervise external tunnel processes through a pluggable `Provider` manager (`internal/tunnel/`) supporting **`cloudflared`** (Cloudflare Tunnel), **`playit`** (Playit.gg), and **`frp`** (`frpc`) without hard-coding a single third-party SaaS.
+- Administrators can configure, link via browser (`POST /tunnels/playit/claim` & `POST /tunnels/playit/claim/poll`), and supervise **Playit.gg** (`playit`) tunnel processes through `internal/tunnel/` (with optional managed `playitd` binary installation via `POST /tunnels/playit/install`).
 - **Panel & server tunnels**: A `Tunnel` may target either the NaviServer HTTP panel (`server_id` empty) or a specific game server (`server_id` set), specifying `local_port`, optional `binary_path`, `hostname`, extra `args`, `enabled`, `auto_start`, and write-only `secret`.
 - **Supervision, logs & public links**:
   - Managed via `/tunnels*` (`admin` only: CRUD, `/start`, `/stop`, `/logs` returning the bounded 200-line ring buffer) and `GET /servers/{id}/tunnels` (`admin` or `console.read` / `settings.edit`).
-  - Parses live `public_address` from provider output (e.g., `https://*.trycloudflare.com`, configured hostname, or Playit.gg address). When a server has a running tunnel with a `public_address`, `GET /public-links/{token}` includes it as optional `tunnel_address`.
+  - Parses live `public_address` from Playit.gg output (or configured hostname / provisioned Playit domain). When a server has a running tunnel with a `public_address`, `GET /public-links/{token}` includes it as optional `tunnel_address`.
   - **Secret handling**: `GET` responses expose `has_secret: bool` and **never** return the raw `secret`; omitting or leaving `secret` empty on `PUT` preserves the stored secret.
   - All tunnel CRUD and start/stop actions are recorded in `ActivityLog`, and running tunnels are stopped cleanly on daemon shutdown.
 
@@ -223,7 +223,7 @@ NaviServer dispatches asynchronous outbound webhook notifications for operationa
 |---|---|---|---|
 | RF-210 | Support per-user OpenSSH public key registration (`GET/POST /auth/ssh-keys`, `DELETE /auth/ssh-keys/{id}`) with `ssh.ParseAuthorizedKey` validation, SHA-256 fingerprint, ownership isolation, `last_used_at` tracking, and audit logging. | Implemented (v3 Fase 4) | Go SSH key CRUD/ownership tests; Vitest `Security.test.tsx` SSH keys tests |
 | RF-211 | Provide an embedded SFTP-only server (`<username>.<serverId>`, password & SSH key auth, persisted Ed25519 host key, live `/settings/sftp` & `/servers/{id}/sftp-info`) enforcing `files.read`/`files.write` RBAC, rejecting shell/exec/port-forwarding, and blocking `..` and symlink escapes outside the server directory. | Implemented (v3 Fase 4) | Real loopback Go SSH+SFTP security/RBAC/chroot/symlink tests; Vitest SFTP settings & FileExplorer info tests |
-| RF-212 | Supervise pluggable tunnel providers (`cloudflared`, `playit`, `frp`) via `/tunnels*` and `/servers/{id}/tunnels` with bounded 200-line logs, live `public_address` parsing, optional `tunnel_address` on public links, `auto_start`, and write-only secret redaction (`has_secret`). | Implemented (v3 Fase 4) | Go tunnel provider/manager/handler/redaction tests; Vitest `TunnelsPanel.test.tsx` & `PublicServer` tests |
+| RF-212 | Supervise Playit.gg tunnels (`playit`) with browser account linking (`/tunnels/playit/*`) via `/tunnels*` and `/servers/{id}/tunnels` with bounded 200-line logs, live `public_address` parsing, optional `tunnel_address` on public links, `auto_start`, and write-only secret redaction (`has_secret`). | Implemented (v3 Fase 4) | Go tunnel provider/manager/handler/redaction tests; Vitest `TunnelsPanel.test.tsx` & `PublicServer` tests |
 
 ---
 

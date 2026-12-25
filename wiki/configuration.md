@@ -119,20 +119,15 @@ NaviServer includes an embedded Go SFTP-only server (disabled by default) so ope
   - Sessions are strictly chrooted to the target server directory (`/` maps to the server root), blocking `..` traversal and symlinks pointing outside the server directory.
   - Logins, failed logins, writes, renames, and deletes are recorded in `ActivityLog`.
 
-# Pluggable Tunnel Providers (`cloudflared`, `playit`, `frp`)
+# Playit.gg Tunnel Integration
 
-Administrators can configure and supervise outbound tunnels in the **Tunnels** admin page (`/tunnels`, API `/tunnels*`) to expose either the NaviServer web panel (`server_id` empty) or individual game servers (`server_id` set) without opening router ports.
+Administrators can configure and supervise outbound Playit.gg tunnels in the **Tunnels** admin page (`/tunnels`, API `/tunnels*`) to expose game servers (`server_id` set) or custom local ports without opening router ports.
 
-| Provider | Typical use case | Binary expected | Notes |
-|---|---|---|---|
-| `cloudflared` | HTTPS access to the NaviServer web panel (quick `trycloudflare.com` tunnel or named Cloudflare Tunnel). | `cloudflared` | Supply a Cloudflare Tunnel token in `secret` for named tunnels, or omit for quick tunnels. |
-| `playit` | TCP/UDP game server access (Minecraft Java/Bedrock) behind CGNAT. | `playit` | Parses live Playit.gg public address from agent output when available. |
-| `frp` | Self-hosted reverse proxy to your own VPS (`frps`). | `frpc` | Configure `local_port`, optional `hostname`, extra `args`, and auth token in `secret`. |
-
-- **Binary resolution**: By default NaviServer looks up the provider binary on `PATH`; set `binary_path` to point to a custom installation path.
+- **Browser account linking**: Click **Link Account via Browser** (`POST /tunnels/playit/claim` & `POST /tunnels/playit/claim/poll`) to authorize the agent in your browser via `https://playit.gg/claim/<code>`, exchange the agent secret key automatically, and provision a Playit.gg tunnel address (`*.joinmc.link` / `*.at.ply.gg`).
+- **Agent binary**: NaviServer can automatically download the official `playitd` binary (`POST /tunnels/playit/install`), detect `playitd`/`playit` on `PATH`, or use an explicit `binary_path`.
 - **Supervision & auto-start**: Enable `auto_start` to launch the tunnel automatically when the NaviServer daemon boots. All running tunnels stop cleanly on daemon shutdown. Live stdout/stderr (last 200 lines) is inspectable in the UI or via `GET /tunnels/{id}/logs`.
 - **Public links integration**: When a game server has a running tunnel with a detected `public_address`, `GET /public-links/{token}` automatically surfaces it as `tunnel_address` on the public server page.
-- **Secret handling**: Tunnel `secret` values are write-only — `GET /tunnels` returns `has_secret: true` and never echoes the raw secret; leaving `secret` blank on `PUT /tunnels/{id}` preserves the existing secret. When tunneling the web panel publicly, enable 2FA on all accounts and set `NAVISERVER_TRUST_PROXY=true` only behind trusted HTTPS termination.
+- **Secret handling**: Tunnel `secret` values are write-only — `GET /tunnels` returns `has_secret: true` and never echoes the raw secret; leaving `secret` blank on `PUT /tunnels/{id}` preserves the existing secret.
 
 # Web UI Language (i18n) and Theme Settings
 

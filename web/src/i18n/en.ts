@@ -363,7 +363,7 @@ export const en = {
   'tunnels.serverTitle': 'Server Tunnels',
   'tunnels.globalTitle': 'Managed Tunnels',
   'tunnels.description':
-    'Expose local servers externally via Cloudflared, Playit.gg, or FRP without manual port forwarding.',
+    'Expose local servers externally via Playit.gg without manual port forwarding.',
   'tunnels.refreshAriaLabel': 'Refresh tunnels',
   'tunnels.createTunnel': 'Create Tunnel',
   'tunnels.editTunnel': 'Edit Tunnel',
@@ -372,6 +372,12 @@ export const en = {
   'tunnels.empty': 'No tunnels configured yet.',
   'tunnels.autoStart': 'Auto-start',
   'tunnels.autoStartOnBoot': 'Auto-start on boot',
+  'tunnels.autoWithServer': 'Auto with server',
+  'tunnels.autoWithServerHint':
+    'Starts and stops automatically with the selected server.',
+  'tunnels.enable': 'Enable',
+  'tunnels.disable': 'Disable',
+  'tunnels.disabledBadge': 'Disabled',
   'tunnels.secret': 'Secret',
   'tunnels.local': 'Local:',
   'tunnels.hostname': 'Hostname:',
@@ -394,6 +400,23 @@ export const en = {
   'tunnels.noLogs': 'No logs available yet.',
   'tunnels.deleteTitle': 'Delete Tunnel',
   'tunnels.deleteMessage': 'Are you sure you want to delete "{name}"?',
+  'tunnels.playitLinkTitle': 'Playit.gg Browser Linking',
+  'tunnels.playitLinkHint':
+    'Link your Playit.gg account in your browser to automatically generate an agent key and public game address.',
+  'tunnels.playitLinkButton': 'Link Account via Browser',
+  'tunnels.playitLinkExistingButton': 'Link Playit',
+  'tunnels.playitInstallBinary': 'Install Playit Agent',
+  'tunnels.playitInstallingBinary': 'Installing agent...',
+  'tunnels.playitBinaryInstalled': 'Playit agent ready',
+  'tunnels.playitBinaryMissing': 'Playit agent binary not found on host.',
+  'tunnels.playitClaimOpenBrowser': 'Open Playit.gg Authorization Page',
+  'tunnels.playitClaimWaitingVisit':
+    'Open the link above in your browser to approve this agent...',
+  'tunnels.playitClaimWaitingUser': 'Waiting for confirmation in Playit.gg...',
+  'tunnels.playitClaimRejected': 'Playit.gg authorization was rejected.',
+  'tunnels.playitClaimSuccess': 'Playit.gg account linked successfully.',
+  'tunnels.playitClaimCodeLabel': 'Claim Code:',
+  'tunnels.playitStopLinking': 'Cancel Linking',
 
   // Plugins
   'plugins.adminRequired': 'Plugin management requires an administrator.',

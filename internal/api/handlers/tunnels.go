@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"naviserver/internal/domain"
+	"naviserver/internal/tunnel"
 )
 
 type TunnelsHandler struct {
@@ -32,8 +33,11 @@ func (h *TunnelsHandler) normalizeTunnelRequest(req tunnelRequest, isUpdate bool
 	}
 
 	provider := strings.TrimSpace(req.Provider)
+	if provider == "" {
+		provider = domain.TunnelProviderPlayit
+	}
 	if !domain.IsValidTunnelProvider(provider) {
-		return nil, false, "Invalid tunnel provider (supported: cloudflared, playit, frp)"
+		return nil, false, "Invalid tunnel provider (supported: playit)"
 	}
 
 	if req.LocalPort < 0 || req.LocalPort > 65535 {
@@ -177,6 +181,10 @@ func (h *TunnelsHandler) HandleCreateTunnel(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	if t.Enabled && t.ServerID != nil && *t.ServerID != "" && t.HasSecret && h.Supervisor != nil && h.Supervisor.IsRunning(*t.ServerID) {
+		_, _ = h.TunnelManager.Start(t.ID)
+	}
+
 	view, err := h.TunnelManager.GetView(t.ID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -235,6 +243,12 @@ func (h *TunnelsHandler) HandleUpdateTunnel(w http.ResponseWriter, r *http.Reque
 	if err := h.Store.UpdateTunnel(t, updateSecret); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+
+	if !t.Enabled {
+		_, _ = h.TunnelManager.Stop(t.ID)
+	} else if t.ServerID != nil && *t.ServerID != "" && t.HasSecret && h.Supervisor != nil && h.Supervisor.IsRunning(*t.ServerID) {
+		_, _ = h.TunnelManager.Start(t.ID)
 	}
 
 	view, err := h.TunnelManager.GetView(t.ID)
@@ -414,4 +428,231 @@ func (h *TunnelsHandler) HandleGetTunnelLogs(w http.ResponseWriter, r *http.Requ
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"logs": logs,
 	})
+}
+
+type playitClaimPollRequest struct {
+	Code             string  `json:"code"`
+	TunnelID         string  `json:"tunnel_id"`
+	Name             string  `json:"name"`
+	ServerID         *string `json:"server_id"`
+	LocalPort        int     `json:"local_port"`
+	AutoCreateTunnel bool    `json:"auto_create_tunnel"`
+	Protocol         string  `json:"protocol"`
+}
+
+// HandlePlayitStatus reports whether a playitd/playit binary is installed on this host.
+func (h *TunnelsHandler) HandlePlayitStatus(w http.ResponseWriter, r *http.Request) {
+	if h.TunnelManager == nil {
+		http.Error(w, "Tunnel manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	status := tunnel.DetectPlayitBinary("", h.TunnelManager.DataDir())
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(status)
+}
+
+// HandleInstallPlayitBinary downloads the official playitd executable for this host.
+func (h *TunnelsHandler) HandleInstallPlayitBinary(w http.ResponseWriter, r *http.Request) {
+	if h.TunnelManager == nil {
+		http.Error(w, "Tunnel manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	binPath, err := h.TunnelManager.Playit().InstallPlayitBinary(r.Context(), h.TunnelManager.DataDir())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	h.recordAudit(r, "tunnel.playit_install", "tunnel", "playit", "", map[string]any{
+		"binary_path": binPath,
+	})
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"installed":   true,
+		"binary_path": binPath,
+	})
+}
+
+// HandleStartPlayitClaim starts a browser claim session against api.playit.gg.
+func (h *TunnelsHandler) HandleStartPlayitClaim(w http.ResponseWriter, r *http.Request) {
+	if h.TunnelManager == nil {
+		http.Error(w, "Tunnel manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	session, err := h.TunnelManager.Playit().StartClaim(r.Context())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(session)
+}
+
+// HandlePollPlayitClaim checks claim approval and exchanges accepted sessions for an agent secret key.
+func (h *TunnelsHandler) HandlePollPlayitClaim(w http.ResponseWriter, r *http.Request) {
+	if h.TunnelManager == nil {
+		http.Error(w, "Tunnel manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var req playitClaimPollRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+	code := strings.TrimSpace(req.Code)
+	if code == "" {
+		http.Error(w, "Claim code is required", http.StatusBadRequest)
+		return
+	}
+
+	client := h.TunnelManager.Playit()
+	status, err := client.SetupClaim(r.Context(), code)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	if status != tunnel.PlayitClaimUserAccepted {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status": status,
+			"linked": false,
+		})
+		return
+	}
+
+	secretKey, err := client.ExchangeClaim(r.Context(), code)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+
+	var existing *domain.Tunnel
+	if tid := strings.TrimSpace(req.TunnelID); tid != "" {
+		existing, err = h.Store.GetTunnel(tid)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if existing == nil {
+			http.Error(w, "Tunnel not found", http.StatusNotFound)
+			return
+		}
+	}
+
+	var serverID *string
+	if req.ServerID != nil && strings.TrimSpace(*req.ServerID) != "" {
+		trimmed := strings.TrimSpace(*req.ServerID)
+		serverID = &trimmed
+	} else if existing != nil && existing.ServerID != nil {
+		serverID = existing.ServerID
+	}
+
+	localPort := req.LocalPort
+	if localPort <= 0 && existing != nil {
+		localPort = existing.LocalPort
+	}
+	proto := strings.TrimSpace(req.Protocol)
+	if serverID != nil && h.Store != nil {
+		if srv, srvErr := h.Store.GetServerByID(*serverID); srvErr == nil && srv != nil {
+			if localPort <= 0 && srv.Port > 0 {
+				localPort = srv.Port
+			}
+			if proto == "" && strings.Contains(strings.ToLower(srv.PluginID), "bedrock") {
+				proto = "udp"
+			}
+		}
+	}
+	if localPort <= 0 {
+		localPort = 25565
+	}
+	if proto == "" {
+		proto = "tcp"
+	}
+
+	tunnelName := strings.TrimSpace(req.Name)
+	if tunnelName == "" && existing != nil {
+		tunnelName = existing.Name
+	}
+	if tunnelName == "" {
+		tunnelName = "Playit.gg Tunnel"
+	}
+
+	var assignedAddr string
+	var warning string
+	if ensured, ensureErr := client.EnsureTunnel(r.Context(), secretKey, localPort, proto, tunnelName); ensureErr != nil {
+		warning = ensureErr.Error()
+	} else if ensured != nil {
+		assignedAddr = ensured.PublicAddress()
+	}
+
+	var view *domain.TunnelView
+	if existing != nil {
+		existing.Secret = secretKey
+		if strings.TrimSpace(existing.Hostname) == "" && assignedAddr != "" {
+			existing.Hostname = assignedAddr
+		}
+		if err := h.Store.UpdateTunnel(existing, true); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if existing.Enabled && existing.ServerID != nil && *existing.ServerID != "" && h.Supervisor != nil && h.Supervisor.IsRunning(*existing.ServerID) {
+			_, _ = h.TunnelManager.Start(existing.ID)
+		}
+		view, err = h.TunnelManager.GetView(existing.ID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	} else if req.AutoCreateTunnel || strings.TrimSpace(req.Name) != "" {
+		newTunnel := &domain.Tunnel{
+			Name:      tunnelName,
+			Provider:  domain.TunnelProviderPlayit,
+			ServerID:  serverID,
+			LocalPort: localPort,
+			Hostname:  assignedAddr,
+			Args:      []string{},
+			Enabled:   true,
+			AutoStart: false,
+			Secret:    secretKey,
+		}
+		if err := h.Store.CreateTunnel(newTunnel); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if newTunnel.Enabled && newTunnel.ServerID != nil && *newTunnel.ServerID != "" && h.Supervisor != nil && h.Supervisor.IsRunning(*newTunnel.ServerID) {
+			_, _ = h.TunnelManager.Start(newTunnel.ID)
+		}
+		view, err = h.TunnelManager.GetView(newTunnel.ID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+
+	auditID := "playit"
+	srvID := ""
+	if view != nil {
+		auditID = view.ID
+		if view.ServerID != nil {
+			srvID = *view.ServerID
+		}
+	}
+	h.recordAudit(r, "tunnel.playit_link", "tunnel", auditID, srvID, map[string]any{
+		"public_address": assignedAddr,
+		"auto_created":   existing == nil && view != nil,
+	})
+
+	resp := map[string]any{
+		"status":         status,
+		"linked":         true,
+		"public_address": assignedAddr,
+	}
+	if view != nil {
+		resp["tunnel"] = view
+	}
+	if warning != "" {
+		resp["warning"] = warning
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
 }

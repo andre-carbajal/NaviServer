@@ -331,7 +331,7 @@ export interface ServerSFTPInfo {
   host_fingerprint: string;
 }
 
-export type TunnelProvider = 'cloudflared' | 'playit' | 'frp';
+export type TunnelProvider = 'playit';
 
 export type TunnelStatus = 'stopped' | 'starting' | 'running' | 'error';
 
@@ -366,6 +366,38 @@ export interface TunnelInput {
   enabled: boolean;
   auto_start: boolean;
   secret?: string;
+}
+
+export interface PlayitBinaryStatus {
+  installed: boolean;
+  binary_path?: string;
+  platform_supported: boolean;
+  os: string;
+  arch: string;
+}
+
+export interface PlayitClaimSession {
+  code: string;
+  claim_url: string;
+  status: string;
+}
+
+export interface PlayitClaimPollRequest {
+  code: string;
+  tunnel_id?: string;
+  name?: string;
+  server_id?: string;
+  local_port?: number;
+  auto_create_tunnel?: boolean;
+  protocol?: string;
+}
+
+export interface PlayitClaimPollResponse {
+  status: string;
+  linked: boolean;
+  public_address?: string;
+  tunnel?: Tunnel;
+  warning?: string;
 }
 
 export interface AuditLog {
