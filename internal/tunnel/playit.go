@@ -19,6 +19,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"naviserver/internal/logging"
 )
 
 const (
@@ -485,8 +487,10 @@ func (c *PlayitClient) InstallPlayitBinary(ctx context.Context, dataDir string) 
 
 	downloadURL, err := c.resolveLatestAssetURL(ctx, assetName)
 	if err != nil {
+		logging.Component("tunnel").Error("failed to resolve latest Playit.gg release", "asset", assetName, "error", err)
 		return "", err
 	}
+	logging.Component("tunnel").Info("downloading Playit.gg agent binary", "asset", assetName, "os", runtime.GOOS, "arch", runtime.GOARCH)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
 	if err != nil {
@@ -543,6 +547,7 @@ func (c *PlayitClient) InstallPlayitBinary(ctx context.Context, dataDir string) 
 		return "", err
 	}
 	cleanupTmp = false
+	logging.Component("tunnel").Info("Playit.gg agent binary installed", "path", destPath)
 	return destPath, nil
 }
 

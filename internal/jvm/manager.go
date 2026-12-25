@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"naviserver/internal/logging"
 )
 
 const (
@@ -59,7 +61,7 @@ func (m *Manager) EnsureJava(version int) (string, error) {
 		}
 	}
 
-	fmt.Printf("Java %d not detected. Starting automatic installation (%s)...\n", version, runtime.GOOS)
+	logging.Component("jvm").Info("Java runtime not found; starting automatic installation", "version", version, "os", runtime.GOOS, "arch", runtime.GOARCH)
 
 	if err := m.downloadAndInstall(version, installDir); err != nil {
 		_ = os.RemoveAll(installDir)
@@ -129,7 +131,7 @@ func (m *Manager) downloadAndInstall(version int, destDir string) error {
 		adoptiumBase, version, apiOS, arch,
 	)
 
-	fmt.Printf("Downloading JRE from: %s\n", url)
+	logging.Component("jvm").Info("downloading JRE", "version", version, "url", url)
 
 	tmpFile, err := os.CreateTemp("", "jdk-*"+ext)
 	if err != nil {
@@ -153,7 +155,7 @@ func (m *Manager) downloadAndInstall(version int, destDir string) error {
 		if fbErr != nil {
 			return fmt.Errorf("%w (GitHub fallback failed: %v)", err, fbErr)
 		}
-		fmt.Printf("Adoptium API unavailable (%v); falling back to GitHub Releases: %s\n", err, fallbackURL)
+		logging.Component("jvm").Warn("Adoptium API unavailable; falling back to GitHub Releases", "version", version, "url", fallbackURL, "error", err)
 		resp, err = m.fetchArchive(ctx, client, fallbackURL)
 		if err != nil {
 			return fmt.Errorf("Temurin GitHub download failed: %w", err)
@@ -180,7 +182,7 @@ func (m *Manager) downloadAndInstall(version int, destDir string) error {
 		return err
 	}
 
-	fmt.Printf("Unpacking %s...\n", ext)
+	logging.Component("jvm").Info("unpacking JRE archive", "version", version, "format", ext)
 
 	if ext == ".zip" {
 		if err := Unzip(tmpPath, destDir); err != nil {

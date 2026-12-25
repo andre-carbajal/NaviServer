@@ -3,7 +3,6 @@ package scheduler
 import (
 	"context"
 	"fmt"
-	"log"
 	"sort"
 	"strconv"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"naviserver/internal/domain"
+	"naviserver/internal/logging"
 
 	"github.com/google/uuid"
 )
@@ -123,7 +123,7 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
 	}
 	schedules, err := s.store.ListAllEnabledSchedules()
 	if err != nil {
-		log.Printf("scheduler: list enabled schedules failed: %v", err)
+		logging.Component("schedule").Error("failed to list enabled schedules", "error", err)
 		return
 	}
 
@@ -131,14 +131,16 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
 		sched := schedules[i]
 		spec, err := ParseCron(sched.CronExpression)
 		if err != nil {
-			log.Printf("scheduler: invalid cron for schedule %s: %v", sched.ID, err)
+			logging.Component("schedule").Warn("invalid cron expression", "schedule", sched.ID, "name", sched.Name, "error", err)
 			continue
 		}
 
 		if sched.NextRunAt == nil {
 			next := spec.Next(now)
 			if !next.IsZero() {
-				_ = s.store.UpdateScheduleRunState(sched.ID, nil, &next, "")
+				if err := s.store.UpdateScheduleRunState(sched.ID, nil, &next, ""); err != nil {
+					logging.Component("schedule").Warn("failed to initialize next run time", "schedule", sched.ID, "error", err)
+				}
 			}
 			continue
 		}
@@ -156,7 +158,9 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
 		if !next.IsZero() {
 			nextPtr = &next
 		}
-		_ = s.store.UpdateScheduleRunState(sched.ID, nil, nextPtr, domain.ScheduleStatusRunning)
+		if err := s.store.UpdateScheduleRunState(sched.ID, nil, nextPtr, domain.ScheduleStatusRunning); err != nil {
+			logging.Component("schedule").Warn("failed to update schedule running state", "schedule", sched.ID, "error", err)
+		}
 
 		run := &domain.ScheduleRun{
 			ID:         uuid.NewString(),
@@ -168,7 +172,7 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
 		}
 		if err := s.store.CreateScheduleRun(run); err != nil {
 			s.releaseRun(sched.ID)
-			log.Printf("scheduler: create run for schedule %s failed: %v", sched.ID, err)
+			logging.Component("schedule").Error("failed to create schedule run", "schedule", sched.ID, "error", err)
 			continue
 		}
 
@@ -250,6 +254,8 @@ func (s *Scheduler) ExecuteSync(ctx context.Context, sched *domain.Schedule, tri
 }
 
 func (s *Scheduler) executeRun(ctx context.Context, sched *domain.Schedule, run *domain.ScheduleRun) {
+	schedLog := logging.Component("schedule")
+	schedLog.Info("schedule run started", "schedule", sched.ID, "name", sched.Name, "server", sched.ServerID, "trigger", run.Trigger)
 	finished := func(status, errMsg string, tasksExecuted int) {
 		now := time.Now().UTC()
 		run.Status = status
@@ -258,7 +264,9 @@ func (s *Scheduler) executeRun(ctx context.Context, sched *domain.Schedule, run 
 		run.TasksExecuted = tasksExecuted
 
 		if s.store != nil {
-			_ = s.store.UpdateScheduleRun(run)
+			if err := s.store.UpdateScheduleRun(run); err != nil {
+				schedLog.Warn("failed to update schedule run record", "schedule", sched.ID, "run", run.ID, "error", err)
+			}
 			var nextPtr *time.Time
 			if sched.Enabled {
 				if spec, err := ParseCron(sched.CronExpression); err == nil {
@@ -272,7 +280,18 @@ func (s *Scheduler) executeRun(ctx context.Context, sched *domain.Schedule, run 
 			if schedStatus == domain.ScheduleStatusSkipped {
 				schedStatus = domain.ScheduleStatusIdle
 			}
-			_ = s.store.UpdateScheduleRunState(sched.ID, &now, nextPtr, schedStatus)
+			if err := s.store.UpdateScheduleRunState(sched.ID, &now, nextPtr, schedStatus); err != nil {
+				schedLog.Warn("failed to update schedule run state", "schedule", sched.ID, "error", err)
+			}
+		}
+
+		switch status {
+		case domain.ScheduleStatusFailed:
+			schedLog.Error("schedule run failed", "schedule", sched.ID, "name", sched.Name, "tasks", tasksExecuted, "error", errMsg)
+		case domain.ScheduleStatusSkipped:
+			schedLog.Info("schedule run skipped", "schedule", sched.ID, "name", sched.Name, "reason", errMsg)
+		default:
+			schedLog.Info("schedule run completed", "schedule", sched.ID, "name", sched.Name, "tasks", tasksExecuted)
 		}
 
 		if s.OnEvent != nil {

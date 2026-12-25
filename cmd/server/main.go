@@ -7,7 +7,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"log"
 	"net"
 	"net/http"
 	"os"
@@ -24,7 +23,9 @@ import (
 	"naviserver/internal/audit"
 	"naviserver/internal/backup"
 	"naviserver/internal/config"
+	"naviserver/internal/domain"
 	"naviserver/internal/jvm"
+	"naviserver/internal/logging"
 	"naviserver/internal/runner"
 	"naviserver/internal/scheduler"
 	"naviserver/internal/server"
@@ -54,21 +55,26 @@ func main() {
 	flag.BoolVar(&headless, "headless", false, "Run in headless mode (no GUI)")
 	flag.Parse()
 
+	logging.Init()
+	daemonLog := logging.Component("daemon")
+
 	configDir, err := resolveConfigDir()
 	if err != nil {
-		log.Fatalf("Error getting config dir: %v", err)
+		daemonLog.Error("failed to resolve config directory", "error", err)
+		os.Exit(1)
 	}
 	instanceLock, err := singleinstance.Acquire(configDir)
 	if err != nil {
 		if errors.Is(err, singleinstance.ErrAlreadyRunning) {
-			log.Println("NaviServer is already running.")
+			daemonLog.Warn("NaviServer is already running")
 			if !headless {
 				_ = browser.OpenURL(fmt.Sprintf("http://localhost:%d", resolveConfiguredPort()))
 				return
 			}
 			os.Exit(1)
 		}
-		log.Fatalf("Error acquiring instance lock: %v", err)
+		daemonLog.Error("failed to acquire instance lock", "error", err)
+		os.Exit(1)
 	}
 	defer func() { _ = instanceLock.Release() }()
 
@@ -126,7 +132,7 @@ func onReady() {
 			mStartLogin.Check()
 		}
 	} else {
-		log.Printf("Error getting executable: %v", err)
+		logging.Component("daemon").Warn("failed to resolve executable path", "error", err)
 		mStartLogin.Disable()
 	}
 
@@ -154,13 +160,13 @@ func onReady() {
 
 			case <-mRestart.ClickedCh:
 				mStatus.SetTitle("Status: Restarting...")
-				log.Println("Reiniciando servicio...")
+				logging.Component("daemon").Info("restarting daemon service")
 
 				cancel()
 				wg.Wait()
 
 				startService()
-				log.Println("Servicio reiniciado.")
+				logging.Component("daemon").Info("daemon service restarted")
 
 			case <-mStartLogin.ClickedCh:
 				if appAutoStart == nil {
@@ -194,11 +200,12 @@ func onReady() {
 }
 
 func onExit() {
-	log.Println("Application exited.")
+	logging.Component("daemon").Info("application exited")
 }
 
 func runHeadless() {
-	log.Println("Running in headless mode...")
+	daemonLog := logging.Component("daemon")
+	daemonLog.Info("starting in headless mode")
 
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -211,41 +218,43 @@ func runHeadless() {
 		startDaemonService(ctx)
 	}()
 
-	<-sigs
-	log.Println("Signal received, shutting down...")
+	sig := <-sigs
+	daemonLog.Info("shutdown signal received", "signal", sig.String())
 	cancel()
 	<-serviceDone
 	signal.Stop(sigs)
 }
 
 func startDaemonService(ctx context.Context) {
-	fmt.Println("Starting NaviServer Daemon...")
+	daemonLog := logging.Component("daemon")
 
 	configDir, err := resolveConfigDir()
 	if err != nil {
-		log.Printf("Error getting config dir: %v", err)
+		daemonLog.Error("failed to resolve config directory", "error", err)
 		return
 	}
 
 	cfg, err := config.LoadConfig(configDir)
 	if err != nil {
-		log.Printf("Error loading config: %v", err)
+		daemonLog.Error("failed to load config", "dir", configDir, "error", err)
 		return
 	}
 
 	for _, path := range []string{cfg.ServersPath, cfg.BackupsPath, cfg.RuntimesPath} {
-		_ = os.MkdirAll(path, 0755)
+		if err := os.MkdirAll(path, 0755); err != nil {
+			daemonLog.Warn("failed to ensure directory", "path", path, "error", err)
+		}
 	}
 
 	store, err := storage.NewGormStore(cfg.DatabasePath)
 	if err != nil {
-		log.Printf("Fatal DB Error: %v", err)
+		daemonLog.Error("failed to initialize database", "path", cfg.DatabasePath, "error", err)
 		return
 	}
 	store.SetSecretKey(cfg.JWTSecret)
 	defer func() {
 		if err := store.Close(); err != nil {
-			log.Printf("Database close error: %v", err)
+			daemonLog.Warn("database close error", "error", err)
 		}
 	}()
 
@@ -264,13 +273,15 @@ func startDaemonService(ctx context.Context) {
 	supervisor.RuntimesPath = cfg.RuntimesPath
 	pluginManager, err := configurePlugins(ctx, configDir, srvMgr, supervisor, backupManager, store)
 	if err != nil {
-		log.Printf("Plugin platform initialization failed: %v", err)
+		daemonLog.Error("plugin platform initialization failed", "error", err)
 		return
 	}
 	defer func() {
 		for _, record := range pluginManager.List() {
 			if host, err := pluginManager.Get(record.Manifest.ID); err == nil {
-				_ = host.Close()
+				if closeErr := host.Close(); closeErr != nil {
+					daemonLog.Warn("plugin shutdown error", "plugin", record.Manifest.ID, "error", closeErr)
+				}
 			}
 		}
 	}()
@@ -278,21 +289,21 @@ func startDaemonService(ctx context.Context) {
 	addonsManager := addons.NewManager(srvMgr)
 	uploadManager, err := upload.NewManager(srvMgr, backupManager, hubManager)
 	if err != nil {
-		log.Printf("Fatal upload manager error: %v", err)
+		daemonLog.Error("failed to initialize upload manager", "error", err)
 		return
 	}
 	defer func() {
 		if err := uploadManager.Close(); err != nil {
-			log.Printf("Upload temp cleanup error: %v", err)
+			daemonLog.Warn("upload temp cleanup error", "error", err)
 		}
 	}()
 
 	if err := backupManager.SyncBackups(); err != nil {
-		log.Printf("Warning syncing backups: %v", err)
+		daemonLog.Warn("backup sync failed", "error", err)
 	}
 
 	if err := supervisor.ResetRunningStates(); err != nil {
-		log.Printf("Warning resetting states: %v", err)
+		daemonLog.Warn("failed to reset running server states", "error", err)
 	}
 
 	backupManager.StartAutoBackupScheduler(ctx)
@@ -309,9 +320,9 @@ func startDaemonService(ctx context.Context) {
 	auditLogger := audit.NewLogger(store, cfg.API.TrustProxy)
 	sftpServer, err := sftp.NewServer(store, cfg.ServersPath, configDir, auditLogger)
 	if err != nil {
-		log.Printf("Warning initializing SFTP server: %v", err)
+		daemonLog.Warn("failed to initialize SFTP server", "error", err)
 	} else if err := sftpServer.StartIfEnabled(); err != nil {
-		log.Printf("Warning starting SFTP server: %v", err)
+		daemonLog.Warn("failed to start SFTP server", "error", err)
 	}
 
 	tunnelManager := tunnel.NewManager(store, cfg.API.Port)
@@ -341,16 +352,51 @@ func startDaemonService(ctx context.Context) {
 
 	httpServer := apiServer.CreateHTTPServer(listenAddr)
 
+	mode := "desktop"
+	if headless {
+		mode = "headless"
+	}
+	var loadedPlugins []string
+	for _, record := range pluginManager.List() {
+		loadedPlugins = append(loadedPlugins, fmt.Sprintf("%s@%s", record.Manifest.ID, record.Manifest.Version))
+	}
+	sftpStatus := "disabled"
+	if sftpServer != nil {
+		if st := sftpServer.Status(); st.Running {
+			sftpStatus = fmt.Sprintf("enabled (%s)", sftpServer.Addr())
+		}
+	}
+	autoTunnels := 0
+	if views, err := tunnelManager.ListViews(); err == nil {
+		for _, v := range views {
+			if v.AutoStart && (v.Status == domain.TunnelStatusRunning || v.Status == domain.TunnelStatusStarting) {
+				autoTunnels++
+			}
+		}
+	}
+	logging.StartupBanner(logging.BannerInfo{
+		Version:            updater.CurrentVersion,
+		Mode:               mode,
+		Dev:                config.IsDev(),
+		ListenURL:          fmt.Sprintf("http://localhost:%d", cfg.API.Port),
+		BindAddr:           listenAddr,
+		ConfigDir:          configDir,
+		DatabasePath:       cfg.DatabasePath,
+		Plugins:            loadedPlugins,
+		SFTPStatus:         sftpStatus,
+		AutoStartedTunnels: autoTunnels,
+	})
+
 	go func() {
-		log.Printf("API Listening on %s", listenAddr)
+		daemonLog.Info("HTTP API listening", "addr", listenAddr)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("HTTP Server Error: %v", err)
+			daemonLog.Error("HTTP server error", "error", err)
 		}
 	}()
 
 	<-ctx.Done()
 
-	log.Println("Shutting down HTTP server...")
+	daemonLog.Info("shutting down daemon")
 
 	// ctx is already canceled here; detach cancellation so the HTTP server gets
 	// the full graceful-shutdown timeout while retaining context values.
@@ -358,27 +404,27 @@ func startDaemonService(ctx context.Context) {
 	defer shutdownCancel()
 
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
-		log.Printf("HTTP Shutdown error: %v", err)
+		daemonLog.Warn("HTTP shutdown error", "error", err)
 	}
 	if sftpServer != nil {
 		if err := sftpServer.Stop(); err != nil {
-			log.Printf("SFTP Shutdown error: %v", err)
+			daemonLog.Warn("SFTP shutdown error", "error", err)
 		}
 	}
 	if err := tunnelManager.Shutdown(shutdownCtx); err != nil {
-		log.Printf("Tunnel manager shutdown error: %v", err)
+		daemonLog.Warn("tunnel manager shutdown error", "error", err)
 	}
 	if err := sched.Shutdown(shutdownCtx); err != nil {
-		log.Printf("Scheduler shutdown error: %v", err)
+		daemonLog.Warn("scheduler shutdown error", "error", err)
 	}
 	if err := supervisor.Shutdown(context.Background()); err != nil {
-		log.Printf("Server shutdown error: %v", err)
+		daemonLog.Warn("server supervisor shutdown error", "error", err)
 	}
 	if err := webhookDispatcher.Shutdown(shutdownCtx); err != nil {
-		log.Printf("Webhook dispatcher shutdown error: %v", err)
+		daemonLog.Warn("webhook dispatcher shutdown error", "error", err)
 	}
 
-	log.Println("Daemon stopped cleanly.")
+	daemonLog.Info("daemon stopped cleanly")
 }
 
 func resolveConfigDir() (string, error) {

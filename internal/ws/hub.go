@@ -1,9 +1,10 @@
 package ws
 
 import (
-	"log"
 	"net/http"
 	"sync"
+
+	"naviserver/internal/logging"
 
 	"github.com/gorilla/websocket"
 )
@@ -247,7 +248,7 @@ func (h *Hub) ServeWs(w http.ResponseWriter, r *http.Request) {
 func (h *Hub) ServeWsWithWritePermission(w http.ResponseWriter, r *http.Request, canWrite bool) {
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
-		log.Println(err)
+		logging.Component("ws").Warn("websocket upgrade failed", "path", logging.SanitizeRequestPath(r.URL), "error", err)
 		return
 	}
 	client := &Client{

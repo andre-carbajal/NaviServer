@@ -7,8 +7,8 @@ import (
 	"fmt"
 	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"io"
-	"log/slog"
 	"naviserver/internal/jvm"
+	"naviserver/internal/logging"
 	"naviserver/internal/plugins"
 	"naviserver/internal/runner/strategy"
 	"naviserver/internal/server"
@@ -357,7 +357,7 @@ func (s *Supervisor) StartServer(serverID string) error {
 		readinessTimeoutSeconds = execution.ReadinessTimeoutSeconds
 	} else {
 		if err := checkPortAvailable(srv.Port); err != nil {
-			slog.Info("Port is busy, attempting to allocate a new one", "port", srv.Port)
+			logging.Component("server").Info("port is busy, allocating a new one", "id", srv.ID, "name", srv.Name, "port", srv.Port)
 			newPort, err := server.AllocatePort(s.Store)
 			if err != nil {
 				return fmt.Errorf("failed to allocate new port: %w", err)
@@ -367,12 +367,12 @@ func (s *Supervisor) StartServer(serverID string) error {
 				return fmt.Errorf("failed to update server port in database: %w", err)
 			}
 			srv.Port = newPort
-			slog.Info("Reassigned server to new port", "server", srv.Name, "port", newPort)
+			logging.Component("server").Info("reassigned server port", "id", srv.ID, "name", srv.Name, "port", newPort)
 		}
 
 		configFile := filepath.Join(absServerDir, "server.properties")
 		if err := ensurePortInProperties(configFile, srv.Port); err != nil {
-			slog.Warn("Could not update server.properties", "error", err)
+			logging.Component("server").Warn("could not update server.properties", "id", srv.ID, "error", err)
 		}
 
 		javaVersion := jvm.ResolveJavaVersion(srv.Version, srv.JavaVersion)
@@ -476,7 +476,7 @@ func (s *Supervisor) StartServer(serverID string) error {
 	if err := s.Store.UpdateStatus(serverID, initialStatus); err != nil {
 		cancel()
 		if killErr := cmd.Process.Kill(); killErr != nil {
-			slog.Warn("could not clean up process after status update failure", "error", killErr)
+			logging.Component("server").Warn("could not clean up process after status update failure", "id", serverID, "error", killErr)
 		}
 		_ = cmd.Wait()
 		return fmt.Errorf("could not update status to RUNNING: %w", err)
@@ -511,6 +511,7 @@ func (s *Supervisor) StartServer(serverID string) error {
 
 	s.mu.Unlock()
 	launched = true
+	logging.Component("server").Info("server process started", "id", serverID, "name", srv.Name, "port", srv.Port, "status", initialStatus)
 	if s.OnEvent != nil && readyPattern == "" {
 		s.OnEvent(domain.WebhookEventServerStarted, serverID, map[string]any{
 			"server_name": srv.Name,
@@ -532,12 +533,18 @@ func (s *Supervisor) StartServer(serverID string) error {
 			if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 				exitCode = exitErr.ExitCode()
 			} else {
-				slog.Warn("server process exited with an unexpected error", "server", id, "error", err)
+				logging.Component("server").Warn("server process exited with unexpected error", "id", id, "name", serverName, "error", err)
 			}
 		}
 
+		if err != nil && !requestedStop {
+			logging.Component("server").Error("server crashed", "id", id, "name", serverName, "exit_code", exitCode, "error", err)
+		} else {
+			logging.Component("server").Info("server stopped", "id", id, "name", serverName, "exit_code", exitCode)
+		}
+
 		if uerr := s.Store.UpdateStatus(id, "STOPPED"); uerr != nil {
-			slog.Warn("could not update status to STOPPED", "error", uerr)
+			logging.Component("server").Warn("could not update status to STOPPED", "id", id, "error", uerr)
 		}
 		if s.OnEvent != nil {
 			if err != nil && !requestedStop {
@@ -567,6 +574,7 @@ func (s *Supervisor) StartServer(serverID string) error {
 			if err := s.Store.UpdateStatus(serverID, "RUNNING"); err != nil {
 				return err
 			}
+			logging.Component("server").Info("server ready", "id", serverID, "name", srv.Name, "port", srv.Port)
 			if s.OnEvent != nil {
 				s.OnEvent(domain.WebhookEventServerStarted, serverID, map[string]any{
 					"server_name": srv.Name,
@@ -632,7 +640,7 @@ func (s *Supervisor) requestStop(serverID string, fallbackTimeout time.Duration)
 	s.mu.Unlock()
 
 	if err := s.Store.UpdateStatus(serverID, "STOPPING"); err != nil {
-		slog.Warn("could not update status to STOPPING", "error", err)
+		logging.Component("server").Warn("could not update status to STOPPING", "id", serverID, "error", err)
 	}
 
 	if proc.Stdin == nil {
@@ -640,7 +648,7 @@ func (s *Supervisor) requestStop(serverID string, fallbackTimeout time.Duration)
 		if killErr := s.forceKillProcess(serverID, proc); killErr != nil {
 			return errors.Join(stopErr, killErr)
 		}
-		slog.Warn("server process stdin is not available; forced process termination", "server", serverID)
+		logging.Component("server").Warn("server process stdin unavailable; forced termination", "id", serverID)
 		return nil
 	}
 
@@ -648,7 +656,7 @@ func (s *Supervisor) requestStop(serverID string, fallbackTimeout time.Duration)
 		if killErr := s.forceKillProcess(serverID, proc); killErr != nil {
 			return errors.Join(err, killErr)
 		}
-		slog.Warn("could not send stop command; forced process termination", "server", serverID, "error", err)
+		logging.Component("server").Warn("could not send stop command; forced termination", "id", serverID, "error", err)
 		return nil
 	}
 
@@ -672,7 +680,7 @@ func (s *Supervisor) watchStopTimeout(serverID string, proc *ActiveProcess, time
 			return
 		case <-timer.C:
 			if err := s.forceKillProcess(serverID, proc); err != nil {
-				slog.Warn("failed to force stop server after graceful shutdown timeout", "server", serverID, "error", err)
+				logging.Component("server").Warn("failed to force stop server after graceful shutdown timeout", "id", serverID, "error", err)
 			}
 		}
 	}()
@@ -694,7 +702,7 @@ func (s *Supervisor) forceKillProcess(serverID string, proc *ActiveProcess) erro
 	s.mu.Unlock()
 
 	if err := s.Store.UpdateStatus(serverID, "STOPPING"); err != nil {
-		slog.Warn("could not update status to STOPPING", "error", err)
+		logging.Component("server").Warn("could not update status to STOPPING", "id", serverID, "error", err)
 	}
 
 	var killErrors []error
@@ -915,9 +923,9 @@ func (s *Supervisor) ResetRunningStates() error {
 	for _, srv := range servers {
 		if srv.Status == "RUNNING" || srv.Status == "STARTING" || srv.Status == "STOPPING" {
 			if err := s.Store.UpdateStatus(srv.ID, "STOPPED"); err != nil {
-				slog.Error("Failed to reset status for server", "server", srv.Name, "error", err)
+				logging.Component("server").Error("failed to reset status for server", "id", srv.ID, "name", srv.Name, "error", err)
 			} else {
-				slog.Info("Reset server status to STOPPED", "server", srv.Name)
+				logging.Component("server").Info("reset server status to STOPPED", "id", srv.ID, "name", srv.Name)
 			}
 		}
 	}

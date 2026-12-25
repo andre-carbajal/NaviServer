@@ -8,6 +8,7 @@ import (
 	"fmt"
 	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"io"
+	"naviserver/internal/logging"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,7 +45,7 @@ type Host struct {
 
 func NewHost(manifest sdk.Manifest, directory string) *Host {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Host{Manifest: manifest, Directory: directory, lifetime: ctx, cancel: cancel, HandshakeTimeout: 10 * time.Second, RequestTimeout: 30 * time.Second, ReconnectMin: time.Second, ReconnectMax: 30 * time.Second, Diagnostics: os.Stderr, StopTimeout: 5 * time.Second}
+	return &Host{Manifest: manifest, Directory: directory, lifetime: ctx, cancel: cancel, HandshakeTimeout: 10 * time.Second, RequestTimeout: 30 * time.Second, ReconnectMin: time.Second, ReconnectMax: 30 * time.Second, Diagnostics: logging.PluginStderrWriter(manifest.ID), StopTimeout: 5 * time.Second}
 }
 
 // Compare the wire representation, not Go interface concrete types: declarative
@@ -170,6 +171,7 @@ func (h *Host) start(ctx context.Context) (*sdk.Client, error) {
 		err = c.Call(handshakeCtx, "reconcile", h.Contexts(), nil)
 	}
 	if err != nil {
+		logging.Component("plugin").Error("plugin handshake failed", "plugin", h.Manifest.ID, "version", h.Manifest.Version, "error", err)
 		_ = c.Close()
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
@@ -189,8 +191,9 @@ func (h *Host) start(ctx context.Context) (*sdk.Client, error) {
 	done := make(chan struct{})
 	h.processDone = done
 	h.mu.Unlock()
+	logging.Component("plugin").Info("plugin loaded", "plugin", h.Manifest.ID, "version", h.Manifest.Version)
 	go func() {
-		_ = cmd.Wait()
+		waitErr := cmd.Wait()
 		close(done)
 		_ = stdin.Close()
 		_ = c.Close()
@@ -202,6 +205,7 @@ func (h *Host) start(ctx context.Context) (*sdk.Client, error) {
 		closed := h.closed
 		h.mu.Unlock()
 		if !closed {
+			logging.Component("plugin").Warn("plugin process exited unexpectedly; scheduling reconnect", "plugin", h.Manifest.ID, "error", waitErr)
 			h.reconnect()
 		}
 	}()
@@ -230,8 +234,10 @@ func (h *Host) reconnect() {
 			_, err := h.start(ctx)
 			cancel()
 			if err == nil {
+				logging.Component("plugin").Info("plugin reconnected", "plugin", h.Manifest.ID)
 				return
 			}
+			logging.Component("plugin").Warn("plugin reconnect attempt failed", "plugin", h.Manifest.ID, "retry_in", delay, "error", err)
 			delay *= 2
 			if delay > h.ReconnectMax {
 				delay = h.ReconnectMax

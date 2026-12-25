@@ -8,16 +8,24 @@ import (
 	"strings"
 	"time"
 
+	"naviserver/internal/audit"
 	"naviserver/internal/auth"
 	"naviserver/internal/domain"
+	"naviserver/internal/logging"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
 func (api *Server) AuthMiddleware(next http.Handler, requiredRole string, secretKey string) http.Handler {
+	trustProxy := api.Config != nil && api.Config.API.TrustProxy
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authLog := logging.Component("auth")
+		ip := audit.ClientIP(r, trustProxy)
+		path := logging.SanitizeRequestPath(r.URL)
+
 		if r.Header.Get("X-NaviServer-Client") == "CLI" {
 			if api.isValidCLIToken(r.Header.Get("X-NaviServer-CLI-Token")) {
+				setRequestLogUser(r.Context(), "cli")
 				ctx := context.WithValue(r.Context(), domain.UserContextKey, map[string]string{
 					"id":        "cli",
 					"username":  "cli",
@@ -28,6 +36,7 @@ func (api *Server) AuthMiddleware(next http.Handler, requiredRole string, secret
 				return
 			}
 
+			authLog.Warn("invalid CLI token", "ip", ip, "path", path)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -53,6 +62,7 @@ func (api *Server) AuthMiddleware(next http.Handler, requiredRole string, secret
 		}
 
 		if tokenString == "" {
+			authLog.Debug("missing auth credentials", "ip", ip, "path", path)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -71,30 +81,35 @@ func (api *Server) AuthMiddleware(next http.Handler, requiredRole string, secret
 		})
 
 		if err != nil || !token.Valid {
+			authLog.Warn("invalid JWT token", "ip", ip, "path", path)
 			http.Error(w, "Invalid token", http.StatusUnauthorized)
 			return
 		}
 
 		claims, ok := token.Claims.(jwt.MapClaims)
 		if !ok {
+			authLog.Warn("invalid JWT claims", "ip", ip, "path", path)
 			http.Error(w, "Invalid token claims", http.StatusUnauthorized)
 			return
 		}
 
 		// Reject 2FA challenge tokens from accessing authenticated routes.
 		if tokenType, _ := claims["type"].(string); tokenType == "2fa_challenge" {
+			authLog.Warn("rejected 2FA challenge token on protected route", "ip", ip, "path", path)
 			http.Error(w, "Invalid token", http.StatusUnauthorized)
 			return
 		}
 
 		userID, ok := claims["user_id"].(string)
 		if !ok {
+			authLog.Warn("missing user ID in JWT", "ip", ip, "path", path)
 			http.Error(w, "Invalid user ID in token", http.StatusUnauthorized)
 			return
 		}
 
 		role, ok := claims["role"].(string)
 		if !ok {
+			authLog.Warn("missing role in JWT", "ip", ip, "path", path)
 			http.Error(w, "Invalid role in token", http.StatusUnauthorized)
 			return
 		}
@@ -106,6 +121,7 @@ func (api *Server) AuthMiddleware(next http.Handler, requiredRole string, secret
 		if api.Store != nil && jti != "" {
 			revoked, err := api.Store.IsSessionRevoked(jti)
 			if err != nil || revoked {
+				authLog.Warn("rejected revoked session", "user", username, "ip", ip, "path", path)
 				http.Error(w, "Session revoked", http.StatusUnauthorized)
 				return
 			}
@@ -114,6 +130,7 @@ func (api *Server) AuthMiddleware(next http.Handler, requiredRole string, secret
 
 		if requiredRole != "" && role != requiredRole {
 			if requiredRole == "admin" && role != "admin" {
+				authLog.Warn("forbidden route access", "user", username, "role", role, "required_role", requiredRole, "ip", ip, "path", path)
 				http.Error(w, "Forbidden", http.StatusForbidden)
 				return
 			}
@@ -126,6 +143,9 @@ func (api *Server) AuthMiddleware(next http.Handler, requiredRole string, secret
 		}
 		if username != "" {
 			userMap["username"] = username
+			setRequestLogUser(r.Context(), username)
+		} else {
+			setRequestLogUser(r.Context(), userID)
 		}
 		if jti != "" {
 			userMap["jti"] = jti
@@ -138,6 +158,11 @@ func (api *Server) AuthMiddleware(next http.Handler, requiredRole string, secret
 }
 
 func (api *Server) authenticateAPIKey(w http.ResponseWriter, r *http.Request, next http.Handler, requiredRole string, rawKey string) {
+	trustProxy := api.Config != nil && api.Config.API.TrustProxy
+	authLog := logging.Component("auth")
+	ip := audit.ClientIP(r, trustProxy)
+	path := logging.SanitizeRequestPath(r.URL)
+
 	if api.Store == nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -146,29 +171,34 @@ func (api *Server) authenticateAPIKey(w http.ResponseWriter, r *http.Request, ne
 	keyHash := auth.HashAPIKey(rawKey)
 	apiKey, err := api.Store.GetAPIKeyByHash(keyHash)
 	if err != nil || apiKey == nil {
+		authLog.Warn("invalid API key", "ip", ip, "path", path)
 		http.Error(w, "Invalid API key", http.StatusUnauthorized)
 		return
 	}
 
 	if apiKey.ExpiresAt != nil && time.Now().UTC().After(*apiKey.ExpiresAt) {
+		authLog.Warn("expired API key", "key_id", apiKey.ID, "ip", ip, "path", path)
 		http.Error(w, "API key expired", http.StatusUnauthorized)
 		return
 	}
 
 	user, err := api.Store.GetUserByID(apiKey.UserID)
 	if err != nil || user == nil {
+		authLog.Warn("API key owner not found", "key_id", apiKey.ID, "ip", ip, "path", path)
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
 
 	if requiredRole == "admin" {
 		if user.Role != "admin" || !apiKeyHasAdminScope(apiKey.Scopes) {
+			authLog.Warn("API key lacks admin scope", "user", user.Username, "key_id", apiKey.ID, "ip", ip, "path", path)
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}
 	}
 
 	_ = api.Store.TouchAPIKey(apiKey.ID, time.Now().UTC())
+	setRequestLogUser(r.Context(), user.Username)
 
 	ctx := context.WithValue(r.Context(), domain.UserContextKey, map[string]string{
 		"id":         user.ID,

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"naviserver/internal/domain"
+	"naviserver/internal/logging"
 
 	"github.com/google/uuid"
 )
@@ -83,7 +84,9 @@ func (l *Logger) RecordWithActor(userID, username, ip, action, resourceType, res
 		ServerID:      serverID,
 		Metadata:      metadata,
 	}
-	_ = l.store.CreateActivityLog(entry)
+	if err := l.store.CreateActivityLog(entry); err != nil {
+		logging.Component("daemon").Warn("failed to persist activity log", "action", action, "error", err)
+	}
 }
 
 func ClientIP(r *http.Request, trustProxy bool) string {

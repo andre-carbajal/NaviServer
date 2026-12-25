@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"sort"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"naviserver/internal/domain"
+	"naviserver/internal/logging"
 )
 
 type Store interface {
@@ -150,7 +150,7 @@ func (d *Dispatcher) Emit(eventType string, serverID string, data map[string]any
 	select {
 	case d.queue <- ev:
 	default:
-		log.Printf("webhooks: queue full, dropping event %s", eventType)
+		logging.Component("webhook").Warn("queue full; dropping event", "event", eventType, "server", serverID)
 	}
 }
 
@@ -168,7 +168,7 @@ func (d *Dispatcher) worker() {
 func (d *Dispatcher) processEvent(ctx context.Context, ev Event) {
 	hooks, err := d.store.ListEnabledWebhooksForEvent(ev.Type, ev.ServerID)
 	if err != nil {
-		log.Printf("webhooks: list webhooks for %s failed: %v", ev.Type, err)
+		logging.Component("webhook").Error("failed to list webhooks for event", "event", ev.Type, "error", err)
 		return
 	}
 	for i := range hooks {
@@ -293,8 +293,11 @@ func (d *Dispatcher) deliver(ctx context.Context, webhook *domain.Webhook, ev Ev
 			CreatedAt:    time.Now().UTC(),
 		}
 		if d.store != nil {
-			_ = d.store.CreateWebhookDelivery(delivery)
+			if err := d.store.CreateWebhookDelivery(delivery); err != nil {
+				logging.Component("webhook").Warn("failed to persist webhook delivery", "webhook", webhook.ID, "event", ev.Type, "error", err)
+			}
 		}
+		logging.Component("webhook").Error("failed to marshal webhook payload", "webhook", webhook.ID, "event", ev.Type, "error", err)
 		return delivery
 	}
 
@@ -368,8 +371,13 @@ done:
 		ErrorMessage: lastErr,
 		CreatedAt:    time.Now().UTC(),
 	}
+	if !success {
+		logging.Component("webhook").Warn("webhook delivery failed", "webhook", webhook.ID, "event", ev.Type, "status", statusCode, "attempts", attempts, "error", lastErr)
+	}
 	if d.store != nil {
-		_ = d.store.CreateWebhookDelivery(delivery)
+		if err := d.store.CreateWebhookDelivery(delivery); err != nil {
+			logging.Component("webhook").Warn("failed to persist webhook delivery", "webhook", webhook.ID, "event", ev.Type, "error", err)
+		}
 	}
 	return delivery
 }

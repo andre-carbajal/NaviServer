@@ -1,8 +1,9 @@
 package ws
 
 import (
-	"fmt"
 	"time"
+
+	"naviserver/internal/logging"
 
 	"github.com/gorilla/websocket"
 )
@@ -50,7 +51,7 @@ func (c *Client) readPump() {
 		_, message, err := c.conn.ReadMessage()
 		if err != nil {
 			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure, websocket.CloseNormalClosure) {
-				fmt.Printf("error: %v\n", err)
+				logging.Component("ws").Warn("unexpected websocket close", "error", err)
 			}
 			break
 		}

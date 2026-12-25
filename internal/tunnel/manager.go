@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"naviserver/internal/domain"
+	"naviserver/internal/logging"
 	"naviserver/internal/storage"
 )
 
@@ -389,6 +390,7 @@ func (m *Manager) Start(id string) (*domain.TunnelView, error) {
 		rt.cancel = nil
 		rt.proc = nil
 		m.mu.Unlock()
+		logging.Component("tunnel").Error("failed to start tunnel process", "id", id, "name", effective.Name, "provider", effective.Provider, "error", err)
 		v := m.buildView(*t)
 		return &v, err
 	}
@@ -399,6 +401,7 @@ func (m *Manager) Start(id string) (*domain.TunnelView, error) {
 	rt.status = domain.TunnelStatusRunning
 	rt.done = done
 	m.mu.Unlock()
+	logging.Component("tunnel").Info("tunnel started", "id", id, "name", effective.Name, "provider", effective.Provider, "local_port", effective.LocalPort)
 
 	var ioWG sync.WaitGroup
 	readStream := func(r io.ReadCloser) {
@@ -414,8 +417,12 @@ func (m *Manager) Start(id string) (*domain.TunnelView, error) {
 			rt.logs.Append(line)
 			if addr := provider.ParsePublicAddress(line, effective); addr != "" {
 				m.mu.Lock()
+				changed := rt.publicAddress != addr
 				rt.publicAddress = addr
 				m.mu.Unlock()
+				if changed {
+					logging.Component("tunnel").Info("tunnel public address discovered", "id", id, "name", effective.Name, "address", addr)
+				}
 			}
 		}
 	}
@@ -450,14 +457,17 @@ func (m *Manager) Start(id string) (*domain.TunnelView, error) {
 			rt.publicAddress = ""
 			rt.startedAt = nil
 			rt.stopping = false
+			logging.Component("tunnel").Info("tunnel stopped", "id", id, "name", effective.Name)
 			return
 		}
 		if waitErr != nil {
 			rt.status = domain.TunnelStatusError
 			rt.lastError = waitErr.Error()
+			logging.Component("tunnel").Error("tunnel process exited with error", "id", id, "name", effective.Name, "provider", effective.Provider, "error", waitErr)
 		} else {
 			rt.status = domain.TunnelStatusStopped
 			rt.lastError = ""
+			logging.Component("tunnel").Info("tunnel exited", "id", id, "name", effective.Name)
 		}
 	}()
 
@@ -542,6 +552,7 @@ func (m *Manager) StartAutoStart(ctx context.Context) {
 	}
 	tunnels, err := m.store.ListAutoStartTunnels()
 	if err != nil {
+		logging.Component("tunnel").Warn("failed to list auto-start tunnels", "error", err)
 		return
 	}
 	for _, t := range tunnels {
@@ -551,7 +562,9 @@ func (m *Manager) StartAutoStart(ctx context.Context) {
 		if t.ServerID != nil && strings.TrimSpace(*t.ServerID) != "" {
 			continue
 		}
-		_, _ = m.Start(t.ID)
+		if _, err := m.Start(t.ID); err != nil {
+			logging.Component("tunnel").Warn("auto-start tunnel failed", "id", t.ID, "name", t.Name, "error", err)
+		}
 	}
 }
 
@@ -562,6 +575,7 @@ func (m *Manager) StartForServer(serverID string) {
 	}
 	tunnels, err := m.store.ListTunnelsByServerID(serverID)
 	if err != nil {
+		logging.Component("tunnel").Warn("failed to list server tunnels", "server", serverID, "error", err)
 		return
 	}
 	for _, t := range tunnels {
@@ -571,7 +585,9 @@ func (m *Manager) StartForServer(serverID string) {
 		if t.Provider == domain.TunnelProviderPlayit && !t.HasSecret && strings.TrimSpace(t.Secret) == "" {
 			continue
 		}
-		_, _ = m.Start(t.ID)
+		if _, err := m.Start(t.ID); err != nil {
+			logging.Component("tunnel").Warn("failed to start server tunnel", "id", t.ID, "name", t.Name, "server", serverID, "error", err)
+		}
 	}
 }
 
@@ -712,6 +728,7 @@ func (m *Manager) syncPlayitPublicAddress(ctx context.Context, rt *tunnelRuntime
 		if rt.proc == proc && rt.status == domain.TunnelStatusRunning {
 			rt.publicAddress = addr
 			rt.logs.Append("[naviserver] Playit.gg public address detected: " + addr)
+			logging.Component("tunnel").Info("Playit.gg public address detected", "id", effective.ID, "name", effective.Name, "address", addr)
 		}
 		m.mu.Unlock()
 

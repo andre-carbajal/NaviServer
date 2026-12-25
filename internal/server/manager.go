@@ -8,6 +8,7 @@ import (
 	"naviserver/internal/domain"
 	"naviserver/internal/jvm"
 	"naviserver/internal/loader"
+	"naviserver/internal/logging"
 	"naviserver/internal/operations"
 	"naviserver/internal/plugins"
 	"naviserver/internal/recipes"
@@ -243,7 +244,7 @@ func (m *Manager) StartCreateServerJob(name, loaderType string, options loader.L
 		defer close(progressChan)
 		srv, err := m.CreateServer(name, loaderType, options, version, ram, progressChan)
 		if err != nil {
-			fmt.Printf("Error creating server: %v\n", err)
+			logging.Component("server").Error("failed to create server", "name", name, "loader", loaderType, "error", err)
 			event := domain.ProgressEvent{
 				ServerID: "error",
 				Message:  fmt.Sprintf("Error: %v", err),
@@ -284,7 +285,7 @@ func (m *Manager) CreateServer(name string, loaderType string, options loader.Lo
 		return nil, fmt.Errorf("error allocating port: %w", err)
 	}
 	defer releasePorts()
-	fmt.Printf("Port allocated for '%s': %d\n", name, assignedPort)
+	logging.Component("server").Info("port allocated for server", "name", name, "port", assignedPort)
 
 	downloader, err := loader.GetLoader(loaderType)
 	if err != nil {
@@ -320,7 +321,7 @@ func (m *Manager) CreateServer(name string, loaderType string, options loader.Lo
 	os.WriteFile(filepath.Join(serverDir, "eula.txt"), []byte("eula=false"), 0644)
 
 	if err := UpdateServerProperties(serverDir, assignedPort); err != nil {
-		fmt.Printf("Warning: Could not write server.properties: %v\n", err)
+		logging.Component("server").Warn("could not write server.properties", "name", name, "error", err)
 	}
 
 	newServer := &domain.Server{

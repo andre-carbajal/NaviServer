@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"math"
 	"sync"
+
+	"naviserver/internal/logging"
 
 	sdk "github.com/andre-carbajal/NaviServer/plugin-sdk"
 	"github.com/google/uuid"
@@ -83,6 +84,7 @@ func NewPersistent(ctx context.Context, persistence Persistence) (*Registry, err
 			if err := persistence.SaveOperation(job, nil); err != nil {
 				return nil, err
 			}
+			logging.Component("ops").Warn("marked operation interrupted after restart", "job", job.ID, "kind", job.Kind, "plugin", job.PluginID)
 		}
 		registry.jobs[job.ID] = &job
 	}
@@ -164,6 +166,7 @@ func (r *Registry) startLocked(kind, plugin, serverID, owner string) (*Job, cont
 }
 
 func (r *Registry) run(job *Job, ctx context.Context, run func(context.Context, string) (any, error)) {
+	logging.Component("ops").Info("operation started", "job", job.ID, "kind", job.Kind, "plugin", job.PluginID, "server", job.ServerID)
 	go func() {
 		defer job.cancel()
 		result, err := run(ctx, job.ID)
@@ -175,9 +178,10 @@ func (r *Registry) run(job *Job, ctx context.Context, run func(context.Context, 
 			job.Progress = 100
 			job.Message = "Operation completed"
 			r.persistTerminalLocked(job)
+			logging.Component("ops").Info("operation completed", "job", job.ID, "kind", job.Kind, "plugin", job.PluginID)
 			return
 		}
-		log.Printf("operation %s (%s/%s) failed: %v", job.ID, job.Kind, job.PluginID, err)
+		logging.Component("ops").Error("operation failed", "job", job.ID, "kind", job.Kind, "plugin", job.PluginID, "error", err)
 		job.Error = "Operation failed; inspect plugin availability and existing data before retrying"
 		switch {
 		case errors.Is(err, ErrReconciliationRequired):
@@ -210,15 +214,19 @@ func isUnsupportedHost(err error) bool {
 }
 
 func (r *Registry) persistTerminalLocked(job *Job) {
-	if r.persistLocked(job, nil) == nil {
+	if err := r.persistLocked(job, nil); err == nil {
 		return
+	} else {
+		logging.Component("ops").Error("failed to persist terminal operation state", "job", job.ID, "state", job.State, "error", err)
 	}
 	job.State = "interrupted"
 	job.ErrorCode = "reconciliation_required"
 	job.Message = "Operation outcome could not be persisted; inspect existing data before retrying"
 	job.Error = "Operation outcome is uncertain; reconciliation is required before retrying"
 	job.Result = nil
-	_ = r.persistLocked(job, nil)
+	if err := r.persistLocked(job, nil); err != nil {
+		logging.Component("ops").Error("failed to persist interrupted fallback state", "job", job.ID, "error", err)
+	}
 }
 
 func (r *Registry) persistLocked(job *Job, key *IdempotencyRecord) error {

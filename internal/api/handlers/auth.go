@@ -10,6 +10,7 @@ import (
 	"naviserver/internal/audit"
 	"naviserver/internal/auth"
 	"naviserver/internal/domain"
+	"naviserver/internal/logging"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -142,6 +143,8 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user == nil {
+		ip := audit.ClientIP(r, h.trustProxy())
+		logging.Component("auth").Warn("login failed", "username", req.Username, "reason", "invalid_credentials", "ip", ip)
 		h.recordAuditWithActor(r, "", req.Username, "auth.login_failed", "user", "", "", map[string]any{
 			"username": req.Username,
 			"reason":   "invalid_credentials",
@@ -149,13 +152,15 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		h.emitWebhook(domain.WebhookEventAuthLoginFailed, "", map[string]any{
 			"username": req.Username,
 			"reason":   "invalid_credentials",
-			"ip":       audit.ClientIP(r, h.trustProxy()),
+			"ip":       ip,
 		})
 		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
 		return
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)); err != nil {
+		ip := audit.ClientIP(r, h.trustProxy())
+		logging.Component("auth").Warn("login failed", "username", user.Username, "reason", "invalid_credentials", "ip", ip)
 		h.recordAuditWithActor(r, user.ID, user.Username, "auth.login_failed", "user", user.ID, "", map[string]any{
 			"username": req.Username,
 			"reason":   "invalid_credentials",
@@ -163,7 +168,7 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		h.emitWebhook(domain.WebhookEventAuthLoginFailed, "", map[string]any{
 			"username": req.Username,
 			"reason":   "invalid_credentials",
-			"ip":       audit.ClientIP(r, h.trustProxy()),
+			"ip":       ip,
 		})
 		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
 		return
@@ -190,6 +195,8 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if !h.verifyUser2FACode(user, req.TOTPCode, req.RecoveryCode) {
+			ip := audit.ClientIP(r, h.trustProxy())
+			logging.Component("auth").Warn("login failed", "username", user.Username, "reason", "invalid_2fa_code", "ip", ip)
 			h.recordAuditWithActor(r, user.ID, user.Username, "auth.login_failed", "user", user.ID, "", map[string]any{
 				"username": user.Username,
 				"reason":   "invalid_2fa_code",
@@ -197,7 +204,7 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 			h.emitWebhook(domain.WebhookEventAuthLoginFailed, "", map[string]any{
 				"username": user.Username,
 				"reason":   "invalid_2fa_code",
-				"ip":       audit.ClientIP(r, h.trustProxy()),
+				"ip":       ip,
 			})
 			http.Error(w, "Invalid 2FA code", http.StatusUnauthorized)
 			return
@@ -209,6 +216,7 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	logging.Component("auth").Info("user logged in", "username", user.Username, "role", user.Role, "totp", user.TOTPEnabled, "ip", audit.ClientIP(r, h.trustProxy()))
 	h.recordAuditWithActor(r, user.ID, user.Username, "auth.login", "user", user.ID, "", map[string]any{
 		"totp_used": user.TOTPEnabled,
 	})
@@ -311,6 +319,7 @@ func (h *AuthHandler) HandleSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	logging.Component("auth").Info("initial admin setup completed", "username", newUser.Username, "ip", audit.ClientIP(r, h.trustProxy()))
 	h.recordAuditWithActor(r, newUser.ID, newUser.Username, "user.created", "user", newUser.ID, "", map[string]any{
 		"role":  "admin",
 		"setup": true,
@@ -450,6 +459,7 @@ func (h *AuthHandler) Handle2FAEnable(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !auth.ValidateTOTPCode(user.TOTPSecret, req.Code, time.Now().UTC()) {
+		logging.Component("auth").Warn("2FA enable failed", "username", user.Username, "reason", "invalid_totp_code", "ip", audit.ClientIP(r, h.trustProxy()))
 		http.Error(w, "Invalid TOTP code", http.StatusUnauthorized)
 		return
 	}
@@ -465,6 +475,7 @@ func (h *AuthHandler) Handle2FAEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	logging.Component("auth").Info("2FA enabled", "username", user.Username, "ip", audit.ClientIP(r, h.trustProxy()))
 	h.recordAudit(r, "auth.2fa_enabled", "user", user.ID, "", nil)
 
 	w.Header().Set("Content-Type", "application/json")
@@ -504,11 +515,13 @@ func (h *AuthHandler) Handle2FADisable(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)); err != nil {
+		logging.Component("auth").Warn("2FA disable failed", "username", user.Username, "reason", "invalid_password", "ip", audit.ClientIP(r, h.trustProxy()))
 		http.Error(w, "Invalid password", http.StatusUnauthorized)
 		return
 	}
 
 	if !h.verifyUser2FACode(user, req.Code, req.Code) {
+		logging.Component("auth").Warn("2FA disable failed", "username", user.Username, "reason", "invalid_2fa_code", "ip", audit.ClientIP(r, h.trustProxy()))
 		http.Error(w, "Invalid 2FA code", http.StatusUnauthorized)
 		return
 	}
@@ -518,6 +531,7 @@ func (h *AuthHandler) Handle2FADisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	logging.Component("auth").Info("2FA disabled", "username", user.Username, "ip", audit.ClientIP(r, h.trustProxy()))
 	h.recordAudit(r, "auth.2fa_disabled", "user", user.ID, "", nil)
 
 	w.Header().Set("Content-Type", "application/json")
@@ -569,6 +583,8 @@ func (h *AuthHandler) Handle2FAVerify(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !h.verifyUser2FACode(user, req.Code, req.Code) {
+		ip := audit.ClientIP(r, h.trustProxy())
+		logging.Component("auth").Warn("2FA verification failed", "username", user.Username, "reason", "invalid_2fa_code", "ip", ip)
 		h.recordAuditWithActor(r, user.ID, user.Username, "auth.login_failed", "user", user.ID, "", map[string]any{
 			"username": user.Username,
 			"reason":   "invalid_2fa_code",
@@ -576,7 +592,7 @@ func (h *AuthHandler) Handle2FAVerify(w http.ResponseWriter, r *http.Request) {
 		h.emitWebhook(domain.WebhookEventAuthLoginFailed, "", map[string]any{
 			"username": user.Username,
 			"reason":   "invalid_2fa_code",
-			"ip":       audit.ClientIP(r, h.trustProxy()),
+			"ip":       ip,
 		})
 		http.Error(w, "Invalid 2FA code", http.StatusUnauthorized)
 		return
@@ -588,6 +604,7 @@ func (h *AuthHandler) Handle2FAVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	logging.Component("auth").Info("user logged in via 2FA", "username", user.Username, "role", user.Role, "ip", audit.ClientIP(r, h.trustProxy()))
 	h.recordAuditWithActor(r, user.ID, user.Username, "auth.login", "user", user.ID, "", map[string]any{
 		"totp_used": true,
 	})

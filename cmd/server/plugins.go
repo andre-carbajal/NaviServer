@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"maps"
 	"naviserver/internal/backup"
 	"naviserver/internal/config"
 	"naviserver/internal/domain"
 	"naviserver/internal/gameplugins/bedrock"
 	"naviserver/internal/gameplugins/java"
+	"naviserver/internal/logging"
 	"naviserver/internal/operations"
 	"naviserver/internal/plugins"
 	gamerecipes "naviserver/internal/recipes"
@@ -90,7 +90,7 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 			return nil, err
 		}
 	} else {
-		log.Printf("Default Java plugin package unavailable at %s: %v. In source development, run scripts/prepare-dev-plugins.sh before starting the daemon.", builtin, err)
+		logging.Component("plugin").Warn("default Java plugin package unavailable; in source dev run scripts/prepare-dev-plugins.sh", "path", builtin, "error", err)
 	}
 	bedrockBuiltin := builtinBedrockDirectory(executable, cwd, config.IsDev())
 	bedrockManifest := bedrock.Manifest()
@@ -99,7 +99,7 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 			return nil, err
 		}
 	} else {
-		log.Printf("Default Bedrock plugin package unavailable at %s: %v. In source development, run scripts/prepare-dev-plugins.sh before starting the daemon.", bedrockBuiltin, err)
+		logging.Component("plugin").Warn("default Bedrock plugin package unavailable; in source dev run scripts/prepare-dev-plugins.sh", "path", bedrockBuiltin, "error", err)
 	}
 	if err = store.MigrateSettingToPluginConfiguration("curseforge_api_key", java.ID, "curseforgeKey"); err != nil {
 		return nil, fmt.Errorf("migrate CurseForge plugin configuration: %w", err)

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -17,6 +16,7 @@ import (
 
 	"naviserver/internal/audit"
 	"naviserver/internal/domain"
+	"naviserver/internal/logging"
 	"naviserver/internal/storage"
 
 	pkgsftp "github.com/pkg/sftp"
@@ -242,6 +242,7 @@ func (s *Server) Start(bindAddress string, port int) error {
 	s.wg.Add(1)
 	s.mu.Unlock()
 
+	logging.Component("sftp").Info("SFTP server listening", "addr", ln.Addr().String())
 	go s.acceptLoop(ln)
 	return nil
 }
@@ -267,6 +268,9 @@ func (s *Server) Stop() error {
 		_ = c.Close()
 	}
 	s.wg.Wait()
+	if ln != nil {
+		logging.Component("sftp").Info("SFTP server stopped")
+	}
 	return firstErr
 }
 
@@ -396,7 +400,7 @@ func (s *Server) handleSessionChannel(channel ssh.Channel, requests <-chan *ssh.
 
 			reqServer := pkgsftp.NewRequestServer(channel, fsHandler.Handlers())
 			if err := reqServer.Serve(); err != nil && !errors.Is(err, io.EOF) {
-				log.Printf("SFTP session ended with error for user %s server %s: %v", meta.Username, meta.ServerID, err)
+				logging.Component("sftp").Warn("SFTP session ended with error", "user", meta.Username, "server", meta.ServerID, "error", err)
 			}
 			_ = reqServer.Close()
 			return
@@ -525,6 +529,7 @@ func (s *Server) authenticatePassword(conn ssh.ConnMetadata, password []byte) (*
 		if srv != nil {
 			srvID = srv.ID
 		}
+		logging.Component("sftp").Warn("SFTP password auth failed", "user", uname, "server", srvID, "ip", ip, "reason", err.Error())
 		s.recordLoginAudit("sftp.login_failed", uid, uname, ip, srvID, map[string]any{
 			"auth_method": "password",
 			"reason":      err.Error(),
@@ -533,6 +538,7 @@ func (s *Server) authenticatePassword(conn ssh.ConnMetadata, password []byte) (*
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), password); err != nil {
+		logging.Component("sftp").Warn("SFTP password auth failed", "user", user.Username, "server", srv.ID, "ip", ip, "reason", "invalid_password")
 		s.recordLoginAudit("sftp.login_failed", user.ID, user.Username, ip, srv.ID, map[string]any{
 			"auth_method": "password",
 			"reason":      "invalid_password",
@@ -572,6 +578,7 @@ func (s *Server) authenticatePublicKey(conn ssh.ConnMetadata, key ssh.PublicKey)
 		if srv != nil {
 			srvID = srv.ID
 		}
+		logging.Component("sftp").Warn("SFTP public key auth failed", "user", uname, "server", srvID, "ip", ip, "reason", err.Error())
 		s.recordLoginAudit("sftp.login_failed", uid, uname, ip, srvID, map[string]any{
 			"auth_method": "publickey",
 			"reason":      err.Error(),
@@ -599,6 +606,7 @@ func (s *Server) authenticatePublicKey(conn ssh.ConnMetadata, key ssh.PublicKey)
 	}
 
 	if matched == nil {
+		logging.Component("sftp").Warn("SFTP public key auth failed", "user", user.Username, "server", srv.ID, "ip", ip, "reason", "unknown_key")
 		s.recordLoginAudit("sftp.login_failed", user.ID, user.Username, ip, srv.ID, map[string]any{
 			"auth_method": "publickey",
 			"fingerprint": fp,

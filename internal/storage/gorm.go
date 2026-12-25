@@ -4,11 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"naviserver/internal/config"
 	"naviserver/internal/domain"
+	"naviserver/internal/logging"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -151,7 +150,7 @@ func normalizeAutoBackupConfig(enabled bool, intervalValue int, intervalUnit str
 
 func NewGormStore(path string) (*GormStore, error) {
 	newLogger := gormlogger.New(
-		log.New(os.Stdout, "", log.LstdFlags),
+		logging.GormWriter(),
 		gormlogger.Config{
 			IgnoreRecordNotFoundError: true,
 			ParameterizedQueries:      true,

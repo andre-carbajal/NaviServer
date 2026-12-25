@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"naviserver/internal/audit"
+	"naviserver/internal/logging"
 )
 
 const (
@@ -153,6 +154,13 @@ func (rl *RateLimiter) Middleware(bucketName string, rule RateLimitRule, trustPr
 			if seconds < 1 {
 				seconds = 1
 			}
+			logging.Component("http").Warn("rate limit exceeded",
+				"bucket", bucketName,
+				"ip", ip,
+				"method", r.Method,
+				"path", logging.SanitizeRequestPath(r.URL),
+				"retry_after_s", seconds,
+			)
 			w.Header().Set("Retry-After", strconv.Itoa(seconds))
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusTooManyRequests)

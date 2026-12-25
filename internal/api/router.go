@@ -1,12 +1,17 @@
 package api
 
 import (
-	"fmt"
+	"bufio"
+	"context"
+	"errors"
+	"log/slog"
 	openapispec "naviserver/api"
 	"naviserver/internal/addons"
 	"naviserver/internal/api/handlers"
+	"naviserver/internal/audit"
 	"naviserver/internal/backup"
 	"naviserver/internal/config"
+	"naviserver/internal/logging"
 	"naviserver/internal/runner"
 	"naviserver/internal/scheduler"
 	"naviserver/internal/server"
@@ -21,7 +26,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
+	"time"
 )
 
 type Server struct {
@@ -354,12 +361,129 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("POST /public-links", protect(linksHandler.HandleCreatePublicLink, ""))
 	mux.Handle("GET /servers/{id}/public-link", protect(linksHandler.HandleGetPublicLink, ""))
 
-	handler := api.corsMiddleware(mux)
+	handler := api.recoveryMiddleware(api.requestLoggingMiddleware(api.corsMiddleware(mux)))
 
 	return &http.Server{
-		Addr:    listenAddr,
-		Handler: handler,
+		Addr:     listenAddr,
+		Handler:  handler,
+		ErrorLog: logging.StdLogger("http", slog.LevelWarn),
 	}
+}
+
+type requestLogMetaKey struct{}
+
+type requestLogMeta struct {
+	user string
+}
+
+func setRequestLogUser(ctx context.Context, user string) {
+	if meta, ok := ctx.Value(requestLogMetaKey{}).(*requestLogMeta); ok && meta != nil {
+		meta.user = user
+	}
+}
+
+type statusResponseWriter struct {
+	http.ResponseWriter
+	status      int
+	wroteHeader bool
+}
+
+func (w *statusResponseWriter) WriteHeader(code int) {
+	if !w.wroteHeader {
+		w.status = code
+		w.wroteHeader = true
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusResponseWriter) Write(b []byte) (int, error) {
+	if !w.wroteHeader {
+		w.status = http.StatusOK
+		w.wroteHeader = true
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *statusResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	h, ok := w.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, errors.New("response writer does not support hijacking")
+	}
+	return h.Hijack()
+}
+
+func (w *statusResponseWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *statusResponseWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+func (api *Server) recoveryMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				logging.Component("http").Error("HTTP handler panic",
+					"method", r.Method,
+					"path", logging.SanitizeRequestPath(r.URL),
+					"panic", rec,
+					"stack", string(debug.Stack()),
+				)
+				http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (api *Server) requestLoggingMiddleware(next http.Handler) http.Handler {
+	trustProxy := api.Config != nil && api.Config.API.TrustProxy
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		meta := &requestLogMeta{}
+		sw := &statusResponseWriter{ResponseWriter: w, status: http.StatusOK}
+
+		next.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), requestLogMetaKey{}, meta)))
+
+		durationMs := time.Since(start).Milliseconds()
+		status := sw.status
+		path := logging.SanitizeRequestPath(r.URL)
+		ip := audit.ClientIP(r, trustProxy)
+
+		attrs := []any{
+			"method", r.Method,
+			"path", path,
+			"status", status,
+			"duration_ms", durationMs,
+			"ip", ip,
+		}
+		if meta.user != "" {
+			attrs = append(attrs, "user", meta.user)
+		}
+
+		httpLog := logging.Component("http")
+		switch {
+		case status >= 500:
+			httpLog.Error("request failed", attrs...)
+		case status >= 400:
+			httpLog.Warn("request rejected", attrs...)
+		case isMutatingOrAuthRequest(r):
+			httpLog.Info("request", attrs...)
+		default:
+			httpLog.Debug("request", attrs...)
+		}
+	})
+}
+
+func isMutatingOrAuthRequest(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		return true
+	}
+	return strings.HasPrefix(r.URL.Path, "/auth/") && r.URL.Path != "/auth/me" && r.URL.Path != "/auth/setup"
 }
 
 func wantsHTMLDocument(r *http.Request) bool {
@@ -368,7 +492,7 @@ func wantsHTMLDocument(r *http.Request) bool {
 
 func (api *Server) Start(listenAddr string) error {
 	httpServer := api.CreateHTTPServer(listenAddr)
-	fmt.Printf("API listening on http://localhost%s\n", listenAddr)
+	logging.Component("http").Info("API listening", "addr", listenAddr)
 	return httpServer.ListenAndServe()
 }
 
