@@ -363,13 +363,22 @@ export const es: Record<TranslationKey, string> = {
   'tunnels.agentsEmpty':
     'Aún no hay agentes Playit vinculados. Vincula uno para exponer tus servidores.',
   'tunnels.agentNoServers':
-    'Aún no hay servidores asignados. Activa Playit en la configuración de cualquier servidor.',
+    'Aún no hay túneles asignados. Pulsa Agregar túnel para exponer un servidor.',
   'tunnels.agentLogs': 'Registros del agente',
   'tunnels.deleteAgentTitle': 'Eliminar agente Playit',
   'tunnels.deleteAgentMessage':
     '¿Seguro que quieres eliminar el agente "{name}"? Los servidores que lo usen perderán su túnel de Playit.gg.',
   'tunnels.agentDeleted': 'Agente "{name}" eliminado.',
   'tunnels.agentLinkedSuccess': 'Agente de Playit.gg vinculado correctamente.',
+  'tunnels.renameAgent': 'Renombrar agente Playit',
+  'tunnels.agentRenamed': 'Agente renombrado a "{name}".',
+  'tunnels.tunnelLabel': 'Túnel',
+  'tunnels.addTunnel': 'Agregar túnel',
+  'tunnels.tunnelAdded': 'Túnel "{name}" creado.',
+  'tunnels.tunnelDeleted': 'Túnel "{name}" eliminado.',
+  'tunnels.deleteTunnelTitle': 'Eliminar túnel',
+  'tunnels.deleteTunnelMessage':
+    '¿Seguro que quieres eliminar el túnel "{name}"? Se liberará su dirección pública en Playit.gg pero el agente seguirá vinculado.',
 
   // Server Playit Card
   'serverPlayit.title': 'Túnel Playit.gg',
@@ -379,6 +388,8 @@ export const es: Record<TranslationKey, string> = {
   'serverPlayit.noAgents': 'Aún no hay agentes de Playit.gg vinculados.',
   'serverPlayit.goToTunnels': 'Vincular un agente Playit',
   'serverPlayit.selectAgent': 'Agente Playit',
+  'serverPlayit.tunnelName': 'Nombre del túnel',
+  'serverPlayit.tunnelNamePlaceholder': 'ej. Survival SMP',
   'serverPlayit.enableButton': 'Activar Playit.gg',
   'serverPlayit.enabling': 'Activando...',
   'serverPlayit.disableButton': 'Desactivar Playit.gg',

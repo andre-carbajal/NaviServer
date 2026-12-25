@@ -789,6 +789,56 @@ func (h *TunnelsHandler) HandleGetPlayitAgentLogs(w http.ResponseWriter, r *http
 	})
 }
 
+// HandleUpdatePlayitAgent renames a linked Playit.gg agent.
+func (h *TunnelsHandler) HandleUpdatePlayitAgent(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "Missing agent ID", http.StatusBadRequest)
+		return
+	}
+	if h.TunnelManager == nil {
+		http.Error(w, "Tunnel manager unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
+	var req struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		http.Error(w, "name is required", http.StatusBadRequest)
+		return
+	}
+
+	if err := h.Store.UpdatePlayitAgentName(id, name); err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "not found") {
+			http.Error(w, "Playit agent not found", http.StatusNotFound)
+			return
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	view, err := h.TunnelManager.GetAgent(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	h.recordAudit(r, "tunnel.playit_agent_update", "playit_agent", id, "", map[string]any{
+		"name": name,
+	})
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"agent": view,
+	})
+}
+
 // HandleDeletePlayitAgent stops the agent, deletes its Playit tunnels, and removes it from DB.
 func (h *TunnelsHandler) HandleDeletePlayitAgent(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -828,6 +878,7 @@ func (h *TunnelsHandler) HandleDeletePlayitAgent(w http.ResponseWriter, r *http.
 
 type enableServerPlayitRequest struct {
 	AgentID string `json:"agent_id"`
+	Name    string `json:"name,omitempty"`
 }
 
 // HandleEnableServerPlayit binds a server to a shared Playit.gg agent and allocates a tunnel.
@@ -870,7 +921,7 @@ func (h *TunnelsHandler) HandleEnableServerPlayit(w http.ResponseWriter, r *http
 		srv.Status = "RUNNING"
 	}
 
-	view, err := h.TunnelManager.EnableForServer(r.Context(), srv, agentID)
+	view, err := h.TunnelManager.EnableForServer(r.Context(), srv, agentID, req.Name)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "not found") {
 			http.Error(w, err.Error(), http.StatusNotFound)

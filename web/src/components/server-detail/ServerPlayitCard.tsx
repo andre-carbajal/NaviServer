@@ -11,7 +11,7 @@ import ConfirmationModal from '../ConfirmationModal';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { CopyButton } from '../ui/CopyButton';
-import { FieldLabel, Select } from '../ui/FormField';
+import { FieldLabel, Input, Select } from '../ui/FormField';
 
 export interface ServerPlayitCardProps {
   server: Server;
@@ -28,6 +28,7 @@ export const ServerPlayitCard: React.FC<ServerPlayitCardProps> = ({
   const [tunnels, setTunnels] = useState<Tunnel[]>([]);
   const [agents, setAgents] = useState<PlayitAgent[]>([]);
   const [selectedAgentId, setSelectedAgentId] = useState('');
+  const [tunnelName, setTunnelName] = useState(server.name || '');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -67,8 +68,9 @@ export const ServerPlayitCard: React.FC<ServerPlayitCardProps> = ({
   useEffect(() => {
     setLoading(true);
     setNotice('');
+    setTunnelName(server.name || '');
     void loadData();
-  }, [loadData]);
+  }, [loadData, server.name]);
 
   const activeTunnel =
     tunnels.find((item) => item.provider === 'playit' && item.enabled) ??
@@ -104,7 +106,11 @@ export const ServerPlayitCard: React.FC<ServerPlayitCardProps> = ({
     setError('');
     setNotice('');
     try {
-      await api.enableServerPlayit(server.id, selectedAgentId);
+      await api.enableServerPlayit(
+        server.id,
+        selectedAgentId,
+        tunnelName.trim() || server.name,
+      );
       await loadData();
       setNotice(t('serverPlayit.enabledSuccess'));
       onTunnelChange?.();
@@ -174,11 +180,21 @@ export const ServerPlayitCard: React.FC<ServerPlayitCardProps> = ({
         ) : activeTunnel ? (
           <div className="tw:flex tw:flex-col tw:gap-3">
             <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
-              <div className="tw:text-xs tw:text-text-muted">
-                {t('serverPlayit.activeAgent')}:{' '}
-                <strong className="tw:font-medium tw:text-text-main">
-                  {activeAgentName}
-                </strong>
+              <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-x-4 tw:gap-y-1 tw:text-xs tw:text-text-muted">
+                {activeTunnel.name && (
+                  <span>
+                    {t('serverPlayit.tunnelName')}:{' '}
+                    <strong className="tw:font-medium tw:text-text-main">
+                      {activeTunnel.name}
+                    </strong>
+                  </span>
+                )}
+                <span>
+                  {t('serverPlayit.activeAgent')}:{' '}
+                  <strong className="tw:font-medium tw:text-text-main">
+                    {activeAgentName}
+                  </strong>
+                </span>
               </div>
 
               {canManage && (
@@ -253,7 +269,22 @@ export const ServerPlayitCard: React.FC<ServerPlayitCardProps> = ({
           </div>
         ) : (
           <div className="tw:flex tw:flex-wrap tw:items-end tw:gap-2.5">
-            <div className="tw:min-w-[200px] tw:flex-1">
+            <div className="tw:min-w-[180px] tw:flex-1">
+              <FieldLabel htmlFor={`server-playit-name-${server.id}`}>
+                {t('serverPlayit.tunnelName')}
+              </FieldLabel>
+              <Input
+                id={`server-playit-name-${server.id}`}
+                type="text"
+                value={tunnelName}
+                onChange={(e) => setTunnelName(e.target.value)}
+                placeholder={
+                  server.name || t('serverPlayit.tunnelNamePlaceholder')
+                }
+                disabled={!canManage || isEnabling}
+              />
+            </div>
+            <div className="tw:min-w-[180px] tw:flex-1">
               <FieldLabel htmlFor={`server-playit-agent-${server.id}`}>
                 {t('serverPlayit.selectAgent')}
               </FieldLabel>

@@ -226,7 +226,7 @@ func (c *PlayitClient) SetupClaim(ctx context.Context, code string) (string, err
 	payload := map[string]string{
 		"code":       cleanCode,
 		"agent_type": "self-managed",
-		"version":    "naviserver 3",
+		"version":    "0.16.4",
 	}
 	var status string
 	if err := c.callJSON(ctx, "/claim/setup", "", payload, &status); err != nil {
@@ -356,8 +356,11 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 		"enabled":    true,
 		"origin":     origin,
 	}
-	if strings.TrimSpace(name) != "" {
-		createReq["name"] = strings.TrimSpace(name)
+	if cleanName := strings.TrimSpace(name); cleanName != "" {
+		if len([]rune(cleanName)) < 3 {
+			cleanName = "Server " + cleanName
+		}
+		createReq["name"] = cleanName
 	}
 	if tunnelType != "" {
 		createReq["tunnel_type"] = tunnelType

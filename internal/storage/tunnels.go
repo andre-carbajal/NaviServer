@@ -383,6 +383,24 @@ func (s *GormStore) ListPlayitAgents() ([]domain.PlayitAgent, error) {
 	return out, nil
 }
 
+func (s *GormStore) UpdatePlayitAgentName(id, name string) error {
+	cleanName := strings.TrimSpace(name)
+	if cleanName == "" {
+		return errors.New("agent name is required")
+	}
+	res := s.db.Model(&PlayitAgentModel{}).Where("id = ?", id).Updates(map[string]any{
+		"name":       cleanName,
+		"updated_at": time.Now().UTC(),
+	})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return errors.New("playit agent not found")
+	}
+	return nil
+}
+
 func (s *GormStore) DeletePlayitAgent(id string) error {
 	res := s.db.Delete(&PlayitAgentModel{}, "id = ?", id)
 	if res.Error != nil {

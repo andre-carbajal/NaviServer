@@ -355,13 +355,22 @@ export const en = {
   'tunnels.agentsEmpty':
     'No Playit agents linked yet. Link one to expose your servers.',
   'tunnels.agentNoServers':
-    "No servers assigned yet. Enable Playit in any server's Settings.",
+    'No tunnels assigned yet. Click Add Tunnel to expose a server.',
   'tunnels.agentLogs': 'Agent Logs',
   'tunnels.deleteAgentTitle': 'Delete Playit Agent',
   'tunnels.deleteAgentMessage':
     'Are you sure you want to delete agent "{name}"? Any servers using it will lose their Playit.gg tunnel.',
   'tunnels.agentDeleted': 'Deleted agent "{name}".',
   'tunnels.agentLinkedSuccess': 'Playit.gg agent linked successfully.',
+  'tunnels.renameAgent': 'Rename Playit Agent',
+  'tunnels.agentRenamed': 'Renamed agent to "{name}".',
+  'tunnels.tunnelLabel': 'Tunnel',
+  'tunnels.addTunnel': 'Add Tunnel',
+  'tunnels.tunnelAdded': 'Tunnel "{name}" created.',
+  'tunnels.tunnelDeleted': 'Removed tunnel "{name}".',
+  'tunnels.deleteTunnelTitle': 'Remove Tunnel',
+  'tunnels.deleteTunnelMessage':
+    'Are you sure you want to remove tunnel "{name}"? Its public Playit.gg address will be released while keeping the agent linked.',
 
   // Server Playit Card
   'serverPlayit.title': 'Playit.gg Tunnel',
@@ -371,6 +380,8 @@ export const en = {
   'serverPlayit.noAgents': 'No Playit.gg agents linked yet.',
   'serverPlayit.goToTunnels': 'Link a Playit Agent',
   'serverPlayit.selectAgent': 'Playit Agent',
+  'serverPlayit.tunnelName': 'Tunnel Name',
+  'serverPlayit.tunnelNamePlaceholder': 'e.g. Survival SMP',
   'serverPlayit.enableButton': 'Enable Playit.gg',
   'serverPlayit.enabling': 'Enabling...',
   'serverPlayit.disableButton': 'Disable Playit.gg',

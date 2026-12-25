@@ -894,7 +894,8 @@ func (m *Manager) hasActiveServerForAgent(agentID string) bool {
 }
 
 // EnableForServer allocates a Playit.gg tunnel on the chosen agent and binds it to the server.
-func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agentID string) (*domain.TunnelView, error) {
+// An optional custom tunnel name may be passed; when omitted or empty, srv.Name is used.
+func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agentID string, customName ...string) (*domain.TunnelView, error) {
 	if srv == nil || strings.TrimSpace(srv.ID) == "" {
 		return nil, errors.New("server is required")
 	}
@@ -942,7 +943,41 @@ func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agent
 		localPort = 25565
 	}
 
-	ensured, err := m.Playit().EnsureTunnel(ctx, agent.Secret, localPort, proto, srv.Name)
+	resolvedName := ""
+	if len(customName) > 0 {
+		resolvedName = strings.TrimSpace(customName[0])
+	}
+	if resolvedName == "" {
+		resolvedName = strings.TrimSpace(srv.Name)
+	}
+	if resolvedName == "" {
+		resolvedName = "Playit.gg Tunnel"
+	}
+
+	ensured, err := m.Playit().EnsureTunnel(ctx, agent.Secret, localPort, proto, resolvedName)
+	if err != nil && strings.Contains(err.Error(), "AgentVersionTooOld") {
+		// Older claimed agents may have a non-semver version until playitd connects once.
+		// Bootstrap the agent briefly so playitd registers its real version, then retry.
+		logging.Component("tunnel").Info("Playit reported AgentVersionTooOld; bootstrapping playitd to register agent version", "agent_id", aid)
+		bootstrapped := false
+		if _, startErr := m.StartAgent(aid); startErr == nil {
+			bootstrapped = true
+			for attempt := 0; attempt < 6; attempt++ {
+				select {
+				case <-ctx.Done():
+					err = ctx.Err()
+				case <-time.After(time.Second):
+					ensured, err = m.Playit().EnsureTunnel(ctx, agent.Secret, localPort, proto, resolvedName)
+				}
+				if err == nil || !strings.Contains(err.Error(), "AgentVersionTooOld") {
+					break
+				}
+			}
+		}
+		if bootstrapped && srv.Status != "RUNNING" && srv.Status != "STARTING" && !m.hasActiveServerForAgent(aid) {
+			m.stopAgentRuntime(aid)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -956,6 +991,7 @@ func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agent
 	srvID := srv.ID
 	var tunID string
 	if existingSameAgent != nil {
+		existingSameAgent.Name = resolvedName
 		existingSameAgent.PlayitTunnelID = playitTunnelID
 		existingSameAgent.Protocol = proto
 		existingSameAgent.LocalPort = localPort
@@ -968,12 +1004,8 @@ func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agent
 		}
 		tunID = existingSameAgent.ID
 	} else {
-		name := strings.TrimSpace(srv.Name)
-		if name == "" {
-			name = "Playit.gg Tunnel"
-		}
 		tun := &domain.Tunnel{
-			Name:           name,
+			Name:           resolvedName,
 			Provider:       domain.TunnelProviderPlayit,
 			ServerID:       &srvID,
 			AgentID:        &aid,

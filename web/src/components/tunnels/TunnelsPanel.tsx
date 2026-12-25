@@ -1,5 +1,6 @@
 import {
   Download,
+  Edit,
   ExternalLink,
   Globe,
   Link2,
@@ -19,13 +20,14 @@ import type {
   PlayitBinaryStatus,
   PlayitClaimSession,
   Server,
+  Tunnel,
 } from '../../types';
 import { getApiErrorMessage } from '../../utils/apiError';
 import ConfirmationModal from '../ConfirmationModal';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { CopyButton } from '../ui/CopyButton';
-import { FieldLabel, Input } from '../ui/FormField';
+import { FieldLabel, Input, Select } from '../ui/FormField';
 import { Modal } from '../ui/Modal';
 
 export const TunnelsPanel: React.FC = () => {
@@ -41,6 +43,19 @@ export const TunnelsPanel: React.FC = () => {
 
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
   const [agentName, setAgentName] = useState('');
+
+  const [agentToRename, setAgentToRename] = useState<PlayitAgent | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [renamingAgent, setRenamingAgent] = useState(false);
+
+  const [addTunnelAgent, setAddTunnelAgent] = useState<PlayitAgent | null>(
+    null,
+  );
+  const [selectedServerId, setSelectedServerId] = useState('');
+  const [addingTunnel, setAddingTunnel] = useState(false);
+  const [addTunnelError, setAddTunnelError] = useState('');
+
+  const [tunnelToDelete, setTunnelToDelete] = useState<Tunnel | null>(null);
 
   const [agentToDelete, setAgentToDelete] = useState<PlayitAgent | null>(null);
 
@@ -256,6 +271,97 @@ export const TunnelsPanel: React.FC = () => {
     setIsLinkModalOpen(true);
   };
 
+  const openRenameModal = (agent: PlayitAgent) => {
+    setAgentToRename(agent);
+    setRenameValue(agent.name);
+  };
+
+  const handleRenameSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!agentToRename || !renameValue.trim() || !api.updatePlayitAgent) return;
+    setRenamingAgent(true);
+    try {
+      const nextName = renameValue.trim();
+      await api.updatePlayitAgent(agentToRename.id, nextName);
+      setAgentToRename(null);
+      setStatusNotice({
+        type: 'success',
+        message: t('tunnels.agentRenamed', { name: nextName }),
+      });
+      await fetchAgents();
+    } catch (err) {
+      setStatusNotice({
+        type: 'error',
+        message: getApiErrorMessage(err, 'Failed to rename Playit agent.'),
+      });
+    } finally {
+      setRenamingAgent(false);
+    }
+  };
+
+  const openAddTunnelModal = (agent: PlayitAgent) => {
+    const assignedServerIds = new Set(
+      agents.flatMap((a) =>
+        (a.tunnels ?? []).map((tun) => tun.server_id).filter(Boolean),
+      ),
+    );
+    const available = servers.filter((s) => !assignedServerIds.has(s.id));
+    const defaultSrv = available[0] ?? servers[0];
+    setAddTunnelAgent(agent);
+    setSelectedServerId(defaultSrv?.id ?? '');
+    setAddTunnelError('');
+  };
+
+  const handleAddTunnelSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!addTunnelAgent || !selectedServerId || !api.enableServerPlayit) return;
+    setAddingTunnel(true);
+    setAddTunnelError('');
+    try {
+      const matched = servers.find((s) => s.id === selectedServerId);
+      const effectiveName = matched?.name || 'Tunnel';
+      await api.enableServerPlayit(selectedServerId, addTunnelAgent.id);
+      setAddTunnelAgent(null);
+      setStatusNotice({
+        type: 'success',
+        message: t('tunnels.tunnelAdded', {
+          name: effectiveName,
+        }),
+      });
+      await fetchAgents();
+    } catch (err) {
+      setAddTunnelError(
+        getApiErrorMessage(err, 'Failed to create Playit.gg tunnel.'),
+      );
+    } finally {
+      setAddingTunnel(false);
+    }
+  };
+
+  const handleConfirmDeleteTunnel = async () => {
+    if (
+      !tunnelToDelete ||
+      !tunnelToDelete.server_id ||
+      !api.disableServerPlayit
+    )
+      return;
+    const target = tunnelToDelete;
+    setTunnelToDelete(null);
+    try {
+      await api.disableServerPlayit(target.server_id!);
+      setStatusNotice({
+        type: 'success',
+        message: t('tunnels.tunnelDeleted', { name: target.name }),
+      });
+      await fetchAgents();
+    } catch (err) {
+      setStatusNotice({
+        type: 'error',
+        message: getApiErrorMessage(err, 'Failed to remove tunnel.'),
+      });
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!agentToDelete) return;
     const target = agentToDelete;
@@ -379,6 +485,15 @@ export const TunnelsPanel: React.FC = () => {
 
                   <div className="tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2">
                     <Button
+                      variant="primary"
+                      className="tw:px-3 tw:py-1.5 tw:text-xs"
+                      onClick={() => openAddTunnelModal(agent)}
+                      aria-label={`Add tunnel to ${agent.name}`}
+                    >
+                      <Plus size={14} />
+                      {t('tunnels.addTunnel')}
+                    </Button>
+                    <Button
                       variant="secondary"
                       className="tw:px-3 tw:py-1.5 tw:text-xs"
                       onClick={() => openLogsModal(agent)}
@@ -386,6 +501,14 @@ export const TunnelsPanel: React.FC = () => {
                     >
                       <ScrollText size={14} />
                       {t('tunnels.logs')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      className="tw:px-2.5 tw:py-1.5 tw:text-xs"
+                      aria-label={`Rename ${agent.name}`}
+                      onClick={() => openRenameModal(agent)}
+                    >
+                      <Edit size={14} />
                     </Button>
                     <Button
                       variant="danger"
@@ -417,19 +540,39 @@ export const TunnelsPanel: React.FC = () => {
                           key={tunnel.id}
                           className="tw:flex tw:flex-col tw:gap-2 tw:rounded-lg tw:border tw:border-border/70 tw:bg-bg-dark/40 tw:p-3"
                         >
-                          <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-x-4 tw:gap-y-1 tw:text-xs tw:text-text-muted">
-                            <span>
-                              {t('common.server')}:{' '}
-                              <strong className="tw:font-medium tw:text-text-main">
-                                {serverName}
-                              </strong>
-                            </span>
-                            <span>
-                              {t('tunnels.local')}{' '}
-                              <code className="tw:font-mono tw:text-text-main">
-                                localhost:{tunnel.local_port}
-                              </code>
-                            </span>
+                          <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+                            <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-x-4 tw:gap-y-1 tw:text-xs tw:text-text-muted">
+                              {tunnel.name && tunnel.name !== serverName && (
+                                <span>
+                                  {t('tunnels.tunnelLabel')}:{' '}
+                                  <strong className="tw:font-medium tw:text-text-main">
+                                    {tunnel.name}
+                                  </strong>
+                                </span>
+                              )}
+                              <span>
+                                {t('common.server')}:{' '}
+                                <strong className="tw:font-medium tw:text-text-main">
+                                  {serverName}
+                                </strong>
+                              </span>
+                              <span>
+                                {t('tunnels.local')}{' '}
+                                <code className="tw:font-mono tw:text-text-main">
+                                  localhost:{tunnel.local_port}
+                                </code>
+                              </span>
+                            </div>
+                            {tunnel.server_id && (
+                              <Button
+                                variant="danger"
+                                className="tw:px-2 tw:py-1 tw:text-xs"
+                                aria-label={`Remove tunnel ${tunnel.name || serverName}`}
+                                onClick={() => setTunnelToDelete(tunnel)}
+                              >
+                                <Trash2 size={13} />
+                              </Button>
+                            )}
                           </div>
 
                           {displayAddress && (
@@ -665,6 +808,133 @@ export const TunnelsPanel: React.FC = () => {
           )}
         </div>
       </Modal>
+
+      <Modal
+        isOpen={!!agentToRename}
+        onClose={() => !renamingAgent && setAgentToRename(null)}
+        title={t('tunnels.renameAgent')}
+        contentClassName="tw:max-w-[440px]"
+      >
+        <form
+          onSubmit={(e) => void handleRenameSubmit(e)}
+          className="tw:flex tw:flex-col tw:gap-4"
+        >
+          <div>
+            <FieldLabel htmlFor="playit-agent-rename">
+              {t('common.name')}
+            </FieldLabel>
+            <Input
+              id="playit-agent-rename"
+              type="text"
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              placeholder={t('tunnels.agentNamePlaceholder')}
+              required
+              autoFocus
+            />
+          </div>
+          <div className="tw:flex tw:justify-end tw:gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setAgentToRename(null)}
+              disabled={renamingAgent}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              disabled={renamingAgent || !renameValue.trim()}
+            >
+              {renamingAgent ? t('common.saving') : t('common.save')}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!addTunnelAgent}
+        onClose={() => !addingTunnel && setAddTunnelAgent(null)}
+        title={
+          addTunnelAgent
+            ? `${t('tunnels.addTunnel')} — ${addTunnelAgent.name}`
+            : t('tunnels.addTunnel')
+        }
+        contentClassName="tw:max-w-[480px]"
+      >
+        <form
+          onSubmit={(e) => void handleAddTunnelSubmit(e)}
+          className="tw:flex tw:flex-col tw:gap-4"
+        >
+          {addTunnelError && (
+            <div
+              role="alert"
+              className="tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 px-3 py-2 tw:text-xs tw:text-[var(--badge-red-text)]"
+            >
+              {addTunnelError}
+            </div>
+          )}
+
+          <div>
+            <FieldLabel htmlFor="playit-add-tunnel-server">
+              {t('common.server')}
+            </FieldLabel>
+            <Select
+              id="playit-add-tunnel-server"
+              value={selectedServerId}
+              onChange={(e) => setSelectedServerId(e.target.value)}
+              disabled={servers.length === 0 || addingTunnel}
+              required
+            >
+              {servers.length === 0 ? (
+                <option value="">{t('dashboard.empty')}</option>
+              ) : (
+                servers.map((srv) => (
+                  <option key={srv.id} value={srv.id}>
+                    {srv.name} (:{srv.port})
+                  </option>
+                ))
+              )}
+            </Select>
+          </div>
+
+          <div className="tw:flex tw:justify-end tw:gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setAddTunnelAgent(null)}
+              disabled={addingTunnel}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" disabled={addingTunnel || !selectedServerId}>
+              {addingTunnel ? (
+                <>
+                  <Loader2 size={14} className="tw:animate-spin" />
+                  {t('serverPlayit.enabling')}
+                </>
+              ) : (
+                t('tunnels.addTunnel')
+              )}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmationModal
+        isOpen={!!tunnelToDelete}
+        onClose={() => setTunnelToDelete(null)}
+        onConfirm={() => void handleConfirmDeleteTunnel()}
+        title={t('tunnels.deleteTunnelTitle')}
+        message={
+          tunnelToDelete
+            ? t('tunnels.deleteTunnelMessage', { name: tunnelToDelete.name })
+            : ''
+        }
+        confirmText={t('common.delete')}
+        cancelText={t('common.cancel')}
+        isDangerous
+      />
 
       <ConfirmationModal
         isOpen={!!agentToDelete}

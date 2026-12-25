@@ -125,13 +125,20 @@ describe('ServerPlayitCard', () => {
       </MemoryRouter>,
     );
 
+    const nameInput = await screen.findByLabelText('Tunnel Name');
+    fireEvent.change(nameInput, { target: { value: 'Survival SMP' } });
+
     const select = await screen.findByLabelText('Playit Agent');
     fireEvent.change(select, { target: { value: 'agent-2' } });
 
     fireEvent.click(screen.getByRole('button', { name: /Enable Playit\.gg/i }));
 
     await waitFor(() => {
-      expect(api.enableServerPlayit).toHaveBeenCalledWith('srv-1', 'agent-2');
+      expect(api.enableServerPlayit).toHaveBeenCalledWith(
+        'srv-1',
+        'agent-2',
+        'Survival SMP',
+      );
     });
     expect(onTunnelChange).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('survival.gl.joinmc.link')).toBeTruthy();

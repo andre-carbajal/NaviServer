@@ -27,7 +27,6 @@ import { ServerDetailHeader } from '../components/server-detail/ServerDetailHead
 import { ServerDetailNavigation } from '../components/server-detail/ServerDetailNavigation';
 import { ServerDetailShell } from '../components/server-detail/ServerDetailShell';
 import { ServerMetricCard } from '../components/server-detail/ServerMetricCard';
-import { ServerPlayitCard } from '../components/server-detail/ServerPlayitCard';
 import ShareModal from '../components/server-detail/ShareModal';
 import { Button } from '../components/ui/Button';
 import { WebhooksPanel } from '../components/webhooks/WebhooksPanel';
@@ -522,7 +521,6 @@ export default function PluginServerDetail({
               </Button>
             </form>
           )}
-          <ServerPlayitCard server={server} canManage={canEditSettings} />
         </>
       )}
       {tab === 'schedules' && canManageSchedules && (

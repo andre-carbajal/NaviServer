@@ -247,28 +247,42 @@ export const api = {
   listPlayitAgents: () =>
     apiInstance.get<{ agents: PlayitAgent[] }>('/tunnels/agents'),
   startPlayitAgentClaim: () =>
-    apiInstance.post<PlayitClaimSession>('/tunnels/agents/claim'),
+    apiInstance.post<PlayitClaimSession>('/tunnels/agents/claim', undefined, {
+      timeout: 30000,
+    }),
   pollPlayitAgentClaim: (data: PlayitAgentClaimPollRequest) =>
     apiInstance.post<PlayitAgentClaimPollResponse>(
       '/tunnels/agents/claim/poll',
       data,
+      { timeout: 30000 },
     ),
   getPlayitAgentLogs: (id: string) =>
     apiInstance.get<{ logs: string[] }>(
       `/tunnels/agents/${encodeURIComponent(id)}/logs`,
     ),
+  updatePlayitAgent: (id: string, name: string) =>
+    apiInstance.put<{ agent: PlayitAgent }>(
+      `/tunnels/agents/${encodeURIComponent(id)}`,
+      { name },
+    ),
   deletePlayitAgent: (id: string) =>
     apiInstance.delete<{ deleted: boolean }>(
       `/tunnels/agents/${encodeURIComponent(id)}`,
+      { timeout: 30000 },
     ),
-  enableServerPlayit: (serverId: string, agentId: string) =>
+  enableServerPlayit: (serverId: string, agentId: string, name?: string) =>
     apiInstance.post<{ tunnel: Tunnel }>(
       `/servers/${encodeURIComponent(serverId)}/playit`,
-      { agent_id: agentId },
+      {
+        agent_id: agentId,
+        ...(name?.trim() ? { name: name.trim() } : {}),
+      },
+      { timeout: 30000 },
     ),
   disableServerPlayit: (serverId: string) =>
     apiInstance.delete<{ deleted: boolean }>(
       `/servers/${encodeURIComponent(serverId)}/playit`,
+      { timeout: 30000 },
     ),
   getPlayitStatus: () =>
     apiInstance.get<PlayitBinaryStatus>('/tunnels/playit/status'),

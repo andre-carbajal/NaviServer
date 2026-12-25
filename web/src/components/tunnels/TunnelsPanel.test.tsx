@@ -149,7 +149,7 @@ describe('TunnelsPanel', () => {
     // Idle agent muted hint
     expect(
       screen.getByText(
-        "No servers assigned yet. Enable Playit in any server's Settings.",
+        'No tunnels assigned yet. Click Add Tunnel to expose a server.',
       ),
     ).toBeTruthy();
 

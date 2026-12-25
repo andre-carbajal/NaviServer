@@ -313,6 +313,7 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("POST /tunnels/agents/claim", protect(tunnelsHandler.HandleStartPlayitAgentClaim, "admin"))
 	mux.Handle("POST /tunnels/agents/claim/poll", protect(tunnelsHandler.HandlePollPlayitAgentClaim, "admin"))
 	mux.Handle("GET /tunnels/agents/{id}/logs", protect(tunnelsHandler.HandleGetPlayitAgentLogs, "admin"))
+	mux.Handle("PUT /tunnels/agents/{id}", protect(tunnelsHandler.HandleUpdatePlayitAgent, "admin"))
 	mux.Handle("DELETE /tunnels/agents/{id}", protect(tunnelsHandler.HandleDeletePlayitAgent, "admin"))
 	mux.Handle("GET /tunnels/playit/status", protect(tunnelsHandler.HandlePlayitStatus, "admin"))
 	mux.Handle("POST /tunnels/playit/install", protect(tunnelsHandler.HandleInstallPlayitBinary, "admin"))
