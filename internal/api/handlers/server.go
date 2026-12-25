@@ -678,6 +678,11 @@ func (h *ServerHandler) HandleStartServer(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
+	if h.TunnelManager != nil && h.Store != nil {
+		if srv, err := h.Store.GetServer(id); err == nil && srv != nil {
+			h.TunnelManager.SyncBedrockServerForActiveTunnel(srv)
+		}
+	}
 	if err := h.Supervisor.StartServer(id); err != nil {
 		writeServerStartError(w, fmt.Sprintf("Error starting: %v", err), err)
 		return

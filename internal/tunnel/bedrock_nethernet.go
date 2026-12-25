@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"naviserver/internal/domain"
 	"naviserver/internal/logging"
@@ -126,16 +128,43 @@ func resolveIPv4OrHost(host string) string {
 		}
 		return ip.String()
 	}
-	ips, err := net.LookupIP(host)
-	if err != nil || len(ips) == 0 {
-		return ""
+	if ips, err := net.LookupIP(host); err == nil && len(ips) > 0 {
+		if ip := pickIPv4OrFirst(ips); ip != "" {
+			return ip
+		}
 	}
+	// Local DNS resolvers (e.g. systemd-resolved / AdGuard) can negatively cache
+	// brand-new Playit hostnames right after creation. Fall back to public DNS.
+	for _, server := range []string{"1.1.1.1:53", "8.8.8.8:53"} {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		resolver := &net.Resolver{
+			PreferGo: true,
+			Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+				var d net.Dialer
+				return d.DialContext(ctx, "udp", server)
+			},
+		}
+		ips, err := resolver.LookupIP(ctx, "ip4", host)
+		cancel()
+		if err == nil && len(ips) > 0 {
+			if ip := pickIPv4OrFirst(ips); ip != "" {
+				return ip
+			}
+		}
+	}
+	return ""
+}
+
+func pickIPv4OrFirst(ips []net.IP) string {
 	for _, ip := range ips {
 		if v4 := ip.To4(); v4 != nil {
 			return v4.String()
 		}
 	}
-	return ips[0].String()
+	if len(ips) > 0 {
+		return ips[0].String()
+	}
+	return ""
 }
 
 func patchPropertiesFile(path string, raw []byte, updates map[string]string) error {
