@@ -310,9 +310,10 @@ func (h *Host) Close() error {
 	if c != nil {
 		_ = c.Close()
 	}
+	var killErr error
 	if cmd != nil && cmd.Process != nil {
 		if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
-			return err
+			killErr = err
 		}
 	}
 	if done != nil {
@@ -324,9 +325,13 @@ func (h *Host) Close() error {
 		defer timer.Stop()
 		select {
 		case <-done:
+			return nil
 		case <-timer.C:
+			if killErr != nil {
+				return killErr
+			}
 			return errors.New("plugin shutdown timed out; process not reaped")
 		}
 	}
-	return nil
+	return killErr
 }
