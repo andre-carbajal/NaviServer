@@ -333,13 +333,16 @@ export interface ServerSFTPInfo {
 
 export type TunnelProvider = 'playit';
 
-type TunnelStatus = 'stopped' | 'starting' | 'running' | 'error';
+export type TunnelStatus = 'stopped' | 'starting' | 'running' | 'error';
 
 export interface Tunnel {
   id: string;
   name: string;
   provider: TunnelProvider;
   server_id?: string | null;
+  agent_id?: string;
+  playit_tunnel_id?: string;
+  protocol?: string;
   binary_path?: string;
   local_port: number;
   hostname?: string;
@@ -353,6 +356,31 @@ export interface Tunnel {
   started_at?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface PlayitAgent {
+  id: string;
+  name: string;
+  playit_agent_id?: string;
+  has_secret: boolean;
+  binary_path?: string;
+  status: TunnelStatus;
+  last_error?: string;
+  started_at?: string | null;
+  tunnels: Tunnel[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlayitAgentClaimPollRequest {
+  code: string;
+  name?: string;
+}
+
+export interface PlayitAgentClaimPollResponse {
+  status: string;
+  linked: boolean;
+  agent?: PlayitAgent;
 }
 
 export interface TunnelInput {

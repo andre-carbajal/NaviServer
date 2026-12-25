@@ -21,6 +21,9 @@ import type {
   FileEntry,
   LoginResponse,
   Permission,
+  PlayitAgent,
+  PlayitAgentClaimPollRequest,
+  PlayitAgentClaimPollResponse,
   PlayitBinaryStatus,
   PlayitClaimPollRequest,
   PlayitClaimPollResponse,
@@ -240,6 +243,32 @@ export const api = {
   listServerTunnels: (serverId: string) =>
     apiInstance.get<{ tunnels: Tunnel[] }>(
       `/servers/${encodeURIComponent(serverId)}/tunnels`,
+    ),
+  listPlayitAgents: () =>
+    apiInstance.get<{ agents: PlayitAgent[] }>('/tunnels/agents'),
+  startPlayitAgentClaim: () =>
+    apiInstance.post<PlayitClaimSession>('/tunnels/agents/claim'),
+  pollPlayitAgentClaim: (data: PlayitAgentClaimPollRequest) =>
+    apiInstance.post<PlayitAgentClaimPollResponse>(
+      '/tunnels/agents/claim/poll',
+      data,
+    ),
+  getPlayitAgentLogs: (id: string) =>
+    apiInstance.get<{ logs: string[] }>(
+      `/tunnels/agents/${encodeURIComponent(id)}/logs`,
+    ),
+  deletePlayitAgent: (id: string) =>
+    apiInstance.delete<{ deleted: boolean }>(
+      `/tunnels/agents/${encodeURIComponent(id)}`,
+    ),
+  enableServerPlayit: (serverId: string, agentId: string) =>
+    apiInstance.post<{ tunnel: Tunnel }>(
+      `/servers/${encodeURIComponent(serverId)}/playit`,
+      { agent_id: agentId },
+    ),
+  disableServerPlayit: (serverId: string) =>
+    apiInstance.delete<{ deleted: boolean }>(
+      `/servers/${encodeURIComponent(serverId)}/playit`,
     ),
   getPlayitStatus: () =>
     apiInstance.get<PlayitBinaryStatus>('/tunnels/playit/status'),

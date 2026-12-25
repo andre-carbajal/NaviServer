@@ -348,6 +348,43 @@ export const en = {
   'tunnels.playitClaimSuccess': 'Playit.gg account linked successfully.',
   'tunnels.playitClaimCodeLabel': 'Claim Code:',
   'tunnels.playitStopLinking': 'Cancel Linking',
+  'tunnels.linkAgent': 'Link Playit Agent',
+  'tunnels.linkAgentTitle': 'Link Playit Agent',
+  'tunnels.agentNameLabel': 'Agent Name (Optional)',
+  'tunnels.agentNamePlaceholder': 'Playit Agent',
+  'tunnels.agentsEmpty':
+    'No Playit agents linked yet. Link one to expose your servers.',
+  'tunnels.agentNoServers':
+    "No servers assigned yet. Enable Playit in any server's Settings.",
+  'tunnels.agentLogs': 'Agent Logs',
+  'tunnels.deleteAgentTitle': 'Delete Playit Agent',
+  'tunnels.deleteAgentMessage':
+    'Are you sure you want to delete agent "{name}"? Any servers using it will lose their Playit.gg tunnel.',
+  'tunnels.agentDeleted': 'Deleted agent "{name}".',
+  'tunnels.agentLinkedSuccess': 'Playit.gg agent linked successfully.',
+
+  // Server Playit Card
+  'serverPlayit.title': 'Playit.gg Tunnel',
+  'serverPlayit.description':
+    'Expose this server publicly via a linked Playit.gg agent without port forwarding.',
+  'serverPlayit.loading': 'Loading Playit.gg status...',
+  'serverPlayit.noAgents': 'No Playit.gg agents linked yet.',
+  'serverPlayit.goToTunnels': 'Link a Playit Agent',
+  'serverPlayit.selectAgent': 'Playit Agent',
+  'serverPlayit.enableButton': 'Enable Playit.gg',
+  'serverPlayit.enabling': 'Enabling...',
+  'serverPlayit.disableButton': 'Disable Playit.gg',
+  'serverPlayit.disabling': 'Disabling...',
+  'serverPlayit.activeAgent': 'Agent',
+  'serverPlayit.publicAddress': 'Public Address',
+  'serverPlayit.pendingAddress':
+    'Waiting for Playit.gg to assign a public address...',
+  'serverPlayit.enabledSuccess': 'Playit.gg enabled for this server.',
+  'serverPlayit.disabledSuccess': 'Playit.gg disabled for this server.',
+  'serverPlayit.disableTitle': 'Disable Playit.gg',
+  'serverPlayit.disableMessage':
+    'Are you sure you want to disable Playit.gg for "{name}"? Its public tunnel address will be removed.',
+  'serverPlayit.unknownAgent': 'Linked Playit Agent',
 
   // Plugins
   'plugins.adminRequired': 'Plugin management requires an administrator.',

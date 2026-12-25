@@ -27,6 +27,7 @@ import { ServerDetailHeader } from '../components/server-detail/ServerDetailHead
 import { ServerDetailNavigation } from '../components/server-detail/ServerDetailNavigation';
 import { ServerDetailShell } from '../components/server-detail/ServerDetailShell';
 import { ServerMetricCard } from '../components/server-detail/ServerMetricCard';
+import { ServerPlayitCard } from '../components/server-detail/ServerPlayitCard';
 import ShareModal from '../components/server-detail/ShareModal';
 import { Button } from '../components/ui/Button';
 import { WebhooksPanel } from '../components/webhooks/WebhooksPanel';
@@ -483,39 +484,46 @@ export default function PluginServerDetail({
           <FileExplorer serverId={server.id} />
         </Suspense>
       )}
-      {tab === 'configuration' && canEditSettings && schema && config && (
-        <form
-          className="tw:grid tw:gap-4 tw:rounded-2xl tw:border tw:border-border tw:bg-bg-card tw:p-5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run(async () => {
-              await pluginsApi.saveConfiguration(
-                server.id,
-                config.configuration,
-                config.revision,
-              );
-              const response = await pluginsApi.configuration(server.id);
-              setConfig(response.data);
-            });
-          }}
-        >
-          <h2 className="tw:m-0 tw:text-lg tw:font-semibold">Configuration</h2>
-          <SchemaForm
-            schema={schema}
-            value={config.configuration}
-            onChange={(configuration) =>
-              setConfig({ ...config, configuration })
-            }
-            hiddenKeys={allocatedPortKeys}
-          />
-          <Button
-            type="submit"
-            className="tw:justify-self-start"
-            disabled={busy || server.status !== 'STOPPED'}
-          >
-            Save configuration
-          </Button>
-        </form>
+      {tab === 'configuration' && canEditSettings && (
+        <>
+          {schema && config && (
+            <form
+              className="tw:grid tw:gap-4 tw:rounded-2xl tw:border tw:border-border tw:bg-bg-card tw:p-5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void run(async () => {
+                  await pluginsApi.saveConfiguration(
+                    server.id,
+                    config.configuration,
+                    config.revision,
+                  );
+                  const response = await pluginsApi.configuration(server.id);
+                  setConfig(response.data);
+                });
+              }}
+            >
+              <h2 className="tw:m-0 tw:text-lg tw:font-semibold">
+                Configuration
+              </h2>
+              <SchemaForm
+                schema={schema}
+                value={config.configuration}
+                onChange={(configuration) =>
+                  setConfig({ ...config, configuration })
+                }
+                hiddenKeys={allocatedPortKeys}
+              />
+              <Button
+                type="submit"
+                className="tw:justify-self-start"
+                disabled={busy || server.status !== 'STOPPED'}
+              >
+                Save configuration
+              </Button>
+            </form>
+          )}
+          <ServerPlayitCard server={server} canManage={canEditSettings} />
+        </>
       )}
       {tab === 'schedules' && canManageSchedules && (
         <SchedulesPanel serverId={server.id} />

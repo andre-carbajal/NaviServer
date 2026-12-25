@@ -9,35 +9,30 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../services/api';
-import type { Tunnel } from '../../types';
+import type { PlayitAgent, Tunnel } from '../../types';
 import { TunnelsPanel } from './TunnelsPanel';
 
 vi.mock('../../services/api', () => ({
   api: {
-    listTunnels: vi.fn(),
-    listServerTunnels: vi.fn(),
-    createTunnel: vi.fn(),
-    updateTunnel: vi.fn(),
-    deleteTunnel: vi.fn(),
-    startTunnel: vi.fn(),
-    stopTunnel: vi.fn(),
-    getTunnelLogs: vi.fn(),
+    listPlayitAgents: vi.fn(),
+    startPlayitAgentClaim: vi.fn(),
+    pollPlayitAgentClaim: vi.fn(),
+    getPlayitAgentLogs: vi.fn(),
+    deletePlayitAgent: vi.fn(),
     getServers: vi.fn(),
     getPlayitStatus: vi.fn(),
     installPlayitBinary: vi.fn(),
-    startPlayitClaim: vi.fn(),
-    pollPlayitClaim: vi.fn(),
   },
 }));
 
-const runningTunnel: Tunnel = {
+const survivalTunnel: Tunnel = {
   id: 'tun-1',
   name: 'Survival Playit',
   provider: 'playit',
   server_id: 'srv-1',
+  agent_id: 'agent-1',
   local_port: 25565,
   hostname: 'play.gl.joinmc.link',
-  args: ['--stdout'],
   enabled: true,
   auto_start: true,
   has_secret: true,
@@ -47,15 +42,24 @@ const runningTunnel: Tunnel = {
   updated_at: '2026-04-01T00:00:00Z',
 };
 
-const stoppedTunnel: Tunnel = {
-  id: 'tun-2',
-  name: 'Creative Playit',
-  provider: 'playit',
-  local_port: 25566,
-  enabled: true,
-  auto_start: false,
-  has_secret: false,
+const activeAgent: PlayitAgent = {
+  id: 'agent-1',
+  name: 'Home Host Agent',
+  playit_agent_id: 'pa-1',
+  has_secret: true,
+  status: 'running',
+  tunnels: [survivalTunnel],
+  created_at: '2026-04-01T00:00:00Z',
+  updated_at: '2026-04-01T00:00:00Z',
+};
+
+const idleAgent: PlayitAgent = {
+  id: 'agent-2',
+  name: 'Secondary Agent',
+  playit_agent_id: 'pa-2',
+  has_secret: true,
   status: 'stopped',
+  tunnels: [],
   created_at: '2026-04-01T00:00:00Z',
   updated_at: '2026-04-01T00:00:00Z',
 };
@@ -76,43 +80,16 @@ describe('TunnelsPanel', () => {
         },
       ],
     } as never);
-    vi.mocked(api.listTunnels).mockResolvedValue({
-      data: { tunnels: [runningTunnel, stoppedTunnel] },
+    vi.mocked(api.listPlayitAgents).mockResolvedValue({
+      data: { agents: [activeAgent, idleAgent] },
     } as never);
-    vi.mocked(api.listServerTunnels).mockResolvedValue({
-      data: { tunnels: [runningTunnel] },
+    vi.mocked(api.getPlayitAgentLogs).mockResolvedValue({
+      data: {
+        logs: ['[playit] agent connected', '[playit] tunnel ready'],
+      },
     } as never);
-    vi.mocked(api.createTunnel).mockResolvedValue({
-      data: { tunnel: stoppedTunnel },
-    } as never);
-    vi.mocked(api.updateTunnel).mockResolvedValue({
-      data: { tunnel: runningTunnel },
-    } as never);
-    vi.mocked(api.deleteTunnel).mockResolvedValue({
+    vi.mocked(api.deletePlayitAgent).mockResolvedValue({
       data: { deleted: true },
-    } as never);
-    vi.mocked(api.startTunnel).mockResolvedValue({
-      data: {
-        tunnel: {
-          ...stoppedTunnel,
-          status: 'running',
-          public_address: 'creative.playit.gg:12345',
-        },
-      },
-    } as never);
-    vi.mocked(api.stopTunnel).mockResolvedValue({
-      data: {
-        tunnel: {
-          ...runningTunnel,
-          status: 'stopped',
-          public_address: '',
-        },
-      },
-    } as never);
-    vi.mocked(api.getTunnelLogs).mockResolvedValue({
-      data: {
-        logs: ['[playit] tunnel registered', '[playit] connected'],
-      },
     } as never);
     vi.mocked(api.getPlayitStatus).mockResolvedValue({
       data: {
@@ -129,19 +106,18 @@ describe('TunnelsPanel', () => {
         binary_path: '/opt/naviserver/bin/playitd',
       },
     } as never);
-    vi.mocked(api.startPlayitClaim).mockResolvedValue({
+    vi.mocked(api.startPlayitAgentClaim).mockResolvedValue({
       data: {
         code: 'abc123def0',
         claim_url: 'https://playit.gg/claim/abc123def0',
         status: 'WaitingForUserVisit',
       },
     } as never);
-    vi.mocked(api.pollPlayitClaim).mockResolvedValue({
+    vi.mocked(api.pollPlayitAgentClaim).mockResolvedValue({
       data: {
         status: 'UserAccepted',
         linked: true,
-        public_address: 'friends.gl.joinmc.link',
-        tunnel: stoppedTunnel,
+        agent: idleAgent,
       },
     } as never);
   });
@@ -150,140 +126,64 @@ describe('TunnelsPanel', () => {
     cleanup();
   });
 
-  it('lists tunnels cleanly with live public address and handles start/logs', async () => {
+  it('lists Playit agents cleanly with assigned servers, copyable addresses, empty hints, and logs', async () => {
     render(<TunnelsPanel />);
 
-    expect(await screen.findByText('Survival Playit')).toBeTruthy();
-    expect(screen.queryByText('Playit.gg')).toBeNull();
+    expect(await screen.findByText('Home Host Agent')).toBeTruthy();
+    expect(screen.getByText('Secondary Agent')).toBeTruthy();
+
+    // Clean header with no noisy status badges
     expect(screen.queryByText('running')).toBeNull();
     expect(screen.queryByText('stopped')).toBeNull();
-    expect(screen.queryByText('Auto with server')).toBeNull();
-    expect(screen.queryByText('Secret')).toBeNull();
-    expect(
-      screen.getAllByText('play.gl.joinmc.link').length,
-    ).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Creative Playit')).toBeTruthy();
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Start Creative Playit' }),
-    );
-    await waitFor(() => {
-      expect(api.startTunnel).toHaveBeenCalledWith('tun-2');
-    });
-    expect(await screen.findByText('creative.playit.gg:12345')).toBeTruthy();
-
+    // Assigned server details and public address bar
+    expect(screen.getByText('Survival')).toBeTruthy();
+    expect(screen.getByText('localhost:25565')).toBeTruthy();
+    expect(screen.getByText('play.gl.joinmc.link')).toBeTruthy();
     expect(
-      screen.queryByRole('button', { name: 'Disable Survival Playit' }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole('button', { name: 'Stop Survival Playit' }),
-    ).toBeNull();
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Logs for Survival Playit' }),
-    );
-    expect(
-      await screen.findByText(/\[playit\] tunnel registered/i),
+      screen.getByRole('button', {
+        name: 'Copy public address for Survival',
+      }),
     ).toBeTruthy();
-    expect(api.getTunnelLogs).toHaveBeenCalledWith('tun-1');
+
+    // Idle agent muted hint
+    expect(
+      screen.getByText(
+        "No servers assigned yet. Enable Playit in any server's Settings.",
+      ),
+    ).toBeTruthy();
+
+    // Agent logs modal
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Logs for Home Host Agent' }),
+    );
+    expect(await screen.findByText(/\[playit\] agent connected/i)).toBeTruthy();
+    expect(api.getPlayitAgentLogs).toHaveBeenCalledWith('agent-1');
   });
 
-  it('creates a new playit tunnel exclusively via Playit.gg browser linking using server name and port', async () => {
+  it('links a new Playit agent via browser claim and polling with optional custom name', async () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     render(<TunnelsPanel />);
-    await screen.findByText('Survival Playit');
+    await screen.findByText('Home Host Agent');
 
-    fireEvent.click(screen.getByRole('button', { name: /Create Tunnel/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Link Playit Agent/i }));
     const dialog = screen.getByRole('dialog');
 
+    // No "Playit agent ready" badge or install button when binary is installed
+    expect(within(dialog).queryByText('Playit agent ready')).toBeNull();
     expect(
-      within(dialog).queryByLabelText('Secret / Token (Optional)'),
-    ).toBeNull();
-    expect(within(dialog).queryByLabelText('Hostname (Optional)')).toBeNull();
-    expect(
-      within(dialog).queryByRole('button', { name: 'Create Tunnel' }),
+      within(dialog).queryByRole('button', { name: /Install Playit Agent/i }),
     ).toBeNull();
 
-    // First server ("Survival", port 25565) is auto-selected; Server is required and no redundant summary or agent-ready pill is shown.
-    expect(within(dialog).getByLabelText('Server')).toBeTruthy();
-    expect(within(dialog).queryByText('None (Custom Port)')).toBeNull();
-    expect(within(dialog).queryByText('Playit agent ready')).toBeNull();
-    expect(within(dialog).queryByLabelText('Name')).toBeNull();
-    expect(within(dialog).queryByLabelText('Local Port')).toBeNull();
+    const nameInput = within(dialog).getByLabelText('Agent Name (Optional)');
+    fireEvent.change(nameInput, { target: { value: 'EU Node' } });
 
     fireEvent.click(
       within(dialog).getByRole('button', { name: /Link Account via Browser/i }),
     );
 
     await waitFor(() => {
-      expect(api.startPlayitClaim).toHaveBeenCalledTimes(1);
-    });
-    await waitFor(
-      () => {
-        expect(api.pollPlayitClaim).toHaveBeenCalledWith(
-          expect.objectContaining({
-            code: 'abc123def0',
-            name: 'Survival',
-            server_id: 'srv-1',
-            local_port: 25565,
-            auto_create_tunnel: true,
-          }),
-        );
-      },
-      { timeout: 3000 },
-    );
-    openSpy.mockRestore();
-  });
-
-  it('keeps edit modal minimal without advanced manual fields and supports delete', async () => {
-    render(<TunnelsPanel />);
-    await screen.findByText('Survival Playit');
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Edit Survival Playit' }),
-    );
-    const editDialog = screen.getByRole('dialog');
-    expect(
-      within(editDialog).queryByLabelText('Secret / Token (Optional)'),
-    ).toBeNull();
-    expect(
-      within(editDialog).queryByLabelText('Extra Arguments (Optional)'),
-    ).toBeNull();
-    expect(
-      within(editDialog).queryByLabelText('Hostname (Optional)'),
-    ).toBeNull();
-    expect(
-      within(editDialog).getByRole('button', {
-        name: /Link Account via Browser/i,
-      }),
-    ).toBeTruthy();
-
-    fireEvent.click(within(editDialog).getByRole('button', { name: 'Cancel' }));
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Delete Creative Playit' }),
-    );
-    const confirmDialog = screen.getByRole('dialog');
-    fireEvent.click(
-      within(confirmDialog).getByRole('button', { name: 'Delete' }),
-    );
-    await waitFor(() => {
-      expect(api.deleteTunnel).toHaveBeenCalledWith('tun-2');
-    });
-  });
-
-  it('links a Playit.gg tunnel via browser claim and polling', async () => {
-    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
-    render(<TunnelsPanel />);
-    await screen.findByText('Creative Playit');
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Link Playit for Creative Playit' }),
-    );
-    const dialog = screen.getByRole('dialog');
-
-    await waitFor(() => {
-      expect(api.startPlayitClaim).toHaveBeenCalledTimes(1);
+      expect(api.startPlayitAgentClaim).toHaveBeenCalledTimes(1);
     });
     expect(openSpy).toHaveBeenCalledWith(
       'https://playit.gg/claim/abc123def0',
@@ -294,20 +194,89 @@ describe('TunnelsPanel', () => {
 
     await waitFor(
       () => {
-        expect(api.pollPlayitClaim).toHaveBeenCalledWith(
-          expect.objectContaining({
-            code: 'abc123def0',
-            tunnel_id: 'tun-2',
-            auto_create_tunnel: false,
-          }),
-        );
+        expect(api.pollPlayitAgentClaim).toHaveBeenCalledWith({
+          code: 'abc123def0',
+          name: 'EU Node',
+        });
       },
       { timeout: 3000 },
     );
 
     expect(
-      await screen.findByText(/Playit\.gg account linked successfully/i),
+      await screen.findByText(/Playit\.gg agent linked successfully/i),
     ).toBeTruthy();
     openSpy.mockRestore();
+  });
+
+  it('defaults agent name to Playit Agent when left blank and shows install button only if missing', async () => {
+    vi.mocked(api.getPlayitStatus).mockResolvedValue({
+      data: {
+        installed: false,
+        platform_supported: true,
+        os: 'linux',
+        arch: 'amd64',
+      },
+    } as never);
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    render(<TunnelsPanel />);
+    await screen.findByText('Home Host Agent');
+
+    fireEvent.click(screen.getByRole('button', { name: /Link Playit Agent/i }));
+    const dialog = screen.getByRole('dialog');
+
+    const installBtn = await within(dialog).findByRole('button', {
+      name: /Install Playit Agent/i,
+    });
+    fireEvent.click(installBtn);
+    await waitFor(() => {
+      expect(api.installPlayitBinary).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /Link Account via Browser/i }),
+    );
+    await waitFor(
+      () => {
+        expect(api.pollPlayitAgentClaim).toHaveBeenCalledWith({
+          code: 'abc123def0',
+          name: 'Playit Agent',
+        });
+      },
+      { timeout: 3000 },
+    );
+    openSpy.mockRestore();
+  });
+
+  it('deletes a Playit agent after confirmation', async () => {
+    render(<TunnelsPanel />);
+    await screen.findByText('Secondary Agent');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete Secondary Agent' }),
+    );
+    const confirmDialog = screen.getByRole('dialog');
+    fireEvent.click(
+      within(confirmDialog).getByRole('button', { name: 'Delete' }),
+    );
+
+    await waitFor(() => {
+      expect(api.deletePlayitAgent).toHaveBeenCalledWith('agent-2');
+    });
+    expect(
+      await screen.findByText('Deleted agent "Secondary Agent".'),
+    ).toBeTruthy();
+  });
+
+  it('shows empty state when no agents are linked', async () => {
+    vi.mocked(api.listPlayitAgents).mockResolvedValue({
+      data: { agents: [] },
+    } as never);
+    render(<TunnelsPanel />);
+
+    expect(
+      await screen.findByText(
+        'No Playit agents linked yet. Link one to expose your servers.',
+      ),
+    ).toBeTruthy();
   });
 });

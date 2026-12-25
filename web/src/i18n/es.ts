@@ -356,6 +356,43 @@ export const es: Record<TranslationKey, string> = {
   'tunnels.playitClaimSuccess': 'Cuenta de Playit.gg vinculada correctamente.',
   'tunnels.playitClaimCodeLabel': 'Código de vinculación:',
   'tunnels.playitStopLinking': 'Cancelar vinculación',
+  'tunnels.linkAgent': 'Vincular agente Playit',
+  'tunnels.linkAgentTitle': 'Vincular agente Playit',
+  'tunnels.agentNameLabel': 'Nombre del agente (Opcional)',
+  'tunnels.agentNamePlaceholder': 'Agente Playit',
+  'tunnels.agentsEmpty':
+    'Aún no hay agentes Playit vinculados. Vincula uno para exponer tus servidores.',
+  'tunnels.agentNoServers':
+    'Aún no hay servidores asignados. Activa Playit en la configuración de cualquier servidor.',
+  'tunnels.agentLogs': 'Registros del agente',
+  'tunnels.deleteAgentTitle': 'Eliminar agente Playit',
+  'tunnels.deleteAgentMessage':
+    '¿Seguro que quieres eliminar el agente "{name}"? Los servidores que lo usen perderán su túnel de Playit.gg.',
+  'tunnels.agentDeleted': 'Agente "{name}" eliminado.',
+  'tunnels.agentLinkedSuccess': 'Agente de Playit.gg vinculado correctamente.',
+
+  // Server Playit Card
+  'serverPlayit.title': 'Túnel Playit.gg',
+  'serverPlayit.description':
+    'Expón este servidor públicamente mediante un agente Playit.gg vinculado sin abrir puertos.',
+  'serverPlayit.loading': 'Cargando estado de Playit.gg...',
+  'serverPlayit.noAgents': 'Aún no hay agentes de Playit.gg vinculados.',
+  'serverPlayit.goToTunnels': 'Vincular un agente Playit',
+  'serverPlayit.selectAgent': 'Agente Playit',
+  'serverPlayit.enableButton': 'Activar Playit.gg',
+  'serverPlayit.enabling': 'Activando...',
+  'serverPlayit.disableButton': 'Desactivar Playit.gg',
+  'serverPlayit.disabling': 'Desactivando...',
+  'serverPlayit.activeAgent': 'Agente',
+  'serverPlayit.publicAddress': 'Dirección pública',
+  'serverPlayit.pendingAddress':
+    'Esperando a que Playit.gg asigne una dirección pública...',
+  'serverPlayit.enabledSuccess': 'Playit.gg activado para este servidor.',
+  'serverPlayit.disabledSuccess': 'Playit.gg desactivado para este servidor.',
+  'serverPlayit.disableTitle': 'Desactivar Playit.gg',
+  'serverPlayit.disableMessage':
+    '¿Seguro que quieres desactivar Playit.gg para "{name}"? Se eliminará su dirección pública.',
+  'serverPlayit.unknownAgent': 'Agente Playit vinculado',
 
   // Plugins
   'plugins.adminRequired': 'La gestión de plugins requiere un administrador.',
