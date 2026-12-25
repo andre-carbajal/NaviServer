@@ -1,4 +1,3 @@
-import axios from 'axios';
 import {
   AlertCircle,
   Check,
@@ -14,6 +13,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 
 import { CopyButton } from '../components/ui/CopyButton';
 import { api } from '../services/api';
+import { getApiErrorMessage } from '../utils/apiError';
 
 interface PublicServerInfo {
   typeId?: string;
@@ -44,11 +44,7 @@ const PublicServer: React.FC = () => {
       setInfo(res.data as unknown as PublicServerInfo);
       setError('');
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        setError(err.response?.data || 'Failed to load server info');
-      } else {
-        setError('An unexpected error occurred');
-      }
+      setError(getApiErrorMessage(err, 'Failed to load server info'));
     } finally {
       setLoading(false);
     }
@@ -74,11 +70,7 @@ const PublicServer: React.FC = () => {
       setMessage(`Server ${action} command sent!`);
       setTimeout(() => setRefreshKey((prev) => prev + 1), 1000);
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        setError(err.response?.data || `Failed to ${action} server`);
-      } else {
-        setError(`Failed to ${action} server`);
-      }
+      setError(getApiErrorMessage(err, `Failed to ${action} server`));
     } finally {
       setActionLoading(false);
     }

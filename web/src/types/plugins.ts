@@ -13,7 +13,7 @@ export interface Schema {
   maxLength?: number;
   secret?: boolean;
 }
-export interface MetricDescriptor {
+interface MetricDescriptor {
   id: string;
   name: string;
   type: string;
@@ -27,7 +27,7 @@ export interface Capabilities {
   addons: boolean;
   metrics?: MetricDescriptor[];
 }
-export interface PortAllocation {
+interface PortAllocation {
   name: string;
   protocol: 'tcp' | 'udp';
   configKey?: string;

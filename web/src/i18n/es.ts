@@ -30,13 +30,10 @@ export const es: Record<TranslationKey, string> = {
   'common.delete': 'Eliminar',
   'common.create': 'Crear',
   'common.creating': 'Creando...',
-  'common.edit': 'Editar',
   'common.refresh': 'Actualizar',
   'common.loading': 'Cargando...',
   'common.enabled': 'Habilitado',
   'common.disabled': 'Deshabilitado',
-  'common.none': 'Ninguno',
-  'common.never': 'Nunca',
   'common.optional': '(Opcional)',
   'common.copy': 'Copiar',
   'common.start': 'Iniciar',
@@ -47,7 +44,6 @@ export const es: Record<TranslationKey, string> = {
   'common.server': 'Servidor',
   'common.status': 'Estado',
   'common.done': 'Listo',
-  'common.dismiss': 'Cerrar',
 
   // Theme & Language
   'theme.label': 'Tema',
@@ -57,7 +53,6 @@ export const es: Record<TranslationKey, string> = {
   'language.label': 'Idioma',
   'language.en': 'English',
   'language.es': 'Español',
-  'language.switchAriaLabel': 'Cambiar idioma',
 
   // Dashboard
   'dashboard.title': 'Panel',
@@ -183,13 +178,9 @@ export const es: Record<TranslationKey, string> = {
   'backups.editAssociation': 'Editar asociación',
   'backups.download': 'Descargar',
   'backups.restore': 'Restaurar',
-  'backups.deleteTitle': 'Eliminar copia de seguridad',
-  'backups.deleteMessage':
-    '¿Seguro que quieres eliminar la copia "{name}"? Esta acción no se puede deshacer.',
   'backups.autoTitle': 'Copias de seguridad automáticas',
   'backups.autoAdminOnly':
     'Solo los administradores pueden configurar copias de seguridad automáticas.',
-  'backups.autoEvery': 'Cada',
   'backups.autoInterval': 'Intervalo',
   'backups.autoMaxBackups': 'Máx. copias',
   'backups.autoMinutes': 'Minutos',
@@ -203,8 +194,6 @@ export const es: Record<TranslationKey, string> = {
 
   // Security
   'security.title': 'Seguridad',
-  'security.subtitle':
-    'Administra la autenticación en dos pasos, sesiones activas, claves API personales y claves públicas SSH para SFTP.',
   'security.loading': 'Cargando configuración de seguridad...',
   'security.twoFactorTitle': 'Autenticación en dos pasos (TOTP)',
   'security.enable2FA': 'Habilitar 2FA',
@@ -221,15 +210,8 @@ export const es: Record<TranslationKey, string> = {
     '2. Ingresa el código de verificación de 6 dígitos',
   'security.enabling': 'Habilitando...',
   'security.verifyAndEnable': 'Verificar y habilitar',
-  'security.saveRecoveryCodes': 'Guarda tus códigos de recuperación',
   'security.copyAll': 'Copiar todo',
   'security.downloadCodes': 'Descargar .txt',
-  'security.recoveryCodesHint':
-    'Cada código de recuperación solo se puede usar una vez. Guárdalos en un lugar seguro; no volverán a mostrarse.',
-  'security.currentPassword': 'Contraseña actual',
-  'security.totpOrRecoveryCode': 'Código TOTP de 6 dígitos o de recuperación',
-  'security.disabling': 'Deshabilitando...',
-  'security.confirmDisable2FA': 'Confirmar deshabilitar 2FA',
   'security.activeSessionsTitle': 'Sesiones activas',
   'security.noActiveSessions': 'No se encontraron sesiones activas.',
   'security.deviceUserAgent': 'Dispositivo / User Agent',
@@ -242,20 +224,8 @@ export const es: Record<TranslationKey, string> = {
   'security.revoke': 'Revocar',
   'security.apiKeysTitle': 'Claves API personales',
   'security.createApiKey': 'Crear clave API',
-  'security.newApiKeyCreated': 'Nueva clave API creada — cópiala ahora',
-  'security.newApiKeyOnceHint':
-    'Por tu seguridad, esta clave solo se mostrará una vez.',
-  'security.copyKey': 'Copiar clave',
   'security.keyName': 'Nombre de la clave',
-  'security.expiration': 'Expiración',
-  'security.neverExpires': 'Nunca expira',
-  'security.days7': '7 días',
-  'security.days30': '30 días',
-  'security.days90': '90 días',
-  'security.year1': '1 año',
   'security.scopes': 'Permisos',
-  'security.fullAccess': 'Acceso total (*)',
-  'security.generateKey': 'Generar clave',
   'security.noApiKeys': 'Aún no se han creado claves API personales.',
   'security.prefix': 'Prefijo',
   'security.expires': 'Expira',
@@ -269,18 +239,6 @@ export const es: Record<TranslationKey, string> = {
   'security.noSshKeys': 'Aún no se han agregado claves SSH.',
   'security.fingerprint': 'Huella SHA-256',
   'security.added': 'Agregada',
-  'security.revokeSessionTitle': 'Revocar sesión',
-  'security.revokeSessionMessage':
-    '¿Revocar la sesión desde "{ip}"? Ese dispositivo cerrará sesión inmediatamente.',
-  'security.revokeSessionConfirm': 'Revocar sesión',
-  'security.revokeApiKeyTitle': 'Revocar clave API',
-  'security.revokeApiKeyMessage':
-    '¿Revocar la clave API "{name}"? Los scripts o integraciones que la usen dejarán de funcionar inmediatamente.',
-  'security.revokeApiKeyConfirm': 'Revocar clave',
-  'security.deleteSshKeyTitle': 'Eliminar clave SSH',
-  'security.deleteSshKeyMessage':
-    '¿Eliminar la clave SSH "{name}"? Los clientes SFTP que usen esta clave ya no podrán autenticarse.',
-  'security.deleteSshKeyConfirm': 'Eliminar clave SSH',
 
   // Users
   'users.title': 'Gestión de usuarios',
@@ -295,7 +253,6 @@ export const es: Record<TranslationKey, string> = {
   'users.deleteConfirm': 'Eliminar usuario',
   'users.deleteFailedTitle': 'Error al eliminar',
   'users.deleteFailedMessage': 'No se pudo eliminar el usuario.',
-  'users.fetchError': 'No se pudieron cargar los usuarios',
 
   // Audit Logs
   'auditLogs.title': 'Registro de auditoría',
@@ -329,7 +286,6 @@ export const es: Record<TranslationKey, string> = {
   'webhooks.adminRequired':
     'Se requiere acceso de administrador para gestionar los webhooks globales.',
   'webhooks.serverTitle': 'Webhooks del servidor',
-  'webhooks.globalTitle': 'Webhooks globales',
   'webhooks.serverDescription':
     'Envía notificaciones HTTP JSON o de Discord para eventos de este servidor.',
   'webhooks.globalDescription':
@@ -368,7 +324,6 @@ export const es: Record<TranslationKey, string> = {
   'tunnels.adminRequired':
     'Se requiere acceso de administrador para gestionar los túneles.',
   'tunnels.serverTitle': 'Túneles del servidor',
-  'tunnels.globalTitle': 'Túneles administrados',
   'tunnels.description':
     'Expón servidores locales al exterior mediante Playit.gg sin reenvío manual de puertos.',
   'tunnels.refreshAriaLabel': 'Actualizar túneles',
@@ -377,36 +332,13 @@ export const es: Record<TranslationKey, string> = {
   'tunnels.saveTunnel': 'Guardar túnel',
   'tunnels.loading': 'Cargando túneles...',
   'tunnels.empty': 'Aún no hay túneles configurados.',
-  'tunnels.autoStart': 'Inicio automático',
-  'tunnels.autoStartOnBoot': 'Iniciar automáticamente al arrancar',
-  'tunnels.autoWithServer': 'Auto con servidor',
-  'tunnels.autoWithServerHint':
-    'Se inicia y detiene automáticamente con el servidor seleccionado.',
-  'tunnels.enable': 'Activar',
-  'tunnels.disable': 'Desactivar',
-  'tunnels.disabledBadge': 'Desactivado',
-  'tunnels.secret': 'Secreto',
   'tunnels.local': 'Local:',
-  'tunnels.hostname': 'Nombre de host:',
-  'tunnels.publicAddress': 'Dirección pública:',
   'tunnels.starting': 'Iniciando...',
   'tunnels.stopping': 'Deteniendo...',
   'tunnels.logs': 'Registros',
-  'tunnels.provider': 'Proveedor',
-  'tunnels.serverOptional': 'Servidor (Opcional)',
-  'tunnels.noneCustomPort': 'Ninguno (Puerto personalizado)',
-  'tunnels.localPort': 'Puerto local',
-  'tunnels.hostnameOptional': 'Nombre de host (Opcional)',
-  'tunnels.binaryPathOptional': 'Ruta del binario (Opcional)',
-  'tunnels.binaryPathPlaceholder': 'Detectar automáticamente en PATH',
-  'tunnels.extraArgsOptional': 'Argumentos adicionales (Opcional)',
-  'tunnels.secretOptional': 'Secreto / Token (Opcional)',
-  'tunnels.secretPlaceholder': 'Token o secreto del proveedor del túnel',
   'tunnels.tunnelLogs': 'Registros del túnel',
   'tunnels.loadingLogs': 'Cargando registros...',
   'tunnels.noLogs': 'Aún no hay registros disponibles.',
-  'tunnels.deleteTitle': 'Eliminar túnel',
-  'tunnels.deleteMessage': '¿Seguro que quieres eliminar "{name}"?',
   'tunnels.playitLinkTitle': 'Vinculación con Playit.gg por navegador',
   'tunnels.playitLinkHint':
     'Vincula tu cuenta de Playit.gg desde el navegador para obtener automáticamente la clave del agente y crear la dirección pública.',
@@ -414,7 +346,6 @@ export const es: Record<TranslationKey, string> = {
   'tunnels.playitLinkExistingButton': 'Vincular Playit',
   'tunnels.playitInstallBinary': 'Instalar agente Playit',
   'tunnels.playitInstallingBinary': 'Instalando agente...',
-  'tunnels.playitBinaryInstalled': 'Agente Playit listo',
   'tunnels.playitBinaryMissing':
     'No se encontró el binario de Playit en el equipo.',
   'tunnels.playitClaimOpenBrowser': 'Abrir autorización en Playit.gg',
@@ -464,7 +395,6 @@ export const es: Record<TranslationKey, string> = {
   'serverTabs.console': 'Consola',
   'serverTabs.files': 'Archivos',
   'serverTabs.players': 'Jugadores',
-  'serverTabs.backups': 'Copias de seguridad',
   'serverTabs.schedules': 'Programaciones',
   'serverTabs.webhooks': 'Webhooks',
   'serverTabs.auditLogs': 'Auditoría',

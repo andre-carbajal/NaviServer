@@ -15,6 +15,7 @@ import type { ReactNode } from 'react';
 
 import { WS_BASE_URL, api } from '../services/api';
 import type { UploadStatusResponse, UploadTarget } from '../types';
+import { getApiErrorMessage } from '../utils/apiError';
 import { useAuth } from './AuthContext';
 
 export interface UploadTask {
@@ -86,18 +87,6 @@ const toTask = (record: UploadRecord): UploadTask => {
   const task = { ...record };
   delete task.file;
   return task;
-};
-
-const getErrorMessage = (error: unknown) => {
-  if (axios.isAxiosError(error)) {
-    const data = error.response?.data;
-    if (typeof data === 'string' && data) return data;
-    if (data && typeof data === 'object' && 'message' in data) {
-      return String(data.message);
-    }
-    return error.message;
-  }
-  return error instanceof Error ? error.message : 'Upload failed';
 };
 
 const isAbortError = (error: unknown) =>
@@ -531,7 +520,11 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
             await waitForNetworkRetry(NETWORK_RETRY_DELAYS_MS[retryIndex]);
             continue;
           }
-          finishTask(next.id, 'error', getErrorMessage(error));
+          finishTask(
+            next.id,
+            'error',
+            getApiErrorMessage(error, 'Upload failed'),
+          );
         }
       }
     } finally {

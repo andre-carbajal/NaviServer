@@ -38,7 +38,7 @@ export interface ServerEndpoint {
   portEnd?: number;
 }
 
-export interface ProgressStep {
+interface ProgressStep {
   label: string;
   state: 'pending' | 'running' | 'done' | 'failed';
   progress?: number;
@@ -57,7 +57,7 @@ export interface Backup {
   storage_backend?: 'local' | 's3';
 }
 
-export type BackupStorageProvider = 'local' | 's3';
+type BackupStorageProvider = 'local' | 's3';
 
 export interface BackupStorageConfig {
   provider: BackupStorageProvider;
@@ -93,7 +93,7 @@ export type ScheduleStatus = 'idle' | 'running' | 'success' | 'failed';
 
 export type ScheduleRunStatus = 'running' | 'success' | 'failed' | 'skipped';
 
-export type ScheduleRunTrigger = 'cron' | 'manual';
+type ScheduleRunTrigger = 'cron' | 'manual';
 
 export interface ScheduleTask {
   id?: string;
@@ -333,7 +333,7 @@ export interface ServerSFTPInfo {
 
 export type TunnelProvider = 'playit';
 
-export type TunnelStatus = 'stopped' | 'starting' | 'running' | 'error';
+type TunnelStatus = 'stopped' | 'starting' | 'running' | 'error';
 
 export interface Tunnel {
   id: string;
@@ -436,9 +436,9 @@ export interface FileEntry {
   lastModified: string;
 }
 
-export type UploadKind = 'server-file' | 'backup' | 'server-icon';
+type UploadKind = 'server-file' | 'backup' | 'server-icon';
 
-export type UploadStatus =
+type UploadStatus =
   | 'pending'
   | 'uploading'
   | 'ready'
@@ -492,13 +492,13 @@ export interface ServerSettings {
 
 export type AddonSource = 'modrinth' | 'curseforge' | 'manual';
 
-export type AddonStatus = 'installed' | 'update_available' | 'unknown_source';
+type AddonStatus = 'installed' | 'update_available' | 'unknown_source';
 
-export type AddonType = 'mod' | 'plugin';
+type AddonType = 'mod' | 'plugin';
 
 export type AddonReleaseType = 'release' | 'beta' | 'alpha' | 'unknown';
 
-export interface AddonVersion {
+interface AddonVersion {
   versionId: string;
   versionName: string;
   versionLabel: string;
@@ -510,7 +510,7 @@ export interface AddonVersion {
   fileId?: number;
 }
 
-export interface AddonDependency {
+interface AddonDependency {
   projectId: string;
   fileId?: number;
   name?: string;

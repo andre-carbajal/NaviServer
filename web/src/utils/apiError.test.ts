@@ -45,9 +45,19 @@ describe('getApiErrorMessage', () => {
     );
   });
 
-  it('falls back for non-Axios errors', () => {
-    expect(getApiErrorMessage(new Error('Unexpected'), 'Fallback')).toBe(
-      'Fallback',
+  it('uses Error.message for standard Error instances', () => {
+    expect(
+      getApiErrorMessage(new Error('Unexpected failure'), 'Fallback'),
+    ).toBe('Unexpected failure');
+    expect(getApiErrorMessage(new Error('   '), 'Fallback')).toBe('Fallback');
+  });
+
+  it('uses trimmed string errors and falls back for unknown values', () => {
+    expect(getApiErrorMessage('  Something broke  ', 'Fallback')).toBe(
+      'Something broke',
     );
+    expect(getApiErrorMessage('   ', 'Fallback')).toBe('Fallback');
+    expect(getApiErrorMessage(null, 'Fallback')).toBe('Fallback');
+    expect(getApiErrorMessage({ code: 500 }, 'Fallback')).toBe('Fallback');
   });
 });

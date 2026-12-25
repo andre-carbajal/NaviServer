@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { en } from './en';
+import { es } from './es';
 import { I18nProvider, LOCALE_STORAGE_KEY, useTranslation } from './index';
 
 const Probe = () => {
@@ -80,5 +82,17 @@ describe('I18nProvider', () => {
 
     expect(screen.getByTestId('locale').textContent).toBe('es');
     expect(screen.getByTestId('settings').textContent).toBe('Configuración');
+  });
+
+  it('maintains exact 1:1 key parity between en and es translations', () => {
+    const enKeys = Object.keys(en).sort();
+    const esKeys = Object.keys(es).sort();
+
+    expect(esKeys).toEqual(enKeys);
+
+    for (const key of enKeys) {
+      expect(en[key as keyof typeof en].trim().length).toBeGreaterThan(0);
+      expect(es[key as keyof typeof es].trim().length).toBeGreaterThan(0);
+    }
   });
 });

@@ -1,10 +1,10 @@
-import axios from 'axios';
 import { Lock } from 'lucide-react';
 
 import React, { useState } from 'react';
 
 import { api } from '../../services/api';
 import type { User } from '../../types';
+import { getApiErrorMessage } from '../../utils/apiError';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 
@@ -36,11 +36,7 @@ const ChangePasswordModal: React.FC<Props> = ({ user, onClose }) => {
       await api.updatePassword(user.id, password);
       onClose();
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        setError(err.response?.data || 'Failed to update password');
-      } else {
-        setError('An unexpected error occurred');
-      }
+      setError(getApiErrorMessage(err, 'Failed to update password'));
       setSaving(false);
     }
   };

@@ -7,9 +7,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../i18n';
 import { api } from '../services/api';
+import { getApiErrorMessage } from '../utils/apiError';
 
 const formatAuthError = (err: unknown): string => {
-  let msg = 'Authentication failed';
   if (axios.isAxiosError(err)) {
     if (err.code === 'ERR_NETWORK') {
       return 'Backend unavailable. Start NaviServer daemon and try again.';
@@ -21,23 +21,8 @@ const formatAuthError = (err: unknown): string => {
       }
       return 'Too many attempts. Please wait a moment and try again.';
     }
-    const data = err.response?.data;
-    if (typeof data === 'string' && data.trim()) {
-      return data.trim();
-    }
-    if (
-      data &&
-      typeof data === 'object' &&
-      'error' in data &&
-      typeof (data as { error?: unknown }).error === 'string'
-    ) {
-      return (data as { error: string }).error;
-    }
-    msg = err.message || msg;
-  } else if (err instanceof Error) {
-    msg = err.message;
   }
-  return msg;
+  return getApiErrorMessage(err, 'Authentication failed');
 };
 
 const Login: React.FC = () => {

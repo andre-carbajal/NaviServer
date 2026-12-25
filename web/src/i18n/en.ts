@@ -28,13 +28,10 @@ export const en = {
   'common.delete': 'Delete',
   'common.create': 'Create',
   'common.creating': 'Creating...',
-  'common.edit': 'Edit',
   'common.refresh': 'Refresh',
   'common.loading': 'Loading...',
   'common.enabled': 'Enabled',
   'common.disabled': 'Disabled',
-  'common.none': 'None',
-  'common.never': 'Never',
   'common.optional': '(Optional)',
   'common.copy': 'Copy',
   'common.start': 'Start',
@@ -45,7 +42,6 @@ export const en = {
   'common.server': 'Server',
   'common.status': 'Status',
   'common.done': 'Done',
-  'common.dismiss': 'Dismiss',
 
   // Theme & Language
   'theme.label': 'Theme',
@@ -55,7 +51,6 @@ export const en = {
   'language.label': 'Language',
   'language.en': 'English',
   'language.es': 'Español',
-  'language.switchAriaLabel': 'Switch language',
 
   // Dashboard
   'dashboard.title': 'Dashboard',
@@ -179,13 +174,9 @@ export const en = {
   'backups.editAssociation': 'Edit Association',
   'backups.download': 'Download',
   'backups.restore': 'Restore',
-  'backups.deleteTitle': 'Delete Backup',
-  'backups.deleteMessage':
-    'Are you sure you want to delete the backup "{name}"? This action cannot be undone.',
   'backups.autoTitle': 'Automatic Backups',
   'backups.autoAdminOnly':
     'Only administrators can configure automatic backups.',
-  'backups.autoEvery': 'Every',
   'backups.autoInterval': 'Interval',
   'backups.autoMaxBackups': 'Max backups',
   'backups.autoMinutes': 'Minutes',
@@ -199,8 +190,6 @@ export const en = {
 
   // Security
   'security.title': 'Security',
-  'security.subtitle':
-    'Manage two-factor authentication, active login sessions, personal API keys, and SSH public keys for SFTP.',
   'security.loading': 'Loading security settings...',
   'security.twoFactorTitle': 'Two-Factor Authentication (TOTP)',
   'security.enable2FA': 'Enable 2FA',
@@ -215,15 +204,8 @@ export const en = {
   'security.stepVerifyCode': '2. Enter 6-digit verification code',
   'security.enabling': 'Enabling...',
   'security.verifyAndEnable': 'Verify & Enable',
-  'security.saveRecoveryCodes': 'Save Your Recovery Codes',
   'security.copyAll': 'Copy All',
   'security.downloadCodes': 'Download .txt',
-  'security.recoveryCodesHint':
-    'Each recovery code can only be used once. Store them in a safe place — they will not be shown again.',
-  'security.currentPassword': 'Current Password',
-  'security.totpOrRecoveryCode': '6-digit TOTP or Recovery Code',
-  'security.disabling': 'Disabling...',
-  'security.confirmDisable2FA': 'Confirm Disable 2FA',
   'security.activeSessionsTitle': 'Active Sessions',
   'security.noActiveSessions': 'No active sessions found.',
   'security.deviceUserAgent': 'Device / User Agent',
@@ -236,20 +218,8 @@ export const en = {
   'security.revoke': 'Revoke',
   'security.apiKeysTitle': 'Personal API Keys',
   'security.createApiKey': 'Create API Key',
-  'security.newApiKeyCreated': 'New API Key Created — Copy It Now',
-  'security.newApiKeyOnceHint':
-    'For your security, this key will only be displayed once.',
-  'security.copyKey': 'Copy Key',
   'security.keyName': 'Key Name',
-  'security.expiration': 'Expiration',
-  'security.neverExpires': 'Never expires',
-  'security.days7': '7 days',
-  'security.days30': '30 days',
-  'security.days90': '90 days',
-  'security.year1': '1 year',
   'security.scopes': 'Scopes',
-  'security.fullAccess': 'Full Access (*)',
-  'security.generateKey': 'Generate Key',
   'security.noApiKeys': 'No personal API keys created yet.',
   'security.prefix': 'Prefix',
   'security.expires': 'Expires',
@@ -263,18 +233,6 @@ export const en = {
   'security.noSshKeys': 'No SSH keys added yet.',
   'security.fingerprint': 'SHA-256 Fingerprint',
   'security.added': 'Added',
-  'security.revokeSessionTitle': 'Revoke Session',
-  'security.revokeSessionMessage':
-    'Revoke the session from "{ip}"? That device will be signed out immediately.',
-  'security.revokeSessionConfirm': 'Revoke Session',
-  'security.revokeApiKeyTitle': 'Revoke API Key',
-  'security.revokeApiKeyMessage':
-    'Revoke API key "{name}"? Any scripts or integrations using it will stop working immediately.',
-  'security.revokeApiKeyConfirm': 'Revoke Key',
-  'security.deleteSshKeyTitle': 'Delete SSH Key',
-  'security.deleteSshKeyMessage':
-    'Delete SSH key "{name}"? SFTP clients using this key will no longer be able to authenticate.',
-  'security.deleteSshKeyConfirm': 'Delete SSH Key',
 
   // Users
   'users.title': 'User Management',
@@ -289,7 +247,6 @@ export const en = {
   'users.deleteConfirm': 'Delete User',
   'users.deleteFailedTitle': 'Delete Failed',
   'users.deleteFailedMessage': 'Failed to delete user.',
-  'users.fetchError': 'Failed to fetch users',
 
   // Audit Logs
   'auditLogs.title': 'Audit Logs',
@@ -322,7 +279,6 @@ export const en = {
   'webhooks.adminRequired':
     'Administrator access is required to manage global webhooks.',
   'webhooks.serverTitle': 'Server Webhooks',
-  'webhooks.globalTitle': 'Global Webhooks',
   'webhooks.serverDescription':
     'Send HTTP JSON or Discord notifications for events on this server.',
   'webhooks.globalDescription':
@@ -361,7 +317,6 @@ export const en = {
   'tunnels.adminRequired':
     'Administrator access is required to manage tunnels.',
   'tunnels.serverTitle': 'Server Tunnels',
-  'tunnels.globalTitle': 'Managed Tunnels',
   'tunnels.description':
     'Expose local servers externally via Playit.gg without manual port forwarding.',
   'tunnels.refreshAriaLabel': 'Refresh tunnels',
@@ -370,36 +325,13 @@ export const en = {
   'tunnels.saveTunnel': 'Save Tunnel',
   'tunnels.loading': 'Loading tunnels...',
   'tunnels.empty': 'No tunnels configured yet.',
-  'tunnels.autoStart': 'Auto-start',
-  'tunnels.autoStartOnBoot': 'Auto-start on boot',
-  'tunnels.autoWithServer': 'Auto with server',
-  'tunnels.autoWithServerHint':
-    'Starts and stops automatically with the selected server.',
-  'tunnels.enable': 'Enable',
-  'tunnels.disable': 'Disable',
-  'tunnels.disabledBadge': 'Disabled',
-  'tunnels.secret': 'Secret',
   'tunnels.local': 'Local:',
-  'tunnels.hostname': 'Hostname:',
-  'tunnels.publicAddress': 'Public Address:',
   'tunnels.starting': 'Starting...',
   'tunnels.stopping': 'Stopping...',
   'tunnels.logs': 'Logs',
-  'tunnels.provider': 'Provider',
-  'tunnels.serverOptional': 'Server (Optional)',
-  'tunnels.noneCustomPort': 'None (Custom Port)',
-  'tunnels.localPort': 'Local Port',
-  'tunnels.hostnameOptional': 'Hostname (Optional)',
-  'tunnels.binaryPathOptional': 'Binary Path (Optional)',
-  'tunnels.binaryPathPlaceholder': 'Auto-detect from PATH',
-  'tunnels.extraArgsOptional': 'Extra Arguments (Optional)',
-  'tunnels.secretOptional': 'Secret / Token (Optional)',
-  'tunnels.secretPlaceholder': 'Provider tunnel token or secret',
   'tunnels.tunnelLogs': 'Tunnel Logs',
   'tunnels.loadingLogs': 'Loading logs...',
   'tunnels.noLogs': 'No logs available yet.',
-  'tunnels.deleteTitle': 'Delete Tunnel',
-  'tunnels.deleteMessage': 'Are you sure you want to delete "{name}"?',
   'tunnels.playitLinkTitle': 'Playit.gg Browser Linking',
   'tunnels.playitLinkHint':
     'Link your Playit.gg account in your browser to automatically generate an agent key and public game address.',
@@ -407,7 +339,6 @@ export const en = {
   'tunnels.playitLinkExistingButton': 'Link Playit',
   'tunnels.playitInstallBinary': 'Install Playit Agent',
   'tunnels.playitInstallingBinary': 'Installing agent...',
-  'tunnels.playitBinaryInstalled': 'Playit agent ready',
   'tunnels.playitBinaryMissing': 'Playit agent binary not found on host.',
   'tunnels.playitClaimOpenBrowser': 'Open Playit.gg Authorization Page',
   'tunnels.playitClaimWaitingVisit':
@@ -456,7 +387,6 @@ export const en = {
   'serverTabs.console': 'Console',
   'serverTabs.files': 'Files',
   'serverTabs.players': 'Players',
-  'serverTabs.backups': 'Backups',
   'serverTabs.schedules': 'Schedules',
   'serverTabs.webhooks': 'Webhooks',
   'serverTabs.auditLogs': 'Audit Logs',

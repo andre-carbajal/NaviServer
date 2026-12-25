@@ -1,9 +1,8 @@
-import axios from 'axios';
-
 import React, { useState } from 'react';
 
 import { api } from '../../services/api';
 import type { User } from '../../types';
+import { getApiErrorMessage } from '../../utils/apiError';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 
@@ -36,11 +35,7 @@ const CreateUserModal: React.FC<Props> = ({ onClose, onCreated }) => {
       const response = await api.createUser({ username, password });
       onCreated(response.data);
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        setError(err.response?.data || 'Failed to create user');
-      } else {
-        setError('An unexpected error occurred');
-      }
+      setError(getApiErrorMessage(err, 'Failed to create user'));
       setLoading(false);
     }
   };

@@ -613,7 +613,7 @@ describe('embedded game selection', () => {
       expect((submitButton as HTMLButtonElement).disabled).toBe(false),
     );
     fireEvent.click(submitButton);
-    expect(await screen.findByText('Server preparation failed.')).toBeTruthy();
+    expect(await screen.findByText('connection lost after send')).toBeTruthy();
     const firstRequestId = vi.mocked(pluginsApi.create).mock.calls[0][0]
       .requestId;
     fireEvent.click(submitButton);
