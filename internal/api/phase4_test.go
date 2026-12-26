@@ -487,21 +487,28 @@ func TestPhase4PlayitBrowserClaimAndPollEndpoints(t *testing.T) {
 				"status": "success",
 				"data":   map[string]string{"secret_key": "playit-exchanged-secret"},
 			})
-		case "/agents/rundata":
+		case "/v1/agents/rundata":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"status": "success",
 				"data": map[string]any{
-					"agent_id":       "agent-1",
-					"agent_type":     "self-managed",
-					"account_status": "ready",
+					"agent_id": "agent-1",
+					"permissions": map[string]any{
+						"is_self_managed": true,
+						"account_status":  "verified",
+					},
 					"tunnels": []map[string]any{
 						{
 							"id":              "ptun-1",
-							"proto":           "tcp",
-							"local_ip":        "127.0.0.1",
-							"local_port":      25565,
-							"assigned_domain": "alpha.gl.joinmc.link",
-							"port":            map[string]int{"from": 25565, "to": 25565},
+							"port_type":       "tcp",
+							"port_count":      1,
+							"tunnel_type":     "minecraft-java",
+							"display_address": "alpha.gl.joinmc.link:25565",
+							"agent_config": map[string]any{
+								"fields": []map[string]string{
+									{"name": "local_ip", "value": "127.0.0.1"},
+									{"name": "local_port", "value": "25565"},
+								},
+							},
 						},
 					},
 				},

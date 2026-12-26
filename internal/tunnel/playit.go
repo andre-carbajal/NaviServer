@@ -11,12 +11,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -48,7 +50,7 @@ type PlayitClaimSession struct {
 	Status   string `json:"status"`
 }
 
-// PlayitAgentTunnel models an allocated tunnel returned by /agents/rundata.
+// PlayitAgentTunnel models an allocated tunnel returned by /v1/agents/rundata.
 type PlayitAgentTunnel struct {
 	ID             string `json:"id"`
 	Name           string `json:"name,omitempty"`
@@ -56,6 +58,7 @@ type PlayitAgentTunnel struct {
 	LocalIP        string `json:"local_ip"`
 	LocalPort      int    `json:"local_port"`
 	TunnelType     string `json:"tunnel_type,omitempty"`
+	DisplayAddress string `json:"display_address,omitempty"`
 	AssignedDomain string `json:"assigned_domain"`
 	CustomDomain   string `json:"custom_domain,omitempty"`
 	Port           struct {
@@ -253,16 +256,84 @@ func (c *PlayitClient) ExchangeClaim(ctx context.Context, code string) (string, 
 	return strings.TrimSpace(out.SecretKey), nil
 }
 
-// GetRunData returns the Playit agent ID and currently allocated tunnels.
-func (c *PlayitClient) GetRunData(ctx context.Context, secret string) (*PlayitRunData, error) {
-	var data PlayitRunData
-	if err := c.callJSON(ctx, "/agents/rundata", secret, struct{}{}, &data); err != nil {
-		return nil, err
-	}
-	return &data, nil
+type playitRunDataV1 struct {
+	AgentID     string              `json:"agent_id"`
+	Tunnels     []playitTunnelV1    `json:"tunnels"`
+	Pending     []json.RawMessage   `json:"pending,omitempty"`
+	Permissions *playitPermissionsV1 `json:"permissions,omitempty"`
 }
 
-// ResolvePublicAddress queries /agents/rundata for the active Playit public address.
+type playitPermissionsV1 struct {
+	IsSelfManaged bool   `json:"is_self_managed"`
+	HasPremium    bool   `json:"has_premium"`
+	AccountStatus string `json:"account_status"`
+}
+
+type playitTunnelV1 struct {
+	ID             string `json:"id"`
+	Name           string `json:"name,omitempty"`
+	DisplayAddress string `json:"display_address"`
+	PortType       string `json:"port_type"`
+	PortCount      int    `json:"port_count"`
+	TunnelType     string `json:"tunnel_type,omitempty"`
+	AgentConfig    struct {
+		Fields []struct {
+			Name  string `json:"name"`
+			Value string `json:"value"`
+		} `json:"fields"`
+	} `json:"agent_config"`
+}
+
+// GetRunData returns the Playit agent ID and currently allocated tunnels via POST /v1/agents/rundata.
+func (c *PlayitClient) GetRunData(ctx context.Context, secret string) (*PlayitRunData, error) {
+	var raw playitRunDataV1
+	if err := c.callJSON(ctx, "/v1/agents/rundata", secret, struct{}{}, &raw); err != nil {
+		return nil, err
+	}
+	data := &PlayitRunData{
+		AgentID:   raw.AgentID,
+		AgentType: "self-managed",
+		Pending:   raw.Pending,
+		Tunnels:   make([]PlayitAgentTunnel, 0, len(raw.Tunnels)),
+	}
+	if raw.Permissions != nil {
+		data.AccountStatus = raw.Permissions.AccountStatus
+	}
+	for _, vt := range raw.Tunnels {
+		t := PlayitAgentTunnel{
+			ID:             vt.ID,
+			Name:           vt.Name,
+			Proto:          vt.PortType,
+			TunnelType:     vt.TunnelType,
+			DisplayAddress: strings.TrimSpace(vt.DisplayAddress),
+		}
+		for _, field := range vt.AgentConfig.Fields {
+			switch field.Name {
+			case "local_ip":
+				t.LocalIP = strings.TrimSpace(field.Value)
+			case "local_port":
+				if p, err := strconv.Atoi(strings.TrimSpace(field.Value)); err == nil && p > 0 {
+					t.LocalPort = p
+				}
+			}
+		}
+		if t.DisplayAddress != "" {
+			if host, portStr, err := net.SplitHostPort(t.DisplayAddress); err == nil {
+				t.AssignedDomain = host
+				if p, convErr := strconv.Atoi(portStr); convErr == nil && p > 0 {
+					t.Port.From = p
+					t.Port.To = p + max(vt.PortCount, 1)
+				}
+			} else {
+				t.AssignedDomain = t.DisplayAddress
+			}
+		}
+		data.Tunnels = append(data.Tunnels, t)
+	}
+	return data, nil
+}
+
+// ResolvePublicAddress queries /v1/agents/rundata for the active Playit public address.
 func (c *PlayitClient) ResolvePublicAddress(ctx context.Context, secret string, localPort int) (string, error) {
 	if strings.TrimSpace(secret) == "" {
 		return "", nil
@@ -287,8 +358,11 @@ func (c *PlayitClient) ResolvePublicAddress(ctx context.Context, secret string, 
 	return fallback, nil
 }
 
-// PublicAddress formats the playable host/port for an allocated Playit tunnel.
-func (t PlayitAgentTunnel) PublicAddress() string {
+// AllocatedAddress returns the raw assigned host and allocated port (used for UDP NAT mapping).
+func (t PlayitAgentTunnel) AllocatedAddress() string {
+	if addr := strings.TrimSpace(t.DisplayAddress); addr != "" {
+		return addr
+	}
 	host := strings.TrimSpace(t.CustomDomain)
 	if host == "" {
 		host = strings.TrimSpace(t.AssignedDomain)
@@ -299,8 +373,38 @@ func (t PlayitAgentTunnel) PublicAddress() string {
 	if strings.Contains(host, ":") {
 		return host
 	}
+	if t.Port.From > 0 {
+		return fmt.Sprintf("%s:%d", host, t.Port.From)
+	}
+	return host
+}
+
+// PublicAddress formats the playable host/port for an allocated Playit tunnel.
+func (t PlayitAgentTunnel) PublicAddress() string {
+	host := strings.TrimSpace(t.CustomDomain)
+	if host == "" {
+		host = strings.TrimSpace(t.AssignedDomain)
+	}
+	if host == "" && strings.TrimSpace(t.DisplayAddress) != "" {
+		if parsedHost, _, err := net.SplitHostPort(strings.TrimSpace(t.DisplayAddress)); err == nil {
+			host = parsedHost
+		} else {
+			host = strings.TrimSpace(t.DisplayAddress)
+		}
+	}
+	if host == "" {
+		return ""
+	}
 	// Playit .joinmc.link domains include SRV records for Java TCP connections.
 	if strings.EqualFold(t.Proto, "tcp") && strings.HasSuffix(strings.ToLower(host), ".joinmc.link") {
+		return host
+	}
+	// Playit NetherNet-with-signaling tunnels proxy HTTP signaling on port 19132 by hostname
+	// while forwarding UDP gameplay on the allocated port.
+	if strings.EqualFold(t.TunnelType, "nethernet-with-signaling") && net.ParseIP(host) == nil {
+		return fmt.Sprintf("%s:19132", host)
+	}
+	if strings.Contains(host, ":") {
 		return host
 	}
 	if t.Port.From > 0 {
@@ -309,7 +413,7 @@ func (t PlayitAgentTunnel) PublicAddress() string {
 	return host
 }
 
-// EnsureTunnel finds an existing matching Playit tunnel for localPort or creates one on the agent.
+// EnsureTunnel finds an existing matching Playit tunnel for localPort or creates one via POST /v1/tunnels/create.
 func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPort int, proto string, name string) (*PlayitAgentTunnel, error) {
 	if localPort <= 0 {
 		localPort = 25565
@@ -319,12 +423,10 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 		proto = "tcp"
 	}
 	tunnelType := "minecraft-java"
-	portCount := 1
 	if proto == "udp" {
 		tunnelType = "minecraft-bedrock"
 	} else if proto == "both" {
 		tunnelType = "nethernet-with-signaling"
-		portCount = 1
 	}
 
 	runData, err := c.GetRunData(ctx, secret)
@@ -342,19 +444,31 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 		return nil, errors.New("playit agent_id missing from rundata")
 	}
 
-	origin := map[string]any{
-		"type": "agent",
-		"data": map[string]any{
-			"agent_id":   runData.AgentID,
-			"local_ip":   "127.0.0.1",
-			"local_port": localPort,
-		},
+	fields := []map[string]string{
+		{"name": "local_ip", "value": "127.0.0.1"},
+		{"name": "local_port", "value": strconv.Itoa(localPort)},
+	}
+	if tunnelType == "nethernet-with-signaling" {
+		fields = append(fields, map[string]string{
+			"name":  "route_udp_to_outgoing_ip4",
+			"value": "true",
+		})
 	}
 	createReq := map[string]any{
-		"port_type":  proto,
-		"port_count": portCount,
-		"enabled":    true,
-		"origin":     origin,
+		"ports": map[string]any{
+			"type":    "tunnel-type",
+			"details": tunnelType,
+		},
+		"origin": map[string]any{
+			"type": "agent",
+			"data": map[string]any{
+				"agent_id": runData.AgentID,
+				"config": map[string]any{
+					"fields": fields,
+				},
+			},
+		},
+		"enabled": true,
 	}
 	if cleanName := strings.TrimSpace(name); cleanName != "" {
 		if len([]rune(cleanName)) < 3 {
@@ -362,16 +476,11 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 		}
 		createReq["name"] = cleanName
 	}
-	if tunnelType != "" {
-		createReq["tunnel_type"] = tunnelType
-	} else {
-		createReq["tunnel_description"] = "Minecraft Bedrock Dedicated Server (NetherNet TCP+UDP)"
-	}
 
 	var created struct {
 		ID string `json:"id"`
 	}
-	if err := c.callJSON(ctx, "/tunnels/create", secret, createReq, &created); err != nil {
+	if err := c.callJSON(ctx, "/v1/tunnels/create", secret, createReq, &created); err != nil {
 		return nil, err
 	}
 

@@ -281,29 +281,36 @@ func TestPlayitClaimExchangeEnsureTunnelAndBinaryInstall(t *testing.T) {
 				"status": "success",
 				"data":   map[string]string{"secret_key": "agent-secret-xyz"},
 			})
-		case r.Method == http.MethodPost && r.URL.Path == "/agents/rundata":
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/agents/rundata":
 			sawAuth = r.Header.Get("Authorization")
 			tunnels := []map[string]any{}
 			if createdTunnel {
 				tunnels = append(tunnels, map[string]any{
 					"id":              "ptun-1",
-					"proto":           "tcp",
-					"local_ip":        "127.0.0.1",
-					"local_port":      25565,
-					"assigned_domain": "survival.gl.joinmc.link",
-					"port":            map[string]int{"from": 25565, "to": 25565},
+					"port_type":       "tcp",
+					"port_count":      1,
+					"tunnel_type":     "minecraft-java",
+					"display_address": "survival.gl.joinmc.link:25565",
+					"agent_config": map[string]any{
+						"fields": []map[string]string{
+							{"name": "local_ip", "value": "127.0.0.1"},
+							{"name": "local_port", "value": "25565"},
+						},
+					},
 				})
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"status": "success",
 				"data": map[string]any{
-					"agent_id":       "agent-uuid-1",
-					"agent_type":     "self-managed",
-					"account_status": "ready",
-					"tunnels":        tunnels,
+					"agent_id": "agent-uuid-1",
+					"permissions": map[string]any{
+						"is_self_managed": true,
+						"account_status":  "verified",
+					},
+					"tunnels": tunnels,
 				},
 			})
-		case r.Method == http.MethodPost && r.URL.Path == "/tunnels/create":
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/tunnels/create":
 			createdTunnel = true
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"status": "success",
@@ -409,7 +416,7 @@ func TestPlayitStartSyncsPublicAddressFromRunData(t *testing.T) {
 	}
 
 	mockAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/agents/rundata" {
+		if r.URL.Path == "/v1/agents/rundata" {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"status": "success",
 				"data": map[string]any{
@@ -417,11 +424,16 @@ func TestPlayitStartSyncsPublicAddressFromRunData(t *testing.T) {
 					"tunnels": []map[string]any{
 						{
 							"id":              "ptun-sync",
-							"proto":           "tcp",
-							"local_ip":        "127.0.0.1",
-							"local_port":      25565,
-							"assigned_domain": "synced-mc.gl.joinmc.link",
-							"port":            map[string]int{"from": 25565, "to": 25565},
+							"port_type":       "tcp",
+							"port_count":      1,
+							"tunnel_type":     "minecraft-java",
+							"display_address": "synced-mc.gl.joinmc.link:25565",
+							"agent_config": map[string]any{
+								"fields": []map[string]string{
+									{"name": "local_ip", "value": "127.0.0.1"},
+									{"name": "local_port", "value": "25565"},
+								},
+							},
 						},
 					},
 				},
@@ -483,49 +495,76 @@ func TestPlayitMultiAgentCRUDAndSharedLifecycle(t *testing.T) {
 			return
 		}
 		switch r.URL.Path {
-		case "/agents/rundata":
+		case "/v1/agents/rundata":
 			mu.Lock()
 			tunnels := make([]map[string]any, 0, len(createdProtocols))
 			for port, proto := range createdProtocols {
-				domainName := fmt.Sprintf("srv-%d.gl.joinmc.link", port)
+				tType := createdTunnelTypes[port]
+				displayAddr := fmt.Sprintf("srv-%d.gl.joinmc.link:%d", port, port)
 				if proto == "udp" || proto == "both" {
-					domainName = fmt.Sprintf("bedrock-%d.gl.at.ply.gg", port)
+					displayAddr = fmt.Sprintf("bedrock-%d.tun.ply.gg:62297", port)
 				}
 				tunnels = append(tunnels, map[string]any{
 					"id":              fmt.Sprintf("ptun-%d", port),
-					"proto":           proto,
-					"local_ip":        "127.0.0.1",
-					"local_port":      port,
-					"assigned_domain": domainName,
-					"port":            map[string]int{"from": port, "to": port},
+					"port_type":       proto,
+					"port_count":      1,
+					"tunnel_type":     tType,
+					"display_address": displayAddr,
+					"agent_config": map[string]any{
+						"fields": []map[string]string{
+							{"name": "local_ip", "value": "127.0.0.1"},
+							{"name": "local_port", "value": fmt.Sprintf("%d", port)},
+						},
+					},
 				})
 			}
 			mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"status": "success",
 				"data": map[string]any{
-					"agent_id":       "playit-agent-uuid-1",
-					"agent_type":     "self-managed",
-					"account_status": "ready",
-					"tunnels":        tunnels,
+					"agent_id": "playit-agent-uuid-1",
+					"permissions": map[string]any{
+						"is_self_managed": true,
+						"account_status":  "verified",
+					},
+					"tunnels": tunnels,
 				},
 			})
-		case "/tunnels/create":
+		case "/v1/tunnels/create":
 			var req struct {
-				PortType   string `json:"port_type"`
-				TunnelType string `json:"tunnel_type"`
-				Origin     struct {
+				Ports struct {
+					Type    string `json:"type"`
+					Details string `json:"details"`
+				} `json:"ports"`
+				Origin struct {
 					Data struct {
-						LocalPort int `json:"local_port"`
+						Config struct {
+							Fields []struct {
+								Name  string `json:"name"`
+								Value string `json:"value"`
+							} `json:"fields"`
+						} `json:"config"`
 					} `json:"data"`
 				} `json:"origin"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&req)
+			localPort := 25565
+			for _, f := range req.Origin.Data.Config.Fields {
+				if f.Name == "local_port" {
+					_, _ = fmt.Sscanf(f.Value, "%d", &localPort)
+				}
+			}
+			proto := "tcp"
+			if req.Ports.Details == "minecraft-bedrock" {
+				proto = "udp"
+			} else if req.Ports.Details == "nethernet-with-signaling" {
+				proto = "both"
+			}
 			mu.Lock()
 			nextTunnelNum++
-			createdProtocols[req.Origin.Data.LocalPort] = req.PortType
-			createdTunnelTypes[req.Origin.Data.LocalPort] = req.TunnelType
-			tid := fmt.Sprintf("ptun-%d", req.Origin.Data.LocalPort)
+			createdProtocols[localPort] = proto
+			createdTunnelTypes[localPort] = req.Ports.Details
+			tid := fmt.Sprintf("ptun-%d", localPort)
 			mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"status": "success",
@@ -612,7 +651,7 @@ func TestPlayitMultiAgentCRUDAndSharedLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnableForServer(bedrock) failed: %v", err)
 	}
-	if bedrockView.Protocol != "both" || bedrockView.PlayitTunnelID != "ptun-19132" || !strings.HasPrefix(bedrockView.PublicAddress, "bedrock-19132.gl.at.ply.gg:19132") {
+	if bedrockView.Protocol != "both" || bedrockView.PlayitTunnelID != "ptun-19132" || bedrockView.PublicAddress != "bedrock-19132.tun.ply.gg:19132" {
 		t.Fatalf("unexpected bedrock tunnel view: %+v", bedrockView)
 	}
 	mu.Lock()

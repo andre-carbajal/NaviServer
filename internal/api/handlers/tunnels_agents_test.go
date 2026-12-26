@@ -99,28 +99,35 @@ func TestPlayitAgentsAndServerBindingHandlers(t *testing.T) {
 				"status": "success",
 				"data":   map[string]string{"secret_key": "agent-key-secret-123"},
 			})
-		case "/agents/rundata":
+		case "/v1/agents/rundata":
 			tunnels := []map[string]any{}
 			if created {
 				tunnels = append(tunnels, map[string]any{
 					"id":              "ptun-alpha",
-					"proto":           "tcp",
-					"local_ip":        "127.0.0.1",
-					"local_port":      25565,
-					"assigned_domain": "alpha-smp.gl.joinmc.link",
-					"port":            map[string]int{"from": 25565, "to": 25565},
+					"port_type":       "tcp",
+					"port_count":      1,
+					"tunnel_type":     "minecraft-java",
+					"display_address": "alpha-smp.gl.joinmc.link:25565",
+					"agent_config": map[string]any{
+						"fields": []map[string]string{
+							{"name": "local_ip", "value": "127.0.0.1"},
+							{"name": "local_port", "value": "25565"},
+						},
+					},
 				})
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"status": "success",
 				"data": map[string]any{
-					"agent_id":       "playit-agent-99",
-					"agent_type":     "self-managed",
-					"account_status": "ready",
-					"tunnels":        tunnels,
+					"agent_id": "playit-agent-99",
+					"permissions": map[string]any{
+						"is_self_managed": true,
+						"account_status":  "verified",
+					},
+					"tunnels": tunnels,
 				},
 			})
-		case "/tunnels/create":
+		case "/v1/tunnels/create":
 			created = true
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"status": "success",

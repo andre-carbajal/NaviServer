@@ -979,9 +979,11 @@ func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agent
 		return nil, err
 	}
 	publicAddr := ""
+	allocatedAddr := ""
 	playitTunnelID := ""
 	if ensured != nil {
 		publicAddr = strings.TrimSpace(ensured.PublicAddress())
+		allocatedAddr = strings.TrimSpace(ensured.AllocatedAddress())
 		playitTunnelID = strings.TrimSpace(ensured.ID)
 	}
 
@@ -1020,7 +1022,9 @@ func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agent
 		tunID = tun.ID
 	}
 
-	if publicAddr != "" {
+	if allocatedAddr != "" {
+		m.SyncBedrockServerProperties(srv, allocatedAddr)
+	} else if publicAddr != "" {
 		m.SyncBedrockServerProperties(srv, publicAddr)
 	}
 

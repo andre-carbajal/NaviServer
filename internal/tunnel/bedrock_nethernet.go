@@ -49,8 +49,34 @@ func (m *Manager) SyncBedrockServerForActiveTunnel(srv *domain.Server) {
 		return
 	}
 	for _, t := range tunnels {
-		if t.Enabled && t.Provider == domain.TunnelProviderPlayit && strings.TrimSpace(t.Hostname) != "" {
-			m.SyncBedrockServerProperties(srv, strings.TrimSpace(t.Hostname))
+		if !t.Enabled || t.Provider != domain.TunnelProviderPlayit {
+			continue
+		}
+		allocatedAddr := strings.TrimSpace(t.Hostname)
+		if t.AgentID != nil && strings.TrimSpace(*t.AgentID) != "" {
+			if agent, err := m.store.GetPlayitAgent(*t.AgentID); err == nil && agent != nil && strings.TrimSpace(agent.Secret) != "" {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				rd, rdErr := m.Playit().GetRunData(ctx, agent.Secret)
+				cancel()
+				if rdErr == nil && rd != nil {
+					for i := range rd.Tunnels {
+						pt := &rd.Tunnels[i]
+						if (t.PlayitTunnelID != "" && pt.ID == t.PlayitTunnelID) || (t.LocalPort > 0 && pt.LocalPort == t.LocalPort) {
+							if alloc := strings.TrimSpace(pt.AllocatedAddress()); alloc != "" {
+								allocatedAddr = alloc
+							}
+							if pub := strings.TrimSpace(pt.PublicAddress()); pub != "" && pub != strings.TrimSpace(t.Hostname) {
+								t.Hostname = pub
+								_ = m.store.UpdateTunnel(&t, false)
+							}
+							break
+						}
+					}
+				}
+			}
+		}
+		if allocatedAddr != "" {
+			m.SyncBedrockServerProperties(srv, allocatedAddr)
 			return
 		}
 	}
