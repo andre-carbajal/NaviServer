@@ -444,6 +444,13 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 		return nil, errors.New("playit agent_id missing from rundata")
 	}
 
+	cleanName := strings.TrimSpace(name)
+	if cleanName == "" {
+		cleanName = fmt.Sprintf("Server %d", localPort)
+	} else if len([]rune(cleanName)) < 3 {
+		cleanName = "Server " + cleanName
+	}
+
 	fields := []map[string]string{
 		{"name": "local_ip", "value": "127.0.0.1"},
 		{"name": "local_port", "value": strconv.Itoa(localPort)},
@@ -455,7 +462,8 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 		})
 	}
 	createReq := map[string]any{
-		"ports": map[string]any{
+		"name": cleanName,
+		"protocol": map[string]any{
 			"type":    "tunnel-type",
 			"details": tunnelType,
 		},
@@ -468,13 +476,14 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 				},
 			},
 		},
+		"endpoint": map[string]any{
+			"type": "region",
+			"details": map[string]any{
+				"region": "global",
+				"port":   nil,
+			},
+		},
 		"enabled": true,
-	}
-	if cleanName := strings.TrimSpace(name); cleanName != "" {
-		if len([]rune(cleanName)) < 3 {
-			cleanName = "Server " + cleanName
-		}
-		createReq["name"] = cleanName
 	}
 
 	var created struct {

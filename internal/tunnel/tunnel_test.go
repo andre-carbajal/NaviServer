@@ -532,10 +532,17 @@ func TestPlayitMultiAgentCRUDAndSharedLifecycle(t *testing.T) {
 			})
 		case "/v1/tunnels/create":
 			var req struct {
-				Ports struct {
+				Name     string `json:"name"`
+				Protocol struct {
 					Type    string `json:"type"`
 					Details string `json:"details"`
-				} `json:"ports"`
+				} `json:"protocol"`
+				Endpoint struct {
+					Type    string `json:"type"`
+					Details struct {
+						Region string `json:"region"`
+					} `json:"details"`
+				} `json:"endpoint"`
 				Origin struct {
 					Data struct {
 						Config struct {
@@ -548,6 +555,10 @@ func TestPlayitMultiAgentCRUDAndSharedLifecycle(t *testing.T) {
 				} `json:"origin"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&req)
+			if req.Name == "" || req.Protocol.Type != "tunnel-type" || req.Endpoint.Type != "region" || req.Endpoint.Details.Region != "global" {
+				http.Error(w, `{"status":"error","data":{"type":"validation","message":"failed to parse body"}}`, http.StatusBadRequest)
+				return
+			}
 			localPort := 25565
 			for _, f := range req.Origin.Data.Config.Fields {
 				if f.Name == "local_port" {
@@ -555,15 +566,15 @@ func TestPlayitMultiAgentCRUDAndSharedLifecycle(t *testing.T) {
 				}
 			}
 			proto := "tcp"
-			if req.Ports.Details == "minecraft-bedrock" {
+			if req.Protocol.Details == "minecraft-bedrock" {
 				proto = "udp"
-			} else if req.Ports.Details == "nethernet-with-signaling" {
+			} else if req.Protocol.Details == "nethernet-with-signaling" {
 				proto = "both"
 			}
 			mu.Lock()
 			nextTunnelNum++
 			createdProtocols[localPort] = proto
-			createdTunnelTypes[localPort] = req.Ports.Details
+			createdTunnelTypes[localPort] = req.Protocol.Details
 			tid := fmt.Sprintf("ptun-%d", localPort)
 			mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{
