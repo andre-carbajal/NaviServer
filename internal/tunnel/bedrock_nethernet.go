@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -38,8 +37,8 @@ func PlayitProtocolForServer(srv *domain.Server) string {
 	return "both"
 }
 
-// SyncBedrockServerForActiveTunnel reapplies the Playit NetherNet public IP/port
-// mapping to server.properties if srv currently has an enabled Playit tunnel.
+// SyncBedrockServerForActiveTunnel reapplies the Playit NetherNet single-port
+// UDP setting to server.properties if srv currently has an enabled Playit tunnel.
 func (m *Manager) SyncBedrockServerForActiveTunnel(srv *domain.Server) {
 	if m == nil || m.store == nil || srv == nil || PlayitProtocolForServer(srv) != "both" {
 		return
@@ -52,7 +51,6 @@ func (m *Manager) SyncBedrockServerForActiveTunnel(srv *domain.Server) {
 		if !t.Enabled || t.Provider != domain.TunnelProviderPlayit {
 			continue
 		}
-		allocatedAddr := strings.TrimSpace(t.Hostname)
 		if t.AgentID != nil && strings.TrimSpace(*t.AgentID) != "" {
 			if agent, err := m.store.GetPlayitAgent(*t.AgentID); err == nil && agent != nil && strings.TrimSpace(agent.Secret) != "" {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -62,9 +60,6 @@ func (m *Manager) SyncBedrockServerForActiveTunnel(srv *domain.Server) {
 					for i := range rd.Tunnels {
 						pt := &rd.Tunnels[i]
 						if (t.PlayitTunnelID != "" && pt.ID == t.PlayitTunnelID) || (t.LocalPort > 0 && pt.LocalPort == t.LocalPort) {
-							if alloc := strings.TrimSpace(pt.AllocatedAddress()); alloc != "" {
-								allocatedAddr = alloc
-							}
 							if pub := strings.TrimSpace(pt.PublicAddress()); pub != "" && pub != strings.TrimSpace(t.Hostname) {
 								t.Hostname = pub
 								_ = m.store.UpdateTunnel(&t, false)
@@ -75,18 +70,21 @@ func (m *Manager) SyncBedrockServerForActiveTunnel(srv *domain.Server) {
 				}
 			}
 		}
-		if allocatedAddr != "" {
-			m.SyncBedrockServerProperties(srv, allocatedAddr)
+		if strings.TrimSpace(t.Hostname) != "" {
+			m.SyncBedrockServerProperties(srv, strings.TrimSpace(t.Hostname))
 			return
 		}
 	}
 }
 
-// SyncBedrockServerProperties configures server-public-ip and server-udp-ports
-// in a Bedrock NetherNet server's server.properties so BDS advertises the
-// Playit public endpoint and shares a single local UDP port matching server-port.
-// Passing an empty publicAddr clears server-public-ip and restores the local
-// server-udp-ports value from srv.Configuration.
+// SyncBedrockServerProperties configures server-udp-ports and server-public-ip
+// in a Bedrock NetherNet server's server.properties for Playit.gg's
+// nethernet-with-signaling tunnel. Per Playit's specification, the tunnel
+// carries TCP signaling and UDP gameplay on a single port and Playit's edge
+// signaling proxy rewrites the public endpoint, so BDS must bind UDP to the
+// local game port alone (server-udp-ports=<localPort>) with server-public-ip
+// left empty. Passing an empty publicAddr restores the configured local
+// server-udp-ports value.
 func (m *Manager) SyncBedrockServerProperties(srv *domain.Server, publicAddr string) {
 	if m == nil || srv == nil || PlayitProtocolForServer(srv) != "both" {
 		return
@@ -107,26 +105,12 @@ func (m *Manager) SyncBedrockServerProperties(srv *domain.Server, publicAddr str
 	if localPort <= 0 {
 		localPort = 19132
 	}
-	updates := map[string]string{}
-	publicAddr = strings.TrimSpace(publicAddr)
-	if publicAddr != "" {
-		host, portStr, splitErr := net.SplitHostPort(publicAddr)
-		if splitErr != nil || strings.TrimSpace(host) == "" || strings.TrimSpace(portStr) == "" {
-			return
-		}
-		publicPort, convErr := strconv.Atoi(portStr)
-		if convErr != nil || publicPort < 1 || publicPort > 65535 {
-			return
-		}
-		publicIP := resolveIPv4OrHost(host)
-		if publicIP == "" {
-			logging.Component("tunnel").Warn("could not resolve Playit public IP for Bedrock NetherNet mapping", "server_id", srv.ID, "host", host)
-			return
-		}
-		updates["server-public-ip"] = publicIP
-		updates["server-udp-ports"] = fmt.Sprintf("%d:%d", publicPort, localPort)
+	updates := map[string]string{
+		"server-public-ip": "",
+	}
+	if strings.TrimSpace(publicAddr) != "" {
+		updates["server-udp-ports"] = strconv.Itoa(localPort)
 	} else {
-		updates["server-public-ip"] = ""
 		restoredUDP := strconv.Itoa(localPort)
 		if len(srv.Configuration) > 0 {
 			var conf map[string]any
@@ -144,53 +128,6 @@ func (m *Manager) SyncBedrockServerProperties(srv *domain.Server, publicAddr str
 		return
 	}
 	logging.Component("tunnel").Info("updated Bedrock NetherNet server.properties for Playit tunnel", "server_id", srv.ID, "server_public_ip", updates["server-public-ip"], "server_udp_ports", updates["server-udp-ports"])
-}
-
-func resolveIPv4OrHost(host string) string {
-	host = strings.TrimSpace(strings.Trim(host, "[]"))
-	if ip := net.ParseIP(host); ip != nil {
-		if v4 := ip.To4(); v4 != nil {
-			return v4.String()
-		}
-		return ip.String()
-	}
-	if ips, err := net.LookupIP(host); err == nil && len(ips) > 0 {
-		if ip := pickIPv4OrFirst(ips); ip != "" {
-			return ip
-		}
-	}
-	// Local DNS resolvers (e.g. systemd-resolved / AdGuard) can negatively cache
-	// brand-new Playit hostnames right after creation. Fall back to public DNS.
-	for _, server := range []string{"1.1.1.1:53", "8.8.8.8:53"} {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		resolver := &net.Resolver{
-			PreferGo: true,
-			Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-				var d net.Dialer
-				return d.DialContext(ctx, "udp", server)
-			},
-		}
-		ips, err := resolver.LookupIP(ctx, "ip4", host)
-		cancel()
-		if err == nil && len(ips) > 0 {
-			if ip := pickIPv4OrFirst(ips); ip != "" {
-				return ip
-			}
-		}
-	}
-	return ""
-}
-
-func pickIPv4OrFirst(ips []net.IP) string {
-	for _, ip := range ips {
-		if v4 := ip.To4(); v4 != nil {
-			return v4.String()
-		}
-	}
-	if len(ips) > 0 {
-		return ips[0].String()
-	}
-	return ""
 }
 
 func patchPropertiesFile(path string, raw []byte, updates map[string]string) error {

@@ -32,14 +32,17 @@ func TestSyncBedrockServerPropertiesForPlayitNetherNet(t *testing.T) {
 		Configuration: json.RawMessage(`{"transport":"nethernet","server-udp-ports":"25565-25574"}`),
 	}
 
-	mgr.SyncBedrockServerProperties(srv, "147.185.221.25:42105")
+	mgr.SyncBedrockServerProperties(srv, "lotion-reciprocal.tun.ply.gg:19132")
 	gotBytes, err := os.ReadFile(propsPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := string(gotBytes)
-	if !strings.Contains(got, "server-public-ip=147.185.221.25") || !strings.Contains(got, "server-udp-ports=42105:25565") {
-		t.Fatalf("expected Playit NetherNet mapping in server.properties, got:\n%s", got)
+	if !strings.Contains(got, "server-public-ip=\n") && !strings.HasSuffix(got, "server-public-ip=") {
+		t.Fatalf("expected empty server-public-ip for Playit NetherNet, got:\n%s", got)
+	}
+	if !strings.Contains(got, "server-udp-ports=25565\n") && !strings.HasSuffix(got, "server-udp-ports=25565") {
+		t.Fatalf("expected single-port server-udp-ports=25565 for Playit NetherNet, got:\n%s", got)
 	}
 
 	mgr.SyncBedrockServerProperties(srv, "")
