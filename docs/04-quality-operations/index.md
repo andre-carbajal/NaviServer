@@ -10,8 +10,8 @@ The non-functional requirement register is maintained in [functional requirement
 |---|---|---|---|
 | Go tests | Backend packages: API, auth/security, managers, process supervision, storage/config, uploads. | RF-001–RF-008, RNF-001–RNF-003 (partial). | `go test -count=1 ./...` from repository root. Defined in [`release.yml`](../../.github/workflows/release.yml); not run in this documentation pass. |
 | Go static analysis | Go source vet checks. | Maintainability/build hygiene; partial evidence only. | `go vet ./...`; defined in release workflow, not run here. |
-| Web tests | Vitest unit/component coverage for API helpers, contexts, hooks, upload UI, formatting, and utilities. | RF-003–RF-010 (partial). | `cd web && npm ci --ignore-scripts && npm run test`; not run here. |
-| Web build | TypeScript project build and Vite bundle. | RF-010, RNF-003 (build evidence only). | `cd web && npm ci --ignore-scripts && npm run build`; not run here. |
+| Web tests | `bun:test` unit/component coverage for API helpers, contexts, hooks, upload UI, formatting, and utilities. | RF-003–RF-010 (partial). | `cd web && bun install --frozen-lockfile --ignore-scripts && bun run test`; not run here. |
+| Web build | `bun check` type checking and `Bun.build` bundle (`web/build.ts`). | RF-010, RNF-003 (build evidence only). | `cd web && bun install --frozen-lockfile --ignore-scripts && bun run build`; not run here. |
 | Release builds | Native packages and Docker images. | RNF-003. | `.github/workflows/release.yml`; triggered by pushed `v*` tags. The workflow tests and vets before packaging. No live workflow result was checked. |
 | Manual end-to-end | Real daemon, provider connectivity, UI/WebSocket, data persistence, restore, and public access policy. | RF-002–RF-010, RNF-001–RNF-005. | Cases TC-002, TC-003, TC-005, TC-007–TC-013 below; none run in this pass. |
 
@@ -49,12 +49,12 @@ go vet ./...
 
 # Frontend tests and build
 cd web
-npm ci --ignore-scripts
-npm run test
-npm run build
+bun install --frozen-lockfile --ignore-scripts
+bun run test
+bun run build
 ```
 
-The Go server entry point supports headless mode (`go run ./cmd/server --headless`); native builds require the platform dependencies configured by the build scripts/workflow. `web/package.json` provides `npm run dev` for the frontend, but the [development guide](development.md) now documents configuration/API wiring from source; live two-process startup remains unverified. Docker Compose usage and production/user installation remain documented in [`wiki/installation.md`](../../wiki/installation.md).
+The Go server entry point supports headless mode (`go run ./cmd/server --headless`); native builds require the platform dependencies configured by the build scripts/workflow. `web/package.json` provides `bun run dev` for the frontend, but the [development guide](development.md) now documents configuration/API wiring from source; live two-process startup remains unverified. Docker Compose usage and production/user installation remain documented in [`wiki/installation.md`](../../wiki/installation.md).
 
 ## Configuration and deployment facts
 

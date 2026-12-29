@@ -3,19 +3,24 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "packageManager": "bun@1.5.0",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "eslint .",
-    "preview": "vite preview",
-    "format": "prettier --write .",
-    "check-format": "prettier --check .",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "dev": "bun ./dev.ts",
+    "build": "bun check --no-script && bun ./build.ts",
+    "check": "bun check --no-script",
+    "lint": "bun lint --no-script",
+    "fmt": "bun fmt --no-script",
+    "format": "bun fmt --no-script",
+    "check-format": "bun fmt --no-script --check",
+    "preview": "bun ./preview.ts",
+    "test": "bun test --no-script",
+    "test:watch": "bun --watch test --no-script"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
     "@types/qrcode": "^1.5.6",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
     "axios": "^1.23.0",
     "dompurify": "^3.5.2",
     "lucide-react": "^1.96.0",
@@ -25,26 +30,16 @@
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8",
     "recharts": "^3.11.3",
-    "uuid": "^14.0.3",
-    "xterm": "^5.3.0",
-    "xterm-addon-fit": "^0.8.0"
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@tailwindcss/vite": "^4.3.5",
     "@testing-library/react": "^16.3.3",
-    "@trivago/prettier-plugin-sort-imports": "^7.0.0",
-    "@types/node": "^26.6.12",
+    "@types/bun": "^1.5.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.4.0",
-    "eslint": "^10.17.0",
+    "bun-plugin-tailwind": "^0.1.2",
     "jsdom": "^31.3.0",
-    "prettier": "^3.10.3",
-    "tailwindcss": "^4.3.5",
-    "typescript": "~7.1.2",
-    "vite": "^8.4.5",
-    "vitest": "^5.1.2"
+    "tailwindcss": "^4.3.5"
   },
   "overrides": {
     "dompurify": "$dompurify"

@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'bun:test';
 
 import { api } from '../services/api';
 import { useGlobalSettings } from './useGlobalSettings';
@@ -19,6 +19,7 @@ vi.mock('../services/api', () => ({
 
 describe('useGlobalSettings', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     vi.mocked(api.getPortRange).mockResolvedValue({
       data: { start: 25565, end: 25575 },
     } as never);

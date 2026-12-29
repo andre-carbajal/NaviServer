@@ -5,7 +5,7 @@
 Source-derived instructions for the current checkout; Linux/Bash commands below. See [verification evidence](index.md#documentation-pass-checks) for what was actually exercised. This guide does not claim a clean-machine install or a live browser smoke test.
 
 - Go **1.27.5**, declared in [`go.mod`](../../go.mod) and the release workflow.
-- Node.js **24** matches the release workflow; npm and the checked-in `web/package-lock.json` provide frontend dependencies. The locally inspected runtime is Node 26.10.0, not a test of Node 24 compatibility.
+- Bun **1.5.0**, using `web/bun.lock` and Bun's built-in type checker (`bun check`), linter (`bun lint`), formatter (`bun fmt`), and test runner (`bun test`).
 - Native compiler and platform GUI libraries for the server's systray dependency. Linux CI installs `gcc`, `libgtk-3-dev`, and `libayatana-appindicator3-dev` on Ubuntu. These are CI package names, not Fedora/macOS instructions. `--headless` skips the GUI at runtime but does not remove the compiled systray dependency.
 - Internet access for initial dependency retrieval and provider-backed creation/downloads. Java is managed through `internal/jvm`; do not assume one system Java version fits every Minecraft version.
 
@@ -19,11 +19,11 @@ NAVISERVER_DEV=true NAVISERVER_HOST=127.0.0.1 go run ./cmd/server --headless
 
 # Terminal 2: frontend
 cd web
-npm ci --ignore-scripts
-NAVISERVER_DEV=true npm run dev
+bun install --frozen-lockfile --ignore-scripts
+NAVISERVER_DEV=true bun run dev
 ```
 
-Open the frontend URL printed by Vite (configured port `5173`; use its actual printed URL). Check the backend independently:
+Open the frontend URL printed by the Bun dev server (configured port `5173`; use its actual printed URL). Check the backend independently:
 
 ```bash
 curl --fail http://127.0.0.1:23009/health
@@ -36,16 +36,16 @@ Use `localhost` consistently for frontend/backend browser access rather than swi
 
 Backend [`config.IsDev`](../../internal/config/config.go) accepts `true` or `1`, selects the `naviserver-dev` config directory and default API port **23009**, rather than production **23008**. A previously saved API port or `NAVISERVER_PORT` override takes precedence over the default; inspect the startup address if the browser cannot connect.
 
-Frontend code does **not** read `NAVISERVER_DEV`. [`apiUrls.ts`](../../web/src/utils/apiUrls.ts) uses Vite's `import.meta.env.DEV` to choose port 23009. Passing the variable to both processes is the project convention, not evidence of a frontend feature flag. Vite only exposes `VITE_`-prefixed custom variables by default; see [Vite environment documentation](https://vite.dev/guide/env-and-mode).
+Frontend code does **not** read `NAVISERVER_DEV`. [`apiUrls.ts`](../../web/src/utils/apiUrls.ts) checks `import.meta.env.DEV` (set to `true` by the Bun dev server) to choose port 23009. Passing the variable to both processes is the project convention, not evidence of a frontend feature flag. [`bunfig.toml`](../../web/bunfig.toml) exposes `BUN_PUBLIC_`-prefixed custom variables for Bun's static bundler, and [`dev.ts`](../../web/dev.ts) / [`build.ts`](../../web/build.ts) also bridge `VITE_`-prefixed variables for compatibility.
 
-API resolution order: nonblank `VITE_API_BASE_URL`, then `VITE_API_PORT` with the browser protocol/hostname, then dev port 23009, otherwise the page origin. WebSocket base uses `VITE_WS_BASE_URL` if supplied; otherwise it converts HTTP/HTTPS to WS/WSS. No Vite API proxy is configured. If overriding ports/hosts, configure matching frontend values:
+API resolution order: nonblank `BUN_PUBLIC_API_BASE_URL` / `VITE_API_BASE_URL`, then `BUN_PUBLIC_API_PORT` / `VITE_API_PORT` with the browser protocol/hostname, then dev port 23009, otherwise the page origin. WebSocket base uses `BUN_PUBLIC_WS_BASE_URL` / `VITE_WS_BASE_URL` if supplied; otherwise it converts HTTP/HTTPS to WS/WSS. [`dev.ts`](../../web/dev.ts) proxies `/api/docs`, `/api/openapi.yaml`, and `/api/openapi.json` to the backend (default `http://localhost:23009`). If overriding ports/hosts, configure matching frontend values:
 
 ```bash
 # Example frontend override; use only when backend really listens there
-NAVISERVER_DEV=true VITE_API_BASE_URL=http://localhost:24000 npm run dev
+NAVISERVER_DEV=true BUN_PUBLIC_API_BASE_URL=http://localhost:24000 bun run dev
 ```
 
-`VITE_*` values are public client configuration: never put secret keys, CLI tokens or provider credentials there. Restart Vite after changing its environment. Backend CORS allows localhost origins and configured origins; CORS is not authentication or a network firewall.
+`BUN_PUBLIC_*` / `VITE_*` values are public client configuration: never put secret keys, CLI tokens or provider credentials there. Restart `bun run dev` after changing its environment. Backend CORS allows localhost origins and configured origins; CORS is not authentication or a network firewall.
 
 ## Tests, builds and debugging
 
@@ -56,10 +56,11 @@ go vet ./...
 go build -o /tmp/naviserver-cli ./cmd/cli
 
 # web/
-NAVISERVER_DEV=true npm run test
-npm run lint
-npm run check-format
-npm run build
+NAVISERVER_DEV=true bun test
+bun check
+bun lint
+bun fmt --check
+bun run build
 ```
 
 Tests still create/use their own fixtures as implemented; `NAVISERVER_DEV` is not a universal test sandbox. Use isolated configuration for manual tests. The Go daemon logs startup, background operations and process errors to its terminal; inspect browser Console/Network for HTTP status, cookies and WebSocket failures. The frontend reports an ongoing backend network outage after an 8-second grace period; its ordinary HTTP timeout is 5 seconds, with larger operation-specific timeouts in [`api.ts`](../../web/src/services/api.ts).
@@ -73,7 +74,7 @@ When modifying authentication, authorization, sessions, API keys, rate limiting,
 - **Rate limiting (`internal/api`)**: confirm `POST /auth/login`, `POST /auth/setup`, `POST /auth/2fa/verify`, `GET /public-links/{token}`, and `POST /public-links/{token}/access` return `429 Too Many Requests` with a `Retry-After` header once the bucket/window is exhausted, using deterministic test overrides rather than real-time sleeps.
 - **Session revocation (`jti`) & Personal API keys (`nvs_`)**: confirm `DELETE /auth/sessions/{id}` immediately causes subsequent requests with that JWT `jti` to fail with `401 Unauthorized`; confirm `nvs_` keys are stored only as SHA-256 hashes, respect `expires_at`, and enforce declared `scopes` on top of user RBAC.
 - **Audit trail (`internal/audit`, `internal/api/handlers`)**: confirm mutating and security events persist `ActivityLog` rows with actor/resource metadata, `GET /audit-logs` rejects non-admins (`403`), and `GET /servers/{id}/audit-logs` requires admin or `console.read` / `settings.edit` on that server.
-- **Frontend security flows (`web/`)**: run `cd web && npm test && npm run build` to verify Vitest coverage for the 2FA login challenge, Security settings (2FA/sessions/API keys), granular permissions matrix, and Audit Logs viewer.
+- **Frontend security flows (`web/`)**: run `cd web && bun test && bun run build` to verify `bun test` coverage for the 2FA login challenge, Security settings (2FA/sessions/API keys), granular permissions matrix, and Audit Logs viewer.
 
 ### Automation, backups, and webhooks test expectations (Fase 2)
 
@@ -83,7 +84,7 @@ When modifying cron schedules, online/S3 backups, plugin backup hooks, or webhoo
 - **Online backups & guaranteed `defer` resume (`internal/backup`, `plugin-sdk`, `cmd/plugins/minecraft-java`)**: verify running servers invoke `PrepareOnlineBackup` (or Java fallback `save-off` + `save-all flush`) before archiving and **always** execute `FinalizeOnlineBackup` (or `save-on`) via `defer` even when archiving fails or is cancelled.
 - **S3 SigV4 storage adapter (`internal/backup/storage`, `internal/api/handlers`)**: verify upload, download, delete, connectivity test, retention pruning, and path-style vs virtual-hosted-style SigV4 signing against a local `httptest` mock S3 server; confirm `GET /settings/backup-storage` returns `has_secret_key` without leaking `secret_access_key` and `PUT` preserves the existing secret when omitted/empty.
 - **Webhooks dispatcher (`internal/webhooks`, `internal/api/handlers`)**: verify HMAC-SHA256 `X-NaviServer-Signature-256` signing and `X-NaviServer-Event` headers on `json` payloads, Discord Embed formatting on `discord` payloads, bounded retries (max 3 attempts with backoff on network/`5xx`, no infinite retry loops), delivery history recording (`WebhookDelivery`), secret redaction/preservation (`has_secret`), and RBAC (`admin` for `/webhooks*`, `settings.edit` or `admin` for `/servers/{id}/webhooks*`).
-- **Frontend Fase 2 flows (`web/`)**: run `cd web && npm test && npm run build && npm run lint` to verify Vitest coverage for `SchedulesPanel.tsx`, `WebhooksPanel.tsx`, and S3 Backup Storage settings in `Settings.tsx`.
+- **Frontend Fase 2 flows (`web/`)**: run `cd web && bun test && bun run build && bun lint` to verify `bun test` coverage for `SchedulesPanel.tsx`, `WebhooksPanel.tsx`, and S3 Backup Storage settings in `Settings.tsx`.
 
 ### SFTP, SSH keys, and tunnel security test expectations (Fase 4)
 
@@ -93,7 +94,7 @@ When modifying user SSH keys, the embedded SFTP server, or pluggable tunnel prov
 - **Embedded SFTP chroot & symlink escape prevention (`internal/sftp`)**: run real loopback SSH+SFTP client tests (`golang.org/x/crypto/ssh` + `github.com/pkg/sftp`) confirming that lexical traversal (`../../etc/passwd`) **and** symlinks inside the server directory pointing outside `serverRoot` are blocked via `filepath.Clean` + `filepath.EvalSymlinks`.
 - **SFTP RBAC & non-SFTP subsystem rejection (`internal/sftp`)**: confirm read-only users (`files.read` only) can list/read files but are denied on write, mkdir, rename, delete, and setstat; confirm read-write users (`files.write` or `admin`) succeed; confirm users without `files.read` are denied login; confirm interactive `shell`, `exec`, and `tcpip-forward` (port forwarding) requests are rejected while only the `sftp` subsystem is permitted; confirm audit logs (`sftp.login`, `sftp.login_failed`, `sftp.file_write`, `sftp.file_delete`, `sftp.file_rename`) are recorded.
 - **Playit.gg tunnels lifecycle & secret redaction (`internal/tunnel`, `internal/api/handlers`)**: verify `playit` command construction, browser claim/exchange/install flows (`/tunnels/playit/*`), live `public_address` parsing from stdout/stderr, bounded 200-line log ring buffer, start/stop/delete lifecycle with mock command runners, `tunnel_address` inclusion on `GET /public-links/{token}` when a server tunnel is running, RBAC (`admin` on `/tunnels*`, `admin` or `console.read`/`settings.edit` on `/servers/{id}/tunnels`), and secret redaction (`GET` returns `has_secret` only and never leaks raw `secret`; `PUT` preserves existing `secret` when omitted/empty).
-- **Frontend Fase 4 flows (`web/`)**: run `cd web && npm test && npm run build && npm run lint` to verify Vitest coverage for SSH keys in `Security.test.tsx`, SFTP settings & File Explorer connection info, `TunnelsPanel.test.tsx`, and `tunnel_address` in `PublicServer.tsx`.
+- **Frontend Fase 4 flows (`web/`)**: run `cd web && bun test && bun run build && bun lint` to verify `bun test` coverage for SSH keys in `Security.test.tsx`, SFTP settings & File Explorer connection info, `TunnelsPanel.test.tsx`, and `tunnel_address` in `PublicServer.tsx`.
 
 ### OpenAPI 3.1, metrics history, CLI/SDK, i18n, and theme test expectations (Fase 5)
 
@@ -102,9 +103,9 @@ When modifying the OpenAPI 3.1 specification, metrics history ring-buffer, Go SD
 - **OpenAPI 3.1 contract (`internal/api/openapi_test.go`)**: verify `api/openapi.yaml` parses as valid YAML, declares `openapi: "3.1.0"`, covers key Fase 1–5 paths, and is served cleanly at `GET /api/openapi.yaml` (`application/yaml; charset=utf-8`) alongside the self-contained HTML page at `GET /api/docs` (`text/html; charset=utf-8`).
 - **Metrics history ring-buffer (`internal/runner`, `internal/api/handlers`)**: verify thread-safe recording up to the 120-sample capacity per server (FIFO eviction), cleanup when a server is deleted, and RBAC enforcement (`admin`, `console.read`, or `power.control`) on `GET /servers/{id}/stats/history` returning `{ "samples": ServerStatsSample[] }`.
 - **Go SDK & CLI parity (`pkg/sdk`, `internal/cli/cmd`)**: verify SDK methods and `naviserver-cli` subcommands for `audit list`, `schedule list|run|delete`, `webhook list|test|delete`, `tunnel list|start|stop`, and offline `recipe validate`.
-- **Frontend Fase 5 flows (`web/`)**: run `cd web && npm test && npm run build && npm run lint` to verify Vitest coverage for `I18nProvider` (`en` <-> `es` switching, `naviserver_locale` persistence, English default), `ThemeContext` (`dark`/`light`/`system`, `naviserver_theme` persistence, `document.documentElement` `data-theme` updates, and plugin iframe theme sync via `pluginScreenTheme.ts`), and `useServerStats` history preload.
+- **Frontend Fase 5 flows (`web/`)**: run `cd web && bun test && bun run build && bun lint` to verify `bun test` coverage for `I18nProvider` (`en` <-> `es` switching, `naviserver_locale` persistence, English default), `ThemeContext` (`dark`/`light`/`system`, `naviserver_theme` persistence, `document.documentElement` `data-theme` updates, and plugin iframe theme sync via `pluginScreenTheme.ts`), and `useServerStats` history preload.
 
-For packaged local output, [`build.sh`](../../build.sh) builds web/server/CLI and places the frontend in `dist/web_dist`. **It deletes `dist` first** and may create native packages; do not use it to diagnose one frontend change. A standalone `npm run build` writes `web/dist`, whereas the daemon locates `web_dist` next to the executable, in macOS Resources, or relative to the working directory. `go run` does not automatically serve `web/dist`; use Vite during development.
+For packaged local output, [`build.sh`](../../build.sh) builds web/server/CLI and places the frontend in `dist/web_dist`. **It deletes `dist` first** and may create native packages; do not use it to diagnose one frontend change. A standalone `bun run build` runs `bun check` and [`build.ts`](../../web/build.ts) (`Bun.build`) to write `web/dist`, whereas the daemon locates `web_dist` next to the executable, in macOS Resources, or relative to the working directory. `go run` does not automatically serve `web/dist`; use `bun run dev` during development.
 
 ## Where to change behavior
 
@@ -120,17 +121,17 @@ For packaged local output, [`build.sh`](../../build.sh) builds web/server/CLI an
 | Embedded SFTP & SSH keys | `internal/sftp`, `internal/storage/ssh_keys.go`, `internal/api/handlers/ssh_keys.go` | Loopback SSH+SFTP chroot, symlink escape, RBAC, non-SFTP rejection, and key ownership tests |
 | Pluggable tunnel providers | `internal/tunnel`, `internal/storage/tunnels.go`, `internal/api/handlers/tunnels.go` | Provider CLI args, URL parsing, secret redaction, lifecycle, and RBAC tests |
 | OpenAPI 3.1 specification | `api/openapi.yaml`, `api/embed.go` | OpenAPI YAML/3.1.0 contract tests |
-| Browser UI (i18n, themes, views) | `web/src/i18n`, `web/src/context/ThemeContext.tsx`, `web/src/theme.css`, `web/src/pages`, components, hooks, services | Component/context Vitest suites, theme iframe sync, build, lint, and browser flow |
+| Browser UI (i18n, themes, views) | `web/src/i18n`, `web/src/context/ThemeContext.tsx`, `web/src/theme.css`, `web/src/pages`, components, hooks, services | Component/context `bun:test` suites, theme iframe sync, build, lint, and browser flow |
 | CLI | `cmd/cli`, `internal/cli/cmd`, `pkg/sdk` | Non-interactive SDK/API client and offline recipe validation tests |
 
 To add a loader, implement [`ServerLoader`](../../internal/loader/contract.go), update the factories and available-loader list in [`factory.go`](../../internal/loader/factory.go), and review runner selection in [`strategy/factory.go`](../../internal/runner/strategy/factory.go), Java resolution and UI loader handling. Preserve metadata/progress contracts and test invalid/provider-failure paths. For a new add-on provider, inspect existing Modrinth/CurseForge adapters and the dispatch in `internal/addons`; update API/UI source choices and preview/install/dependency behavior together. Neither extension is a plugin deployment system.
 
 ## Troubleshooting checklist
 
-- **Build fails before startup:** verify Go/Node versions, native compiler and systray libraries; a headless flag cannot solve missing compile-time libraries.
+- **Build fails before startup:** verify Go/Bun versions, native compiler and systray libraries; a headless flag cannot solve missing compile-time libraries.
 - **Backend unreachable:** read actual startup port, check saved development config and environment overrides, then `/health`; inspect frontend API base separately.
 - **Login missing after success:** check hostname consistency, cookie transport, credentials and origin settings; never bypass auth to fix development wiring.
-- **UI 404 from daemon:** confirm `web_dist` packaging; use the Vite URL for the two-terminal workflow.
+- **UI 404 from daemon:** confirm `web_dist` packaging; use the Bun dev server URL (`http://localhost:5173`) for the two-terminal workflow.
 - **Creation/download fails:** distinguish provider connectivity/credentials, managed Java, disk/path permissions and job progress errors.
 - **Progress reconnect:** REST state is authoritative; WebSocket history is bounded in memory, not a durable job log.
 

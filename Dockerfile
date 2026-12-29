@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
-FROM node:24-bookworm-slim AS frontend
+FROM oven/bun:1.5.0-slim AS frontend
 WORKDIR /src/web
-COPY web/package*.json ./
-RUN npm ci --ignore-scripts
+COPY web/package.json web/bun.lock ./
+RUN bun install --frozen-lockfile --ignore-scripts
 COPY web/ ./
-RUN npm run build
+RUN bun run build
 
 FROM golang:1.27.5-bookworm AS backend
 WORKDIR /src

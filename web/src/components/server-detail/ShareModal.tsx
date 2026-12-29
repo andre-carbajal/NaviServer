@@ -3,6 +3,7 @@ import { Globe, Loader2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 
 import { api } from '../../services/api';
+import { getClientEnv } from '../../utils/apiUrls';
 import { Button } from '../ui/Button';
 import { CopyButton } from '../ui/CopyButton';
 import { Modal } from '../ui/Modal';
@@ -38,7 +39,9 @@ const ShareModal: React.FC<ShareModalProps> = ({
       }
 
       const publicIP = publicIPRes.data?.public_ip ?? 'localhost';
-      const port = import.meta.env.VITE_API_PORT || 23008;
+      const clientEnv = getClientEnv();
+      const port =
+        clientEnv.BUN_PUBLIC_API_PORT || clientEnv.VITE_API_PORT || 23008;
       const protocol = window.location.protocol;
       setPublicBaseUrl(`${protocol}//${publicIP}:${port}`);
     } catch (err) {

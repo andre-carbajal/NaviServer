@@ -5,8 +5,8 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../services/api';
 import { pluginsApi } from '../services/plugins';
@@ -121,6 +121,9 @@ beforeEach(() => {
     },
   } as never);
   vi.mocked(pluginsApi.types).mockResolvedValue({ data: [] } as never);
+  vi.mocked(pluginsApi.assetResource).mockResolvedValue({
+    data: new Blob(['icon'], { type: 'image/png' }),
+  } as never);
   vi.mocked(api.restartServer).mockResolvedValue({} as never);
   vi.mocked(api.killServer).mockResolvedValue({} as never);
   vi.mocked(api.startServer).mockResolvedValue({} as never);

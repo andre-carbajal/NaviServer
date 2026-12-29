@@ -1,5 +1,5 @@
 import type { ResolvedTheme } from '../../context/ThemeContext';
-import themeTokens from '../../theme.css?raw';
+import themeTokens from '../../theme.css' with { type: 'text' };
 
 export function getPluginScreenTheme(theme: ResolvedTheme = 'dark'): string {
   return `${themeTokens}

@@ -50,10 +50,15 @@ import type {
   WebhookInput,
 } from '../types';
 import type { ConsentRequirement, OperationAccepted } from '../types/plugins';
-import { resolveApiBaseUrl, resolveWsBaseUrl } from '../utils/apiUrls';
+import {
+  getClientEnv,
+  resolveApiBaseUrl,
+  resolveWsBaseUrl,
+} from '../utils/apiUrls';
 
-export const API_BASE_URL = resolveApiBaseUrl(import.meta.env, window.location);
-export const WS_BASE_URL = resolveWsBaseUrl(API_BASE_URL, import.meta.env);
+const clientEnv = getClientEnv();
+export const API_BASE_URL = resolveApiBaseUrl(clientEnv, window.location);
+export const WS_BASE_URL = resolveWsBaseUrl(API_BASE_URL, clientEnv);
 const NETWORK_OUTAGE_GRACE_MS = 8000;
 const UPLOAD_CHUNK_TIMEOUT_MS = 60000;
 const UPLOAD_COMPLETE_TIMEOUT_MS = 30000;

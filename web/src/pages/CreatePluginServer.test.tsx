@@ -5,8 +5,8 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiInstance } from '../services/api';
 import { pluginsApi } from '../services/plugins';

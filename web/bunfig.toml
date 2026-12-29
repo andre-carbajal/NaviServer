@@ -1,0 +1,12 @@
+[test]
+environment = "jsdom"
+
+[lint]
+
+[lint.rules]
+"react-hooks/rules-of-hooks" = "error"
+"react/jsx-key" = "error"
+
+[serve.static]
+plugins = ["bun-plugin-tailwind"]
+env = "BUN_PUBLIC_*"

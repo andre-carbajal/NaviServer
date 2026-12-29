@@ -7,8 +7,8 @@ rm -rf dist
 
 echo "Building web frontend..."
 cd web || exit
-npm install --ignore-scripts
-npm run build
+bun install --frozen-lockfile --ignore-scripts
+bun run build
 cd ..
 
 mkdir -p dist/web_dist

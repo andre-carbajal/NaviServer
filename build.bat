@@ -8,8 +8,10 @@ if exist dist (
 
 echo "Building web frontend..."
 pushd web
-call npm install --ignore-scripts
-call npm run build
+bun install --frozen-lockfile --ignore-scripts
+if errorlevel 1 exit /b %errorlevel%
+bun run build
+if errorlevel 1 exit /b %errorlevel%
 popd
 
 mkdir dist\web_dist
