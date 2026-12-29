@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"naviserver/internal/domain"
+	"naviserver/internal/logging"
 	"naviserver/internal/operations"
 	"naviserver/internal/plugins"
 	gamerecipes "naviserver/internal/recipes"
@@ -468,6 +469,7 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 
 	configuration = sdk.ApplyDefaults(schema, body.Configuration)
 	assignedEndpoints := latest.Endpoints
+	oldPort := latest.Port
 	primaryPort := latest.Port
 	var releasePorts func()
 	if serverType.PortAllocations != nil {
@@ -494,9 +496,6 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	if h.TunnelManager != nil {
-		h.TunnelManager.SyncBedrockServerForActiveTunnel(latest)
-	}
 	raw, _ := json.Marshal(configuration)
 	if serverType.PortAllocations != nil {
 		err = h.Store.UpdatePluginConfigurationAndEndpoints(id, raw, assignedEndpoints, primaryPort)
@@ -506,6 +505,17 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.writeError(w, http.StatusConflict, err.Error())
 		return
+	}
+	latest.Port = primaryPort
+	latest.Endpoints = assignedEndpoints
+	latest.Configuration = raw
+	if h.TunnelManager != nil {
+		h.TunnelManager.SyncServerForActiveTunnel(latest)
+		if primaryPort != oldPort {
+			if syncErr := h.TunnelManager.SyncServerPort(r.Context(), latest); syncErr != nil {
+				logging.Component("api").Warn("failed to sync Playit tunnel port after server configuration update", "server_id", id, "port", primaryPort, "error", syncErr)
+			}
+		}
 	}
 	h.writeJSON(w, http.StatusOK, map[string]bool{"updated": true})
 }

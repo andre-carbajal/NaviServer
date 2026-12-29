@@ -76,25 +76,58 @@ func (m *Manager) StoppedLease(id string) (func(), error) {
 	return mutex.Unlock, nil
 }
 
-// AcquireBackupLease serializes concurrent backups for the same server without
-// requiring the server to be STOPPED (enabling online/hot backups).
+// AcquireBackupLease serializes concurrent backups for the same server.
+// When the server is STOPPED and AcquireStopped is configured, it acquires the
+// full stopped lease so neither server starts nor plugin updates can cross a
+// stopped backup. When the server is RUNNING, it acquires the per-server backup
+// lock (and plugin lease if configured) to allow online/hot backups.
 func (m *Manager) AcquireBackupLease(id string) (func(), error) {
 	if m == nil || m.Store == nil {
 		return nil, errors.New("server assignment state is unavailable")
 	}
+	srv, err := m.Store.GetServerByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if srv == nil {
+		return nil, fmt.Errorf("server with ID '%s' not found in database", id)
+	}
+	if !m.isOnlineServer(srv) && m.AcquireStopped != nil {
+		release, stopErr := m.AcquireStopped(id)
+		if stopErr == nil {
+			return release, nil
+		}
+		// Re-check whether the server transitioned to RUNNING concurrently.
+		srv, err = m.Store.GetServerByID(id)
+		if err != nil {
+			return nil, err
+		}
+		if srv == nil || !m.isOnlineServer(srv) {
+			return nil, stopErr
+		}
+	}
+	releasePlugin := func() {}
+	if m.AcquirePlugin != nil && srv.PluginID != "" {
+		releasePlugin = m.AcquirePlugin(srv.PluginID)
+	}
 	lock, _ := m.instanceLocks.LoadOrStore(id, &sync.Mutex{})
 	mutex := lock.(*sync.Mutex)
 	mutex.Lock()
-	srv, err := m.Store.GetServerByID(id)
+	srv, err = m.Store.GetServerByID(id)
 	if err != nil {
 		mutex.Unlock()
+		releasePlugin()
 		return nil, err
 	}
 	if srv == nil {
 		mutex.Unlock()
+		releasePlugin()
 		return nil, fmt.Errorf("server with ID '%s' not found in database", id)
 	}
-	return mutex.Unlock, nil
+	return func() {
+		mutex.Unlock()
+		releasePlugin()
+	}, nil
 }
 
 const backupMetadataName = ".naviserver-backup.json"
@@ -122,7 +155,7 @@ func metadataFor(server *domain.Server) archiveMetadata {
 		plugin = "minecraft-java"
 		typeID = "minecraft-java"
 	}
-	return archiveMetadata{SchemaVersion: 1, PluginID: plugin, TypeID: typeID, Configuration: server.Configuration, Version: server.Version, Loader: server.Loader, JavaVersion: server.JavaVersion, RAM: server.RAM, Port: server.Port, CustomArgs: server.CustomArgs}
+	return archiveMetadata{SchemaVersion: 1, PluginID: plugin, TypeID: typeID, Configuration: server.Configuration, Version: server.Version, Port: server.Port}
 }
 func readArchiveMetadata(stage string) (archiveMetadata, error) {
 	var meta archiveMetadata

@@ -27,7 +27,7 @@ func newFilesTestManager(t *testing.T) (*Manager, string) {
 	if err = store.SaveServer(&domain.Server{ID: "server-one", Name: "One", FolderName: "server-one", Status: "STOPPED", CreatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	return NewManager(servers, store, nil), filepath.Join(servers, "server-one")
+	return NewManager(servers, store), filepath.Join(servers, "server-one")
 }
 
 func TestFileManagerKeepsOperationsInsideServerRoot(t *testing.T) {

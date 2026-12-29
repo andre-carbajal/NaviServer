@@ -17,10 +17,12 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"naviserver/internal/logging"
 )
@@ -58,6 +60,7 @@ type PlayitAgentTunnel struct {
 	LocalIP        string `json:"local_ip"`
 	LocalPort      int    `json:"local_port"`
 	TunnelType     string `json:"tunnel_type,omitempty"`
+	DisabledReason string `json:"disabled_reason,omitempty"`
 	DisplayAddress string `json:"display_address,omitempty"`
 	AssignedDomain string `json:"assigned_domain"`
 	CustomDomain   string `json:"custom_domain,omitempty"`
@@ -80,6 +83,8 @@ type PlayitRunData struct {
 type PlayitBinaryStatus struct {
 	Installed         bool   `json:"installed"`
 	BinaryPath        string `json:"binary_path,omitempty"`
+	Version           string `json:"version,omitempty"`
+	Outdated          bool   `json:"outdated"`
 	PlatformSupported bool   `json:"platform_supported"`
 	OS                string `json:"os"`
 	Arch              string `json:"arch"`
@@ -257,9 +262,9 @@ func (c *PlayitClient) ExchangeClaim(ctx context.Context, code string) (string, 
 }
 
 type playitRunDataV1 struct {
-	AgentID     string              `json:"agent_id"`
-	Tunnels     []playitTunnelV1    `json:"tunnels"`
-	Pending     []json.RawMessage   `json:"pending,omitempty"`
+	AgentID     string               `json:"agent_id"`
+	Tunnels     []playitTunnelV1     `json:"tunnels"`
+	Pending     []json.RawMessage    `json:"pending,omitempty"`
 	Permissions *playitPermissionsV1 `json:"permissions,omitempty"`
 }
 
@@ -276,6 +281,7 @@ type playitTunnelV1 struct {
 	PortType       string `json:"port_type"`
 	PortCount      int    `json:"port_count"`
 	TunnelType     string `json:"tunnel_type,omitempty"`
+	DisabledReason string `json:"disabled_reason,omitempty"`
 	AgentConfig    struct {
 		Fields []struct {
 			Name  string `json:"name"`
@@ -305,6 +311,7 @@ func (c *PlayitClient) GetRunData(ctx context.Context, secret string) (*PlayitRu
 			Name:           vt.Name,
 			Proto:          vt.PortType,
 			TunnelType:     vt.TunnelType,
+			DisabledReason: strings.TrimSpace(vt.DisabledReason),
 			DisplayAddress: strings.TrimSpace(vt.DisplayAddress),
 		}
 		for _, field := range vt.AgentConfig.Fields {
@@ -399,10 +406,11 @@ func (t PlayitAgentTunnel) PublicAddress() string {
 	if strings.EqualFold(t.Proto, "tcp") && strings.HasSuffix(strings.ToLower(host), ".joinmc.link") {
 		return host
 	}
-	// Playit NetherNet-with-signaling tunnels proxy HTTP signaling on port 19132 by hostname
-	// while forwarding UDP gameplay on the allocated port.
-	if strings.EqualFold(t.TunnelType, "nethernet-with-signaling") && net.ParseIP(host) == nil {
-		return fmt.Sprintf("%s:19132", host)
+	// Playit NetherNet tunnels proxy signaling on default port 19132 by hostname.
+	// Return the bare hostname because Minecraft Bedrock's Server Address field
+	// rejects ":19132" and defaults Port to 19132.
+	if (strings.EqualFold(t.TunnelType, "nethernet-with-signaling") || strings.EqualFold(t.TunnelType, "nethernet")) && net.ParseIP(host) == nil {
+		return host
 	}
 	if strings.Contains(host, ":") {
 		return host
@@ -413,8 +421,74 @@ func (t PlayitAgentTunnel) PublicAddress() string {
 	return host
 }
 
+// sanitizePlayitTunnelName strips non-ASCII characters, collapses whitespace,
+// and enforces Playit's 3..64 printable ASCII character bounds.
+func sanitizePlayitTunnelName(name string, localPort int) string {
+	var b strings.Builder
+	for _, r := range name {
+		if r >= 0x20 && r <= 0x7E {
+			b.WriteRune(r)
+		} else if unicode.IsSpace(r) {
+			b.WriteByte(' ')
+		}
+	}
+	clean := strings.Join(strings.Fields(b.String()), " ")
+	if len(clean) > 64 {
+		clean = strings.TrimSpace(clean[:64])
+	}
+	if clean == "" {
+		return fmt.Sprintf("Server %d", localPort)
+	}
+	if len(clean) < 3 {
+		clean = "Server " + clean
+	}
+	return clean
+}
+
+// normalizePlayitLocalIP resolves a server-ip configuration value to the local_ip
+// field expected by Playit. Empty, wildcard, or loopback addresses normalize to
+// "127.0.0.1"; non-loopback LAN IPs are preserved.
+func normalizePlayitLocalIP(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "0.0.0.0" || trimmed == "::" || strings.EqualFold(trimmed, "localhost") {
+		return "127.0.0.1"
+	}
+	ip := net.ParseIP(trimmed)
+	if ip == nil || ip.IsUnspecified() || ip.IsLoopback() {
+		return "127.0.0.1"
+	}
+	return ip.String()
+}
+
+func playitOriginFields(localIP string, localPort int, isNetherNetWithSignaling bool) []map[string]string {
+	resolvedIP := normalizePlayitLocalIP(localIP)
+	fields := []map[string]string{
+		{"name": "local_ip", "value": resolvedIP},
+		{"name": "local_port", "value": strconv.Itoa(localPort)},
+	}
+	if isNetherNetWithSignaling && resolvedIP == "127.0.0.1" {
+		fields = append(fields, map[string]string{
+			"name":  "route_udp_to_outgoing_ip4",
+			"value": "true",
+		})
+	}
+	return fields
+}
+
 // EnsureTunnel finds an existing matching Playit tunnel for localPort or creates one via POST /v1/tunnels/create.
 func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPort int, proto string, name string) (*PlayitAgentTunnel, error) {
+	return c.EnsureTunnelWithSpec(ctx, secret, "127.0.0.1", localPort, proto, "", name)
+}
+
+// EnsureTunnelWithLocalIP finds an existing matching Playit tunnel for localPort or creates one
+// configured with the resolved localIP via POST /v1/tunnels/create.
+func (c *PlayitClient) EnsureTunnelWithLocalIP(ctx context.Context, secret string, localIP string, localPort int, proto string, name string) (*PlayitAgentTunnel, error) {
+	return c.EnsureTunnelWithSpec(ctx, secret, localIP, localPort, proto, "", name)
+}
+
+// EnsureTunnelWithSpec finds an existing matching Playit tunnel for localPort or creates one
+// using the plugin-declared tunnelType hint when provided (falling back to protocol-derived defaults).
+func (c *PlayitClient) EnsureTunnelWithSpec(ctx context.Context, secret string, localIP string, localPort int, proto string, tunnelType string, name string) (*PlayitAgentTunnel, error) {
 	if localPort <= 0 {
 		localPort = 25565
 	}
@@ -422,11 +496,16 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 	if proto != "udp" && proto != "both" {
 		proto = "tcp"
 	}
-	tunnelType := "minecraft-java"
-	if proto == "udp" {
-		tunnelType = "minecraft-bedrock"
-	} else if proto == "both" {
-		tunnelType = "nethernet-with-signaling"
+	tunnelType = strings.TrimSpace(tunnelType)
+	if tunnelType == "" {
+		switch proto {
+		case "udp":
+			tunnelType = "minecraft-bedrock"
+		case "both":
+			tunnelType = "nethernet-with-signaling"
+		default:
+			tunnelType = "minecraft-java"
+		}
 	}
 
 	runData, err := c.GetRunData(ctx, secret)
@@ -435,7 +514,10 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 	}
 	for i := range runData.Tunnels {
 		t := &runData.Tunnels[i]
-		if t.LocalPort == localPort && (t.Proto == "" || strings.EqualFold(t.Proto, proto)) {
+		if t.LocalPort == localPort &&
+			(t.Proto == "" || strings.EqualFold(t.Proto, proto)) &&
+			strings.EqualFold(t.TunnelType, tunnelType) &&
+			strings.TrimSpace(t.DisabledReason) == "" {
 			return t, nil
 		}
 	}
@@ -444,23 +526,10 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 		return nil, errors.New("playit agent_id missing from rundata")
 	}
 
-	cleanName := strings.TrimSpace(name)
-	if cleanName == "" {
-		cleanName = fmt.Sprintf("Server %d", localPort)
-	} else if len([]rune(cleanName)) < 3 {
-		cleanName = "Server " + cleanName
-	}
+	cleanName := sanitizePlayitTunnelName(name, localPort)
+	resolvedIP := normalizePlayitLocalIP(localIP)
+	fields := playitOriginFields(resolvedIP, localPort, tunnelType == "nethernet-with-signaling")
 
-	fields := []map[string]string{
-		{"name": "local_ip", "value": "127.0.0.1"},
-		{"name": "local_port", "value": strconv.Itoa(localPort)},
-	}
-	if tunnelType == "nethernet-with-signaling" {
-		fields = append(fields, map[string]string{
-			"name":  "route_udp_to_outgoing_ip4",
-			"value": "true",
-		})
-	}
 	createReq := map[string]any{
 		"name": cleanName,
 		"protocol": map[string]any{
@@ -498,7 +567,8 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 		if err == nil {
 			for i := range rd.Tunnels {
 				t := &rd.Tunnels[i]
-				if (created.ID != "" && t.ID == created.ID) || t.LocalPort == localPort {
+				if (created.ID != "" && t.ID == created.ID) ||
+					(created.ID == "" && t.LocalPort == localPort && strings.EqualFold(t.TunnelType, tunnelType) && strings.TrimSpace(t.DisabledReason) == "") {
 					if t.PublicAddress() != "" {
 						return t, nil
 					}
@@ -516,11 +586,32 @@ func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPor
 	}
 
 	return &PlayitAgentTunnel{
-		ID:        created.ID,
-		Proto:     proto,
-		LocalIP:   "127.0.0.1",
-		LocalPort: localPort,
+		ID:         created.ID,
+		Proto:      proto,
+		TunnelType: tunnelType,
+		LocalIP:    resolvedIP,
+		LocalPort:  localPort,
 	}, nil
+}
+
+// UpdateTunnelConfig updates an existing Playit tunnel's origin config via POST /v1/tunnels/config.
+func (c *PlayitClient) UpdateTunnelConfig(ctx context.Context, secret string, tunnelID string, localIP string, localPort int, isNetherNetWithSignaling bool) error {
+	cleanID := strings.TrimSpace(tunnelID)
+	if cleanID == "" {
+		return errors.New("tunnel_id is required")
+	}
+	if localPort <= 0 {
+		return errors.New("local_port must be positive")
+	}
+	fields := playitOriginFields(localIP, localPort, isNetherNetWithSignaling)
+	req := map[string]any{
+		"tunnel_id":    cleanID,
+		"new_agent_id": nil,
+		"new_config": map[string]any{
+			"fields": fields,
+		},
+	}
+	return c.callJSON(ctx, "/v1/tunnels/config", secret, req, nil)
 }
 
 // DeleteTunnel deletes an allocated Playit tunnel on the agent via POST /tunnels/delete.
@@ -568,6 +659,65 @@ func ManagedPlayitBinaryPath(dataDir, goos string) string {
 	return filepath.Join(dataDir, "bin", name)
 }
 
+var rePlayitSemver = regexp.MustCompile(`\bv?(\d+)\.(\d+)\.(\d+)\b`)
+
+func parsePlayitSemver(s string) (major, minor, patch int, version string, ok bool) {
+	m := rePlayitSemver.FindStringSubmatch(s)
+	if len(m) != 4 {
+		return 0, 0, 0, "", false
+	}
+	maj, err1 := strconv.Atoi(m[1])
+	min, err2 := strconv.Atoi(m[2])
+	pat, err3 := strconv.Atoi(m[3])
+	if err1 != nil || err2 != nil || err3 != nil {
+		return 0, 0, 0, "", false
+	}
+	return maj, min, pat, fmt.Sprintf("%d.%d.%d", maj, min, pat), true
+}
+
+func isPlayitVersionOutdated(version string) bool {
+	maj, min, pat, _, ok := parsePlayitSemver(version)
+	if !ok {
+		return false
+	}
+	// playitd >= 2.0.3 is required for nethernet-with-signaling + route_udp_to_outgoing_ip4.
+	return maj < 2 || (maj == 2 && min == 0 && pat < 3)
+}
+
+func probePlayitBinary(binPath string) (version string, isPlayitCLI bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, binPath, "--version").CombinedOutput()
+	text := strings.TrimSpace(string(out))
+	lower := strings.ToLower(text)
+	if strings.Contains(lower, "playit-cli") {
+		isPlayitCLI = true
+	}
+	if _, _, _, v, ok := parsePlayitSemver(text); ok {
+		version = v
+	}
+	if err != nil && version == "" && !isPlayitCLI {
+		return "", false
+	}
+	return version, isPlayitCLI
+}
+
+func binarySupportsSecretFlag(binPath string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, _ := exec.CommandContext(ctx, binPath, "--help").CombinedOutput()
+	return strings.Contains(string(out), "--secret")
+}
+
+func finalizePlayitBinaryStatus(status PlayitBinaryStatus, binPath string) PlayitBinaryStatus {
+	status.Installed = true
+	status.BinaryPath = binPath
+	ver, _ := probePlayitBinary(binPath)
+	status.Version = ver
+	status.Outdated = isPlayitVersionOutdated(ver)
+	return status
+}
+
 // DetectPlayitBinary resolves a configured, managed, or PATH-installed Playit binary.
 func DetectPlayitBinary(customPath, dataDir string) PlayitBinaryStatus {
 	_, _, supported := playitBinaryAssetName(runtime.GOOS, runtime.GOARCH)
@@ -579,31 +729,33 @@ func DetectPlayitBinary(customPath, dataDir string) PlayitBinaryStatus {
 
 	if custom := strings.TrimSpace(customPath); custom != "" {
 		if info, err := os.Stat(custom); err == nil && !info.IsDir() {
-			status.Installed = true
-			status.BinaryPath = custom
-			return status
+			return finalizePlayitBinaryStatus(status, custom)
 		}
 		if resolved, err := exec.LookPath(custom); err == nil {
-			status.Installed = true
-			status.BinaryPath = resolved
-			return status
+			return finalizePlayitBinaryStatus(status, resolved)
 		}
 	}
 
 	if managed := ManagedPlayitBinaryPath(dataDir, runtime.GOOS); managed != "" {
 		if info, err := os.Stat(managed); err == nil && !info.IsDir() {
-			status.Installed = true
-			status.BinaryPath = managed
-			return status
+			return finalizePlayitBinaryStatus(status, managed)
 		}
 	}
 
 	for _, candidate := range []string{"playitd", "playit"} {
-		if resolved, err := exec.LookPath(candidate); err == nil {
-			status.Installed = true
-			status.BinaryPath = resolved
-			return status
+		resolved, err := exec.LookPath(candidate)
+		if err != nil {
+			continue
 		}
+		ver, isCLI := probePlayitBinary(resolved)
+		if candidate == "playit" && (isCLI || !binarySupportsSecretFlag(resolved)) {
+			continue
+		}
+		status.Installed = true
+		status.BinaryPath = resolved
+		status.Version = ver
+		status.Outdated = isPlayitVersionOutdated(ver)
+		return status
 	}
 
 	return status

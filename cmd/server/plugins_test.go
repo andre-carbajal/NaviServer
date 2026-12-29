@@ -31,8 +31,8 @@ func startupFixture(t *testing.T) (string, *server.Manager, *runner.Supervisor, 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	manager := server.NewManager(filepath.Join(root, "servers"), store, nil)
-	supervisor := runner.NewSupervisor(store, nil, ws.NewHubManager(10), manager.ServersPath)
+	manager := server.NewManager(filepath.Join(root, "servers"), store)
+	supervisor := runner.NewSupervisor(store, ws.NewHubManager(10), manager.ServersPath)
 	backups := backup.NewManager(manager.ServersPath, filepath.Join(root, "backups"), store)
 	return root, manager, supervisor, backups, store
 }
@@ -292,7 +292,7 @@ while IFS= read -r line; do [ "$line" = "stop" ] && exit 0; done
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveServer(&domain.Server{ID: id, Name: id, FolderName: id, PluginID: testJavaPluginID, TypeID: testJavaPluginID, Version: "1.21.1", Loader: "vanilla", JavaVersion: 21, RAM: 2048, Port: port, Configuration: configuration, Status: "STOPPED", CreatedAt: time.Now()}); err != nil {
+	if err := store.SaveServer(&domain.Server{ID: id, Name: id, FolderName: id, PluginID: testJavaPluginID, TypeID: testJavaPluginID, Version: "1.21.1", Port: port, Configuration: configuration, Status: "STOPPED", CreatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := supervisor.StartServer(id); err != nil {
@@ -345,7 +345,7 @@ func TestPluginStartupMissingPackageBlocksMigratedStartWithoutJavaFallback(t *te
 		t.Skip("missing-package fixture requires absent adjacent package")
 	}
 	root, manager, supervisor, backups, store := startupFixture(t)
-	record := &domain.Server{ID: "legacy", Name: "Legacy", FolderName: "unchanged", Loader: "vanilla", Version: "1.21.1", Port: 25565, RAM: 2048, JavaVersion: 21, Status: "STOPPED", CreatedAt: time.Now()}
+	record := &domain.Server{ID: "legacy", Name: "Legacy", FolderName: "unchanged", Version: "1.21.1", Port: 25565, Status: "STOPPED", CreatedAt: time.Now()}
 	if err = store.SaveServer(record); err != nil {
 		t.Fatal(err)
 	}
@@ -377,61 +377,220 @@ func TestPluginStartupMissingPackageBlocksMigratedStartWithoutJavaFallback(t *te
 	}
 }
 
-func TestBuiltinJavaDirectoryDevelopmentOnlyFallback(t *testing.T) {
+func TestSeededPluginDirectoryDevelopmentOnlyFallback(t *testing.T) {
 	root := t.TempDir()
 	executable := filepath.Join(root, "ide", "temporary-daemon")
 	adjacent := filepath.Join(filepath.Dir(executable), "plugins", "minecraft-java")
-	if got := builtinJavaDirectory(executable, root, false); got != adjacent {
+	if got := seededPluginDirectory(executable, root, "minecraft-java", false); got != adjacent {
 		t.Fatal(got)
 	}
-	if got := builtinJavaDirectory(executable, root, true); got != adjacent {
+	if got := seededPluginDirectory(executable, root, "minecraft-java", true); got != adjacent {
 		t.Fatal("non-checkout fallback", got)
 	}
 	os.WriteFile(filepath.Join(root, "go.mod"), []byte("module naviserver\n"), 0600)
 	os.MkdirAll(filepath.Join(root, "cmd", "server"), 0700)
 	os.WriteFile(filepath.Join(root, "cmd", "server", "main.go"), []byte("package main\n"), 0600)
 	expected := filepath.Join(root, "dist", "dev", "plugins", "minecraft-java")
-	if got := builtinJavaDirectory(executable, root, true); got != expected {
+	if got := seededPluginDirectory(executable, root, "minecraft-java", true); got != expected {
 		t.Fatal(got)
 	}
 	os.MkdirAll(adjacent, 0700)
 	os.WriteFile(filepath.Join(adjacent, testJavaManifest().EntryPoint), []byte("fixture"), 0700)
-	if got := builtinJavaDirectory(executable, root, true); got != adjacent {
+	if got := seededPluginDirectory(executable, root, "minecraft-java", true); got != adjacent {
 		t.Fatal("adjacent package must win", got)
 	}
 }
 
-func TestBuiltinBedrockDirectoryDevelopmentOnlyFallback(t *testing.T) {
-	root := t.TempDir()
-	executable := filepath.Join(root, "ide", "temporary-daemon")
-	adjacent := filepath.Join(filepath.Dir(executable), "plugins", testBedrockPluginID)
-	if got := builtinBedrockDirectory(executable, root, false); got != adjacent {
-		t.Fatal(got)
+func TestRealCompiledPluginsConsentSettingsAndTunnelIntegration(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses shell-based fake Java runtime")
 	}
-	if got := builtinBedrockDirectory(executable, root, true); got != adjacent {
-		t.Fatal("non-checkout fallback", got)
-	}
-	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module naviserver\n"), 0600); err != nil {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
 		t.Fatal(err)
 	}
-	source := filepath.Join(root, "cmd", "server")
-	if err := os.MkdirAll(source, 0700); err != nil {
+	javaDir := filepath.Join(repoRoot, "dist", "dev", "plugins", "minecraft-java")
+	bedrockDir := filepath.Join(repoRoot, "dist", "dev", "plugins", "minecraft-bedrock")
+	if _, err := os.Stat(filepath.Join(javaDir, "manifest.json")); err != nil {
+		t.Skip("compiled dev plugins not present in dist/dev/plugins; run scripts/prepare-dev-plugins.sh")
+	}
+
+	root, manager, supervisor, _, store := startupFixture(t)
+	platform, err := plugins.NewManager(filepath.Join(root, "plugins"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(source, "main.go"), []byte("package main\n"), 0600); err != nil {
+	defer closeStartupPlatform(platform)
+
+	registerDir := func(dir string) {
+		raw, readErr := os.ReadFile(filepath.Join(dir, "manifest.json"))
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		var m sdk.Manifest
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		if err := platform.RegisterSeeded(m, dir, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registerDir(javaDir)
+	hasBedrock := false
+	if _, err := os.Stat(filepath.Join(bedrockDir, "manifest.json")); err == nil {
+		registerDir(bedrockDir)
+		hasBedrock = true
+	}
+
+	manager.Plugins = platform
+	manager.AcquireStopped = supervisor.AcquireStopped
+	manager.PluginContext = supervisor.Context
+	supervisor.Plugins = platform
+
+	// Prepare fake Java runtime so execution.plan succeeds after consent.
+	runtimes := filepath.Join(root, "runtimes")
+	javaPath := filepath.Join(runtimes, "java-21", "bin", "java")
+	if err := os.MkdirAll(filepath.Dir(javaPath), 0700); err != nil {
 		t.Fatal(err)
 	}
-	expected := filepath.Join(root, "dist", "dev", "plugins", testBedrockPluginID)
-	if got := builtinBedrockDirectory(executable, root, true); got != expected {
-		t.Fatal(got)
-	}
-	if err := os.MkdirAll(adjacent, 0700); err != nil {
+	if err := os.WriteFile(javaPath, []byte("#!/bin/sh\nprintf 'openjdk version \"21.0.1\"\\n' >&2\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(adjacent, testBedrockManifest().EntryPoint), []byte("fixture"), 0700); err != nil {
+	supervisor.RuntimesPath = runtimes
+
+	// 1. Java server with eula=false and non-empty customArgs.
+	srvDir := filepath.Join(manager.ServersPath, "real-java")
+	if err := os.MkdirAll(srvDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if got := builtinBedrockDirectory(executable, root, true); got != adjacent {
-		t.Fatal("adjacent package must win", got)
+	if err := os.WriteFile(filepath.Join(srvDir, "server.jar"), []byte("jar"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(srvDir, "eula.txt"), []byte("eula=false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(srvDir, "server.properties"), []byte("server-port=25565\nmotd=Hello\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfgRaw, _ := json.Marshal(map[string]any{
+		"loader":      "vanilla",
+		"version":     "1.21.4",
+		"port":        25565,
+		"ram":         2048,
+		"javaVersion": 21,
+		"customArgs":  "-XX:+UseG1GC",
+	})
+	javaSrv := &domain.Server{
+		ID:            "real-java",
+		Name:          "Real Java",
+		FolderName:    "real-java",
+		PluginID:      "minecraft-java",
+		TypeID:        "minecraft-java",
+		Version:       "1.21.4",
+		Port:          25565,
+		Configuration: cfgRaw,
+		Status:        "STOPPED",
+		CreatedAt:     time.Now(),
+	}
+	if err := store.SaveServer(javaSrv); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1a. execution.plan rejects when eula=false and no consent receipt.
+	javaHost, err := platform.Get("minecraft-java")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan sdk.ExecutionPlan
+	if err := javaHost.Call(context.Background(), "execution.plan", supervisor.Context(javaSrv), &plan); err == nil || !strings.Contains(strings.ToLower(err.Error()), "eula") {
+		t.Fatalf("expected EULA rejection before consent, got %v", err)
+	}
+
+	// 1b. AcceptServerConsent records receipt -> execution.plan now stages eula=true and succeeds.
+	receipts, err := manager.AcceptServerConsent(context.Background(), javaSrv.ID, "admin-1")
+	if err != nil || len(receipts) == 0 {
+		t.Fatalf("AcceptServerConsent failed: receipts=%v err=%v", receipts, err)
+	}
+	updatedSrv, err := store.GetServerByID(javaSrv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := javaHost.Call(context.Background(), "execution.plan", supervisor.Context(updatedSrv), &plan); err != nil {
+		t.Fatalf("execution.plan after consent failed: %v", err)
+	}
+	eulaBytes, err := os.ReadFile(filepath.Join(srvDir, "eula.txt"))
+	if err != nil || !strings.Contains(string(eulaBytes), "eula=true") {
+		t.Fatalf("expected eula.txt to be staged as eula=true, got %q (err=%v)", string(eulaBytes), err)
+	}
+
+	// 2. UpdateServerSettings clearing customArgs must persist "" instead of keeping previous value.
+	settings, err := manager.GetServerSettings(javaSrv.ID)
+	if err != nil {
+		t.Fatalf("GetServerSettings failed: %v", err)
+	}
+	settings["customArgs"] = ""
+	if err := manager.UpdateServerSettings(javaSrv.ID, settings); err != nil {
+		t.Fatalf("UpdateServerSettings failed: %v", err)
+	}
+	afterClear, err := store.GetServerByID(javaSrv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var afterClearCfg map[string]any
+	if err := json.Unmarshal(afterClear.Configuration, &afterClearCfg); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := afterClearCfg["customArgs"].(string); got != "" {
+		t.Fatalf("expected customArgs to be cleared to empty string, got %q", got)
+	}
+
+	// 3. Tunnel hook describe + sync against real Java and Bedrock binaries.
+	hook := &pluginTunnelHook{platform: platform, supervisor: supervisor}
+	desc, ok := hook.DescribeServerTunnel(context.Background(), afterClear)
+	if !ok || !desc.Supported || desc.Protocol != "tcp" || desc.ProviderHints["playit.tunnelType"] != "minecraft-java" {
+		t.Fatalf("unexpected real Java tunnel descriptor: ok=%v desc=%#v", ok, desc)
+	}
+
+	if hasBedrock {
+		bedrockDirSrv := filepath.Join(manager.ServersPath, "real-bedrock")
+		if err := os.MkdirAll(bedrockDirSrv, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(bedrockDirSrv, "server.properties"), []byte("server-port=19132\nserver-udp-ports=19133-19142\nserver-ip=127.0.0.1\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		bCfg, _ := json.Marshal(map[string]any{"transport": "nethernet", "server-port": 19132, "server-udp-ports": "19133-19142", "server-ip": "127.0.0.1"})
+		bedrockSrv := &domain.Server{
+			ID:            "real-bedrock",
+			Name:          "Real Bedrock",
+			FolderName:    "real-bedrock",
+			PluginID:      "minecraft-bedrock",
+			TypeID:        "minecraft-bedrock",
+			Port:          19132,
+			Configuration: bCfg,
+			Status:        "STOPPED",
+			CreatedAt:     time.Now(),
+		}
+		if err := store.SaveServer(bedrockSrv); err != nil {
+			t.Fatal(err)
+		}
+		bDesc, bOK := hook.DescribeServerTunnel(context.Background(), bedrockSrv)
+		if !bOK || bDesc.Supported || bDesc.Protocol != "both" || bDesc.ProviderHints["playit.tunnelType"] != "nethernet-with-signaling" {
+			t.Fatalf("unexpected real Bedrock tunnel descriptor: ok=%v desc=%#v", bOK, bDesc)
+		}
+		if err := hook.SyncServerTunnel(context.Background(), bedrockSrv, "playit", true, "demo.gl.at.ply.gg:12345", 19132); err != nil {
+			t.Fatalf("real Bedrock tunnel.sync active failed: %v", err)
+		}
+		rawProps, err := os.ReadFile(filepath.Join(bedrockDirSrv, "server.properties"))
+		if err != nil || !strings.Contains(string(rawProps), "server-udp-ports=19132") {
+			t.Fatalf("expected Bedrock plugin tunnel.sync to set server-udp-ports=19132, got %q", string(rawProps))
+		}
+		if err := hook.SyncServerTunnel(context.Background(), bedrockSrv, "playit", false, "", 19132); err != nil {
+			t.Fatalf("real Bedrock tunnel.sync inactive failed: %v", err)
+		}
+		rawProps, err = os.ReadFile(filepath.Join(bedrockDirSrv, "server.properties"))
+		if err != nil || !strings.Contains(string(rawProps), "server-udp-ports=19133-19142") {
+			t.Fatalf("expected Bedrock plugin tunnel.sync detach to restore server-udp-ports=19133-19142, got %q", string(rawProps))
+		}
 	}
 }

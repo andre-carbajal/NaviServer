@@ -21,7 +21,7 @@ func TestPluginHandlerOfficialCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	mgr := server.NewManager(filepath.Join(root, "servers"), store, nil)
+	mgr := server.NewManager(filepath.Join(root, "servers"), store)
 	pm, err := plugins.NewManager(filepath.Join(root, "plugins"))
 	if err != nil {
 		t.Fatal(err)

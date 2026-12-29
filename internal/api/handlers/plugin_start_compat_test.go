@@ -32,7 +32,7 @@ func TestJavaStartAPIAndPublicLinkFailClosedWhenAdapterMissing(t *testing.T) {
 	if err := os.WriteFile(worldPath, []byte("existing world"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	record := &domain.Server{ID: "legacy-java", Name: "Legacy Java", FolderName: "legacy-java", PluginID: "minecraft-java", TypeID: "minecraft-java", Version: "1.21.1", Loader: "vanilla", RAM: 2048, Port: 25565, Status: "STOPPED", CreatedAt: time.Now()}
+	record := &domain.Server{ID: "legacy-java", Name: "Legacy Java", FolderName: "legacy-java", PluginID: "minecraft-java", TypeID: "minecraft-java", Version: "1.21.1", Port: 25565, Status: "STOPPED", CreatedAt: time.Now()}
 	if err := store.SaveServer(record); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestJavaStartAPIAndPublicLinkFailClosedWhenAdapterMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	supervisor := runner.NewSupervisor(store, nil, ws.NewHubManager(8), serversPath)
+	supervisor := runner.NewSupervisor(store, ws.NewHubManager(8), serversPath)
 	supervisor.Plugins = platform
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)

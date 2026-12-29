@@ -59,7 +59,7 @@ while True:
 	host, _ := pm.Get("fixture")
 	defer host.Close()
 	host.RequestTimeout = 10 * time.Millisecond
-	manager := NewManager(filepath.Join(root, "servers"), store, nil)
+	manager := NewManager(filepath.Join(root, "servers"), store)
 	manager.Plugins = pm
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -153,7 +153,7 @@ while True:
 	}
 	defer host.Close()
 	serversPath := filepath.Join(root, "servers")
-	manager := NewManager(serversPath, store, nil)
+	manager := NewManager(serversPath, store)
 	manager.Plugins = pm
 	if _, err = manager.Provision(context.Background(), ProvisionRequest{Name: "New world", PluginID: manifest.ID, TypeID: "native"}); err == nil || !strings.Contains(err.Error(), "fixture install failure") {
 		t.Fatalf("expected provider install failure, got %v", err)

@@ -132,37 +132,39 @@ func (c *Client) TestWebhook(serverID, webhookID string) (*WebhookDelivery, erro
 	return &resp.Delivery, nil
 }
 
-func (c *Client) ListTunnels() ([]TunnelView, error) {
-	var resp struct {
-		Tunnels []TunnelView `json:"tunnels"`
-	}
-	if err := c.get("/tunnels", &resp); err != nil {
-		return nil, err
-	}
-	if resp.Tunnels == nil {
-		return []TunnelView{}, nil
-	}
-	return resp.Tunnels, nil
+type PlayitAgentView struct {
+	ID            string       `json:"id"`
+	Name          string       `json:"name"`
+	PlayitAgentID string       `json:"playit_agent_id"`
+	Status        string       `json:"status"`
+	Tunnels       []TunnelView `json:"tunnels"`
 }
 
-func (c *Client) StartTunnel(tunnelID string) (*TunnelView, error) {
+func (c *Client) ListPlayitAgents() ([]PlayitAgentView, error) {
+	var resp struct {
+		Agents []PlayitAgentView `json:"agents"`
+	}
+	if err := c.get("/tunnels/agents", &resp); err != nil {
+		return nil, err
+	}
+	if resp.Agents == nil {
+		return []PlayitAgentView{}, nil
+	}
+	return resp.Agents, nil
+}
+
+func (c *Client) EnableServerPlayit(serverID, agentID string) (*TunnelView, error) {
 	var resp struct {
 		Tunnel TunnelView `json:"tunnel"`
 	}
-	if err := c.post(fmt.Sprintf("/tunnels/%s/start", url.PathEscape(tunnelID)), nil, &resp); err != nil {
+	if err := c.post(fmt.Sprintf("/servers/%s/playit", url.PathEscape(serverID)), map[string]string{"agent_id": agentID}, &resp); err != nil {
 		return nil, err
 	}
 	return &resp.Tunnel, nil
 }
 
-func (c *Client) StopTunnel(tunnelID string) (*TunnelView, error) {
-	var resp struct {
-		Tunnel TunnelView `json:"tunnel"`
-	}
-	if err := c.post(fmt.Sprintf("/tunnels/%s/stop", url.PathEscape(tunnelID)), nil, &resp); err != nil {
-		return nil, err
-	}
-	return &resp.Tunnel, nil
+func (c *Client) DisableServerPlayit(serverID string) error {
+	return c.delete(fmt.Sprintf("/servers/%s/playit", url.PathEscape(serverID)))
 }
 
 func (c *Client) GetSFTPSettings() (*SFTPStatus, error) {

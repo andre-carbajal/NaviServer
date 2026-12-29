@@ -24,9 +24,9 @@ func snapshotFixture(t *testing.T) (string, *runner.Supervisor, *storage.GormSto
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	supervisor := runner.NewSupervisor(store, nil, ws.NewHubManager(10), filepath.Join(root, "servers"))
+	supervisor := runner.NewSupervisor(store, ws.NewHubManager(10), filepath.Join(root, "servers"))
 	for i, id := range []string{"one", "two"} {
-		record := &domain.Server{ID: id, Name: id, FolderName: "folder-" + id, PluginID: "fixture", TypeID: "game", Configuration: json.RawMessage(`{"schema":"old"}`), Consent: json.RawMessage(`[{"id":"license","version":"current","acceptedAt":"now","userId":"admin"}]`), Version: "1.0.0", JavaVersion: 21, Endpoints: []sdk.Endpoint{{Name: "game", Protocol: "udp", Port: 19132 + i}}, Status: "STOPPED", CreatedAt: time.Now(), AutoBackupMaxBackups: 7}
+		record := &domain.Server{ID: id, Name: id, FolderName: "folder-" + id, PluginID: "fixture", TypeID: "game", Configuration: json.RawMessage(`{"schema":"old"}`), Consent: json.RawMessage(`[{"id":"license","version":"current","acceptedAt":"now","userId":"admin"}]`), Version: "1.0.0", Endpoints: []sdk.Endpoint{{Name: "game", Protocol: "udp", Port: 19132 + i}}, Status: "STOPPED", CreatedAt: time.Now(), AutoBackupMaxBackups: 7}
 		if err = store.SaveServer(record); err != nil {
 			t.Fatal(err)
 		}
@@ -49,7 +49,6 @@ func mutateSnapshotFixture(t *testing.T, s *runner.Supervisor, store *storage.Go
 	for i, record := range records {
 		record.Configuration = json.RawMessage(`{"schema":"new"}`)
 		record.Version = "2.0.0"
-		record.JavaVersion = 25
 		record.Endpoints = []sdk.Endpoint{{Name: "game", Protocol: "udp", Port: 19200 + i}}
 		if err = store.RestorePluginSnapshots("fixture", []domain.Server{record}); err != nil {
 			t.Fatal(err)
@@ -66,13 +65,13 @@ func assertSnapshotState(t *testing.T, s *runner.Supervisor, store *storage.Gorm
 		t.Fatalf("snapshot lost records %v", err)
 	}
 	for _, record := range records {
-		schema, world, runtimeVersion := "new", "new-world-", 25
+		schema, world := "new", "new-world-"
 		portLow := 19200
 		if old {
-			schema, world, runtimeVersion = "old", "old-world-", 21
+			schema, world = "old", "old-world-"
 			portLow = 19132
 		}
-		if string(record.Configuration) != `{"schema":"`+schema+`"}` || record.JavaVersion != runtimeVersion || record.TypeID != "game" || record.FolderName != "folder-"+record.ID || len(record.Endpoints) != 1 || record.Endpoints[0].Port < portLow || record.Endpoints[0].Port > portLow+1 || len(record.Consent) == 0 || record.AutoBackupMaxBackups != 7 {
+		if string(record.Configuration) != `{"schema":"`+schema+`"}` || record.TypeID != "game" || record.FolderName != "folder-"+record.ID || len(record.Endpoints) != 1 || record.Endpoints[0].Port < portLow || record.Endpoints[0].Port > portLow+1 || len(record.Consent) == 0 || record.AutoBackupMaxBackups != 7 {
 			t.Fatalf("snapshot metadata mismatch %+v config=%s consent=%s", record, record.Configuration, record.Consent)
 		}
 		b, err := os.ReadFile(filepath.Join(s.Context(&record).Directory, "world.dat"))

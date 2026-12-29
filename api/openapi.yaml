@@ -89,11 +89,8 @@ components:
         name: { type: string }
         folderName: { type: string }
         version: { type: string }
-        loader: { type: string }
         port: { type: integer }
-        ram: { type: integer }
         status: { type: string }
-        customArgs: { type: string }
         pluginId: { type: string }
         typeId: { type: string }
         recipeId: { type: string }
@@ -486,11 +483,6 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/Server" }
-    post:
-      tags: [Servers]
-      summary: Create a new server (admin)
-      responses:
-        "202": { description: Server creation started }
   /servers-stats:
     get:
       tags: [Servers]
@@ -683,17 +675,17 @@ paths:
           schema: { type: string }
       responses:
         "200": { description: Server killed }
-  /servers/{id}/eula:
+  /servers/{id}/consent:
     post:
       tags: [Servers]
-      summary: Accept Minecraft Java EULA
+      summary: Accept plugin consent requirements for a server
       parameters:
         - name: id
           in: path
           required: true
           schema: { type: string }
       responses:
-        "200": { description: EULA accepted }
+        "200": { description: Consent accepted }
   /servers/{id}/backup:
     post:
       tags: [Backups]
@@ -1292,71 +1284,56 @@ paths:
           schema: { type: string }
       responses:
         "200": { description: SFTP connection info }
-  /tunnels:
+  /tunnels/agents:
     get:
       tags: [Tunnels]
-      summary: List configured reverse tunnels (admin)
+      summary: List linked Playit.gg agents and their tunnels
       responses:
-        "200": { description: Tunnel views }
+        "200": { description: Linked Playit.gg agents }
+  /tunnels/agents/claim:
     post:
       tags: [Tunnels]
-      summary: Create a reverse tunnel (admin)
+      summary: Start a Playit.gg agent browser claim session (admin)
       responses:
-        "201": { description: Tunnel created }
-  /tunnels/{id}:
+        "200": { description: Claim session with authorization URL }
+  /tunnels/agents/claim/poll:
+    post:
+      tags: [Tunnels]
+      summary: Poll Playit.gg agent claim approval and create agent (admin)
+      responses:
+        "200": { description: Claim status and linked agent }
+  /tunnels/agents/{id}:
     put:
       tags: [Tunnels]
-      summary: Update a reverse tunnel (admin)
+      summary: Rename a Playit.gg agent (admin)
       parameters:
         - name: id
           in: path
           required: true
           schema: { type: string }
       responses:
-        "200": { description: Tunnel updated }
+        "200": { description: Agent updated }
     delete:
       tags: [Tunnels]
-      summary: Delete a reverse tunnel (admin)
+      summary: Delete a Playit.gg agent and its tunnels (admin)
       parameters:
         - name: id
           in: path
           required: true
           schema: { type: string }
       responses:
-        "200": { description: Tunnel deleted }
-  /tunnels/{id}/start:
-    post:
-      tags: [Tunnels]
-      summary: Start a reverse tunnel (admin)
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        "200": { description: Tunnel started }
-  /tunnels/{id}/stop:
-    post:
-      tags: [Tunnels]
-      summary: Stop a reverse tunnel (admin)
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        "200": { description: Tunnel stopped }
-  /tunnels/{id}/logs:
+        "200": { description: Agent deleted }
+  /tunnels/agents/{id}/logs:
     get:
       tags: [Tunnels]
-      summary: Get recent log lines for a tunnel (admin)
+      summary: Get recent log lines for a Playit.gg agent (admin)
       parameters:
         - name: id
           in: path
           required: true
           schema: { type: string }
       responses:
-        "200": { description: Tunnel logs }
+        "200": { description: Agent logs }
   /tunnels/playit/status:
     get:
       tags: [Tunnels]
@@ -1369,18 +1346,6 @@ paths:
       summary: Download official Playit.gg agent binary (admin)
       responses:
         "200": { description: Playit agent installed }
-  /tunnels/playit/claim:
-    post:
-      tags: [Tunnels]
-      summary: Start a Playit.gg browser claim session (admin)
-      responses:
-        "200": { description: Claim session with authorization URL }
-  /tunnels/playit/claim/poll:
-    post:
-      tags: [Tunnels]
-      summary: Poll Playit.gg browser approval and store exchanged agent secret (admin)
-      responses:
-        "200": { description: Claim status and linked tunnel details }
   /servers/{id}/tunnels:
     get:
       tags: [Tunnels]
@@ -1392,6 +1357,27 @@ paths:
           schema: { type: string }
       responses:
         "200": { description: Server tunnels }
+  /servers/{id}/playit:
+    post:
+      tags: [Tunnels]
+      summary: Bind a server to a Playit.gg agent
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: Playit tunnel created }
+    delete:
+      tags: [Tunnels]
+      summary: Unbind Playit.gg from a server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Playit tunnel removed }
   /public-links:
     post:
       tags: [Public Links]
@@ -1742,31 +1728,3 @@ paths:
       summary: Get running NaviServer version
       responses:
         "200": { description: Version info }
-  /loaders:
-    get:
-      tags: [System]
-      summary: List supported Minecraft server loaders
-      responses:
-        "200": { description: Loaders list }
-  /loaders/{name}/versions:
-    get:
-      tags: [System]
-      summary: List versions for a loader
-      parameters:
-        - name: name
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        "200": { description: Loader versions }
-  /loaders/{name}/metadata:
-    get:
-      tags: [System]
-      summary: Get metadata for a loader
-      parameters:
-        - name: name
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        "200": { description: Loader metadata }

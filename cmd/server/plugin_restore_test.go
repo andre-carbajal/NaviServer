@@ -82,7 +82,7 @@ func assertRestoreFile(t *testing.T, path, want string) {
 }
 func TestActualJavaAdapterCommonBackupAndRestoreExistingAndNew(t *testing.T) {
 	m, b, store := restorePlatformFixture(t)
-	source := &domain.Server{ID: "java-source", Name: "Java source", FolderName: "Java_source", PluginID: testJavaPluginID, TypeID: testJavaPluginID, Version: "1.21.1", Loader: "vanilla", JavaVersion: 21, RAM: 3072, Port: 25565, CustomArgs: "-Xfoo", Configuration: json.RawMessage(`{"loader":"vanilla","version":"1.21.1","ram":3072,"javaVersion":21,"port":25565,"customArgs":"-Xfoo","buildVersion":"archived"}`)}
+	source := &domain.Server{ID: "java-source", Name: "Java source", FolderName: "Java_source", PluginID: testJavaPluginID, TypeID: testJavaPluginID, Version: "1.21.1", Port: 25565, Configuration: json.RawMessage(`{"loader":"vanilla","version":"1.21.1","ram":3072,"javaVersion":21,"port":25565,"customArgs":"-Xfoo","buildVersion":"archived"}`)}
 	createRestoreRecord(t, m, source, map[string]string{"server.jar": "archived jar", "libraries/provider/runtime.bin": "archived library", "server.properties": "server-port=25565\nmotd=Archived\nunknown=keep\n", "world/level.dat": "archived world", "eula.txt": "eula=true\n"})
 	path, e := b.CreateBackup(context.Background(), source.ID, "java-policy", "fixture", nil)
 	if e != nil {
@@ -94,7 +94,7 @@ func TestActualJavaAdapterCommonBackupAndRestoreExistingAndNew(t *testing.T) {
 			t.Fatalf("actual Java policy omitted %s: %v", rel, entries)
 		}
 	}
-	target := &domain.Server{ID: "java-target", Name: "Destination", FolderName: "Java_target", PluginID: testJavaPluginID, TypeID: testJavaPluginID, Version: "1.21.2", Loader: "vanilla", JavaVersion: 21, RAM: 8192, Port: 25570, CustomArgs: "-Xbar", Configuration: json.RawMessage(`{"loader":"vanilla","version":"1.21.2","ram":8192,"javaVersion":21,"port":25570}`)}
+	target := &domain.Server{ID: "java-target", Name: "Destination", FolderName: "Java_target", PluginID: testJavaPluginID, TypeID: testJavaPluginID, Version: "1.21.2", Port: 25570, Configuration: json.RawMessage(`{"loader":"vanilla","version":"1.21.2","ram":8192,"javaVersion":21,"port":25570}`)}
 	createRestoreRecord(t, m, target, map[string]string{"server.jar": "current jar", "server.properties": "server-port=25570\n", "world/level.dat": "current world"})
 	if e = b.RestoreBackup(filepath.Base(path), target.ID, "", 0, "", ""); e != nil {
 		t.Fatal(e)
@@ -105,7 +105,7 @@ func TestActualJavaAdapterCommonBackupAndRestoreExistingAndNew(t *testing.T) {
 	}
 	var cfg map[string]any
 	json.Unmarshal(updated.Configuration, &cfg)
-	if updated.Version != "1.21.1" || updated.RAM != 3072 || updated.Port != 25570 || updated.CustomArgs != "-Xfoo" || cfg["port"] != float64(25570) || cfg["buildVersion"] != "archived" {
+	if updated.Version != "1.21.1" || updated.Port != 25570 || cfg["ram"] != float64(3072) || cfg["customArgs"] != "-Xfoo" || cfg["port"] != float64(25570) || cfg["buildVersion"] != "archived" {
 		t.Fatalf("%+v %v", updated, cfg)
 	}
 	dir := filepath.Join(m.ServersPath, target.FolderName)
@@ -261,18 +261,18 @@ func TestLegacyJavaRestorePreservesTargetMetadataAndRequiresExplicitNewVersion(t
 	if err = f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	target := &domain.Server{ID: "legacy-target", Name: "Legacy target", FolderName: "Legacy_target", PluginID: testJavaPluginID, TypeID: testJavaPluginID, Version: "1.21.1", Loader: "vanilla", RAM: 4096, JavaVersion: 21, Port: 25570, CustomArgs: "-Xkeep", Configuration: json.RawMessage(`{"loader":"vanilla","version":"1.21.1","ram":4096,"javaVersion":21,"port":25570,"customArgs":"-Xkeep","buildVersion":"retained"}`)}
+	target := &domain.Server{ID: "legacy-target", Name: "Legacy target", FolderName: "Legacy_target", PluginID: testJavaPluginID, TypeID: testJavaPluginID, Version: "1.21.1", Port: 25570, Configuration: json.RawMessage(`{"loader":"vanilla","version":"1.21.1","ram":4096,"javaVersion":21,"port":25570,"customArgs":"-Xkeep","buildVersion":"retained"}`)}
 	createRestoreRecord(t, m, target, map[string]string{"server.jar": "old jar"})
 	if err = b.RestoreBackup("legacy.zip", target.ID, "", 0, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	restored, err := store.GetServerByID(target.ID)
-	if err != nil || restored.Version != "1.21.1" || restored.Loader != "vanilla" || restored.RAM != 4096 || restored.JavaVersion != 21 || restored.CustomArgs != "-Xkeep" || restored.Port != 25570 {
+	if err != nil || restored.Version != "1.21.1" || restored.Port != 25570 {
 		t.Fatalf("legacy metadata lost: %+v %v", restored, err)
 	}
 	var cfg map[string]any
 	_ = json.Unmarshal(restored.Configuration, &cfg)
-	if cfg["buildVersion"] != "retained" || cfg["version"] != "1.21.1" || cfg["port"] != float64(25570) {
+	if cfg["buildVersion"] != "retained" || cfg["version"] != "1.21.1" || cfg["port"] != float64(25570) || cfg["loader"] != "vanilla" || cfg["ram"] != float64(4096) || cfg["javaVersion"] != float64(21) || cfg["customArgs"] != "-Xkeep" {
 		t.Fatalf("configuration lost: %v", cfg)
 	}
 	before, _ := store.ListServers()
@@ -290,8 +290,10 @@ func TestLegacyJavaRestorePreservesTargetMetadataAndRequiresExplicitNewVersion(t
 	records, _ := store.ListServers()
 	for _, record := range records {
 		if record.Name == "Explicit legacy clone" {
-			if record.Version != "1.21.1" || record.RAM != 2048 || record.Loader != "vanilla" {
-				t.Fatalf("explicit metadata lost: %+v", record)
+			var cloneCfg map[string]any
+			_ = json.Unmarshal(record.Configuration, &cloneCfg)
+			if record.Version != "1.21.1" || cloneCfg["ram"] != float64(2048) || cloneCfg["loader"] != "vanilla" {
+				t.Fatalf("explicit metadata lost: %+v cfg=%v", record, cloneCfg)
 			}
 			return
 		}

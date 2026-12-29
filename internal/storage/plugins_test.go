@@ -26,7 +26,7 @@ func TestJavaMigrationRepeatedPreservesDataAndAssociations(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Truncate(time.Second)
-	original := &domain.Server{ID: "legacy", Name: "Display spaces", FolderName: "unchanged-folder", Version: "1.21.1", Loader: "fabric", JavaVersion: 21, RAM: 2048, Port: 25577, CustomArgs: "-Dexample=original", Status: "STOPPED", CreatedAt: now, AutoBackupEnabled: true, AutoBackupIntervalValue: 2, AutoBackupIntervalUnit: "hour", AutoBackupMaxBackups: 7, AutoBackupLastRunAt: &now}
+	original := &domain.Server{ID: "legacy", Name: "Display spaces", FolderName: "unchanged-folder", Version: "1.21.1", Port: 25577, Configuration: json.RawMessage(`{"loader":"fabric","javaVersion":21,"ram":2048,"customArgs":"-Dexample=original"}`), Status: "STOPPED", CreatedAt: now, AutoBackupEnabled: true, AutoBackupIntervalValue: 2, AutoBackupIntervalUnit: "hour", AutoBackupMaxBackups: 7, AutoBackupLastRunAt: &now}
 	if err = store.SaveServer(original); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestJavaMigrationRepeatedPreservesDataAndAssociations(t *testing.T) {
 	if err = json.Unmarshal(migrated.Configuration, &config); err != nil {
 		t.Fatal(err)
 	}
-	if config["loader"] != "fabric" || config["javaVersion"] != float64(21) || config["customArgs"] != original.CustomArgs || config["port"] != float64(original.Port) {
+	if config["loader"] != "fabric" || config["javaVersion"] != float64(21) || config["customArgs"] != "-Dexample=original" || config["port"] != float64(original.Port) {
 		t.Fatalf("migration lost settings: %v", config)
 	}
 	for range 3 {
@@ -72,7 +72,7 @@ func TestJavaMigrationRepeatedPreservesDataAndAssociations(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(migrated, again) {
 		t.Fatalf("non-idempotent migration: %v", err)
 	}
-	if migrated.FolderName != original.FolderName || migrated.Name != original.Name || migrated.RAM != original.RAM || !migrated.CreatedAt.Equal(original.CreatedAt) || migrated.AutoBackupMaxBackups != 7 || !migrated.AutoBackupEnabled || migrated.AutoBackupIntervalValue != 2 || migrated.AutoBackupIntervalUnit != "hour" || migrated.AutoBackupLastRunAt == nil || !migrated.AutoBackupLastRunAt.Equal(now) {
+	if migrated.FolderName != original.FolderName || migrated.Name != original.Name || !migrated.CreatedAt.Equal(original.CreatedAt) || migrated.AutoBackupMaxBackups != 7 || !migrated.AutoBackupEnabled || migrated.AutoBackupIntervalValue != 2 || migrated.AutoBackupIntervalUnit != "hour" || migrated.AutoBackupLastRunAt == nil || !migrated.AutoBackupLastRunAt.Equal(now) {
 		t.Fatalf("generic metadata changed: %+v", migrated)
 	}
 	other, _ := store.GetServerByID(assigned.ID)
@@ -101,7 +101,7 @@ func TestJavaAssociationMigrationRollsBackInterruptedBatchAndCanResume(t *testin
 	}
 	defer store.Close()
 	for _, id := range []string{"legacy-a", "legacy-b"} {
-		if err = store.SaveServer(&domain.Server{ID: id, Name: id, FolderName: id, Loader: "paper", Version: "1.21.1", Port: 25565, RAM: 2048, JavaVersion: 21, Status: "STOPPED"}); err != nil {
+		if err = store.SaveServer(&domain.Server{ID: id, Name: id, FolderName: id, Version: "1.21.1", Port: 25565, Status: "STOPPED"}); err != nil {
 			t.Fatal(err)
 		}
 	}

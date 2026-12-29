@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strings"
 
-	"naviserver/internal/addons"
 	"naviserver/internal/domain"
 	gamerecipes "naviserver/internal/recipes"
 )
@@ -16,8 +15,18 @@ type AddonsHandler struct {
 	*BaseHandler
 }
 
+type addonSearchRequest struct {
+	Query        string   `json:"query"`
+	Source       string   `json:"source"`
+	Offset       int      `json:"offset"`
+	Limit        int      `json:"limit"`
+	GameVersion  string   `json:"gameVersion,omitempty"`
+	Categories   []string `json:"categories,omitempty"`
+	ReleaseTypes []string `json:"releaseTypes,omitempty"`
+}
+
 func (h *AddonsHandler) ensureManager(w http.ResponseWriter) bool {
-	if h.AddonsManager != nil || (h.Manager != nil && h.Manager.Plugins != nil) {
+	if h.Manager != nil && h.Manager.Plugins != nil {
 		return true
 	}
 	http.Error(w, "Addon manager is not configured", http.StatusServiceUnavailable)
@@ -44,18 +53,7 @@ func (h *AddonsHandler) HandleListAddons(w http.ResponseWriter, r *http.Request)
 	if !h.canManageAddons(w, r, id) {
 		return
 	}
-
-	if h.pluginAddons(w, r, id, "addons.list", nil, http.StatusOK, false) {
-		return
-	}
-	result, err := h.AddonsManager.ListAddons(r.Context(), id)
-	if err != nil {
-		h.writeAddonError(w, err)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(result)
+	h.pluginAddons(w, r, id, "addons.list", nil, http.StatusOK, false)
 }
 
 func (h *AddonsHandler) HandleSyncAddons(w http.ResponseWriter, r *http.Request) {
@@ -70,18 +68,7 @@ func (h *AddonsHandler) HandleSyncAddons(w http.ResponseWriter, r *http.Request)
 	if !h.canManageAddons(w, r, id) {
 		return
 	}
-
-	if h.pluginAddons(w, r, id, "addons.sync", nil, http.StatusOK, false) {
-		return
-	}
-	result, err := h.AddonsManager.SyncAddons(r.Context(), id)
-	if err != nil {
-		h.writeAddonError(w, err)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(result)
+	h.pluginAddons(w, r, id, "addons.sync", nil, http.StatusOK, false)
 }
 
 func (h *AddonsHandler) HandleListAddonCategories(w http.ResponseWriter, r *http.Request) {
@@ -98,21 +85,7 @@ func (h *AddonsHandler) HandleListAddonCategories(w http.ResponseWriter, r *http
 	}
 
 	source := strings.TrimSpace(r.URL.Query().Get("source"))
-	if source == "" {
-		source = string(addons.AddonSourceModrinth)
-	}
-
-	if h.pluginAddons(w, r, id, "addons.categories", map[string]any{"source": source}, http.StatusOK, false) {
-		return
-	}
-	result, err := h.AddonsManager.ListAddonCategories(r.Context(), id, source)
-	if err != nil {
-		h.writeAddonError(w, err)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(result)
+	h.pluginAddons(w, r, id, "addons.categories", map[string]any{"source": source}, http.StatusOK, false)
 }
 
 func (h *AddonsHandler) HandleSearchAddons(w http.ResponseWriter, r *http.Request) {
@@ -128,13 +101,13 @@ func (h *AddonsHandler) HandleSearchAddons(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	var req addons.SearchRequest
+	var req addonSearchRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
 
-	if h.pluginAddons(w, r, id, "addons.search", map[string]any{
+	h.pluginAddons(w, r, id, "addons.search", map[string]any{
 		"query":        req.Query,
 		"source":       req.Source,
 		"offset":       req.Offset,
@@ -142,21 +115,7 @@ func (h *AddonsHandler) HandleSearchAddons(w http.ResponseWriter, r *http.Reques
 		"gameVersion":  req.GameVersion,
 		"categories":   req.Categories,
 		"releaseTypes": req.ReleaseTypes,
-	}, http.StatusOK, false) {
-		return
-	}
-	results, err := h.AddonsManager.SearchAddonsWithOptions(
-		r.Context(),
-		id,
-		req,
-	)
-	if err != nil {
-		h.writeAddonError(w, err)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(results)
+	}, http.StatusOK, false)
 }
 
 func (h *AddonsHandler) HandleAddonVersions(w http.ResponseWriter, r *http.Request) {
@@ -172,23 +131,13 @@ func (h *AddonsHandler) HandleAddonVersions(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	var req addons.VersionsRequest
+	var req json.RawMessage
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
 
-	if h.pluginAddons(w, r, id, "addons.versions", map[string]any{"request": req}, http.StatusOK, false) {
-		return
-	}
-	result, err := h.AddonsManager.ListAddonVersions(r.Context(), id, req)
-	if err != nil {
-		h.writeAddonError(w, err)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(result)
+	h.pluginAddons(w, r, id, "addons.versions", map[string]any{"request": req}, http.StatusOK, false)
 }
 
 func (h *AddonsHandler) HandleInstallAddon(w http.ResponseWriter, r *http.Request) {
@@ -204,20 +153,13 @@ func (h *AddonsHandler) HandleInstallAddon(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	var req addons.InstallRequest
+	var req json.RawMessage
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
 
-	if h.pluginAddons(w, r, id, "addons.install", map[string]any{"request": req}, http.StatusCreated, true) {
-		return
-	}
-	if err := h.AddonsManager.InstallAddon(r.Context(), id, req); err != nil {
-		h.writeAddonError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusCreated)
+	h.pluginAddons(w, r, id, "addons.install", map[string]any{"request": req}, http.StatusCreated, true)
 }
 
 func (h *AddonsHandler) HandleInstallPreview(w http.ResponseWriter, r *http.Request) {
@@ -233,22 +175,13 @@ func (h *AddonsHandler) HandleInstallPreview(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	var req addons.InstallPreviewRequest
+	var req json.RawMessage
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
 
-	if h.pluginAddons(w, r, id, "addons.preview", map[string]any{"request": req}, http.StatusOK, false) {
-		return
-	}
-	result, err := h.AddonsManager.PreviewInstallAddon(r.Context(), id, req)
-	if err != nil {
-		h.writeAddonError(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(result)
+	h.pluginAddons(w, r, id, "addons.preview", map[string]any{"request": req}, http.StatusOK, false)
 }
 
 func (h *AddonsHandler) HandleDeleteAddon(w http.ResponseWriter, r *http.Request) {
@@ -265,14 +198,7 @@ func (h *AddonsHandler) HandleDeleteAddon(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if h.pluginAddons(w, r, id, "addons.delete", map[string]any{"addonId": addonID}, http.StatusNoContent, true) {
-		return
-	}
-	if err := h.AddonsManager.DeleteAddon(id, addonID); err != nil {
-		h.writeAddonError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	h.pluginAddons(w, r, id, "addons.delete", map[string]any{"addonId": addonID}, http.StatusNoContent, true)
 }
 
 func (h *AddonsHandler) HandleSetAddonDisabled(w http.ResponseWriter, r *http.Request) {
@@ -297,14 +223,7 @@ func (h *AddonsHandler) HandleSetAddonDisabled(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	if h.pluginAddons(w, r, id, "addons.disable", map[string]any{"addonId": addonID, "disabled": body.Disabled}, http.StatusOK, true) {
-		return
-	}
-	if err := h.AddonsManager.SetAddonDisabled(id, addonID, body.Disabled); err != nil {
-		h.writeAddonError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusOK)
+	h.pluginAddons(w, r, id, "addons.disable", map[string]any{"addonId": addonID, "disabled": body.Disabled}, http.StatusOK, true)
 }
 
 func (h *AddonsHandler) HandleUpdateAddon(w http.ResponseWriter, r *http.Request) {
@@ -326,14 +245,7 @@ func (h *AddonsHandler) HandleUpdateAddon(w http.ResponseWriter, r *http.Request
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
-	if h.pluginAddons(w, r, id, "addons.update", map[string]any{"addonId": addonID, "includeDependencies": body.IncludeDependencies}, http.StatusOK, true) {
-		return
-	}
-	if err := h.AddonsManager.UpdateAddon(r.Context(), id, addonID, body.IncludeDependencies); err != nil {
-		h.writeAddonError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusOK)
+	h.pluginAddons(w, r, id, "addons.update", map[string]any{"addonId": addonID, "includeDependencies": body.IncludeDependencies}, http.StatusOK, true)
 }
 
 func (h *AddonsHandler) HandleUpdateAllAddons(w http.ResponseWriter, r *http.Request) {
@@ -354,22 +266,13 @@ func (h *AddonsHandler) HandleUpdateAllAddons(w http.ResponseWriter, r *http.Req
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
-	if h.pluginAddons(w, r, id, "addons.update-all", map[string]any{"includeDependencies": body.IncludeDependencies}, http.StatusOK, true) {
-		return
-	}
-	result, err := h.AddonsManager.UpdateAllAddons(r.Context(), id, body.IncludeDependencies)
-	if err != nil {
-		h.writeAddonError(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(result)
+	h.pluginAddons(w, r, id, "addons.update-all", map[string]any{"includeDependencies": body.IncludeDependencies}, http.StatusOK, true)
 }
 
 func (h *AddonsHandler) writeAddonError(w http.ResponseWriter, err error) {
 	msg := strings.ToLower(err.Error())
 	switch {
-	case addons.IsCurseForgeKeyMissing(err) || strings.Contains(msg, "curseforge api key is not configured"):
+	case strings.Contains(msg, "curseforge api key is not configured"):
 		http.Error(w, err.Error(), http.StatusFailedDependency)
 	case strings.Contains(msg, "plugin unavailable") || strings.Contains(msg, "supervision unavailable"):
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
@@ -392,10 +295,10 @@ func (h *AddonsHandler) writeAddonError(w http.ResponseWriter, err error) {
 	}
 }
 
-// pluginAddons preserves legacy HTTP DTOs while never trusting request server context.
 func (h *AddonsHandler) pluginAddons(w http.ResponseWriter, r *http.Request, id, method string, extra map[string]any, status int, mutation bool) bool {
 	result, handled, err := h.callAddonPlugin(r, id, method, extra, mutation)
 	if !handled {
+		http.Error(w, "Addon manager is not configured", http.StatusServiceUnavailable)
 		return false
 	}
 	if err != nil {
@@ -488,7 +391,7 @@ func (h *AddonsHandler) callAddonPlugin(r *http.Request, id, method string, extr
 	}
 	for key, value := range extra {
 		switch key {
-		case "query", "source", "offset", "limit", "request", "addonId", "disabled", "includeDependencies":
+		case "query", "source", "offset", "limit", "gameVersion", "categories", "releaseTypes", "request", "addonId", "disabled", "includeDependencies":
 			params[key] = value
 		}
 	}

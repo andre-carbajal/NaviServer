@@ -167,15 +167,6 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 				}
 			}
 		}
-		if record.PluginID == "" || record.PluginID == minecraftJavaPluginID {
-			if err := supervisor.SendCommand(record.ID, "save-off"); err != nil {
-				return err
-			}
-			if err := supervisor.SendCommand(record.ID, "save-all flush"); err != nil {
-				_ = supervisor.SendCommand(record.ID, "save-on")
-				return err
-			}
-		}
 		return nil
 	}
 	backups.FinalizeOnlineBackup = func(ctx context.Context, record *domain.Server) error {
@@ -194,9 +185,6 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 					return nil
 				}
 			}
-		}
-		if record.PluginID == "" || record.PluginID == minecraftJavaPluginID {
-			return supervisor.SendCommand(record.ID, "save-on")
 		}
 		return nil
 	}
@@ -281,27 +269,19 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 					return err
 				}
 			}
-			if metadata.PluginID == "minecraft-java" {
+			if metadata.Version != "" {
 				input.Version = metadata.Version
-				input.Loader = metadata.Loader
-				input.JavaVersion = metadata.JavaVersion
-				input.RAM = metadata.RAM
-				input.CustomArgs = metadata.CustomArgs
 			}
-		} else if metadata.PluginID == "minecraft-java" {
-			// Legacy archives have no runtime provenance. Preserve an existing target's
-			// metadata, or require the explicit fields supplied for a new destination.
-			if input.Version == "" || input.Loader == "" || input.RAM <= 0 {
-				return fmt.Errorf("legacy archive has no runtime metadata; supply destination version, loader and RAM")
+		} else {
+			if input.Version == "" {
+				return fmt.Errorf("archive has no runtime metadata; supply destination version")
 			}
 			input.Configuration = map[string]any{}
 			maps.Copy(input.Configuration, desired)
 			input.Configuration["version"] = input.Version
-			input.Configuration["loader"] = input.Loader
-			input.Configuration["javaVersion"] = input.JavaVersion
-			input.Configuration["ram"] = input.RAM
-			input.Configuration["customArgs"] = input.CustomArgs
-			input.Configuration["port"] = input.Port
+			if input.Port > 0 {
+				input.Configuration["port"] = input.Port
+			}
 		}
 		var result sdk.ProvisionResult
 		if err = host.Call(ctx, "restore.prepare", sdk.RestoreContext{ServerContext: input, TargetConfiguration: desired}, &result); err != nil {
@@ -315,12 +295,6 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 		target.ConfigurationRevision++
 		if result.Version != "" {
 			target.Version = result.Version
-		}
-		if metadata.PluginID == "minecraft-java" {
-			target.Loader = input.Loader
-			target.JavaVersion = input.JavaVersion
-			target.RAM = input.RAM
-			target.CustomArgs = input.CustomArgs
 		}
 		return nil
 	}
@@ -368,10 +342,46 @@ func seededPluginDirectory(executable, cwd, id string, development bool) string 
 	return filepath.Join(cwd, "dist", "dev", "plugins", id)
 }
 
-func builtinJavaDirectory(executable, cwd string, development bool) string {
-	return seededPluginDirectory(executable, cwd, minecraftJavaPluginID, development)
+type pluginTunnelHook struct {
+	platform   *plugins.Manager
+	supervisor *runner.Supervisor
 }
 
-func builtinBedrockDirectory(executable, cwd string, development bool) string {
-	return seededPluginDirectory(executable, cwd, "minecraft-bedrock", development)
+func (h *pluginTunnelHook) DescribeServerTunnel(ctx context.Context, srv *domain.Server) (sdk.TunnelDescriptor, bool) {
+	if h == nil || h.platform == nil || h.supervisor == nil || srv == nil || srv.PluginID == "" {
+		return sdk.TunnelDescriptor{}, false
+	}
+	host, err := h.platform.Get(srv.PluginID)
+	if err != nil {
+		return sdk.TunnelDescriptor{}, false
+	}
+	var desc sdk.TunnelDescriptor
+	if err := host.Call(ctx, sdk.MethodTunnelDescribe, h.supervisor.Context(srv), &desc); err == nil {
+		return desc, true
+	}
+	for _, st := range host.Manifest.Types {
+		if st.ID == srv.TypeID {
+			return sdk.TunnelDescriptor{Supported: st.Capabilities.Tunnels, LocalPort: srv.Port}, true
+		}
+	}
+	return sdk.TunnelDescriptor{}, false
+}
+
+func (h *pluginTunnelHook) SyncServerTunnel(ctx context.Context, srv *domain.Server, provider string, active bool, publicAddr string, localPort int) error {
+	if h == nil || h.platform == nil || h.supervisor == nil || srv == nil || srv.PluginID == "" {
+		return nil
+	}
+	host, err := h.platform.Get(srv.PluginID)
+	if err != nil {
+		return err
+	}
+	req := sdk.TunnelSyncRequest{
+		ServerContext: h.supervisor.Context(srv),
+		Provider:      provider,
+		Active:        active,
+		PublicAddress: publicAddr,
+		LocalPort:     localPort,
+	}
+	var res sdk.TunnelSyncResult
+	return host.Call(ctx, sdk.MethodTunnelSync, req, &res)
 }

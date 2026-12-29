@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -129,11 +130,13 @@ type tunnelRuntime struct {
 
 // Manager supervises pluggable tunnel processes and exposes live TunnelViews.
 type Manager struct {
-	store     *storage.GormStore
-	panelPort int
-	dataDir   string
+	store       *storage.GormStore
+	panelPort   int
+	dataDir     string
+	serversPath string
 
 	mu            sync.RWMutex
+	pluginHook    PluginTunnelHook
 	providers     map[string]Provider
 	runtimes      map[string]*tunnelRuntime
 	agentRuntimes map[string]*tunnelRuntime
@@ -169,6 +172,27 @@ func (m *Manager) DataDir() string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.dataDir
+}
+
+// SetServersPath sets the root directory where server folders live.
+func (m *Manager) SetServersPath(dir string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.serversPath = strings.TrimSpace(dir)
+}
+
+// ServersPath returns the configured servers root directory, falling back to
+// filepath.Join(dataDir, "servers") when unset.
+func (m *Manager) ServersPath() string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.serversPath != "" {
+		return m.serversPath
+	}
+	if m.dataDir != "" {
+		return filepath.Join(m.dataDir, "servers")
+	}
+	return ""
 }
 
 // Playit returns the configured Playit.gg API & binary client.
@@ -899,6 +923,9 @@ func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agent
 	if srv == nil || strings.TrimSpace(srv.ID) == "" {
 		return nil, errors.New("server is required")
 	}
+	if !m.IsServerTunnelSupported(ctx, srv) {
+		return nil, ErrTunnelsUnsupported
+	}
 	aid := strings.TrimSpace(agentID)
 	if aid == "" {
 		return nil, errors.New("agent_id is required")
@@ -934,7 +961,7 @@ func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agent
 		}
 	}
 
-	proto := PlayitProtocolForServer(srv)
+	proto := m.ProtocolForServer(ctx, srv)
 	localPort := srv.Port
 	if localPort <= 0 {
 		localPort = 25565
@@ -951,11 +978,13 @@ func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agent
 		resolvedName = "Playit.gg Tunnel"
 	}
 
-	ensured, err := m.Playit().EnsureTunnel(ctx, agent.Secret, localPort, proto, resolvedName)
-	if err != nil && strings.Contains(err.Error(), "AgentVersionTooOld") {
+	localIP := m.LocalIPForServer(ctx, srv)
+	tunnelType := m.PlayitTunnelTypeForServer(ctx, srv)
+	ensured, err := m.Playit().EnsureTunnelWithSpec(ctx, agent.Secret, localIP, localPort, proto, tunnelType, resolvedName)
+	if shouldBootstrapPlayitAgent(err) {
 		// Older claimed agents may have a non-semver version until playitd connects once.
 		// Bootstrap the agent briefly so playitd registers its real version, then retry.
-		logging.Component("tunnel").Info("Playit reported AgentVersionTooOld; bootstrapping playitd to register agent version", "agent_id", aid)
+		logging.Component("tunnel").Info("Playit reported recoverable agent capability error; bootstrapping playitd to register agent version", "agent_id", aid, "error", err)
 		bootstrapped := false
 		if _, startErr := m.StartAgent(aid); startErr == nil {
 			bootstrapped = true
@@ -964,9 +993,9 @@ func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agent
 				case <-ctx.Done():
 					err = ctx.Err()
 				case <-time.After(time.Second):
-					ensured, err = m.Playit().EnsureTunnel(ctx, agent.Secret, localPort, proto, resolvedName)
+					ensured, err = m.Playit().EnsureTunnelWithSpec(ctx, agent.Secret, localIP, localPort, proto, tunnelType, resolvedName)
 				}
-				if err == nil || !strings.Contains(err.Error(), "AgentVersionTooOld") {
+				if err == nil || !shouldBootstrapPlayitAgent(err) {
 					break
 				}
 			}
@@ -1022,11 +1051,14 @@ func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agent
 		tunID = tun.ID
 	}
 
-	if allocatedAddr != "" {
-		m.SyncBedrockServerProperties(srv, allocatedAddr)
-	} else if publicAddr != "" {
-		m.SyncBedrockServerProperties(srv, publicAddr)
+	syncAddr := allocatedAddr
+	if syncAddr == "" {
+		syncAddr = publicAddr
 	}
+	if syncAddr == "" {
+		syncAddr = "playit"
+	}
+	m.SyncServerTunnel(ctx, srv, domain.TunnelProviderPlayit, true, syncAddr, localPort)
 
 	if srv.Status == "RUNNING" || srv.Status == "STARTING" {
 		m.mu.Lock()
@@ -1038,6 +1070,80 @@ func (m *Manager) EnableForServer(ctx context.Context, srv *domain.Server, agent
 	}
 
 	return m.GetView(tunID)
+}
+
+// SyncServerPort updates any active Playit tunnel bound to srv with its current
+// local port and local IP via POST /v1/tunnels/config.
+func (m *Manager) SyncServerPort(ctx context.Context, srv *domain.Server) error {
+	if m == nil || m.store == nil || srv == nil || strings.TrimSpace(srv.ID) == "" {
+		return nil
+	}
+	if srv.Port <= 0 {
+		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	tunnels, err := m.store.ListTunnelsByServerID(srv.ID)
+	if err != nil {
+		return err
+	}
+
+	localIP := m.LocalIPForServer(ctx, srv)
+	isBidirectional := m.ProtocolForServer(ctx, srv) == "both"
+	client := m.Playit()
+
+	var firstErr error
+	for i := range tunnels {
+		t := tunnels[i]
+		if !t.Enabled || t.Provider != domain.TunnelProviderPlayit {
+			continue
+		}
+		if t.LocalPort != srv.Port {
+			t.LocalPort = srv.Port
+			if err := m.store.UpdateTunnel(&t, false); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+
+		playitID := strings.TrimSpace(t.PlayitTunnelID)
+		if playitID == "" {
+			continue
+		}
+		secret := strings.TrimSpace(t.Secret)
+		if t.AgentID != nil && strings.TrimSpace(*t.AgentID) != "" {
+			agent, aErr := m.store.GetPlayitAgent(strings.TrimSpace(*t.AgentID))
+			if aErr != nil {
+				if firstErr == nil {
+					firstErr = aErr
+				}
+				continue
+			}
+			if agent == nil || strings.TrimSpace(agent.Secret) == "" {
+				continue
+			}
+			secret = strings.TrimSpace(agent.Secret)
+		}
+		if secret == "" {
+			continue
+		}
+		if err := client.UpdateTunnelConfig(ctx, secret, playitID, localIP, srv.Port, isBidirectional); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+func shouldBootstrapPlayitAgent(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "AgentVersionTooOld") ||
+		strings.Contains(msg, "InvalidTunnelConfig") ||
+		strings.Contains(msg, "TunnelTypeNotSupported") ||
+		strings.Contains(msg, "UnknownField")
 }
 
 // DisableForServer removes all tunnels bound to the server, releases Playit tunnel slots,
@@ -1078,7 +1184,7 @@ func (m *Manager) DisableForServer(ctx context.Context, serverID string) error {
 	}
 
 	if srv, srvErr := m.store.GetServerByID(serverID); srvErr == nil && srv != nil {
-		m.SyncBedrockServerProperties(srv, "")
+		m.SyncServerTunnel(ctx, srv, domain.TunnelProviderPlayit, false, "", srv.Port)
 	}
 
 	for aid := range affectedAgents {
@@ -1203,9 +1309,6 @@ func (m *Manager) StopForServer(serverID string) {
 		}
 		m.stopRuntime(t.ID)
 	}
-	if srv, srvErr := m.store.GetServerByID(serverID); srvErr == nil && srv != nil {
-		m.SyncBedrockServerProperties(srv, "")
-	}
 
 	for aid := range affectedAgents {
 		if !m.hasActiveServerForAgent(aid) {
@@ -1325,12 +1428,16 @@ func (m *Manager) syncPlayitPublicAddress(ctx context.Context, rt *tunnelRuntime
 		if addr == "" && !triedEnsure && len(rd.Tunnels) == 0 && len(rd.Pending) == 0 {
 			triedEnsure = true
 			proto := "tcp"
+			localIP := "127.0.0.1"
+			tunnelType := ""
 			if effective.ServerID != nil && m.store != nil {
 				if srv, srvErr := m.store.GetServerByID(*effective.ServerID); srvErr == nil && srv != nil {
-					proto = PlayitProtocolForServer(srv)
+					proto = m.ProtocolForServer(reqCtx, srv)
+					localIP = m.LocalIPForServer(reqCtx, srv)
+					tunnelType = m.PlayitTunnelTypeForServer(reqCtx, srv)
 				}
 			}
-			ensured, ensureErr := client.EnsureTunnel(reqCtx, effective.Secret, effective.LocalPort, proto, effective.Name)
+			ensured, ensureErr := client.EnsureTunnelWithSpec(reqCtx, effective.Secret, localIP, effective.LocalPort, proto, tunnelType, effective.Name)
 			if ensureErr != nil {
 				rt.logs.Append("[naviserver] Playit.gg tunnel auto-create note: " + ensureErr.Error())
 			} else if ensured != nil {

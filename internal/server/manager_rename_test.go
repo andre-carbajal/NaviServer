@@ -20,7 +20,7 @@ func TestUpdateServerMovesFolderAndPersistsFolderName(t *testing.T) {
 	}
 
 	name := "Renamed Server"
-	if err := manager.UpdateServer("srv-1", &name, nil, nil, nil); err != nil {
+	if err := manager.UpdateServer("srv-1", &name); err != nil {
 		t.Fatalf("UpdateServer failed: %v", err)
 	}
 
@@ -83,7 +83,7 @@ func TestUpdateServerRenameRejectsInvalidNameCollisionAndRunningServer(t *testin
 			}
 
 			name := tt.newName
-			err := manager.UpdateServer("srv-1", &name, nil, nil, nil)
+			err := manager.UpdateServer("srv-1", &name)
 			if err == nil || !strings.Contains(err.Error(), tt.wantError) {
 				t.Fatalf("expected error containing %q, got %v", tt.wantError, err)
 			}
@@ -104,7 +104,7 @@ func TestUpdateServerRenameRejectsInvalidNameCollisionAndRunningServer(t *testin
 func TestUpdateServerRenameRejectsMissingSourceDirectory(t *testing.T) {
 	manager, _ := newSettingsManagerForTest(t)
 	name := "Renamed Server"
-	if err := manager.UpdateServer("srv-1", &name, nil, nil, nil); err == nil {
+	if err := manager.UpdateServer("srv-1", &name); err == nil {
 		t.Fatal("expected missing source directory to fail")
 	}
 	updated, err := manager.GetServer("srv-1")
@@ -113,56 +113,5 @@ func TestUpdateServerRenameRejectsMissingSourceDirectory(t *testing.T) {
 	}
 	if updated.Name != "Test Server" || updated.FolderName != "test-server" {
 		t.Fatalf("missing directory changed database state: name=%q folder=%q", updated.Name, updated.FolderName)
-	}
-}
-
-func TestUpdateServerSettingsRenamesLegacyDirectory(t *testing.T) {
-	manager, _ := newSettingsManagerForTest(t)
-	emptyFolderName := ""
-	if err := manager.Store.UpdateServer("srv-1", nil, nil, nil, nil, &emptyFolderName); err != nil {
-		t.Fatal(err)
-	}
-
-	legacyRoot := filepath.Join(manager.ServersPath, "Test_Server")
-	if err := os.MkdirAll(legacyRoot, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(legacyRoot, "server.properties"), []byte("motd=Test\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	err := manager.UpdateServerSettings("srv-1", ServerSettings{
-		Name:               "Renamed Server",
-		RAM:                2048,
-		Loader:             "vanilla",
-		Version:            "1.21.1",
-		JavaVersion:        8,
-		Gamemode:           "survival",
-		Difficulty:         "normal",
-		MOTD:               "Test",
-		OnlineMode:         true,
-		SpawnProtection:    16,
-		PvP:                true,
-		MaxPlayers:         20,
-		ViewDistance:       10,
-		SimulationDistance: 10,
-	})
-	if err != nil {
-		t.Fatalf("UpdateServerSettings failed: %v", err)
-	}
-
-	newRoot := filepath.Join(manager.ServersPath, "Renamed_Server")
-	if _, err := os.Stat(legacyRoot); !os.IsNotExist(err) {
-		t.Fatalf("expected legacy folder to be moved, got err %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(newRoot, "server.properties")); err != nil {
-		t.Fatalf("expected server.properties in renamed folder: %v", err)
-	}
-	updated, err := manager.GetServer("srv-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if updated.Name != "Renamed Server" || updated.FolderName != "Renamed_Server" {
-		t.Fatalf("expected legacy folder metadata updated, got name=%q folder=%q", updated.Name, updated.FolderName)
 	}
 }

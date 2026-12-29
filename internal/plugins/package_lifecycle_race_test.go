@@ -101,7 +101,7 @@ func TestStoppedBackupAndConfigurationSerializeWithPluginUpdate(t *testing.T) {
 	marker := filepath.Join(root, "settings-entered")
 	release := filepath.Join(root, "settings-release")
 	manifest := func(version string) sdk.Manifest {
-		return sdk.Manifest{SchemaVersion: 1, ProtocolMajor: sdk.ProtocolMajor, ID: "fixture", Name: "Fixture", Version: version, NaviServerRange: "*", EntryPoint: "plugin", Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, Types: []sdk.ServerType{{ID: "game", Name: "Game", Configuration: sdk.Schema{Type: "object"}}}}
+		return sdk.Manifest{SchemaVersion: 1, ProtocolMajor: sdk.ProtocolMajor, ID: "fixture", Name: "Fixture", Version: version, NaviServerRange: "*", EntryPoint: "plugin", Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, Types: []sdk.ServerType{{ID: "game", Name: "Game", Configuration: sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"ram": {Type: "integer"}, "javaVersion": {Type: "integer"}, "customArgs": {Type: "string"}}}}}}
 	}
 	packages := map[string][]byte{}
 	for _, version := range []string{"2.0.0", "3.0.0"} {
@@ -180,7 +180,7 @@ func TestStoppedBackupAndConfigurationSerializeWithPluginUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	serverRecord := &domain.Server{ID: "fixture-server", Name: "Fixture", FolderName: "fixture-server", PluginID: "fixture", TypeID: "game", Configuration: json.RawMessage(`{"port":19132,"ram":2048,"javaVersion":21,"customArgs":""}`), Version: "1.0.0", RAM: 2048, JavaVersion: 21, Port: 19132, Status: "STOPPED", CreatedAt: time.Now()}
+	serverRecord := &domain.Server{ID: "fixture-server", Name: "Fixture", FolderName: "fixture-server", PluginID: "fixture", TypeID: "game", Configuration: json.RawMessage(`{"port":19132,"ram":2048,"javaVersion":21,"customArgs":""}`), Version: "1.0.0", Port: 19132, Status: "STOPPED", CreatedAt: time.Now()}
 	if err = store.SaveServer(serverRecord); err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestStoppedBackupAndConfigurationSerializeWithPluginUpdate(t *testing.T) {
 	})
 	pluginManager.APIBase = provider.URL
 	pluginManager.Client = provider.Client()
-	supervisor := runner.NewSupervisor(store, nil, ws.NewHubManager(10), serversRoot)
+	supervisor := runner.NewSupervisor(store, ws.NewHubManager(10), serversRoot)
 	supervisor.Plugins = pluginManager
 	var statefulOperation atomic.Bool
 	guardCalls := make(chan bool, 4)
@@ -291,13 +291,13 @@ func TestStoppedBackupAndConfigurationSerializeWithPluginUpdate(t *testing.T) {
 		t.Fatalf("update did not activate after backup: %+v", record)
 	}
 
-	serverManager := server.NewManager(serversRoot, store, nil)
+	serverManager := server.NewManager(serversRoot, store)
 	serverManager.Plugins = pluginManager
 	serverManager.AcquireStopped = acquireStopped
 	serverManager.PluginContext = supervisor.Context
 	settingsDone := make(chan error, 1)
 	go func() {
-		settingsDone <- serverManager.UpdateServerSettings(serverRecord.ID, server.ServerSettings{Name: "Fixture", RAM: 4096, CustomArgs: "", JavaVersion: 21, Gamemode: "survival", Difficulty: "easy", MaxPlayers: 20, ViewDistance: 10, SimulationDistance: 10})
+		settingsDone <- serverManager.UpdateServerSettings(serverRecord.ID, map[string]any{"name": "Fixture", "ram": 4096, "customArgs": "", "javaVersion": 21, "gamemode": "survival", "difficulty": "easy", "maxPlayers": 20, "viewDistance": 10, "simulationDistance": 10})
 	}()
 	waitForFile(t, marker)
 	updateDone = make(chan error, 1)
@@ -335,8 +335,13 @@ func TestStoppedBackupAndConfigurationSerializeWithPluginUpdate(t *testing.T) {
 	if record := pluginManager.List()[0]; record.Version != "3.0.0" {
 		t.Fatalf("update did not activate after settings: %+v", record)
 	}
-	if current, err := store.GetServerByID(serverRecord.ID); err != nil || current == nil || current.Status != "STOPPED" || current.RAM != 4096 {
-		t.Fatalf("server lifecycle/configuration changed unexpectedly: %+v %v", current, err)
+	current, err := store.GetServerByID(serverRecord.ID)
+	var currentCfg map[string]any
+	if err == nil && current != nil {
+		_ = json.Unmarshal(current.Configuration, &currentCfg)
+	}
+	if err != nil || current == nil || current.Status != "STOPPED" || currentCfg["ram"] != float64(4096) {
+		t.Fatalf("server lifecycle/configuration changed unexpectedly: %+v cfg=%v %v", current, currentCfg, err)
 	}
 	if associated, err := store.ServersForPlugin("fixture"); err != nil || len(associated) != 1 || associated[0].ID != serverRecord.ID {
 		t.Fatalf("server association was lost: %+v %v", associated, err)

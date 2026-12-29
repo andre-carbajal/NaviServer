@@ -24,12 +24,8 @@ type Server struct {
 	Name                  string
 	FolderName            string
 	Version               string
-	Loader                string
 	Port                  int
-	RAM                   int
 	Status                string
-	CustomArgs            string
-	JavaVersion           int `gorm:"not null;default:0"`
 	CreatedAt             time.Time
 
 	AutoBackupEnabled       bool   `gorm:"not null;default:false"`
@@ -86,12 +82,8 @@ func (s *GormStore) SaveServer(srv *domain.Server) error {
 		Name:                    srv.Name,
 		FolderName:              srv.FolderName,
 		Version:                 srv.Version,
-		Loader:                  srv.Loader,
 		Port:                    srv.Port,
-		RAM:                     srv.RAM,
 		Status:                  srv.Status,
-		CustomArgs:              srv.CustomArgs,
-		JavaVersion:             srv.JavaVersion,
 		CreatedAt:               srv.CreatedAt,
 		AutoBackupEnabled:       enabled,
 		AutoBackupIntervalValue: intervalValue,
@@ -103,23 +95,14 @@ func (s *GormStore) SaveServer(srv *domain.Server) error {
 	return s.db.Create(gormServer).Error
 }
 
-func (s *GormStore) UpdateServer(id string, name *string, ram *int, customArgs *string, javaVersion *int, folderName *string) error {
-	if name == nil && ram == nil && customArgs == nil && javaVersion == nil && folderName == nil {
+func (s *GormStore) UpdateServer(id string, name *string, folderName *string) error {
+	if name == nil && folderName == nil {
 		return errors.New("no fields to update")
 	}
 
 	updates := make(map[string]any)
 	if name != nil {
 		updates["name"] = *name
-	}
-	if ram != nil {
-		updates["ram"] = *ram
-	}
-	if customArgs != nil {
-		updates["custom_args"] = *customArgs
-	}
-	if javaVersion != nil {
-		updates["java_version"] = *javaVersion
 	}
 	if folderName != nil {
 		updates["folder_name"] = *folderName
@@ -206,12 +189,8 @@ func (s *GormStore) ListServers() ([]domain.Server, error) {
 			Name:                    gs.Name,
 			FolderName:              gs.FolderName,
 			Version:                 gs.Version,
-			Loader:                  gs.Loader,
 			Port:                    gs.Port,
-			RAM:                     gs.RAM,
 			Status:                  gs.Status,
-			CustomArgs:              gs.CustomArgs,
-			JavaVersion:             gs.JavaVersion,
 			CreatedAt:               gs.CreatedAt,
 			AutoBackupEnabled:       enabled,
 			AutoBackupIntervalValue: intervalValue,
@@ -254,12 +233,8 @@ func (s *GormStore) GetServerByID(id string) (*domain.Server, error) {
 		Name:                    gormServer.Name,
 		FolderName:              gormServer.FolderName,
 		Version:                 gormServer.Version,
-		Loader:                  gormServer.Loader,
 		Port:                    gormServer.Port,
-		RAM:                     gormServer.RAM,
 		Status:                  gormServer.Status,
-		CustomArgs:              gormServer.CustomArgs,
-		JavaVersion:             gormServer.JavaVersion,
 		CreatedAt:               gormServer.CreatedAt,
 		AutoBackupEnabled:       enabled,
 		AutoBackupIntervalValue: intervalValue,

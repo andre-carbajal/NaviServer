@@ -15,9 +15,9 @@ import {
   type ChartRange,
   RANGE_TO_MS,
   type StatSnapshot,
-} from '../../../hooks/useServerStatsHistory';
-import type { Server, ServerStats } from '../../../types';
-import { ServerMetricCard } from '../ServerMetricCard';
+} from '../../hooks/useServerStatsHistory';
+import type { Server, ServerStats } from '../../types';
+import { ServerMetricCard } from './ServerMetricCard';
 
 const formatBytes = (bytes: number) => {
   if (bytes === 0) return '0 B';
@@ -40,8 +40,9 @@ const formatDuration = (seconds: number) => {
   return `${secs}s`;
 };
 
-interface JavaPerformanceTabProps {
+interface ServerPerformanceTabProps {
   server: Server;
+  allocatedRamMb?: number;
   stats: ServerStats;
   isStatsOffline: boolean;
   chartRange: ChartRange;
@@ -54,8 +55,9 @@ interface JavaPerformanceTabProps {
   extraMetrics?: React.ReactNode;
 }
 
-export const JavaPerformanceTab: React.FC<JavaPerformanceTabProps> = ({
+export const ServerPerformanceTab: React.FC<ServerPerformanceTabProps> = ({
   server,
+  allocatedRamMb,
   stats,
   isStatsOffline,
   chartRange,
@@ -150,8 +152,8 @@ export const JavaPerformanceTab: React.FC<JavaPerformanceTabProps> = ({
         {server.status === 'RUNNING'
           ? isStatsOffline
             ? 'Unavailable'
-            : server.ram > 0
-              ? `${(stats.ram / 1024 / 1024).toFixed(0)} MB / ${server.ram} MB`
+            : allocatedRamMb && allocatedRamMb > 0
+              ? `${(stats.ram / 1024 / 1024).toFixed(0)} MB / ${allocatedRamMb} MB`
               : `${(stats.ram / 1024 / 1024).toFixed(0)} MB`
           : 'Offline'}
       </ServerMetricCard>

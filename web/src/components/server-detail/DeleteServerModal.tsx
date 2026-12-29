@@ -2,9 +2,9 @@ import { Trash2 } from 'lucide-react';
 
 import React from 'react';
 
-import { Button } from '../../ui/Button';
-import { Input } from '../../ui/FormField';
-import { Modal } from '../../ui/Modal';
+import { Button } from '../ui/Button';
+import { Input } from '../ui/FormField';
+import { Modal } from '../ui/Modal';
 
 interface DeleteServerModalProps {
   isOpen: boolean;

@@ -3,11 +3,9 @@ package runner
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"naviserver/internal/domain"
 	"naviserver/internal/plugins"
-	"naviserver/internal/server"
 	"naviserver/internal/storage"
 	"naviserver/internal/ws"
 	"net"
@@ -78,7 +76,7 @@ while True:
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewSupervisor(store, nil, ws.NewHubManager(128), filepath.Join(root, "servers"))
+	s := NewSupervisor(store, ws.NewHubManager(128), filepath.Join(root, "servers"))
 	s.Plugins = pm
 	for _, id := range []string{"one", "two"} {
 		if err = os.MkdirAll(filepath.Join(s.ServersPath, id), 0700); err != nil {
@@ -116,7 +114,7 @@ func TestServerContextIncludesOwningPluginConfiguration(t *testing.T) {
 	if err = store.UpdatePluginGlobalConfiguration("minecraft-java", 0, json.RawMessage(`{"curseforgeKey":"secret"}`)); err != nil {
 		t.Fatal(err)
 	}
-	supervisor := NewSupervisor(store, nil, ws.NewHubManager(10), t.TempDir())
+	supervisor := NewSupervisor(store, ws.NewHubManager(10), t.TempDir())
 	context := supervisor.Context(&domain.Server{ID: "java", PluginID: "minecraft-java", Configuration: json.RawMessage(`{}`)})
 	if context.PluginConfiguration["curseforgeKey"] != "secret" {
 		t.Fatalf("plugin configuration missing from context: %#v", context.PluginConfiguration)
@@ -255,44 +253,6 @@ func TestPluginSupervisorTwoGamesSurviveCrashAndReconcile(t *testing.T) {
 	}
 }
 
-func TestConfiguredSupervisorRequiresJavaEULABeforePluginExecutionPlan(t *testing.T) {
-	s, host := pluginSupervisorFixture(t)
-	record, err := s.Store.GetServerByID("one")
-	if err != nil {
-		t.Fatal(err)
-	}
-	record.TypeID = "minecraft-java"
-	record.Loader = "vanilla"
-	record.Consent = json.RawMessage(`[{"id":"minecraft-eula","version":"current","userId":"creator","acceptedAt":"2026-11-02T00:00:00Z"}]`)
-	if err = s.Store.DeleteServer(record.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err = s.Store.SaveServer(record); err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(filepath.Join(s.ServersPath, record.ID, "eula.txt"), []byte("eula=false\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	if err = s.StartServer(record.ID); !errors.Is(err, server.ErrJavaEULARequired) {
-		t.Fatalf("configured Java start error = %v, want EULA-required", err)
-	}
-	if s.IsRunning(record.ID) {
-		t.Fatal("configured Java process started before EULA acceptance")
-	}
-	if _, err = os.Stat(filepath.Join(host.Directory, "plans")); !os.IsNotExist(err) {
-		t.Fatalf("plugin execution plan ran before EULA acceptance: stat error=%v", err)
-	}
-	if err = os.WriteFile(filepath.Join(s.ServersPath, record.ID, "eula.txt"), []byte("eula=true\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err = s.StartServer(record.ID); err != nil {
-		t.Fatalf("configured Java start rejected accepted EULA: %v", err)
-	}
-	if plans, err := os.ReadFile(filepath.Join(host.Directory, "plans")); err != nil || strings.TrimSpace(string(plans)) != record.ID {
-		t.Fatalf("accepted EULA did not reach the execution plan: %q err=%v", plans, err)
-	}
-}
 func TestPluginSupervisorConcurrentStartsOnlyLaunchOnce(t *testing.T) {
 	s, h := pluginSupervisorFixture(t)
 	gate := make(chan struct{})
@@ -321,7 +281,7 @@ func TestPluginSupervisorConcurrentStartsOnlyLaunchOnce(t *testing.T) {
 
 func TestConfiguredPluginSupervisorRejectsUnassociatedServer(t *testing.T) {
 	s, h := pluginSupervisorFixture(t)
-	record := &domain.Server{ID: "legacy", Name: "Legacy", FolderName: "legacy", Loader: "vanilla", Version: "1.21.1", RAM: 2048, Port: 25565, Status: "STOPPED", CreatedAt: time.Now()}
+	record := &domain.Server{ID: "legacy", Name: "Legacy", FolderName: "legacy", Version: "1.21.1", Port: 25565, Status: "STOPPED", CreatedAt: time.Now()}
 	if err := os.MkdirAll(filepath.Join(s.ServersPath, record.FolderName), 0700); err != nil {
 		t.Fatal(err)
 	}

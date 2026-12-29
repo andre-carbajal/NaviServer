@@ -28,7 +28,7 @@ func newServerHandlerWithBackupManager(t *testing.T) (*ServerHandler, *storage.G
 	}
 	t.Cleanup(func() { _ = store.Close() })
 
-	manager := server.NewManager(serversPath, store, nil)
+	manager := server.NewManager(serversPath, store)
 	backupManager := backup.NewManager(serversPath, backupsPath, store)
 	handler := &ServerHandler{
 		BaseHandler: &BaseHandler{
@@ -49,9 +49,7 @@ func saveServerForAutoBackupTest(t *testing.T, store *storage.GormStore) {
 		Name:       "Auto Server",
 		FolderName: "auto-server",
 		Version:    "1.21.1",
-		Loader:     "vanilla",
 		Port:       25566,
-		RAM:        4096,
 		Status:     "STOPPED",
 		CreatedAt:  time.Now().UTC(),
 	}

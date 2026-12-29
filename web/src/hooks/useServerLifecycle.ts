@@ -5,6 +5,7 @@ import type { Dispatch, SetStateAction } from 'react';
 
 import { api } from '../services/api';
 import type { Server } from '../types';
+import type { ConsentRequirement } from '../types/plugins';
 import { getApiErrorMessage } from '../utils/apiError';
 import type { AlertOptions } from './useModalDialog';
 import type { ConfirmOptions } from './useModalDialog';
@@ -45,34 +46,68 @@ export const useServerLifecycle = ({
       if (action === 'start' || action === 'restart') {
         await refresh();
         if (
-          axios.isAxiosError<{ code?: string }>(error) &&
+          axios.isAxiosError<{ code?: string; message?: string }>(error) &&
           error.response?.status === 409 &&
-          error.response.data?.code === 'java_eula_required'
+          error.response.data?.code === 'consent_required'
         ) {
+          let requirements: ConsentRequirement[] = [];
+          if (server.pluginId) {
+            try {
+              const res = await api.getPluginConsentRequirements(
+                server.pluginId,
+              );
+              if (Array.isArray(res.data)) {
+                requirements = res.data;
+              }
+            } catch {
+              requirements = [];
+            }
+          }
+          const messageNode =
+            requirements.length > 0
+              ? createElement(
+                  'div',
+                  { className: 'tw:space-y-2' },
+                  createElement(
+                    'p',
+                    null,
+                    'Review and accept the required terms before starting this server:',
+                  ),
+                  createElement(
+                    'ul',
+                    { className: 'tw:list-disc tw:pl-5 tw:space-y-1' },
+                    ...requirements.map((req) =>
+                      createElement(
+                        'li',
+                        { key: `${req.id}:${req.version}` },
+                        createElement(
+                          'a',
+                          {
+                            href: req.url,
+                            target: '_blank',
+                            rel: 'noreferrer',
+                            className: 'tw:text-primary tw:underline',
+                          },
+                          req.title,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : error.response.data?.message ||
+                'Accept the required terms before starting this server.';
           const accepted = await showConfirm({
-            title: 'Minecraft EULA',
-            message: createElement(
-              'span',
-              null,
-              'Review the ',
-              createElement(
-                'a',
-                {
-                  href: 'https://www.minecraft.net/en-us/eula',
-                  target: '_blank',
-                  rel: 'noreferrer',
-                  className: 'tw:text-primary tw:underline',
-                },
-                'Minecraft EULA',
-              ),
-              ' before continuing. Choose Accept only if you agree to its terms.',
-            ),
+            title:
+              requirements.length === 1
+                ? requirements[0].title
+                : 'Consent Required',
+            message: messageNode,
             confirmText: 'Accept and start',
             cancelText: 'Cancel',
           });
           if (!accepted) return;
           try {
-            await api.acceptJavaEULA(server.id);
+            await api.acceptConsent(server.id);
             await request(server.id);
             setServer((current) =>
               current ? { ...current, status: 'STARTING' } : null,
@@ -82,7 +117,7 @@ export const useServerLifecycle = ({
               title: 'Start Failed',
               message: getApiErrorMessage(
                 acceptError,
-                'Could not record Minecraft EULA acceptance.',
+                'Could not record consent acceptance.',
               ),
               variant: 'danger',
             });

@@ -18,9 +18,7 @@ const server: Server = {
   name: 'Metrics server',
   typeId: 'example.game',
   version: '1.0',
-  loader: 'none',
   port: 19132,
-  ram: 1024,
   status: 'RUNNING',
   capabilities: {
     console: false,
@@ -78,8 +76,7 @@ describe('dashboard plugin capabilities and metrics', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getAllByText('Unavailable').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText(/Unavailable \/ /)).toBeTruthy();
+    expect(screen.getAllByText('Unavailable').length).toBeGreaterThanOrEqual(3);
     expect(screen.getByText('Ticks: Unavailable')).toBeTruthy();
   });
 

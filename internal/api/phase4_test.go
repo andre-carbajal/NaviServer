@@ -21,6 +21,7 @@ import (
 	"naviserver/internal/backup"
 	"naviserver/internal/config"
 	"naviserver/internal/domain"
+	"naviserver/internal/plugins"
 	"naviserver/internal/runner"
 	"naviserver/internal/server"
 	"naviserver/internal/sftp"
@@ -28,6 +29,7 @@ import (
 	"naviserver/internal/tunnel"
 	"naviserver/internal/ws"
 
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/crypto/ssh"
@@ -121,8 +123,8 @@ func setupPhase4TestAPI(t *testing.T) (*Server, http.Handler, *storage.GormStore
 	}
 
 	hubMgr := ws.NewHubManager(100)
-	srvMgr := server.NewManager(serversDir, store, nil)
-	sup := runner.NewSupervisor(store, nil, hubMgr, serversDir)
+	srvMgr := server.NewManager(serversDir, store)
+	sup := runner.NewSupervisor(store, hubMgr, serversDir)
 	bkpMgr := backup.NewManager(serversDir, backupsDir, store)
 
 	auditLogger := audit.NewLogger(store, false)
@@ -133,10 +135,15 @@ func setupPhase4TestAPI(t *testing.T) (*Server, http.Handler, *storage.GormStore
 	t.Cleanup(func() { _ = sftpSrv.Stop() })
 
 	tunnelMgr := tunnel.NewManager(store, cfg.API.Port)
+	tunnelMgr.SetServersPath(serversDir)
 	tunnelMgr.SetCommandRunner(&apiMockTunnelRunner{})
 	t.Cleanup(func() { _ = tunnelMgr.Shutdown(context.Background()) })
 
-	apiSrv := NewAPIServer(srvMgr, sup, store, hubMgr, bkpMgr, nil, nil, cfg)
+	sup.BeforeStart = func(srv *domain.Server) {
+		tunnelMgr.SyncServerForActiveTunnel(srv)
+	}
+
+	apiSrv := NewAPIServer(srvMgr, sup, store, hubMgr, bkpMgr, nil, cfg)
 	apiSrv.SFTPServer = sftpSrv
 	apiSrv.TunnelManager = tunnelMgr
 
@@ -145,9 +152,7 @@ func setupPhase4TestAPI(t *testing.T) (*Server, http.Handler, *storage.GormStore
 		Name:       "Alpha",
 		FolderName: "alpha",
 		Version:    "1.21.1",
-		Loader:     "vanilla",
 		Port:       25565,
-		RAM:        2048,
 		Status:     "STOPPED",
 		CreatedAt:  time.Now().UTC(),
 	}
@@ -336,141 +341,37 @@ func TestPhase4SFTPSettingsAndServerInfoAPI(t *testing.T) {
 	}
 }
 
-func TestPhase4TunnelsAPIAndPublicLinkIntegration(t *testing.T) {
-	_, handler, store, adminTok, aliceTok, _ := setupPhase4TestAPI(t)
+func TestPhase4LegacyEndpointsRemoved(t *testing.T) {
+	_, handler, _, adminTok, _, _ := setupPhase4TestAPI(t)
 
-	// Non-admin blocked on /tunnels.
-	rec := doJSONReq(t, handler, http.MethodGet, "/tunnels", aliceTok, nil)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 for non-admin on /tunnels, got %d", rec.Code)
+	legacyRoutes := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/tunnels"},
+		{http.MethodPost, "/tunnels"},
+		{http.MethodPut, "/tunnels/some-id"},
+		{http.MethodDelete, "/tunnels/some-id"},
+		{http.MethodPost, "/tunnels/some-id/start"},
+		{http.MethodPost, "/tunnels/some-id/stop"},
+		{http.MethodGet, "/tunnels/some-id/logs"},
+		{http.MethodPost, "/tunnels/playit/claim"},
+		{http.MethodPost, "/tunnels/playit/claim/poll"},
+		{http.MethodGet, "/loaders"},
+		{http.MethodGet, "/loaders/vanilla/versions"},
+		{http.MethodGet, "/loaders/vanilla/metadata"},
+		{http.MethodPost, "/servers"},
+		{http.MethodPost, "/servers/srv-1/eula"},
 	}
-
-	// Create tunnel for srv-1 with secret.
-	rec = doJSONReq(t, handler, http.MethodPost, "/tunnels", adminTok, map[string]any{
-		"name":       "Alpha Playit",
-		"provider":   "playit",
-		"server_id":  "srv-1",
-		"local_port": 25565,
-		"secret":     "top-secret-token",
-		"enabled":    true,
-	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("expected 201 creating tunnel, got %d: %s", rec.Code, rec.Body.String())
-	}
-	if strings.Contains(rec.Body.String(), "top-secret-token") {
-		t.Fatal("raw secret must NEVER be returned in API response")
-	}
-	var createResp struct {
-		Tunnel domain.TunnelView `json:"tunnel"`
-	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &createResp)
-	tid := createResp.Tunnel.ID
-	if !createResp.Tunnel.HasSecret || createResp.Tunnel.Status != domain.TunnelStatusStopped {
-		t.Fatalf("unexpected created tunnel: %+v", createResp.Tunnel)
-	}
-
-	// Update tunnel omitting secret -> secret must be preserved.
-	rec = doJSONReq(t, handler, http.MethodPut, "/tunnels/"+tid, adminTok, map[string]any{
-		"name":       "Alpha Playit Updated",
-		"provider":   "playit",
-		"server_id":  "srv-1",
-		"local_port": 25565,
-		"enabled":    true,
-	})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 updating tunnel, got %d: %s", rec.Code, rec.Body.String())
-	}
-	var updResp struct {
-		Tunnel domain.TunnelView `json:"tunnel"`
-	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &updResp)
-	if !updResp.Tunnel.HasSecret {
-		t.Fatal("expected has_secret to remain true when omitted on PUT")
-	}
-
-	// Start tunnel.
-	rec = doJSONReq(t, handler, http.MethodPost, "/tunnels/"+tid+"/start", adminTok, nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 starting tunnel, got %d: %s", rec.Code, rec.Body.String())
-	}
-
-	// Wait briefly for mock runner output to be parsed.
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		rec = doJSONReq(t, handler, http.MethodGet, "/tunnels", adminTok, nil)
-		if strings.Contains(rec.Body.String(), "public-srv.gl.joinmc.link") {
-			break
-		}
-		time.Sleep(15 * time.Millisecond)
-	}
-
-	// GET /tunnels/{id}/logs returns captured output.
-	rec = doJSONReq(t, handler, http.MethodGet, "/tunnels/"+tid+"/logs", adminTok, nil)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "tunnel started") {
-		t.Fatalf("expected tunnel logs, got %d: %s", rec.Code, rec.Body.String())
-	}
-
-	// GET /servers/{id}/tunnels RBAC: Alice blocked without permission, allowed with console.read.
-	rec = doJSONReq(t, handler, http.MethodGet, "/servers/srv-1/tunnels", aliceTok, nil)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 for alice without console.read/settings.edit, got %d", rec.Code)
-	}
-	if err := store.SetPermissions([]domain.Permission{
-		{UserID: "user-a", ServerID: "srv-1", Permissions: []string{domain.PermConsoleRead}},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	rec = doJSONReq(t, handler, http.MethodGet, "/servers/srv-1/tunnels", aliceTok, nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for alice with console.read, got %d", rec.Code)
-	}
-
-	// Public link includes tunnel_address while running.
-	if err := store.CreatePublicLink(&domain.PublicLink{
-		Token:    "pub-tok-1",
-		ServerID: "srv-1",
-		Action:   "control",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	rec = doJSONReq(t, handler, http.MethodGet, "/public-links/pub-tok-1", "", nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for public link, got %d", rec.Code)
-	}
-	var pubInfo map[string]any
-	_ = json.Unmarshal(rec.Body.Bytes(), &pubInfo)
-	if pubInfo["tunnel_address"] != "public-srv.gl.joinmc.link" {
-		t.Fatalf("expected tunnel_address in public link response, got %+v", pubInfo)
-	}
-
-	// Stop tunnel -> public link no longer includes tunnel_address.
-	rec = doJSONReq(t, handler, http.MethodPost, "/tunnels/"+tid+"/stop", adminTok, nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 stopping tunnel, got %d", rec.Code)
-	}
-	rec = doJSONReq(t, handler, http.MethodGet, "/public-links/pub-tok-1", "", nil)
-	pubInfo = map[string]any{}
-	_ = json.Unmarshal(rec.Body.Bytes(), &pubInfo)
-	if _, exists := pubInfo["tunnel_address"]; exists {
-		t.Fatalf("expected no tunnel_address when stopped, got %+v", pubInfo)
-	}
-
-	// Delete tunnel.
-	rec = doJSONReq(t, handler, http.MethodDelete, "/tunnels/"+tid, adminTok, nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 deleting tunnel, got %d", rec.Code)
-	}
-
-	// Verify audit logs for tunnel CRUD + start + stop.
-	for _, action := range []string{"tunnel.create", "tunnel.update", "tunnel.start", "tunnel.stop", "tunnel.delete"} {
-		logs, _, err := store.ListActivityLogs(audit.Filter{Action: action})
-		if err != nil || len(logs) == 0 {
-			t.Fatalf("expected audit log for %s, got count=%d err=%v", action, len(logs), err)
+	for _, tc := range legacyRoutes {
+		rec := doJSONReq(t, handler, tc.method, tc.path, adminTok, map[string]any{})
+		if rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+			t.Errorf("legacy route %s %s expected 404/405, got %d", tc.method, tc.path, rec.Code)
 		}
 	}
 }
 
-func TestPhase4PlayitBrowserClaimAndPollEndpoints(t *testing.T) {
+func TestPhase4PlayitAgentClaimAndServerRBAC(t *testing.T) {
 	apiSrv, handler, store, adminTok, aliceTok, _ := setupPhase4TestAPI(t)
 
 	approved := false
@@ -525,10 +426,10 @@ func TestPhase4PlayitBrowserClaimAndPollEndpoints(t *testing.T) {
 		HTTPClient: mockPlayit.Client(),
 	})
 
-	// Non-admin rejected on Playit routes.
-	rec := doJSONReq(t, handler, http.MethodPost, "/tunnels/playit/claim", aliceTok, nil)
+	// Non-admin rejected on Playit agent claim.
+	rec := doJSONReq(t, handler, http.MethodPost, "/tunnels/agents/claim", aliceTok, nil)
 	if rec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 for non-admin on playit claim, got %d", rec.Code)
+		t.Fatalf("expected 403 for non-admin on agent claim, got %d", rec.Code)
 	}
 
 	// Status endpoint works for admin.
@@ -537,10 +438,10 @@ func TestPhase4PlayitBrowserClaimAndPollEndpoints(t *testing.T) {
 		t.Fatalf("expected 200 on playit status, got %d", rec.Code)
 	}
 
-	// Start claim session.
-	rec = doJSONReq(t, handler, http.MethodPost, "/tunnels/playit/claim", adminTok, nil)
+	// Start agent claim session.
+	rec = doJSONReq(t, handler, http.MethodPost, "/tunnels/agents/claim", adminTok, nil)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 starting playit claim, got %d: %s", rec.Code, rec.Body.String())
+		t.Fatalf("expected 200 starting playit agent claim, got %d: %s", rec.Code, rec.Body.String())
 	}
 	var session tunnel.PlayitClaimSession
 	_ = json.Unmarshal(rec.Body.Bytes(), &session)
@@ -549,11 +450,9 @@ func TestPhase4PlayitBrowserClaimAndPollEndpoints(t *testing.T) {
 	}
 
 	// Poll before approval -> linked=false.
-	rec = doJSONReq(t, handler, http.MethodPost, "/tunnels/playit/claim/poll", adminTok, map[string]any{
-		"code":               session.Code,
-		"name":               "Alpha Playit",
-		"server_id":          "srv-1",
-		"auto_create_tunnel": true,
+	rec = doJSONReq(t, handler, http.MethodPost, "/tunnels/agents/claim/poll", adminTok, map[string]any{
+		"code": session.Code,
+		"name": "Alpha Agent",
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 polling pending claim, got %d", rec.Code)
@@ -564,13 +463,11 @@ func TestPhase4PlayitBrowserClaimAndPollEndpoints(t *testing.T) {
 		t.Fatalf("unexpected pending poll response: %+v", pendingResp)
 	}
 
-	// Approve in browser -> poll exchanges key, creates encrypted tunnel, redacts raw secret.
+	// Approve in browser -> poll exchanges key, creates agent, redacts raw secret.
 	approved = true
-	rec = doJSONReq(t, handler, http.MethodPost, "/tunnels/playit/claim/poll", adminTok, map[string]any{
-		"code":               session.Code,
-		"name":               "Alpha Playit",
-		"server_id":          "srv-1",
-		"auto_create_tunnel": true,
+	rec = doJSONReq(t, handler, http.MethodPost, "/tunnels/agents/claim/poll", adminTok, map[string]any{
+		"code": session.Code,
+		"name": "Alpha Agent",
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 polling approved claim, got %d: %s", rec.Code, rec.Body.String())
@@ -578,22 +475,78 @@ func TestPhase4PlayitBrowserClaimAndPollEndpoints(t *testing.T) {
 	if strings.Contains(rec.Body.String(), "playit-exchanged-secret") {
 		t.Fatal("exchanged Playit secret key must never leak in API response")
 	}
-	var linkedResp struct {
-		Status        string            `json:"status"`
-		Linked        bool              `json:"linked"`
-		PublicAddress string            `json:"public_address"`
-		Tunnel        domain.TunnelView `json:"tunnel"`
+
+	// GET /servers/{id}/tunnels RBAC: Alice blocked without permission, allowed with console.read.
+	rec = doJSONReq(t, handler, http.MethodGet, "/servers/srv-1/tunnels", aliceTok, nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for alice without console.read/settings.edit, got %d", rec.Code)
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &linkedResp)
-	if !linkedResp.Linked || linkedResp.PublicAddress != "alpha.gl.joinmc.link" {
-		t.Fatalf("unexpected linked response: %+v", linkedResp)
+	if err := store.SetPermissions([]domain.Permission{
+		{UserID: "user-a", ServerID: "srv-1", Permissions: []string{domain.PermConsoleRead}},
+	}); err != nil {
+		t.Fatal(err)
 	}
-	if !linkedResp.Tunnel.HasSecret || linkedResp.Tunnel.Hostname != "alpha.gl.joinmc.link" || linkedResp.Tunnel.Provider != domain.TunnelProviderPlayit {
-		t.Fatalf("unexpected auto-created Playit tunnel: %+v", linkedResp.Tunnel)
+	rec = doJSONReq(t, handler, http.MethodGet, "/servers/srv-1/tunnels", aliceTok, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for alice with console.read, got %d", rec.Code)
+	}
+}
+
+type recordingTunnelHook struct {
+	syncCalls int
+}
+
+func (r *recordingTunnelHook) DescribeServerTunnel(_ context.Context, srv *domain.Server) (sdk.TunnelDescriptor, bool) {
+	return sdk.TunnelDescriptor{Supported: true, Protocol: "both", LocalPort: srv.Port}, true
+}
+
+func (r *recordingTunnelHook) SyncServerTunnel(_ context.Context, _ *domain.Server, _ string, _ bool, _ string, _ int) error {
+	r.syncCalls++
+	return nil
+}
+
+func TestPhase4SupervisorBeforeStartHookAndRestartWiring(t *testing.T) {
+	apiSrv, _, store, _, _, _ := setupPhase4TestAPI(t)
+	pluginMgr, err := plugins.NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	apiSrv.Supervisor.Plugins = pluginMgr
+
+	hook := &recordingTunnelHook{}
+	apiSrv.TunnelManager.SetPluginHook(hook)
+
+	srv := &domain.Server{
+		ID:         "srv-hook",
+		Name:       "Hook Server",
+		FolderName: "hook-server",
+		PluginID:   "game-plugin",
+		Port:       19132,
+		Status:     "STOPPED",
+		CreatedAt:  time.Now().UTC(),
+	}
+	if err := store.SaveServer(srv); err != nil {
+		t.Fatal(err)
 	}
 
-	stored, err := store.GetTunnel(linkedResp.Tunnel.ID)
-	if err != nil || stored == nil || stored.Secret != "playit-exchanged-secret" {
-		t.Fatalf("expected stored tunnel secret to match exchanged key, got %v (err=%v)", stored, err)
+	srvID := srv.ID
+	if err := store.CreateTunnel(&domain.Tunnel{
+		Name:      "Game Playit",
+		Provider:  domain.TunnelProviderPlayit,
+		ServerID:  &srvID,
+		LocalPort: 19132,
+		Enabled:   true,
+		Secret:    "secret-key",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	_ = apiSrv.Supervisor.StartServer(srv.ID)
+	if hook.syncCalls != 1 {
+		t.Fatalf("expected plugin tunnel sync called once on StartServer, got %d", hook.syncCalls)
+	}
+	_ = apiSrv.Supervisor.RestartServer(srv.ID)
+	if hook.syncCalls != 2 {
+		t.Fatalf("expected plugin tunnel sync called again on RestartServer, got %d", hook.syncCalls)
 	}
 }

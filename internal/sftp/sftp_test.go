@@ -58,9 +58,7 @@ func setupSFTPTestEnv(t *testing.T) (*Server, *storage.GormStore, string, string
 		Name:       "Alpha",
 		FolderName: "alpha",
 		Version:    "1.21.1",
-		Loader:     "vanilla",
 		Port:       25565,
-		RAM:        2048,
 		Status:     "STOPPED",
 		CreatedAt:  time.Now().UTC(),
 	}

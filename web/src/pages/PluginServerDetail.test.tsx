@@ -73,9 +73,7 @@ const server: Server = {
   pluginId: 'example-plugin',
   typeId: 'example.game',
   version: '1.0',
-  loader: 'none',
   port: 19132,
-  ram: 1024,
   status: 'RUNNING',
   pluginAvailable: false,
   capabilities: {

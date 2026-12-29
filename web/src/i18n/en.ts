@@ -348,6 +348,14 @@ export const en = {
   'tunnels.playitInstallBinary': 'Install Playit Agent',
   'tunnels.playitInstallingBinary': 'Installing agent...',
   'tunnels.playitBinaryMissing': 'Playit agent binary not found on host.',
+  'tunnels.playitBinaryOutdatedTitle': 'Playit.gg agent update required',
+  'tunnels.playitBinaryOutdated':
+    'Installed playitd version ({version}) is below 2.0.3, which is required for Minecraft Bedrock NetherNet tunnels.',
+  'tunnels.playitBinaryOutdatedUnknown':
+    'Installed playitd version is below 2.0.3, which is required for Minecraft Bedrock NetherNet tunnels.',
+  'tunnels.playitUpdateBinary': 'Update Playit.gg Agent',
+  'tunnels.playitUpdatingBinary': 'Updating agent...',
+  'tunnels.playitUpdateSuccess': 'Playit.gg agent updated successfully.',
   'tunnels.playitClaimOpenBrowser': 'Open Playit.gg Authorization Page',
   'tunnels.playitClaimWaitingVisit':
     'Open the link above in your browser to approve this agent...',
@@ -374,36 +382,15 @@ export const en = {
   'tunnels.agentRenamed': 'Renamed agent to "{name}".',
   'tunnels.tunnelLabel': 'Tunnel',
   'tunnels.addTunnel': 'Add Tunnel',
+  'tunnels.noJavaServers': 'No Minecraft Java servers available',
   'tunnels.tunnelAdded': 'Tunnel "{name}" created.',
   'tunnels.tunnelDeleted': 'Removed tunnel "{name}".',
   'tunnels.deleteTunnelTitle': 'Remove Tunnel',
   'tunnels.deleteTunnelMessage':
     'Are you sure you want to remove tunnel "{name}"? Its public Playit.gg address will be released while keeping the agent linked.',
-
-  // Server Playit Card
-  'serverPlayit.title': 'Playit.gg Tunnel',
-  'serverPlayit.description':
-    'Expose this server publicly via a linked Playit.gg agent without port forwarding.',
-  'serverPlayit.loading': 'Loading Playit.gg status...',
-  'serverPlayit.noAgents': 'No Playit.gg agents linked yet.',
-  'serverPlayit.goToTunnels': 'Link a Playit Agent',
-  'serverPlayit.selectAgent': 'Playit Agent',
-  'serverPlayit.tunnelName': 'Tunnel Name',
-  'serverPlayit.tunnelNamePlaceholder': 'e.g. Survival SMP',
-  'serverPlayit.enableButton': 'Enable Playit.gg',
-  'serverPlayit.enabling': 'Enabling...',
-  'serverPlayit.disableButton': 'Disable Playit.gg',
-  'serverPlayit.disabling': 'Disabling...',
-  'serverPlayit.activeAgent': 'Agent',
-  'serverPlayit.publicAddress': 'Public Address',
-  'serverPlayit.pendingAddress':
-    'Waiting for Playit.gg to assign a public address...',
-  'serverPlayit.enabledSuccess': 'Playit.gg enabled for this server.',
-  'serverPlayit.disabledSuccess': 'Playit.gg disabled for this server.',
-  'serverPlayit.disableTitle': 'Disable Playit.gg',
-  'serverPlayit.disableMessage':
-    'Are you sure you want to disable Playit.gg for "{name}"? Its public tunnel address will be removed.',
-  'serverPlayit.unknownAgent': 'Linked Playit Agent',
+  'tunnels.enabling': 'Enabling...',
+  'tunnels.restartRequired':
+    'Restart this server so the updated tunnel network settings take effect.',
 
   // Plugins
   'plugins.adminRequired': 'Plugin management requires an administrator.',

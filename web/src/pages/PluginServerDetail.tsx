@@ -5,6 +5,7 @@ import {
   HardDrive,
   LoaderCircle,
   MoreVertical,
+  Package,
   Play,
   Puzzle,
   RotateCcw,
@@ -30,20 +31,22 @@ import {
 import { AuditLogsViewer } from '../components/audit/AuditLogsViewer';
 import { PluginIcon } from '../components/plugins/PluginIcon';
 import { PluginScreen } from '../components/plugins/PluginScreen';
+import AddonsPanel from '../components/server-detail/AddonsPanel';
 import { ConsolePanel } from '../components/server-detail/ConsolePanel';
+import { DeleteServerModal } from '../components/server-detail/DeleteServerModal';
 import { PluginConfigurationTab } from '../components/server-detail/PluginConfigurationTab';
-import { DeleteServerModal } from '../components/server-detail/java/DeleteServerModal';
 import { SchedulesPanel } from '../components/server-detail/SchedulesPanel';
 import { ServerDetailHeader } from '../components/server-detail/ServerDetailHeader';
 import { ServerDetailNavigation } from '../components/server-detail/ServerDetailNavigation';
 import { ServerDetailShell } from '../components/server-detail/ServerDetailShell';
 import { ServerMetricCard } from '../components/server-detail/ServerMetricCard';
+import { ServerPerformanceTab } from '../components/server-detail/ServerPerformanceTab';
 import ShareModal from '../components/server-detail/ShareModal';
-import { JavaPerformanceTab } from '../components/server-detail/java/JavaPerformanceTab';
 import { Button } from '../components/ui/Button';
 import { WebhooksPanel } from '../components/webhooks/WebhooksPanel';
 import { useAuth } from '../context/AuthContext';
 import { useConsole } from '../hooks/useConsole';
+import { useModalDialog } from '../hooks/useModalDialog';
 import { useContributions } from '../hooks/usePluginContributions';
 import { useServerStats } from '../hooks/useServerStats';
 import { useServerStatsHistory } from '../hooks/useServerStatsHistory';
@@ -91,6 +94,13 @@ export default function PluginServerDetail({
   const navigate = useNavigate();
   const { user } = useAuth();
   const { t } = useTranslation();
+  const { showConfirm, modalDialog } = useModalDialog();
+
+  const rawConfiguredRam = config?.configuration?.ram;
+  const allocatedRamMb =
+    typeof rawConfiguredRam === 'number' && rawConfiguredRam > 0
+      ? rawConfiguredRam
+      : undefined;
 
   const consoleState = useConsole(
     server.capabilities?.console ? server.id : '',
@@ -113,7 +123,7 @@ export default function PluginServerDetail({
     isRunning: server.status === 'RUNNING',
     cpu: stats.cpu,
     ramBytes: stats.ram,
-    serverRamMb: server.ram > 0 ? server.ram : undefined,
+    serverRamMb: allocatedRamMb,
   });
 
   const groups = useContributions();
@@ -311,6 +321,15 @@ export default function PluginServerDetail({
             value: 'files',
             label: t('serverTabs.files'),
             icon: <HardDrive size={16} />,
+          },
+        ]
+      : []),
+    ...(caps?.addons
+      ? [
+          {
+            value: 'addons',
+            label: t('serverTabs.mods'),
+            icon: <Package size={16} />,
           },
         ]
       : []),
@@ -515,8 +534,9 @@ export default function PluginServerDetail({
         </p>
       )}
       {tab === 'overview' && (
-        <JavaPerformanceTab
+        <ServerPerformanceTab
           server={server}
+          allocatedRamMb={allocatedRamMb}
           stats={stats}
           isStatsOffline={isStatsOffline}
           chartRange={chartRange}
@@ -565,6 +585,15 @@ export default function PluginServerDetail({
         >
           <FileExplorer serverId={server.id} />
         </Suspense>
+      )}
+      {tab === 'addons' && caps?.addons && (
+        <AddonsPanel
+          server={server}
+          canManage={canEditSettings}
+          confirmAction={(title, message, confirmText) =>
+            showConfirm({ title, message, confirmText })
+          }
+        />
       )}
       {tab === 'configuration' && showConfigTab && (
         <PluginConfigurationTab
@@ -638,6 +667,7 @@ export default function PluginServerDetail({
               />
             ),
         )}
+      {modalDialog}
     </ServerDetailShell>
   );
 }

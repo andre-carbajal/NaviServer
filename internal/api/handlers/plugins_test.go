@@ -34,7 +34,7 @@ func pluginHandlerFixture(t *testing.T) (*PluginHandler, *plugins.Host) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	manager := server.NewManager(filepath.Join(root, "servers"), store, nil)
+	manager := server.NewManager(filepath.Join(root, "servers"), store)
 	pm, err := plugins.NewManager(filepath.Join(root, "plugins"))
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ while True:
 	if err = store.SetPermissions([]domain.Permission{{UserID: "user", ServerID: "allowed", CanViewConsole: true, CanControlPower: false}}); err != nil {
 		t.Fatal(err)
 	}
-	supervisor := runner.NewSupervisor(store, nil, ws.NewHubManager(10), manager.ServersPath)
+	supervisor := runner.NewSupervisor(store, ws.NewHubManager(10), manager.ServersPath)
 	supervisor.Plugins = pm
 	bm := backup.NewManager(manager.ServersPath, filepath.Join(root, "backups"), store)
 	bm.AcquireStopped = supervisor.AcquireStopped

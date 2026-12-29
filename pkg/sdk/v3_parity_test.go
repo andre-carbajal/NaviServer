@@ -38,12 +38,13 @@ func TestV3ParitySDKMethods(t *testing.T) {
 			_, _ = w.Write([]byte(`{"delivery":{"id":"del-1","webhook_id":"wh-1","status_code":200,"success":true}}`))
 		case "GET /servers/srv-1/webhooks":
 			_, _ = w.Write([]byte(`{"webhooks":[{"id":"wh-s1","name":"SrvHook","format":"json","events":["server.stopped"],"enabled":true}]}`))
-		case "GET /tunnels":
-			_, _ = w.Write([]byte(`{"tunnels":[{"id":"tun-1","name":"Playit","provider":"playit","status":"stopped","local_port":25565}]}`))
-		case "POST /tunnels/tun-1/start":
+		case "GET /tunnels/agents":
+			_, _ = w.Write([]byte(`{"agents":[{"id":"ag-1","name":"Primary","status":"running","tunnels":[{"id":"tun-1","name":"Playit","provider":"playit","status":"running","local_port":25565}]}]}`))
+		case "POST /servers/srv-1/playit":
+			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"tunnel":{"id":"tun-1","name":"Playit","provider":"playit","status":"running","local_port":25565}}`))
-		case "POST /tunnels/tun-1/stop":
-			_, _ = w.Write([]byte(`{"tunnel":{"id":"tun-1","name":"Playit","provider":"playit","status":"stopped","local_port":25565}}`))
+		case "DELETE /servers/srv-1/playit":
+			_, _ = w.Write([]byte(`{"deleted":true}`))
 		case "GET /settings/sftp":
 			_, _ = w.Write([]byte(`{"enabled":true,"bind_address":"0.0.0.0","port":2022,"running":true,"host_fingerprint":"SHA256:abc"}`))
 		default:
@@ -88,14 +89,14 @@ func TestV3ParitySDKMethods(t *testing.T) {
 	if err := c.DeleteWebhook("", "wh-1"); err != nil {
 		t.Fatalf("DeleteWebhook failed: %v", err)
 	}
-	if tuns, err := c.ListTunnels(); err != nil || len(tuns) != 1 {
-		t.Fatalf("ListTunnels failed: %+v, %v", tuns, err)
+	if agents, err := c.ListPlayitAgents(); err != nil || len(agents) != 1 {
+		t.Fatalf("ListPlayitAgents failed: %+v, %v", agents, err)
 	}
-	if tun, err := c.StartTunnel("tun-1"); err != nil || tun.Status != "running" {
-		t.Fatalf("StartTunnel failed: %+v, %v", tun, err)
+	if tun, err := c.EnableServerPlayit("srv-1", "ag-1"); err != nil || tun.Status != "running" {
+		t.Fatalf("EnableServerPlayit failed: %+v, %v", tun, err)
 	}
-	if tun, err := c.StopTunnel("tun-1"); err != nil || tun.Status != "stopped" {
-		t.Fatalf("StopTunnel failed: %+v, %v", tun, err)
+	if err := c.DisableServerPlayit("srv-1"); err != nil {
+		t.Fatalf("DisableServerPlayit failed: %v", err)
 	}
 	if sftp, err := c.GetSFTPSettings(); err != nil || !sftp.Running || sftp.Port != 2022 {
 		t.Fatalf("GetSFTPSettings failed: %+v, %v", sftp, err)

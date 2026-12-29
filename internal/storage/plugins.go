@@ -20,12 +20,50 @@ func validPluginConfiguration(raw json.RawMessage) bool {
 // MigrateJavaAssociations is additive and idempotent. It never touches game files.
 func (s *GormStore) MigrateJavaAssociations() error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
+		hasLegacyCols := tx.Migrator().HasColumn(&Server{}, "loader") &&
+			tx.Migrator().HasColumn(&Server{}, "ram") &&
+			tx.Migrator().HasColumn(&Server{}, "custom_args") &&
+			tx.Migrator().HasColumn(&Server{}, "java_version")
+		if hasLegacyCols {
+			type legacyRow struct {
+				ID          string
+				Version     string
+				Port        int
+				Loader      string
+				RAM         int
+				CustomArgs  string
+				JavaVersion int
+			}
+			var records []legacyRow
+			if err := tx.Table("servers").Select("id, version, port, loader, ram, custom_args, java_version").Where("plugin_id = '' OR plugin_id IS NULL").Find(&records).Error; err != nil {
+				return err
+			}
+			for _, record := range records {
+				config, err := json.Marshal(map[string]any{"loader": record.Loader, "version": record.Version, "ram": record.RAM, "port": record.Port, "javaVersion": record.JavaVersion, "customArgs": record.CustomArgs})
+				if err != nil {
+					return err
+				}
+				if err := tx.Model(&Server{}).Where("id = ? AND (plugin_id = '' OR plugin_id IS NULL)", record.ID).Updates(map[string]any{"plugin_id": "minecraft-java", "type_id": "minecraft-java", "configuration": string(config)}).Error; err != nil {
+					return err
+				}
+			}
+			return nil
+		}
 		var records []Server
 		if err := tx.Where("plugin_id = '' OR plugin_id IS NULL").Find(&records).Error; err != nil {
 			return err
 		}
 		for _, record := range records {
-			config, err := json.Marshal(map[string]any{"loader": record.Loader, "version": record.Version, "ram": record.RAM, "port": record.Port, "javaVersion": record.JavaVersion, "customArgs": record.CustomArgs})
+			cfg := map[string]any{"version": record.Version, "port": record.Port}
+			if len(record.Configuration) > 0 {
+				var existing map[string]any
+				if json.Unmarshal([]byte(record.Configuration), &existing) == nil && existing != nil {
+					for k, v := range existing {
+						cfg[k] = v
+					}
+				}
+			}
+			config, err := json.Marshal(cfg)
 			if err != nil {
 				return err
 			}
@@ -155,11 +193,11 @@ func (s *GormStore) ServersForPlugin(id string) ([]domain.Server, error) {
 	return result, nil
 }
 
-// UpdatePluginSettings commits compatibility DTO fields and the plugin configuration together.
-func (s *GormStore) UpdatePluginSettings(id, name string, ram int, args string, javaVersion int, folderName *string, configuration json.RawMessage) error {
+// UpdatePluginSettings commits server display metadata and the plugin configuration together.
+func (s *GormStore) UpdatePluginSettings(id, name string, folderName *string, configuration json.RawMessage) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		transaction := &GormStore{db: tx}
-		if err := transaction.UpdateServer(id, &name, &ram, &args, &javaVersion, folderName); err != nil {
+		if err := transaction.UpdateServer(id, &name, folderName); err != nil {
 			return err
 		}
 		return transaction.UpdatePluginConfiguration(id, configuration)

@@ -46,9 +46,11 @@ func TestOpenAPISpecValidAndCoversAllPhases(t *testing.T) {
 		"/settings/sftp",
 		"/servers/{id}/sftp-info",
 		// Phase 4: Tunnels
-		"/tunnels",
-		"/tunnels/{id}/start",
-		"/tunnels/{id}/stop",
+		"/tunnels/agents",
+		"/tunnels/agents/claim",
+		"/tunnels/agents/claim/poll",
+		"/servers/{id}/playit",
+		"/servers/{id}/consent",
 		// Phase 5: OpenAPI, Docs, Metrics History
 		"/api/openapi.yaml",
 		"/api/docs",

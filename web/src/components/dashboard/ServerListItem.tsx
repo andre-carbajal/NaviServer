@@ -91,22 +91,23 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
     };
   }, [server.id, server.status]);
 
+  const activeTunnel =
+    serverTunnels.find(
+      (tun) =>
+        tun.enabled &&
+        (tun.public_address?.trim() ||
+          (tun.status === 'running' && tun.hostname?.trim())),
+    ) ??
+    serverTunnels.find(
+      (tun) => tun.enabled && tun.status === 'running' && tun.hostname?.trim(),
+    );
   const activeTunnelAddress =
-    serverTunnels
-      .find(
-        (tun) =>
-          tun.enabled &&
-          (tun.public_address?.trim() ||
-            (tun.status === 'running' && tun.hostname?.trim())),
-      )
-      ?.public_address?.trim() ||
-    serverTunnels
-      .find(
-        (tun) =>
-          tun.enabled && tun.status === 'running' && tun.hostname?.trim(),
-      )
-      ?.hostname?.trim() ||
-    '';
+    activeTunnel?.public_address?.trim() || activeTunnel?.hostname?.trim() || '';
+
+  const showBedrockPlayitPort =
+    activeTunnel?.protocol === 'both' &&
+    Boolean(activeTunnelAddress) &&
+    !activeTunnelAddress.includes(':');
 
   const endpoints = getDisplayServerEndpoints(server, publicIP);
   const primaryEndpoint = endpoints[0];
@@ -184,7 +185,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
           <div className="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-x-2 tw:gap-y-1 tw:text-xs tw:text-text-muted">
             <div className="tw:flex tw:items-center tw:gap-1.5 tw:whitespace-nowrap">
               <span className="tw:font-semibold tw:text-text-main">
-                {server.typeId ?? server.loader}
+                {server.typeId ?? server.pluginId ?? ''}
               </span>
               <span>{server.version}</span>
             </div>
@@ -231,7 +232,11 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
               <div className="tw:flex tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1">
                 <div
                   className="tw:inline-flex tw:h-[22px] tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1 tw:overflow-hidden tw:rounded-md tw:border tw:border-emerald-500/35 tw:bg-emerald-500/10 tw:px-1.5"
-                  title="Playit.gg public tunnel address"
+                  title={
+                    showBedrockPlayitPort
+                      ? 'Playit.gg public tunnel address (Port 19132)'
+                      : 'Playit.gg public tunnel address'
+                  }
                 >
                   <Globe
                     size={12}
@@ -246,6 +251,9 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
                     title={t('dashboard.clickToCopy')}
                   >
                     {activeTunnelAddress}
+                    {showBedrockPlayitPort && (
+                      <span className="tw:opacity-75">:19132</span>
+                    )}
                   </button>
                 </div>
                 <CopyButton
@@ -286,11 +294,11 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
           <div className="tw:whitespace-nowrap tw:text-center tw:font-mono tw:text-xs tw:font-semibold tw:text-text-main">
             {isRunning
               ? stats
-                ? `${formatBytes(stats.ram)} / ${formatBytes(server.ram * 1024 * 1024)}`
-                : `${t('dashboard.unavailable')} / ${formatBytes(server.ram * 1024 * 1024)}`
+                ? formatBytes(stats.ram)
+                : t('dashboard.unavailable')
               : server.status === 'STOPPED'
-                ? `0 B / ${formatBytes(server.ram * 1024 * 1024)}`
-                : `${t('dashboard.unavailable')} / ${formatBytes(server.ram * 1024 * 1024)}`}
+                ? '0 B'
+                : t('dashboard.unavailable')}
           </div>
         </div>
 

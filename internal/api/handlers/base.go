@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"naviserver/internal/addons"
 	"naviserver/internal/audit"
 	"naviserver/internal/backup"
 	"naviserver/internal/config"
@@ -25,7 +24,6 @@ type BaseHandler struct {
 	Store         *storage.GormStore
 	HubManager    *ws.HubManager
 	BackupManager *backup.Manager
-	AddonsManager *addons.Manager
 	Scheduler     *scheduler.Scheduler
 	Webhooks      *webhooks.Dispatcher
 	SFTPServer    *sftp.Server
@@ -40,7 +38,6 @@ func NewBaseHandler(
 	store *storage.GormStore,
 	hubManager *ws.HubManager,
 	backupManager *backup.Manager,
-	addonsManager *addons.Manager,
 	cfg *config.Config,
 ) *BaseHandler {
 	trustProxy := cfg != nil && cfg.API.TrustProxy
@@ -54,7 +51,6 @@ func NewBaseHandler(
 		Store:         store,
 		HubManager:    hubManager,
 		BackupManager: backupManager,
-		AddonsManager: addonsManager,
 		Config:        cfg,
 		Audit:         auditLogger,
 	}

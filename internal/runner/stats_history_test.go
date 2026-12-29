@@ -9,7 +9,7 @@ import (
 )
 
 func TestSupervisorStatsHistoryRingBuffer(t *testing.T) {
-	sup := NewSupervisor(nil, nil, nil, t.TempDir())
+	sup := NewSupervisor(nil, nil, t.TempDir())
 	serverID := "srv-1"
 
 	if got := sup.GetServerStatsHistory(serverID); len(got) != 0 {
@@ -55,7 +55,7 @@ func TestSupervisorStatsHistoryRingBuffer(t *testing.T) {
 }
 
 func TestSupervisorStatsHistoryConcurrent(t *testing.T) {
-	sup := NewSupervisor(nil, nil, nil, t.TempDir())
+	sup := NewSupervisor(nil, nil, t.TempDir())
 	var wg sync.WaitGroup
 	for g := range 8 {
 		wg.Add(1)

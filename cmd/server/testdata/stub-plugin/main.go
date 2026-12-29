@@ -32,7 +32,8 @@ func main() {
 			if err := json.Unmarshal(params, &req); err != nil {
 				return nil, err
 			}
-			javaBin := filepath.Join(req.RuntimesPath, fmt.Sprintf("java-%d", req.JavaVersion), "bin", "java")
+			javaVersion := sdk.ConfigInt(req.Configuration, "javaVersion", 21)
+			javaBin := filepath.Join(req.RuntimesPath, fmt.Sprintf("java-%d", javaVersion), "bin", "java")
 			return sdk.ExecutionPlan{
 				Executable:   javaBin,
 				Args:         []string{"-jar", "server.jar"},

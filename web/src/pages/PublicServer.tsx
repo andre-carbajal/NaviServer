@@ -16,11 +16,11 @@ import { api } from '../services/api';
 import { getApiErrorMessage } from '../utils/apiError';
 
 interface PublicServerInfo {
+  pluginId?: string;
   typeId?: string;
   capabilities?: { players?: boolean };
   name: string;
   version: string;
-  loader: string;
   status: string;
   id: string;
   onlinePlayers: number;
@@ -126,7 +126,7 @@ const PublicServer: React.FC = () => {
 
           <div className="tw:mb-4 tw:flex tw:items-center tw:gap-2 tw:text-sm tw:text-gray-400">
             <span className="tw:font-semibold tw:text-white">
-              {info.typeId ?? info.loader}
+              {info.typeId ?? info.pluginId ?? ''}
             </span>
             <span>•</span>
             <span>{info.version}</span>

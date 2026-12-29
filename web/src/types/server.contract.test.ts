@@ -3,19 +3,19 @@ import { describe, expect, it } from 'vitest';
 import type { Server } from './index';
 
 describe('server DTO compatibility', () => {
-  it('accepts legacy Java responses without recipe metadata', () => {
+  it('accepts plugin server responses without recipe metadata', () => {
     const server: Server = {
-      id: 'legacy',
+      id: 'java-1',
       name: 'Java world',
       version: '1.21.1',
-      loader: 'paper',
       port: 25565,
-      ram: 4096,
       status: 'STOPPED',
+      pluginId: 'minecraft-java',
+      typeId: 'minecraft-java',
     };
 
     expect(server.recipeId).toBeUndefined();
-    expect(server.loader).toBe('paper');
+    expect(server.pluginId).toBe('minecraft-java');
   });
 
   it('accepts additive recipe pins, endpoints and configuration revisions', () => {
@@ -23,9 +23,7 @@ describe('server DTO compatibility', () => {
       id: 'recipe',
       name: 'Dedicated world',
       version: '2.0.0',
-      loader: '',
       port: 19132,
-      ram: 2048,
       status: 'STOPPED',
       pluginId: 'game-recipes',
       providerId: 'recipe-tools',

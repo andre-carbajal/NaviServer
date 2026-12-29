@@ -5,28 +5,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"io"
-	"naviserver/internal/jvm"
-	"naviserver/internal/logging"
-	"naviserver/internal/plugins"
-	"naviserver/internal/runner/strategy"
-	"naviserver/internal/server"
-	"naviserver/internal/storage"
-	"naviserver/internal/ws"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strings"
 	"sync"
 	"time"
 
-	"naviserver/internal/domain"
-
-	"github.com/andre-carbajal/go-mcstatus"
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"github.com/shirou/gopsutil/v3/process"
+
+	"naviserver/internal/domain"
+	"naviserver/internal/logging"
+	"naviserver/internal/plugins"
+	"naviserver/internal/storage"
+	"naviserver/internal/ws"
 )
 
 type Supervisor struct {
@@ -35,9 +29,9 @@ type Supervisor struct {
 	instances            sync.Map
 	endpointReservations map[string][]sdk.Endpoint
 	Store                *storage.GormStore
-	JVM                  *jvm.Manager
 	HubManager           *ws.HubManager
 	ServersPath          string
+	BeforeStart          func(srv *domain.Server)
 	OnEvent              func(event, serverID string, data map[string]any)
 	processes            map[string]*ActiveProcess
 	mu                   sync.Mutex
@@ -103,10 +97,9 @@ const (
 	processPollInterval     = 250 * time.Millisecond
 )
 
-func NewSupervisor(store *storage.GormStore, jvm *jvm.Manager, hubManager *ws.HubManager, serversPath string) *Supervisor {
+func NewSupervisor(store *storage.GormStore, hubManager *ws.HubManager, serversPath string) *Supervisor {
 	return &Supervisor{
 		Store:        store,
-		JVM:          jvm,
 		HubManager:   hubManager,
 		ServersPath:  serversPath,
 		processes:    make(map[string]*ActiveProcess),
@@ -284,25 +277,6 @@ func (s *Supervisor) Shutdown(ctx context.Context) error {
 	return errors.Join(shutdownErrors...)
 }
 
-func (s *Supervisor) checkJavaEULA(serverID string, srv *domain.Server) error {
-	checkJavaEULA := s.Plugins == nil
-	if s.Plugins != nil && srv.PluginID != "" {
-		_, pluginErr := s.Plugins.Get(srv.PluginID)
-		checkJavaEULA = pluginErr == nil
-	}
-	if !server.IsJavaServer(srv) || !checkJavaEULA {
-		return nil
-	}
-	accepted, err := server.NewManager(s.ServersPath, s.Store, nil).JavaEULAAccepted(serverID)
-	if err != nil {
-		return fmt.Errorf("check Minecraft EULA: %w", err)
-	}
-	if !accepted {
-		return server.ErrJavaEULARequired
-	}
-	return nil
-}
-
 type startPlan struct {
 	cmd                     *exec.Cmd
 	stopCommand             string
@@ -322,6 +296,10 @@ func (s *Supervisor) StartServer(serverID string) error {
 	srv, absServerDir, err := s.preflightStartServer(serverID)
 	if err != nil {
 		return err
+	}
+
+	if s.BeforeStart != nil {
+		s.BeforeStart(srv)
 	}
 
 	plan, err := s.buildStartPlan(srv, absServerDir)
@@ -370,9 +348,6 @@ func (s *Supervisor) preflightStartServer(serverID string) (*domain.Server, stri
 	if srv == nil {
 		return nil, "", fmt.Errorf("server not found")
 	}
-	if err := s.checkJavaEULA(serverID, srv); err != nil {
-		return nil, "", err
-	}
 
 	folderName := srv.FolderName
 	if folderName == "" {
@@ -389,26 +364,21 @@ func (s *Supervisor) preflightStartServer(serverID string) (*domain.Server, stri
 
 func (s *Supervisor) buildStartPlan(srv *domain.Server, absServerDir string) (*startPlan, error) {
 	plan := &startPlan{stopCommand: "stop"}
-	if s.Plugins != nil {
-		if srv.PluginID == "" {
-			return nil, fmt.Errorf("server is not associated with a game plugin")
-		}
-		execution, err := s.pluginCommand(srv, absServerDir)
-		if err != nil {
-			return nil, err
-		}
-		plan.cmd = execution.Command
-		plan.stopCommand = execution.Stop.Command
-		plan.stopTimeout = time.Duration(execution.Stop.TimeoutSeconds) * time.Second
-		plan.readyPattern = execution.ReadyPattern
-		plan.readinessTimeoutSeconds = execution.ReadinessTimeoutSeconds
-	} else {
-		cmd, err := s.prepareLegacyCommand(srv, absServerDir)
-		if err != nil {
-			return nil, err
-		}
-		plan.cmd = cmd
+	if s.Plugins == nil {
+		return nil, fmt.Errorf("plugin manager is not configured")
 	}
+	if srv.PluginID == "" {
+		return nil, fmt.Errorf("server is not associated with a game plugin")
+	}
+	execution, err := s.pluginCommand(srv, absServerDir)
+	if err != nil {
+		return nil, err
+	}
+	plan.cmd = execution.Command
+	plan.stopCommand = execution.Stop.Command
+	plan.stopTimeout = time.Duration(execution.Stop.TimeoutSeconds) * time.Second
+	plan.readyPattern = execution.ReadyPattern
+	plan.readinessTimeoutSeconds = execution.ReadinessTimeoutSeconds
 
 	if plan.readyPattern != "" {
 		readiness, err := regexp.Compile(plan.readyPattern)
@@ -419,35 +389,6 @@ func (s *Supervisor) buildStartPlan(srv *domain.Server, absServerDir string) (*s
 	}
 
 	return plan, nil
-}
-
-func (s *Supervisor) prepareLegacyCommand(srv *domain.Server, absServerDir string) (*exec.Cmd, error) {
-	if err := checkPortAvailable(srv.Port); err != nil {
-		logging.Component("server").Info("port is busy, allocating a new one", "id", srv.ID, "name", srv.Name, "port", srv.Port)
-		newPort, err := server.AllocatePort(s.Store)
-		if err != nil {
-			return nil, fmt.Errorf("failed to allocate new port: %w", err)
-		}
-
-		if err := s.Store.UpdateServerPort(srv.ID, newPort); err != nil {
-			return nil, fmt.Errorf("failed to update server port in database: %w", err)
-		}
-		srv.Port = newPort
-		logging.Component("server").Info("reassigned server port", "id", srv.ID, "name", srv.Name, "port", newPort)
-	}
-
-	configFile := filepath.Join(absServerDir, "server.properties")
-	if err := ensurePortInProperties(configFile, srv.Port); err != nil {
-		logging.Component("server").Warn("could not update server.properties", "id", srv.ID, "error", err)
-	}
-
-	javaVersion := jvm.ResolveJavaVersion(srv.Version, srv.JavaVersion)
-	javaPath, err := s.JVM.EnsureJava(javaVersion)
-	if err != nil {
-		return nil, fmt.Errorf("error preparing Java: %w", err)
-	}
-
-	return strategy.GetRunner(srv.Loader).BuildCommand(javaPath, absServerDir, srv.RAM, srv.CustomArgs)
 }
 
 func (s *Supervisor) launchProcess(serverID string, srv *domain.Server, plan *startPlan, hub *ws.Hub) (*ActiveProcess, chan struct{}, error) {
@@ -788,15 +729,6 @@ func (s *Supervisor) restartServerWithTimeout(serverID string, timeout time.Dura
 	if !s.IsRunning(serverID) {
 		return s.StartServer(serverID)
 	}
-	srv, err := s.Store.GetServerByID(serverID)
-	if err != nil {
-		return err
-	}
-	if srv != nil {
-		if err := s.checkJavaEULA(serverID, srv); err != nil {
-			return err
-		}
-	}
 
 	if err := s.requestStop(serverID, 0); err != nil {
 		return err
@@ -869,26 +801,6 @@ func (s *Supervisor) GetServerStats(serverID string) (*domain.ServerStats, error
 	}
 
 	if !exists {
-		if s.Plugins == nil && srv != nil && srv.Status == "RUNNING" {
-			mcServer, err := mcstatus.NewJavaServer(fmt.Sprintf("127.0.0.1:%d", srv.Port))
-			if err == nil {
-				status, err := mcServer.Status()
-				if err == nil {
-					if s, ok := status.(*mcstatus.JavaStatusResponse); ok {
-						stats.OnlinePlayers = s.Players.Online
-						stats.MaxPlayers = s.Players.Max
-						players := make([]domain.Player, 0, len(s.Players.Sample))
-						for _, player := range s.Players.Sample {
-							players = append(players, domain.Player{
-								Name: player.Name,
-								ID:   player.ID,
-							})
-						}
-						stats.Players = players
-					}
-				}
-			}
-		}
 		s.recordStatsSnapshot(serverID, stats)
 		return stats, nil
 	}
@@ -911,26 +823,6 @@ func (s *Supervisor) GetServerStats(serverID string) (*domain.ServerStats, error
 
 	if s.Plugins != nil && srv != nil && srv.PluginID != "" {
 		s.pluginMetrics(srv, stats)
-	} else {
-		mcServer, err := mcstatus.NewJavaServer(fmt.Sprintf("127.0.0.1:%d", srv.Port))
-		if err == nil {
-			status, err := mcServer.Status()
-			if err == nil {
-				if s, ok := status.(*mcstatus.JavaStatusResponse); ok {
-					stats.OnlinePlayers = s.Players.Online
-					stats.MaxPlayers = s.Players.Max
-					players := make([]domain.Player, 0, len(s.Players.Sample))
-					for _, player := range s.Players.Sample {
-						players = append(players, domain.Player{
-							Name: player.Name,
-							ID:   player.ID,
-						})
-					}
-					stats.Players = players
-				}
-			}
-		}
-
 	}
 	s.recordStatsSnapshot(serverID, stats)
 	return stats, nil
@@ -971,71 +863,5 @@ func (s *Supervisor) ResetRunningStates() error {
 			}
 		}
 	}
-	return nil
-}
-
-func ensurePortInProperties(path string, port int) error {
-	props := make(map[string]string)
-	var lines []string
-
-	if file, err := os.Open(path); err == nil {
-		scanner := bufio.NewScanner(file)
-		for scanner.Scan() {
-			line := scanner.Text()
-			lines = append(lines, line)
-
-			if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
-				continue
-			}
-			parts := strings.SplitN(line, "=", 2)
-			if len(parts) == 2 {
-				key := strings.TrimSpace(parts[0])
-				val := strings.TrimSpace(parts[1])
-				props[key] = val
-			}
-		}
-		file.Close()
-	}
-
-	portStr := fmt.Sprintf("%d", port)
-	if currentVal, ok := props["server-port"]; ok && currentVal == portStr {
-		return nil
-	}
-
-	var newContent []string
-	portUpdated := false
-
-	for _, line := range lines {
-		if strings.HasPrefix(strings.TrimSpace(line), "server-port=") || strings.HasPrefix(strings.TrimSpace(line), "server-port =") {
-			newContent = append(newContent, fmt.Sprintf("server-port=%s", portStr))
-			portUpdated = true
-		} else {
-			newContent = append(newContent, line)
-		}
-	}
-
-	if !portUpdated {
-		newContent = append(newContent, fmt.Sprintf("server-port=%s", portStr))
-	}
-
-	file, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-
-	writer := bufio.NewWriter(file)
-	for _, line := range newContent {
-		writer.WriteString(line + "\n")
-	}
-	return writer.Flush()
-}
-
-func checkPortAvailable(port int) error {
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
-	if err != nil {
-		return fmt.Errorf("port %d is not available: %w", port, err)
-	}
-	_ = ln.Close()
 	return nil
 }

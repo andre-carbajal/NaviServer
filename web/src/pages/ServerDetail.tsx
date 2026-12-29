@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 
 import { api } from '../services/api';
 import type { Server } from '../types';
-import JavaServerDetail from './JavaServerDetail';
 import PluginServerDetail from './PluginServerDetail';
 
 export default function ServerDetail() {
@@ -44,9 +43,5 @@ export default function ServerDetail() {
         Loading server…
       </p>
     );
-  return server.pluginId && server.pluginId !== 'minecraft-java' ? (
-    <PluginServerDetail initialServer={server} />
-  ) : (
-    <JavaServerDetail />
-  );
+  return <PluginServerDetail initialServer={server} />;
 }

@@ -279,4 +279,48 @@ describe('TunnelsPanel', () => {
       ),
     ).toBeTruthy();
   });
+
+  it('shows outdated playitd warning banner and triggers install endpoint on update', async () => {
+    vi.mocked(api.getPlayitStatus)
+      .mockResolvedValueOnce({
+        data: {
+          installed: true,
+          binary_path: '/opt/naviserver/bin/playitd',
+          platform_supported: true,
+          os: 'linux',
+          arch: 'amd64',
+          version: '1.9.0',
+          outdated: true,
+        },
+      } as never)
+      .mockResolvedValueOnce({
+        data: {
+          installed: true,
+          binary_path: '/opt/naviserver/bin/playitd',
+          platform_supported: true,
+          os: 'linux',
+          arch: 'amd64',
+          version: '2.0.3',
+          outdated: false,
+        },
+      } as never);
+
+    render(<TunnelsPanel />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('1.9.0');
+    expect(alert.textContent).toContain('2.0.3');
+
+    const updateButton = screen.getByRole('button', {
+      name: /Update Playit\.gg Agent/i,
+    });
+    fireEvent.click(updateButton);
+
+    await waitFor(() => {
+      expect(api.installPlayitBinary).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      await screen.findByText(/Playit\.gg agent updated successfully/i),
+    ).toBeTruthy();
+  });
 });

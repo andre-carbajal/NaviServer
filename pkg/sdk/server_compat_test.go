@@ -13,7 +13,7 @@ func TestServerDTOAcceptsLegacyAndAdditiveRecipeFields(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"id":"legacy","name":"World","version":"1.20","loader":"paper","port":25565,"ram":4096,"status":"STOPPED","created_at":"2026-01-01T00:00:00Z"}`), &legacy); err != nil {
 		t.Fatal(err)
 	}
-	if legacy.ID != "legacy" || legacy.Loader != "paper" || legacy.PluginID != "" {
+	if legacy.ID != "legacy" || legacy.Port != 25565 || legacy.PluginID != "" {
 		t.Fatalf("legacy response changed: %#v", legacy)
 	}
 	var recipe Server

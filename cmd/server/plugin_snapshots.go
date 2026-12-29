@@ -26,7 +26,6 @@ type pluginDataSnapshot struct {
 	SchemaVersion  int               `json:"schemaVersion"`
 	TransactionID  string            `json:"transactionId,omitempty"`
 	PluginID       string            `json:"pluginId,omitempty"`
-	JavaVersions   []int             `json:"javaVersions"`
 	Version        string            `json:"version"`
 	TargetVersion  string            `json:"targetVersion,omitempty"`
 	Records        []domain.Server   `json:"records"`
@@ -102,7 +101,6 @@ func snapshotCallback(root string, supervisor *runner.Supervisor, store *storage
 		metadata := pluginDataSnapshot{SchemaVersion: 1, TransactionID: transactionID, PluginID: id, Version: from, TargetVersion: to, Records: records}
 		for i := range records {
 			record := records[i]
-			metadata.JavaVersions = append(metadata.JavaVersions, record.JavaVersion)
 			metadata.Configurations = append(metadata.Configurations, record.Configuration)
 			metadata.Consents = append(metadata.Consents, record.Consent)
 			if err = copySnapshotTree(ctx, supervisor.Context(&record).Directory, filepath.Join(capture, record.ID)); err != nil {
@@ -349,7 +347,7 @@ func restorePluginSnapshot(supervisor *runner.Supervisor, store *storage.GormSto
 	if err != nil {
 		return err
 	}
-	if saved.SchemaVersion != 1 || saved.Version != expectedVersion || (saved.PluginID != "" && saved.PluginID != id) || len(saved.Records) != len(saved.Configurations) || len(saved.Records) != len(saved.Consents) || len(saved.Records) != len(saved.JavaVersions) {
+	if saved.SchemaVersion != 1 || saved.Version != expectedVersion || (saved.PluginID != "" && saved.PluginID != id) || len(saved.Records) != len(saved.Configurations) || len(saved.Records) != len(saved.Consents) {
 		return fmt.Errorf("snapshot metadata is incomplete or incompatible")
 	}
 	current, err := store.ServersForPlugin(id)
@@ -381,7 +379,6 @@ func restorePluginSnapshot(supervisor *runner.Supervisor, store *storage.GormSto
 		seen[record.ID] = true
 		record.Configuration = saved.Configurations[i]
 		record.Consent = saved.Consents[i]
-		record.JavaVersion = saved.JavaVersions[i]
 		if (len(record.Configuration) > 0 && !json.Valid(record.Configuration)) || (len(record.Consent) > 0 && !json.Valid(record.Consent)) {
 			return fmt.Errorf("snapshot JSON is invalid")
 		}

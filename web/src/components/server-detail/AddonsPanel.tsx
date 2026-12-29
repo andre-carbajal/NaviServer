@@ -237,16 +237,15 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
       return;
     }
     let active = true;
-    const loaderName = server.loader?.trim();
-    if (!loaderName || !api.getLoaderVersions) {
+    if (!api.getServerVersionOptions) {
       setAvailableVersions(server.version ? [server.version] : []);
       return;
     }
     api
-      .getLoaderVersions(loaderName)
+      .getServerVersionOptions(server.id)
       .then((res) => {
         if (!active) return;
-        const list = Array.isArray(res.data) ? res.data : [];
+        const list = Array.isArray(res.data?.versions) ? res.data.versions : [];
         const unique = server.version
           ? [server.version, ...list.filter((v) => v !== server.version)]
           : list;
@@ -259,7 +258,7 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
     return () => {
       active = false;
     };
-  }, [isInstallOpen, server.loader, server.version]);
+  }, [isInstallOpen, server.id, server.version]);
 
   useEffect(() => {
     if (!isInstallOpen || !api.getAddonCategories) {

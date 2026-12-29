@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Download,
   Edit,
   ExternalLink,
@@ -152,6 +153,10 @@ export const TunnelsPanel: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    void refreshPlayitStatus();
+  }, [refreshPlayitStatus]);
+
+  useEffect(() => {
     if (!isLinkModalOpen) {
       stopClaimPolling();
       setClaimError('');
@@ -228,17 +233,29 @@ export const TunnelsPanel: React.FC = () => {
     };
   }, [claimSession, fetchAgents, isLinkModalOpen, t]);
 
-  const handleInstallPlayit = async () => {
+  const handleInstallPlayit = async (fromBanner = false) => {
     if (!api.installPlayitBinary) return;
     setInstallingPlayit(true);
     setClaimError('');
     try {
       await api.installPlayitBinary();
       await refreshPlayitStatus();
+      if (fromBanner) {
+        setStatusNotice({
+          type: 'success',
+          message: t('tunnels.playitUpdateSuccess'),
+        });
+      }
     } catch (err) {
-      setClaimError(
-        getApiErrorMessage(err, 'Failed to install Playit.gg agent binary.'),
+      const msg = getApiErrorMessage(
+        err,
+        'Failed to install Playit.gg agent binary.',
       );
+      if (fromBanner) {
+        setStatusNotice({ type: 'error', message: msg });
+      } else {
+        setClaimError(msg);
+      }
     } finally {
       setInstallingPlayit(false);
     }
@@ -305,8 +322,11 @@ export const TunnelsPanel: React.FC = () => {
         (a.tunnels ?? []).map((tun) => tun.server_id).filter(Boolean),
       ),
     );
-    const available = servers.filter((s) => !assignedServerIds.has(s.id));
-    const defaultSrv = available[0] ?? servers[0];
+    const eligibleServers = servers.filter(isTunnelEligibleServer);
+    const available = eligibleServers.filter(
+      (s) => !assignedServerIds.has(s.id),
+    );
+    const defaultSrv = available[0] ?? eligibleServers[0];
     setAddTunnelAgent(agent);
     setSelectedServerId(defaultSrv?.id ?? '');
     setAddTunnelError('');
@@ -320,13 +340,19 @@ export const TunnelsPanel: React.FC = () => {
     try {
       const matched = servers.find((s) => s.id === selectedServerId);
       const effectiveName = matched?.name || 'Tunnel';
-      await api.enableServerPlayit(selectedServerId, addTunnelAgent.id);
+      const res = await api.enableServerPlayit(
+        selectedServerId,
+        addTunnelAgent.id,
+      );
       setAddTunnelAgent(null);
+      const baseMsg = t('tunnels.tunnelAdded', {
+        name: effectiveName,
+      });
       setStatusNotice({
         type: 'success',
-        message: t('tunnels.tunnelAdded', {
-          name: effectiveName,
-        }),
+        message: res?.data?.restart_required
+          ? `${baseMsg} ${t('tunnels.restartRequired')}`
+          : baseMsg,
       });
       await fetchAgents();
     } catch (err) {
@@ -400,11 +426,37 @@ export const TunnelsPanel: React.FC = () => {
     void fetchLogs(agent);
   };
 
+  const getServerById = (id?: string | null) => {
+    if (!id) return null;
+    return servers.find((s) => s.id === id) ?? null;
+  };
+
   const getServerName = (id?: string | null) => {
     if (!id) return null;
-    const found = servers.find((s) => s.id === id);
+    const found = getServerById(id);
     return found ? found.name : id;
   };
+
+  const formatServerTypeLabel = (srv?: Server | null): string => {
+    if (!srv) return '';
+    const raw = (srv.typeId || srv.pluginId || '').trim();
+    if (!raw) return '';
+    return raw
+      .split(/[-_\s]+/)
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(' ');
+  };
+
+  const isTunnelEligibleServer = (srv?: Server | null): boolean => {
+    if (!srv) return false;
+    if (srv.capabilities && typeof srv.capabilities.tunnels === 'boolean') {
+      return srv.capabilities.tunnels;
+    }
+    return true;
+  };
+
+  const eligibleServers = servers.filter(isTunnelEligibleServer);
 
   return (
     <div className="tw:flex tw:flex-col tw:gap-5">
@@ -441,6 +493,43 @@ export const TunnelsPanel: React.FC = () => {
           }`}
         >
           {statusNotice.message}
+        </div>
+      )}
+
+      {playitStatus?.installed && playitStatus.outdated && (
+        <div
+          role="alert"
+          className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:rounded-xl tw:border tw:border-amber-500/30 tw:bg-amber-500/10 tw:px-4 tw:py-3 tw:text-sm tw:text-[var(--badge-amber-text)]"
+        >
+          <div className="tw:flex tw:min-w-0 tw:flex-1 tw:items-start tw:gap-2.5">
+            <AlertTriangle size={18} className="tw:mt-0.5 tw:shrink-0" />
+            <div className="tw:min-w-0">
+              <div className="tw:font-semibold">
+                {t('tunnels.playitBinaryOutdatedTitle')}
+              </div>
+              <p className="tw:m-0 tw:mt-0.5 tw:text-xs">
+                {playitStatus.version
+                  ? t('tunnels.playitBinaryOutdated', {
+                      version: playitStatus.version,
+                    })
+                  : t('tunnels.playitBinaryOutdatedUnknown')}
+              </p>
+            </div>
+          </div>
+          {playitStatus.platform_supported !== false && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="tw:shrink-0 tw:px-3 tw:py-1.5 tw:text-xs"
+              disabled={installingPlayit}
+              onClick={() => void handleInstallPlayit(true)}
+            >
+              <Download size={13} />
+              {installingPlayit
+                ? t('tunnels.playitUpdatingBinary')
+                : t('tunnels.playitUpdateBinary')}
+            </Button>
+          )}
         </div>
       )}
 
@@ -529,12 +618,21 @@ export const TunnelsPanel: React.FC = () => {
                 ) : (
                   <div className="tw:flex tw:flex-col tw:gap-2.5">
                     {agentTunnels.map((tunnel) => {
+                      const linkedServer = getServerById(tunnel.server_id);
                       const serverName =
-                        getServerName(tunnel.server_id) || tunnel.name;
+                        linkedServer?.name ||
+                        getServerName(tunnel.server_id) ||
+                        tunnel.name;
+                      const serverTypeLabel =
+                        formatServerTypeLabel(linkedServer);
                       const displayAddress =
                         tunnel.public_address?.trim() ||
                         tunnel.hostname?.trim() ||
                         '';
+                      const showBedrockPort =
+                        tunnel.protocol === 'both' &&
+                        Boolean(displayAddress) &&
+                        !displayAddress.includes(':');
 
                       return (
                         <div
@@ -557,6 +655,11 @@ export const TunnelsPanel: React.FC = () => {
                                   {serverName}
                                 </strong>
                               </span>
+                              {serverTypeLabel && (
+                                <span className="tw:rounded-full tw:border tw:border-border tw:bg-bg-card tw:px-2 tw:py-0.5 tw:text-[0.68rem] tw:font-medium tw:text-text-main">
+                                  {serverTypeLabel}
+                                </span>
+                              )}
                               <span>
                                 {t('tunnels.local')}{' '}
                                 <code className="tw:font-mono tw:text-text-main">
@@ -585,6 +688,11 @@ export const TunnelsPanel: React.FC = () => {
                                 />
                                 <code className="tw:break-all tw:font-mono tw:text-xs tw:font-medium tw:text-[var(--badge-emerald-text)]">
                                   {displayAddress}
+                                  {showBedrockPort && (
+                                    <span className="tw:opacity-75">
+                                      :19132
+                                    </span>
+                                  )}
                                 </code>
                               </div>
                               <CopyButton
@@ -884,17 +992,22 @@ export const TunnelsPanel: React.FC = () => {
               id="playit-add-tunnel-server"
               value={selectedServerId}
               onChange={(e) => setSelectedServerId(e.target.value)}
-              disabled={servers.length === 0 || addingTunnel}
+              disabled={eligibleServers.length === 0 || addingTunnel}
               required
             >
-              {servers.length === 0 ? (
-                <option value="">{t('dashboard.empty')}</option>
+              {eligibleServers.length === 0 ? (
+                <option value="">{t('tunnels.noJavaServers')}</option>
               ) : (
-                servers.map((srv) => (
-                  <option key={srv.id} value={srv.id}>
-                    {srv.name} (:{srv.port})
-                  </option>
-                ))
+                eligibleServers.map((srv) => {
+                  const typeLabel = formatServerTypeLabel(srv);
+                  return (
+                    <option key={srv.id} value={srv.id}>
+                      {typeLabel
+                        ? `${srv.name} — ${typeLabel} (:${srv.port})`
+                        : `${srv.name} (:${srv.port})`}
+                    </option>
+                  );
+                })
               )}
             </Select>
           </div>
@@ -912,7 +1025,7 @@ export const TunnelsPanel: React.FC = () => {
               {addingTunnel ? (
                 <>
                   <Loader2 size={14} className="tw:animate-spin" />
-                  {t('serverPlayit.enabling')}
+                  {t('tunnels.enabling')}
                 </>
               ) : (
                 t('tunnels.addTunnel')

@@ -188,10 +188,6 @@ func (m *Manager) Provision(ctx context.Context, request ProvisionRequest) (reco
 	consent, _ := json.Marshal(request.Consent)
 	record = &domain.Server{Consent: consent, ID: id, Name: request.Name, FolderName: folder, PluginID: request.PluginID, TypeID: request.TypeID, Configuration: raw, Endpoints: endpoints, Version: result.Version, Status: "STOPPED", CreatedAt: time.Now(), Capabilities: &serverType.Capabilities, PluginAvailable: host.Available()}
 	record.Port = primaryPort
-	record.RAM = configInt(configuration, "ram")
-	if value, ok := configuration["loader"].(string); ok {
-		record.Loader = value
-	}
 	if cleanupPath != "" {
 		target, targetErr := filepath.Abs(filepath.Join(m.ServersPath, folder))
 		if targetErr != nil {

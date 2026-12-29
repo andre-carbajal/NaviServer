@@ -19,12 +19,19 @@ interface MetricDescriptor {
   type: string;
   unit?: string;
 }
+export interface ConsentRequirement {
+  id: string;
+  title: string;
+  url: string;
+  version: string;
+}
 export interface Capabilities {
   console: boolean;
   files: boolean;
   backups: boolean;
   players: boolean;
   addons: boolean;
+  tunnels?: boolean;
   metrics?: MetricDescriptor[];
 }
 interface PortAllocation {

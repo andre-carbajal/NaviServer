@@ -57,13 +57,13 @@ while True:
 	}
 	host, _ := pm.Get("fixture")
 	t.Cleanup(func() { host.Close() })
-	srv := &domain.Server{ID: "owned", Name: "Owned", FolderName: "owned", PluginID: "fixture", TypeID: "fixture-game", Loader: "paper", Status: "STOPPED", Port: 25565, CreatedAt: time.Now()}
+	srv := &domain.Server{ID: "owned", Name: "Owned", FolderName: "owned", PluginID: "fixture", TypeID: "fixture-game", Status: "STOPPED", Port: 25565, CreatedAt: time.Now()}
 	if err = store.SaveServer(srv); err != nil {
 		t.Fatal(err)
 	}
-	manager := server.NewManager(filepath.Join(root, "servers"), store, nil)
+	manager := server.NewManager(filepath.Join(root, "servers"), store)
 	manager.Plugins = pm
-	sup := runner.NewSupervisor(store, nil, ws.NewHubManager(32), manager.ServersPath)
+	sup := runner.NewSupervisor(store, ws.NewHubManager(32), manager.ServersPath)
 	sup.Plugins = pm
 	return &AddonsHandler{BaseHandler: &BaseHandler{Manager: manager, Supervisor: sup, Store: store}}, srv
 }

@@ -48,15 +48,15 @@ func setupPhase2TestAPI(t *testing.T) (*Server, http.Handler, *storage.GormStore
 	}
 
 	hubMgr := ws.NewHubManager(100)
-	srvMgr := server.NewManager(serversDir, store, nil)
-	sup := runner.NewSupervisor(store, nil, hubMgr, serversDir)
+	srvMgr := server.NewManager(serversDir, store)
+	sup := runner.NewSupervisor(store, hubMgr, serversDir)
 	bkpMgr := backup.NewManager(serversDir, backupsDir, store)
 	bkpMgr.OnlineBackupSettleDelay = 0
 	whDisp := webhooks.NewDispatcher(store)
 	whDisp.SetBackoffBase(time.Millisecond)
 	sched := scheduler.NewScheduler(store, sup, bkpMgr)
 
-	apiSrv := NewAPIServer(srvMgr, sup, store, hubMgr, bkpMgr, nil, nil, cfg)
+	apiSrv := NewAPIServer(srvMgr, sup, store, hubMgr, bkpMgr, nil, cfg)
 	apiSrv.Scheduler = sched
 	apiSrv.Webhooks = whDisp
 
@@ -65,9 +65,7 @@ func setupPhase2TestAPI(t *testing.T) (*Server, http.Handler, *storage.GormStore
 		Name:       "Alpha",
 		FolderName: "alpha",
 		Version:    "1.21.1",
-		Loader:     "vanilla",
 		Port:       25565,
-		RAM:        2048,
 		Status:     "STOPPED",
 		CreatedAt:  time.Now().UTC(),
 	}

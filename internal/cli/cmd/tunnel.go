@@ -9,7 +9,7 @@ import (
 
 var tunnelCmd = &cobra.Command{
 	Use:   "tunnel",
-	Short: "Manage reverse tunnels",
+	Short: "Manage Playit.gg tunnel agents and server bindings",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return cmd.Help()
 	},
@@ -17,85 +17,82 @@ var tunnelCmd = &cobra.Command{
 
 var tunnelListCmd = &cobra.Command{
 	Use:   "list",
-	Short: "List configured tunnels",
+	Short: "List linked Playit.gg agents and their tunnels",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return handleTunnelList()
 	},
 }
 
-var tunnelStartCmd = &cobra.Command{
-	Use:   "start <tunnel-id>",
-	Short: "Start a reverse tunnel",
-	Args:  cobra.ExactArgs(1),
+var tunnelEnableCmd = &cobra.Command{
+	Use:   "enable <server-id> <agent-id>",
+	Short: "Bind a server to a Playit.gg agent",
+	Args:  cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return handleTunnelStart(args[0])
+		return handleTunnelEnable(args[0], args[1])
 	},
 }
 
-var tunnelStopCmd = &cobra.Command{
-	Use:   "stop <tunnel-id>",
-	Short: "Stop a reverse tunnel",
+var tunnelDisableCmd = &cobra.Command{
+	Use:   "disable <server-id>",
+	Short: "Unbind Playit.gg from a server",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return handleTunnelStop(args[0])
+		return handleTunnelDisable(args[0])
 	},
 }
 
 func handleTunnelList() error {
-	tunnels, err := Client.ListTunnels()
+	agents, err := Client.ListPlayitAgents()
 	if err != nil {
 		return err
 	}
 	if isJSONOutput() {
-		return printJSON(tunnels)
+		return printJSON(agents)
 	}
-	if len(tunnels) == 0 {
-		fmt.Println("No tunnels configured.")
+	if len(agents) == 0 {
+		fmt.Println("No Playit.gg agents linked.")
 		return nil
 	}
-	rows := make([][]string, 0, len(tunnels))
-	for _, t := range tunnels {
+	rows := make([][]string, 0, len(agents))
+	for _, a := range agents {
 		rows = append(rows, []string{
-			t.ID,
-			t.Name,
-			t.Provider,
-			t.Status,
-			strconv.Itoa(t.LocalPort),
-			t.PublicAddress,
+			a.ID,
+			a.Name,
+			a.Status,
+			strconv.Itoa(len(a.Tunnels)),
 		})
 	}
-	printTable([]string{"ID", "NAME", "PROVIDER", "STATUS", "PORT", "PUBLIC ADDRESS"}, rows)
+	printTable([]string{"ID", "NAME", "STATUS", "TUNNELS"}, rows)
 	return nil
 }
 
-func handleTunnelStart(tunnelID string) error {
-	t, err := Client.StartTunnel(tunnelID)
+func handleTunnelEnable(serverID, agentID string) error {
+	t, err := Client.EnableServerPlayit(serverID, agentID)
 	if err != nil {
 		return err
 	}
 	if isJSONOutput() {
 		return printJSON(t)
 	}
-	fmt.Printf("Tunnel %s started (status: %s)\n", t.ID, t.Status)
+	fmt.Printf("Tunnel %s enabled for server %s (address: %s)\n", t.ID, serverID, t.PublicAddress)
 	return nil
 }
 
-func handleTunnelStop(tunnelID string) error {
-	t, err := Client.StopTunnel(tunnelID)
-	if err != nil {
+func handleTunnelDisable(serverID string) error {
+	if err := Client.DisableServerPlayit(serverID); err != nil {
 		return err
 	}
 	if isJSONOutput() {
-		return printJSON(t)
+		return printJSON(map[string]any{"server_id": serverID, "disabled": true})
 	}
-	fmt.Printf("Tunnel %s stopped (status: %s)\n", t.ID, t.Status)
+	fmt.Printf("Tunnel disabled for server %s\n", serverID)
 	return nil
 }
 
 func init() {
 	tunnelCmd.AddCommand(tunnelListCmd)
-	tunnelCmd.AddCommand(tunnelStartCmd)
-	tunnelCmd.AddCommand(tunnelStopCmd)
+	tunnelCmd.AddCommand(tunnelEnableCmd)
+	tunnelCmd.AddCommand(tunnelDisableCmd)
 	RootCmd.AddCommand(tunnelCmd)
 }

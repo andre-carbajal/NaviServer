@@ -14,13 +14,10 @@ import (
 	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	_ "image/png"
 	"naviserver/internal/domain"
-	"naviserver/internal/loader"
 	"naviserver/internal/operations"
-	"naviserver/internal/server"
 	"net/http"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 )
@@ -82,77 +79,6 @@ func (h *ServerHandler) HandleListServers(w http.ResponseWriter, r *http.Request
 	}
 
 	json.NewEncoder(w).Encode(servers)
-}
-
-func (h *ServerHandler) HandleCreateServer(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Consent       []sdk.ConsentReceipt `json:"consent,omitempty"`
-		Name          string               `json:"name"`
-		Version       string               `json:"version"`
-		Loader        string               `json:"loader"`
-		LoaderOptions loader.LoaderOptions `json:"loaderOptions"`
-		RAM           int                  `json:"ram"`
-		RequestID     string               `json:"requestId"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid JSON", http.StatusBadRequest)
-		return
-	}
-
-	progressChan := make(chan domain.ProgressEvent)
-	hubID := "progress"
-	if req.RequestID != "" {
-		hubID = req.RequestID
-	}
-	claims, _ := r.Context().Value(domain.UserContextKey).(map[string]string)
-	ownerID := claims["id"]
-	hub := h.HubManager.GetProgressHub(ownerID, hubID)
-
-	go func() {
-		for event := range progressChan {
-			if event.ServerID == "" {
-				event.ServerID = "new-server"
-			}
-			jsonBytes, _ := json.Marshal(event)
-			hub.Broadcast(jsonBytes)
-		}
-	}()
-
-	if req.LoaderOptions.MCVersion == "" && req.Version != "" {
-		req.LoaderOptions.MCVersion = req.Version
-	}
-	if h.Manager.Plugins != nil {
-		for i := range req.Consent {
-			req.Consent[i].UserID = ownerID
-			req.Consent[i].AcceptedAt = time.Now().UTC().Format(time.RFC3339)
-		}
-		go func() {
-			defer close(progressChan)
-			record, err := h.Manager.Provision(context.Background(), server.ProvisionRequest{Name: req.Name, PluginID: "minecraft-java", TypeID: "minecraft-java", Version: req.Version, Consent: req.Consent, Configuration: map[string]any{"loader": req.Loader, "version": req.Version, "ram": req.RAM, "buildVersion": req.LoaderOptions.BuildVersion, "loaderVersion": req.LoaderOptions.LoaderVersion, "installerVersion": req.LoaderOptions.InstallerVersion, "includeSnapshots": req.LoaderOptions.IncludeSnapshots, "includeUnstable": req.LoaderOptions.IncludeUnstable}})
-			if err != nil {
-				progressChan <- domain.ProgressEvent{ServerID: "error", Message: "Server preparation failed: " + err.Error()}
-				return
-			}
-			progressChan <- domain.ProgressEvent{ServerID: record.ID, Progress: 100, Message: "Server created successfully"}
-		}()
-	} else {
-		h.Manager.StartCreateServerJob(req.Name, req.Loader, req.LoaderOptions, req.Version, req.RAM, progressChan)
-	}
-
-	h.recordAudit(r, "server.create", "server", req.RequestID, "", map[string]any{
-		"name":    req.Name,
-		"loader":  req.Loader,
-		"version": req.Version,
-	})
-
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
-
-	response := map[string]string{
-		"status": "creating",
-		"id":     req.RequestID,
-	}
-	json.NewEncoder(w).Encode(response)
 }
 
 func (h *ServerHandler) HandleGetServer(w http.ResponseWriter, r *http.Request) {
@@ -221,16 +147,14 @@ func (h *ServerHandler) HandleUpdateServer(w http.ResponseWriter, r *http.Reques
 	}
 
 	var req struct {
-		Name       *string `json:"name"`
-		RAM        *int    `json:"ram"`
-		CustomArgs *string `json:"customArgs"`
+		Name *string `json:"name"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
 
-	if err := h.Manager.UpdateServer(id, req.Name, req.RAM, req.CustomArgs, nil); err != nil {
+	if err := h.Manager.UpdateServer(id, req.Name); err != nil {
 		writeServerUpdateError(w, err)
 		return
 	}
@@ -347,7 +271,7 @@ func (h *ServerHandler) HandleUpdateServerSettings(w http.ResponseWriter, r *htt
 		return
 	}
 
-	var req server.ServerSettings
+	var req map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid JSON", http.StatusBadRequest)
 		return
@@ -498,13 +422,6 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 		} else {
 			addonsResult = pluginResult
 		}
-	} else if h.AddonsManager != nil {
-		result, err := h.AddonsManager.UpdateAddonsForServerVersion(r.Context(), id, includeDependencies)
-		if err != nil {
-			addonsResult = map[string]any{"updated": []string{}, "disabled": []string{}, "failed": []map[string]string{{"id": "addons", "reason": err.Error()}}}
-		} else {
-			addonsResult = result
-		}
 	}
 
 	response := map[string]any{
@@ -572,11 +489,6 @@ func (h *ServerHandler) runPluginServerVersionUpdate(ctx context.Context, reques
 			addonsResult = map[string]any{"updated": []string{}, "disabled": []string{}, "failed": []map[string]string{{"id": "addons", "reason": addonErr.Error()}}}
 		} else {
 			addonsResult = pluginResult
-		}
-	} else if h.AddonsManager != nil {
-		addonsResult, err = h.AddonsManager.UpdateAddonsForServerVersion(ctx, record.ID, includeDependencies)
-		if err != nil {
-			addonsResult = map[string]any{"updated": []string{}, "disabled": []string{}, "failed": []map[string]string{{"id": "addons", "reason": err.Error()}}}
 		}
 	}
 	result["addons"] = addonsResult
@@ -678,11 +590,6 @@ func (h *ServerHandler) HandleStartServer(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-	if h.TunnelManager != nil && h.Manager != nil {
-		if srv, err := h.Manager.GetServer(id); err == nil && srv != nil {
-			h.TunnelManager.SyncBedrockServerForActiveTunnel(srv)
-		}
-	}
 	if err := h.Supervisor.StartServer(id); err != nil {
 		writeServerStartError(w, fmt.Sprintf("Error starting: %v", err), err)
 		return
@@ -693,7 +600,7 @@ func (h *ServerHandler) HandleStartServer(w http.ResponseWriter, r *http.Request
 	w.Write([]byte(`{"status": "started"}`))
 }
 
-func (h *ServerHandler) HandleAcceptJavaEULA(w http.ResponseWriter, r *http.Request) {
+func (h *ServerHandler) HandleAcceptConsent(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
 		http.Error(w, "Missing ID", http.StatusBadRequest)
@@ -703,7 +610,7 @@ func (h *ServerHandler) HandleAcceptJavaEULA(w http.ResponseWriter, r *http.Requ
 		Accepted bool `json:"accepted"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil || !request.Accepted {
-		http.Error(w, "Explicit EULA acceptance is required", http.StatusBadRequest)
+		http.Error(w, "Explicit consent acceptance is required", http.StatusBadRequest)
 		return
 	}
 	if !h.hasAnyPermission(r, id, domain.PermConsoleWrite, domain.PermSettingsEdit) {
@@ -721,7 +628,8 @@ func (h *ServerHandler) HandleAcceptJavaEULA(w http.ResponseWriter, r *http.Requ
 	}
 	defer release()
 	claims, _ := r.Context().Value(domain.UserContextKey).(map[string]string)
-	if err = h.Manager.AcceptJavaEULA(id, claims["id"]); err != nil {
+	receipts, err := h.Manager.AcceptServerConsent(r.Context(), id, claims["id"])
+	if err != nil {
 		status := http.StatusBadRequest
 		if strings.Contains(strings.ToLower(err.Error()), "not found") {
 			status = http.StatusNotFound
@@ -730,14 +638,15 @@ func (h *ServerHandler) HandleAcceptJavaEULA(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write([]byte(`{"accepted":true}`))
+	_ = json.NewEncoder(w).Encode(map[string]any{"accepted": true, "consent": receipts})
 }
 
 func writeServerStartError(w http.ResponseWriter, message string, err error) {
-	if errors.Is(err, server.ErrJavaEULARequired) {
+	lower := strings.ToLower(err.Error())
+	if strings.Contains(lower, "eula") || strings.Contains(lower, "consent") {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
-		_ = json.NewEncoder(w).Encode(map[string]string{"code": "java_eula_required", "message": server.ErrJavaEULARequired.Error()})
+		_ = json.NewEncoder(w).Encode(map[string]string{"code": "consent_required", "message": err.Error()})
 		return
 	}
 	http.Error(w, message, http.StatusBadRequest)

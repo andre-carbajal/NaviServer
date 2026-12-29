@@ -17,7 +17,7 @@ vi.mock('../../services/api', () => ({
   api: {
     listAddons: vi.fn(),
     syncAddons: vi.fn(),
-    getLoaderVersions: vi.fn(),
+    getServerVersionOptions: vi.fn(),
     getAddonCategories: vi.fn(),
     searchAddons: vi.fn(),
     getAddonVersions: vi.fn(),
@@ -33,10 +33,10 @@ vi.mock('../../services/api', () => ({
 const testServer: Server = {
   id: 'srv-fabric',
   name: 'Fabric Server',
-  loader: 'fabric',
+  pluginId: 'minecraft-java',
+  typeId: 'minecraft-java',
   version: '1.21.4',
   port: 25565,
-  ram: 4096,
   status: 'STOPPED',
 };
 
@@ -64,8 +64,8 @@ describe('AddonsPanel install filters', () => {
         ],
       },
     } as never);
-    vi.mocked(api.getLoaderVersions).mockResolvedValue({
-      data: ['1.21.5', '1.21.4', '1.20.4'],
+    vi.mocked(api.getServerVersionOptions).mockResolvedValue({
+      data: { versions: ['1.21.5', '1.21.4', '1.20.4'] },
     } as never);
     vi.mocked(api.getAddonCategories).mockImplementation((_id, source) => {
       if (source === 'curseforge') {

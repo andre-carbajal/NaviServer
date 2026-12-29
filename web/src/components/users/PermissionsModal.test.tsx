@@ -24,9 +24,7 @@ const testServers: Server[] = [
     id: 'srv-1',
     name: 'Survival',
     version: '1.21.4',
-    loader: 'paper',
     port: 25565,
-    ram: 4096,
     status: 'STOPPED',
   },
 ];

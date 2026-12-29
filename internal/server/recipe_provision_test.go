@@ -97,7 +97,7 @@ func recipeProvisionFixture(t *testing.T, archive []byte) (*Manager, *storage.Go
 	if err != nil {
 		t.Fatal(err)
 	}
-	manager := NewManager(filepath.Join(root, "servers"), store, nil)
+	manager := NewManager(filepath.Join(root, "servers"), store)
 	manager.Plugins = pluginManager
 	manager.RecipeFetcher = recipes.Fetcher{
 		Resolver: recipeResolver{"downloads.example.test": {"93.184.216.34"}},

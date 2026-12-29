@@ -98,12 +98,12 @@ func TestLegacyDatabaseMigrationTwicePreservesWorldAndAssociations(t *testing.T)
 			t.Fatal(err)
 		}
 		loaded, err := store.GetServerByID(server.ID)
-		if err != nil || loaded == nil || loaded.PluginID != "minecraft-java" || loaded.TypeID != "minecraft-java" || loaded.ID != server.ID || loaded.FolderName != server.FolderName || loaded.Loader != server.Loader || loaded.Port != server.Port || loaded.RAM != server.RAM || loaded.JavaVersion != server.JavaVersion || loaded.AutoBackupMaxBackups != server.AutoBackupMaxBackups {
+		if err != nil || loaded == nil || loaded.PluginID != "minecraft-java" || loaded.TypeID != "minecraft-java" || loaded.ID != server.ID || loaded.FolderName != server.FolderName || loaded.Port != server.Port || loaded.AutoBackupMaxBackups != server.AutoBackupMaxBackups {
 			_ = store.Close()
 			t.Fatalf("legacy server fields changed during migration pass %d: %#v %v", pass+1, loaded, err)
 		}
 		var configuration map[string]any
-		if err := json.Unmarshal(loaded.Configuration, &configuration); err != nil || configuration["loader"] != "paper" || configuration["port"] != float64(25565) {
+		if err := json.Unmarshal(loaded.Configuration, &configuration); err != nil || configuration["loader"] != "paper" || configuration["port"] != float64(25565) || configuration["ram"] != float64(4096) || configuration["javaVersion"] != float64(21) || configuration["customArgs"] != "-Xmx4G" {
 			_ = store.Close()
 			t.Fatalf("legacy configuration not mapped on pass %d: %s %v", pass+1, loaded.Configuration, err)
 		}

@@ -2,7 +2,6 @@ import { PlusCircle, Server as ServerIcon } from 'lucide-react';
 
 import React, { useEffect, useState } from 'react';
 
-import { api } from '../../services/api';
 import type { Server } from '../../types';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
@@ -37,8 +36,6 @@ const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
   const [newServerRam, setNewServerRam] = useState(2048);
   const [newServerLoader, setNewServerLoader] = useState('vanilla');
   const [newServerVersion, setNewServerVersion] = useState('1.20.1');
-  const [loaders, setLoaders] = useState<string[]>([]);
-  const [versions, setVersions] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -49,44 +46,13 @@ const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
         setNewServerName('');
         setNewServerRam(2048);
         setNewServerLoader('vanilla');
-        setNewServerVersion('1.20.1');
+        setNewServerVersion('');
         setIsSubmitting(false);
       }, 0);
-
-      api
-        .getLoaders()
-        .then((response) => {
-          setLoaders(response.data);
-          if (response.data.length > 0) {
-            setNewServerLoader(response.data[0]);
-          }
-        })
-        .catch((error) => {
-          console.error('Failed to fetch loaders', error);
-        });
 
       return () => window.clearTimeout(resetTimer);
     }
   }, [isOpen]);
-
-  useEffect(() => {
-    if (newServerLoader) {
-      api
-        .getLoaderVersions(newServerLoader)
-        .then((response) => {
-          setVersions(response.data);
-          if (response.data.length > 0) {
-            setNewServerVersion(response.data[0]);
-          }
-        })
-        .catch((error) => {
-          console.error(
-            `Failed to fetch versions for ${newServerLoader}`,
-            error,
-          );
-        });
-    }
-  }, [newServerLoader]);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -244,18 +210,14 @@ const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
                 >
                   Loader
                 </label>
-                <select
+                <input
                   id="restore-new-server-loader"
+                  type="text"
                   className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:focus:border-primary"
                   value={newServerLoader}
                   onChange={(e) => setNewServerLoader(e.target.value)}
-                >
-                  {loaders.map((l) => (
-                    <option key={l} value={l}>
-                      {l.charAt(0).toUpperCase() + l.slice(1)}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="vanilla"
+                />
               </div>
               <div className="tw:mb-[15px] tw:max-[769px]:mb-3">
                 <label
@@ -264,18 +226,14 @@ const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
                 >
                   Version
                 </label>
-                <select
+                <input
                   id="restore-new-server-version"
+                  type="text"
                   className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:focus:border-primary"
                   value={newServerVersion}
                   onChange={(e) => setNewServerVersion(e.target.value)}
-                >
-                  {versions.map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="1.21.4"
+                />
               </div>
             </div>
             <div className="tw:mb-[15px] tw:max-[769px]:mb-3">

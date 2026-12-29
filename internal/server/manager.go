@@ -1,26 +1,26 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
-	pluginsdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"image"
 	"image/png"
-	"naviserver/internal/domain"
-	"naviserver/internal/jvm"
-	"naviserver/internal/loader"
-	"naviserver/internal/logging"
-	"naviserver/internal/operations"
-	"naviserver/internal/plugins"
-	"naviserver/internal/recipes"
-	"naviserver/internal/storage"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
+	pluginsdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"github.com/google/uuid"
 	"golang.org/x/image/draw"
+
+	"naviserver/internal/domain"
+	"naviserver/internal/operations"
+	"naviserver/internal/plugins"
+	"naviserver/internal/recipes"
+	"naviserver/internal/storage"
 )
 
 type Manager struct {
@@ -31,12 +31,7 @@ type Manager struct {
 	RuntimesPath   string
 	ServersPath    string
 	Store          *storage.GormStore
-	Java           JavaEnsurer
 	RecipeFetcher  recipes.Fetcher
-}
-
-type JavaEnsurer interface {
-	EnsureJava(version int) (string, error)
 }
 
 var (
@@ -50,48 +45,11 @@ type serverFolderRename struct {
 	folderName string
 }
 
-func NewManager(serversPath string, store *storage.GormStore, java JavaEnsurer) *Manager {
+func NewManager(serversPath string, store *storage.GormStore) *Manager {
 	return &Manager{
 		ServersPath: serversPath,
 		Store:       store,
-		Java:        java,
 	}
-}
-
-func (m *Manager) prepareLoaderOptions(loaderType string, downloader loader.ServerLoader, options loader.LoaderOptions, version string, configuredJava int) (loader.LoaderOptions, error) {
-	if loaderType != "forge" && loaderType != "neoforge" {
-		return options, nil
-	}
-	if m.Java == nil {
-		return options, fmt.Errorf("managed Java runtime is required for %s installation", loaderType)
-	}
-
-	targetVersion := strings.TrimSpace(options.MCVersion)
-	if targetVersion == "" {
-		targetVersion = strings.TrimSpace(version)
-	}
-	if targetVersion == "" {
-		versions, err := downloader.GetSupportedVersions(options)
-		if err != nil {
-			return options, fmt.Errorf("error getting %s Minecraft versions: %w", loaderType, err)
-		}
-		if len(versions) == 0 {
-			return options, fmt.Errorf("no Minecraft versions available for %s", loaderType)
-		}
-		targetVersion = versions[0]
-	}
-
-	javaPath, err := m.Java.EnsureJava(jvm.ResolveJavaVersion(targetVersion, configuredJava))
-	if err != nil {
-		return options, fmt.Errorf("error preparing Java for %s: %w", targetVersion, err)
-	}
-	if !filepath.IsAbs(javaPath) {
-		return options, fmt.Errorf("managed Java runtime returned a non-absolute path")
-	}
-
-	options.MCVersion = targetVersion
-	options.JavaPath = javaPath
-	return options, nil
 }
 
 func sanitizeFolderName(name string) string {
@@ -242,115 +200,6 @@ func applyServerFolderRename(rename *serverFolderRename) (func() error, error) {
 	return func() error { return os.Rename(rename.to, rename.from) }, nil
 }
 
-func (m *Manager) StartCreateServerJob(name, loaderType string, options loader.LoaderOptions, version string, ram int, progressChan chan<- domain.ProgressEvent) {
-	go func() {
-		defer close(progressChan)
-		srv, err := m.CreateServer(name, loaderType, options, version, ram, progressChan)
-		if err != nil {
-			logging.Component("server").Error("failed to create server", "name", name, "loader", loaderType, "error", err)
-			event := domain.ProgressEvent{
-				ServerID: "error",
-				Message:  fmt.Sprintf("Error: %v", err),
-				Progress: 0,
-			}
-			progressChan <- event
-			return
-		}
-
-		event := domain.ProgressEvent{
-			ServerID: srv.ID,
-			Message:  "Server created successfully",
-			Progress: 100,
-		}
-		progressChan <- event
-	}()
-}
-
-func (m *Manager) CreateServer(name string, loaderType string, options loader.LoaderOptions, version string, ram int, progressChan chan<- domain.ProgressEvent) (*domain.Server, error) {
-	if len([]rune(strings.TrimSpace(name))) < 3 {
-		return nil, fmt.Errorf("server name must be at least 3 characters")
-	}
-	if strings.ContainsAny(name, "\\/:*?\"<>|") || strings.Contains(name, "..") {
-		return nil, fmt.Errorf("invalid server name: contains forbidden characters")
-	}
-
-	id := uuid.New().String()
-	folderName := sanitizeFolderName(name)
-	serverDir := filepath.Join(m.ServersPath, folderName)
-
-	if _, err := os.Stat(serverDir); !os.IsNotExist(err) {
-		folderName = fmt.Sprintf("%s-%s", folderName, id[:8])
-		serverDir = filepath.Join(m.ServersPath, folderName)
-	}
-
-	if progressChan != nil {
-		progressChan <- domain.ProgressEvent{Message: "Allocating port..."}
-	}
-	assignedPort, releasePorts, err := PortAllocatorFor(m.Store).ReserveTCPPort("")
-	if err != nil {
-		return nil, fmt.Errorf("error allocating port: %w", err)
-	}
-	defer releasePorts()
-	logging.Component("server").Info("port allocated for server", "name", name, "port", assignedPort)
-
-	downloader, err := loader.GetLoader(loaderType)
-	if err != nil {
-		return nil, err
-	}
-	options, err = m.prepareLoaderOptions(loaderType, downloader, options, version, 0)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := os.MkdirAll(serverDir, 0755); err != nil {
-		return nil, fmt.Errorf("filesystem error: %w", err)
-	}
-
-	resolvedVersion, err := downloader.Load(options, serverDir, progressChan)
-	if err != nil {
-		os.RemoveAll(serverDir)
-		return nil, fmt.Errorf("download error: %w", err)
-	}
-	if strings.TrimSpace(resolvedVersion) != "" {
-		version = resolvedVersion
-	}
-	if version == "" {
-		version = options.MCVersion
-	}
-	if version == "" {
-		version = "latest"
-	}
-
-	if progressChan != nil {
-		progressChan <- domain.ProgressEvent{Message: "Configuring server..."}
-	}
-	os.WriteFile(filepath.Join(serverDir, "eula.txt"), []byte("eula=false"), 0644)
-
-	if err := UpdateServerProperties(serverDir, assignedPort); err != nil {
-		logging.Component("server").Warn("could not write server.properties", "name", name, "error", err)
-	}
-
-	newServer := &domain.Server{
-		ID:         id,
-		Name:       name,
-		FolderName: folderName,
-		Version:    version,
-		Loader:     loaderType,
-		Port:       assignedPort,
-		Endpoints:  []pluginsdk.Endpoint{{Name: "game", Protocol: "tcp", Port: assignedPort}},
-		RAM:        ram,
-		Status:     "STOPPED",
-		CreatedAt:  time.Now(),
-	}
-
-	if err := m.Store.SaveServer(newServer); err != nil {
-		os.RemoveAll(serverDir)
-		return nil, fmt.Errorf("DB error: %w", err)
-	}
-
-	return newServer, nil
-}
-
 func (m *Manager) GetServer(id string) (*domain.Server, error) {
 	record, err := m.Store.GetServerByID(id)
 	if record != nil {
@@ -367,9 +216,9 @@ func (m *Manager) ListServers() ([]domain.Server, error) {
 	return records, err
 }
 
-func (m *Manager) UpdateServer(id string, name *string, ram *int, customArgs *string, javaVersion *int) error {
+func (m *Manager) UpdateServer(id string, name *string) error {
 	if name == nil {
-		return m.Store.UpdateServer(id, nil, ram, customArgs, javaVersion, nil)
+		return m.Store.UpdateServer(id, nil, nil)
 	}
 
 	srv, err := m.GetServer(id)
@@ -386,7 +235,7 @@ func (m *Manager) UpdateServer(id string, name *string, ram *int, customArgs *st
 	}
 	name = &normalizedName
 	if normalizedName == srv.Name {
-		return m.Store.UpdateServer(id, name, ram, customArgs, javaVersion, nil)
+		return m.Store.UpdateServer(id, name, nil)
 	}
 
 	rename, err := m.prepareServerFolderRename(srv, normalizedName)
@@ -397,7 +246,7 @@ func (m *Manager) UpdateServer(id string, name *string, ram *int, customArgs *st
 	if err != nil {
 		return fmt.Errorf("failed to rename server folder: %w", err)
 	}
-	if err := m.Store.UpdateServer(id, name, ram, customArgs, javaVersion, &rename.folderName); err != nil {
+	if err := m.Store.UpdateServer(id, name, &rename.folderName); err != nil {
 		if rollbackErr := rollback(); rollbackErr != nil {
 			return fmt.Errorf("%w (failed to restore server folder: %v)", err, rollbackErr)
 		}
@@ -440,6 +289,77 @@ func (m *Manager) DeleteServer(id string) error {
 	return nil
 }
 
+// AcceptServerConsent records consent receipts for all consent requirements declared
+// by the server's plugin and persists them on the server record.
+func (m *Manager) AcceptServerConsent(ctx context.Context, id, userID string) ([]pluginsdk.ConsentReceipt, error) {
+	srv, err := m.GetServer(id)
+	if err != nil {
+		return nil, err
+	}
+	if srv == nil {
+		return nil, fmt.Errorf("server not found")
+	}
+	if m.Plugins == nil || srv.PluginID == "" {
+		return nil, fmt.Errorf("server plugin is not configured")
+	}
+	host, err := m.Plugins.Get(srv.PluginID)
+	if err != nil {
+		return nil, err
+	}
+	var requirements []pluginsdk.ConsentRequirement
+	if err := host.Call(ctx, "consent.requirements", map[string]string{"typeId": srv.TypeID}, &requirements); err != nil {
+		return nil, err
+	}
+	var existing []pluginsdk.ConsentReceipt
+	if len(srv.Consent) > 0 {
+		_ = json.Unmarshal(srv.Consent, &existing)
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	if strings.TrimSpace(userID) == "" {
+		userID = "admin"
+	}
+	byKey := make(map[string]pluginsdk.ConsentReceipt, len(existing)+len(requirements))
+	for _, r := range existing {
+		byKey[r.ID+"\x00"+r.Version] = r
+	}
+	for _, req := range requirements {
+		byKey[req.ID+"\x00"+req.Version] = pluginsdk.ConsentReceipt{
+			ID:         req.ID,
+			Version:    req.Version,
+			AcceptedAt: now,
+			UserID:     userID,
+		}
+	}
+	merged := make([]pluginsdk.ConsentReceipt, 0, len(byKey))
+	for _, r := range byKey {
+		merged = append(merged, r)
+	}
+	raw, err := json.Marshal(merged)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.Store.UpdateServerConsent(id, raw); err != nil {
+		return nil, err
+	}
+	return merged, nil
+}
+
+func (m *Manager) serverIconRelPath(srv *domain.Server) string {
+	if m != nil && m.Plugins != nil && srv != nil && srv.PluginID != "" {
+		if host, err := m.Plugins.Get(srv.PluginID); err == nil && host != nil {
+			for _, st := range host.Manifest.Types {
+				if st.ID == srv.TypeID && strings.TrimSpace(st.IconFile) != "" {
+					clean := filepath.Clean(strings.TrimSpace(st.IconFile))
+					if !filepath.IsAbs(clean) && clean != "." && clean != ".." && !strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+						return clean
+					}
+				}
+			}
+		}
+	}
+	return filepath.Join(".naviserver", "icon.png")
+}
+
 func (m *Manager) SaveServerIcon(id string, img image.Image) error {
 	srv, err := m.GetServer(id)
 	if err != nil {
@@ -462,7 +382,12 @@ func (m *Manager) SaveServerIcon(id string, img image.Image) error {
 	dst := image.NewRGBA(image.Rect(0, 0, 64, 64))
 	draw.BiLinear.Scale(dst, dst.Bounds(), img, img.Bounds(), draw.Over, nil)
 
-	outFile, err := os.Create(filepath.Join(serverDir, "server-icon.png"))
+	iconPath := filepath.Join(serverDir, m.serverIconRelPath(srv))
+	if err := os.MkdirAll(filepath.Dir(iconPath), 0o755); err != nil {
+		return fmt.Errorf("failed to create icon directory: %w", err)
+	}
+
+	outFile, err := os.Create(iconPath)
 	if err != nil {
 		return fmt.Errorf("failed to create file: %w", err)
 	}
@@ -488,7 +413,7 @@ func (m *Manager) GetServerIconPath(id string) (string, error) {
 		folderName = id
 	}
 
-	iconPath := filepath.Join(m.ServersPath, folderName, "server-icon.png")
+	iconPath := filepath.Join(m.ServersPath, folderName, m.serverIconRelPath(srv))
 	if _, err := os.Stat(iconPath); os.IsNotExist(err) {
 		return "", fmt.Errorf("icon not found")
 	}
@@ -509,7 +434,7 @@ func (m *Manager) DeleteServerIcon(id string) error {
 		folderName = id
 	}
 
-	iconPath := filepath.Join(m.ServersPath, folderName, "server-icon.png")
+	iconPath := filepath.Join(m.ServersPath, folderName, m.serverIconRelPath(srv))
 	if err := os.Remove(iconPath); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("failed to remove server icon: %w", err)
 	}

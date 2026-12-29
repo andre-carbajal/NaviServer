@@ -272,38 +272,12 @@ func (m *Manager) prepareOnlineBackup(ctx context.Context, srv *domain.Server) e
 	if m.PrepareOnlineBackup != nil {
 		return m.PrepareOnlineBackup(ctx, srv)
 	}
-	// Fallback console command quiesce for Minecraft Java when running
-	if (srv.PluginID == "" || srv.PluginID == "minecraft-java") && m.SendCommand != nil {
-		if err := m.SendCommand(srv.ID, "save-off"); err != nil {
-			return fmt.Errorf("send save-off: %w", err)
-		}
-		if err := m.SendCommand(srv.ID, "save-all flush"); err != nil {
-			// Ensure save-on is attempted if save-all flush fails
-			_ = m.SendCommand(srv.ID, "save-on")
-			return fmt.Errorf("send save-all flush: %w", err)
-		}
-		if m.OnlineBackupSettleDelay > 0 {
-			timer := time.NewTimer(m.OnlineBackupSettleDelay)
-			defer timer.Stop()
-			select {
-			case <-ctx.Done():
-				_ = m.SendCommand(srv.ID, "save-on")
-				return ctx.Err()
-			case <-timer.C:
-			}
-		}
-	}
 	return nil
 }
 
 func (m *Manager) finalizeOnlineBackup(ctx context.Context, srv *domain.Server) error {
 	if m.FinalizeOnlineBackup != nil {
 		return m.FinalizeOnlineBackup(ctx, srv)
-	}
-	if (srv.PluginID == "" || srv.PluginID == "minecraft-java") && m.SendCommand != nil {
-		if err := m.SendCommand(srv.ID, "save-on"); err != nil {
-			return fmt.Errorf("send save-on: %w", err)
-		}
 	}
 	return nil
 }
@@ -696,21 +670,44 @@ func (m *Manager) RestoreBackup(backupName string, targetServerID string, newSer
 		if _, err = os.Stat(filepath.Join(m.ServersPath, folder)); !os.IsNotExist(err) {
 			folder += "-" + id[:8]
 		}
-		target = &domain.Server{ID: id, Name: newServerName, FolderName: folder, PluginID: meta.PluginID, TypeID: meta.TypeID, Configuration: meta.Configuration, Version: meta.Version, Loader: meta.Loader, JavaVersion: meta.JavaVersion, RAM: meta.RAM, Port: meta.Port, CustomArgs: meta.CustomArgs, Status: "STOPPED", CreatedAt: time.Now()}
-		if meta.PluginID == "minecraft-java" {
+		target = &domain.Server{ID: id, Name: newServerName, FolderName: folder, PluginID: meta.PluginID, TypeID: meta.TypeID, Configuration: meta.Configuration, Version: meta.Version, Port: meta.Port, Status: "STOPPED", CreatedAt: time.Now()}
+		var cfg map[string]any
+		if len(meta.Configuration) > 0 {
+			_ = json.Unmarshal(meta.Configuration, &cfg)
+		}
+		if cfg == nil {
+			cfg = map[string]any{}
+		}
+		cfgChanged := false
+		if target.Port > 0 {
 			port, e := server.AllocatePort(m.Store)
 			if e != nil {
 				return e
 			}
 			target.Port = port
-			if newServerRAM > 0 {
-				target.RAM = newServerRAM
+			if _, hasPort := cfg["port"]; hasPort {
+				cfg["port"] = port
+				cfgChanged = true
 			}
-			if newServerLoader != "" {
-				target.Loader = newServerLoader
-			}
-			if newServerVersion != "" {
-				target.Version = newServerVersion
+		}
+		if newServerRAM > 0 {
+			cfg["ram"] = newServerRAM
+			cfgChanged = true
+		}
+		if newServerLoader != "" {
+			cfg["loader"] = newServerLoader
+			cfgChanged = true
+		}
+		if newServerVersion != "" {
+			target.Version = newServerVersion
+			meta.Version = newServerVersion
+			cfg["version"] = newServerVersion
+			cfgChanged = true
+		}
+		if cfgChanged {
+			if rawCfg, marshalErr := json.Marshal(cfg); marshalErr == nil {
+				target.Configuration = rawCfg
+				meta.Configuration = rawCfg
 			}
 		}
 	}
@@ -743,11 +740,6 @@ func (m *Manager) RestoreBackup(backupName string, targetServerID string, newSer
 	if m.ValidateRestore != nil {
 		if err = m.ValidateRestore(context.Background(), &validationTarget); err != nil {
 			return fmt.Errorf("restored server validation: %w", err)
-		}
-	}
-	if meta.PluginID == "minecraft-java" {
-		if err = server.UpdateServerProperties(stage, target.Port); err != nil {
-			return fmt.Errorf("failed to prepare Java properties: %w", err)
 		}
 	}
 	// Publish only after full extraction, compatibility and configuration validation.

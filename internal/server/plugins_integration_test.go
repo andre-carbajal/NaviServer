@@ -2,15 +2,44 @@ package server
 
 import (
 	"encoding/json"
-	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
-	"naviserver/internal/domain"
-	"naviserver/internal/plugins"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
+
+	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
+	"naviserver/internal/domain"
+	"naviserver/internal/plugins"
+	"naviserver/internal/storage"
 )
+
+func newSettingsManagerForTest(t *testing.T) (*Manager, string) {
+	t.Helper()
+	tempDir := t.TempDir()
+	dbPath := filepath.Join(tempDir, "test.db")
+	serversPath := filepath.Join(tempDir, "servers")
+	store, err := storage.NewGormStore(dbPath)
+	if err != nil {
+		t.Fatalf("failed to create store: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	manager := NewManager(serversPath, store)
+	srv := &domain.Server{
+		ID:         "srv-1",
+		Name:       "Test Server",
+		FolderName: "test-server",
+		Version:    "1.21.1",
+		Port:       25565,
+		Status:     "STOPPED",
+		CreatedAt:  time.Now(),
+	}
+	if err := store.SaveServer(srv); err != nil {
+		t.Fatalf("failed to save server: %v", err)
+	}
+	return manager, filepath.Join(serversPath, srv.FolderName)
+}
 
 func TestPluginSettingsSynchronizesExecutionConfiguration(t *testing.T) {
 	python, err := exec.LookPath("python3")
@@ -31,7 +60,7 @@ func TestPluginSettingsSynchronizesExecutionConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	manifest := sdk.Manifest{SchemaVersion: 1, ID: "minecraft-java", Name: "Java", Version: "1.0.0", NaviServerRange: "*", ProtocolMajor: 1, Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, EntryPoint: "plugin", Types: []sdk.ServerType{{ID: "minecraft-java", Name: "Java", Configuration: sdk.Schema{Type: "object"}}}}
+	manifest := sdk.Manifest{SchemaVersion: 1, ID: "minecraft-java", Name: "Java", Version: "1.0.0", NaviServerRange: "*", ProtocolMajor: 1, Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, EntryPoint: "plugin", Types: []sdk.ServerType{{ID: "minecraft-java", Name: "Java", Configuration: sdk.Schema{Type: "object", Properties: map[string]sdk.Schema{"ram": {Type: "integer"}, "javaVersion": {Type: "integer"}, "customArgs": {Type: "string"}}}}}}
 	b, _ := json.Marshal(manifest)
 	quote, _ := json.Marshal(string(b))
 	script := "#!" + python + "\n" + `import json,sys
@@ -60,7 +89,7 @@ while True:
 	m.PluginContext = func(srv *domain.Server) sdk.ServerContext {
 		return sdk.ServerContext{ServerID: srv.ID, Status: srv.Status, Directory: filepath.Join(m.ServersPath, srv.FolderName)}
 	}
-	next := ServerSettings{Name: "Renamed display", RAM: 4096, CustomArgs: "-Xfoo", JavaVersion: 21, Gamemode: "survival", Difficulty: "normal", MaxPlayers: 20, ViewDistance: 10, SimulationDistance: 10}
+	next := map[string]any{"name": "Renamed display", "ram": 4096, "customArgs": "-Xfoo", "javaVersion": 21, "gamemode": "survival", "difficulty": "normal", "maxPlayers": 20, "viewDistance": 10, "simulationDistance": 10}
 	if err = m.UpdateServerSettings("srv-1", next); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +107,7 @@ while True:
 	if conf["ram"] != float64(4096) || conf["javaVersion"] != float64(21) || conf["customArgs"] != "-Xfoo" || conf["name"] != nil || conf["buildVersion"] != "preserve" || conf["loader"] != "paper" {
 		t.Fatal(conf)
 	}
-	if srv.RAM != 4096 || srv.JavaVersion != 21 || srv.Name != next.Name || srv.FolderName != "Renamed_display" {
+	if srv.Name != "Renamed display" || srv.FolderName != "Renamed_display" {
 		t.Fatal(srv)
 	}
 	if contents, readErr := os.ReadFile(filepath.Join(m.ServersPath, srv.FolderName, "world.dat")); readErr != nil || string(contents) != "preserve" {

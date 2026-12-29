@@ -306,9 +306,7 @@ func TestCompleteFinalizesServerFileAsynchronously(t *testing.T) {
 		Name:       "Test Server",
 		FolderName: "test-server",
 		Version:    "1.21.1",
-		Loader:     "vanilla",
 		Port:       25565,
-		RAM:        1024,
 		Status:     "STOPPED",
 	}); err != nil {
 		t.Fatalf("save server: %v", err)
@@ -318,7 +316,7 @@ func TestCompleteFinalizesServerFileAsynchronously(t *testing.T) {
 	}
 
 	manager, err := NewManager(
-		server.NewManager(filepath.Join(root, "servers"), store, nil),
+		server.NewManager(filepath.Join(root, "servers"), store),
 		nil,
 		nil,
 	)

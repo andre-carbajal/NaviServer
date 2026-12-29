@@ -14,11 +14,8 @@ export interface Server {
   id: string;
   name: string;
   version: string;
-  loader: string;
   port: number;
-  ram: number;
   status: 'STOPPED' | 'RUNNING' | 'STARTING' | 'STOPPING' | 'CREATING';
-  customArgs?: string;
   autoBackupEnabled?: boolean;
   autoBackupIntervalValue?: number;
   autoBackupIntervalUnit?: 'minute' | 'hour' | 'day';
@@ -402,6 +399,8 @@ export interface PlayitBinaryStatus {
   platform_supported: boolean;
   os: string;
   arch: string;
+  version?: string;
+  outdated?: boolean;
 }
 
 export interface PlayitClaimSession {

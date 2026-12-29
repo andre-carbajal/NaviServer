@@ -39,7 +39,7 @@ func newPhase1TestServer(t *testing.T, rlCfg *RateLimitConfig) (*Server, *storag
 		CLIToken:     "phase1-cli-token",
 	}
 
-	mgr := server.NewManager(cfg.ServersPath, store, nil)
+	mgr := server.NewManager(cfg.ServersPath, store)
 	apiServer := &Server{
 		Manager:         mgr,
 		Store:           store,
@@ -385,9 +385,7 @@ func TestGranularRBACAndAuditLogsEndpoints(t *testing.T) {
 		Name:       "RBAC Server",
 		FolderName: "rbac-server",
 		Version:    "1.21.1",
-		Loader:     "paper",
 		Port:       25565,
-		RAM:        2048,
 		Status:     "STOPPED",
 		CreatedAt:  time.Now().UTC(),
 	}

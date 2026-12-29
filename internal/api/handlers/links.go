@@ -2,11 +2,10 @@ package handlers
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
+	"strings"
 
 	"naviserver/internal/domain"
-	"naviserver/internal/server"
 
 	"github.com/google/uuid"
 )
@@ -148,10 +147,11 @@ func (h *LinksHandler) HandleGetPublicServerInfo(w http.ResponseWriter, r *http.
 	status := srv.Status
 
 	response := map[string]any{
-		"name":     srv.Name,
-		"pluginId": srv.PluginID, "typeId": srv.TypeID, "capabilities": srv.Capabilities,
+		"name":          srv.Name,
+		"pluginId":      srv.PluginID,
+		"typeId":        srv.TypeID,
+		"capabilities":  srv.Capabilities,
 		"version":       srv.Version,
-		"loader":        srv.Loader,
 		"status":        status,
 		"id":            srv.ID,
 		"port":          srv.Port,
@@ -237,7 +237,8 @@ func (h *LinksHandler) HandleAccessPublicLink(w http.ResponseWriter, r *http.Req
 
 func writePublicLinkStartError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
-	if errors.Is(err, server.ErrJavaEULARequired) {
+	lower := strings.ToLower(err.Error())
+	if strings.Contains(lower, "eula") || strings.Contains(lower, "consent") {
 		status = http.StatusConflict
 	}
 	http.Error(w, err.Error(), status)

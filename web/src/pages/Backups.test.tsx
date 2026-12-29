@@ -45,8 +45,6 @@ vi.mock('../services/api', () => ({
   api: {
     listBackups: vi.fn(),
     listAllBackups: vi.fn(),
-    getLoaders: vi.fn(),
-    getLoaderVersions: vi.fn(),
     createBackup: vi.fn(),
     restoreBackup: vi.fn(),
     getServerIconUrl: vi.fn(() => '/icon'),
@@ -87,10 +85,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   vi.mocked(api.listBackups).mockResolvedValue({ data: [backup] } as never);
-  vi.mocked(api.getLoaders).mockResolvedValue({ data: ['vanilla'] } as never);
-  vi.mocked(api.getLoaderVersions).mockResolvedValue({
-    data: ['1.26.52.3'],
-  } as never);
   vi.mocked(api.createBackup).mockResolvedValue({} as never);
   vi.mocked(api.restoreBackup).mockResolvedValue({} as never);
 });

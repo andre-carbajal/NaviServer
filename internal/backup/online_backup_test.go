@@ -30,9 +30,7 @@ func TestOnlineBackupQuiesceAndGuaranteedResumeOnSuccessAndFailure(t *testing.T)
 		PluginID:   "minecraft-java",
 		TypeID:     "minecraft-java",
 		Version:    "1.21.1",
-		Loader:     "vanilla",
 		Port:       25565,
-		RAM:        2048,
 		Status:     "RUNNING",
 		CreatedAt:  time.Now().UTC(),
 	}
@@ -53,20 +51,26 @@ func TestOnlineBackupQuiesceAndGuaranteedResumeOnSuccessAndFailure(t *testing.T)
 	var mu sync.Mutex
 	var cmds []string
 	m.IsServerRunning = func(id string) bool { return id == srv.ID }
-	m.SendCommand = func(_ string, cmd string) error {
+	m.PrepareOnlineBackup = func(_ context.Context, _ *domain.Server) error {
 		mu.Lock()
-		cmds = append(cmds, cmd)
+		cmds = append(cmds, "prepare")
+		mu.Unlock()
+		return nil
+	}
+	m.FinalizeOnlineBackup = func(_ context.Context, _ *domain.Server) error {
+		mu.Lock()
+		cmds = append(cmds, "finalize")
 		mu.Unlock()
 		return nil
 	}
 
-	// 1. Successful online backup: save-off -> save-all flush -> archive (skipping session.lock) -> save-on
+	// 1. Successful online backup: prepare -> archive (skipping session.lock) -> finalize
 	backupPath, err := m.CreateBackup(context.Background(), srv.ID, "hot-backup", "admin", nil)
 	if err != nil {
 		t.Fatalf("CreateBackup online failed: %v", err)
 	}
-	if !reflect.DeepEqual(cmds, []string{"save-off", "save-all flush", "save-on"}) {
-		t.Fatalf("unexpected quiesce commands: %v", cmds)
+	if !reflect.DeepEqual(cmds, []string{"prepare", "finalize"}) {
+		t.Fatalf("unexpected quiesce hooks: %v", cmds)
 	}
 
 	z, err := zip.OpenReader(backupPath)
@@ -88,7 +92,7 @@ func TestOnlineBackupQuiesceAndGuaranteedResumeOnSuccessAndFailure(t *testing.T)
 		t.Fatalf("expected level.dat=true session.lock=false, got level=%v lock=%v", hasLevel, hasLock)
 	}
 
-	// 2. Failed/cancelled online backup MUST still run save-on via defer!
+	// 2. Failed/cancelled online backup MUST still run finalize via defer!
 	cmds = nil
 	ctx, cancel := context.WithCancel(context.Background())
 	m.Policy = func(context.Context, *domain.Server) (BackupSelection, error) {
@@ -98,8 +102,8 @@ func TestOnlineBackupQuiesceAndGuaranteedResumeOnSuccessAndFailure(t *testing.T)
 	if _, err := m.CreateBackup(ctx, srv.ID, "fail-backup", "admin", nil); err == nil {
 		t.Fatal("expected error from failing policy")
 	}
-	if !reflect.DeepEqual(cmds, []string{"save-off", "save-all flush", "save-on"}) {
-		t.Fatalf("expected guaranteed save-on after failure, got commands: %v", cmds)
+	if !reflect.DeepEqual(cmds, []string{"prepare", "finalize"}) {
+		t.Fatalf("expected guaranteed finalize after failure, got hooks: %v", cmds)
 	}
 }
 

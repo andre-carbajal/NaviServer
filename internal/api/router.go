@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	openapispec "naviserver/api"
-	"naviserver/internal/addons"
 	"naviserver/internal/api/handlers"
 	"naviserver/internal/audit"
 	"naviserver/internal/backup"
@@ -37,7 +36,6 @@ type Server struct {
 	Store           *storage.GormStore
 	HubManager      *ws.HubManager
 	BackupManager   *backup.Manager
-	AddonsManager   *addons.Manager
 	UploadManager   *upload.Manager
 	Scheduler       *scheduler.Scheduler
 	Webhooks        *webhooks.Dispatcher
@@ -54,7 +52,6 @@ func NewAPIServer(
 	store *storage.GormStore,
 	hubManager *ws.HubManager,
 	backupManager *backup.Manager,
-	addonsManager *addons.Manager,
 	uploadManager *upload.Manager,
 	cfg *config.Config,
 ) *Server {
@@ -64,7 +61,6 @@ func NewAPIServer(
 		Store:         store,
 		HubManager:    hubManager,
 		BackupManager: backupManager,
-		AddonsManager: addonsManager,
 		UploadManager: uploadManager,
 		Config:        cfg,
 	}
@@ -132,7 +128,7 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 		fileServer.ServeHTTP(w, r)
 	})
 
-	baseHandler := handlers.NewBaseHandler(api.Manager, api.Supervisor, api.Store, api.HubManager, api.BackupManager, api.AddonsManager, api.Config)
+	baseHandler := handlers.NewBaseHandler(api.Manager, api.Supervisor, api.Store, api.HubManager, api.BackupManager, api.Config)
 	baseHandler.Scheduler = api.Scheduler
 	baseHandler.Webhooks = api.Webhooks
 	baseHandler.SFTPServer = api.SFTPServer
@@ -150,7 +146,6 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	usersHandler := &handlers.UsersHandler{BaseHandler: baseHandler}
 	linksHandler := &handlers.LinksHandler{BaseHandler: baseHandler}
 	wsHandler := &handlers.WSHandler{BaseHandler: baseHandler}
-	loadersHandler := &handlers.LoadersHandler{BaseHandler: baseHandler}
 	addonsHandler := &handlers.AddonsHandler{BaseHandler: baseHandler}
 	schedulesHandler := &handlers.SchedulesHandler{BaseHandler: baseHandler}
 	webhooksHandler := &handlers.WebhooksHandler{BaseHandler: baseHandler}
@@ -240,13 +235,8 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("POST /uploads/{id}/complete", protect(uploadHandler.HandleComplete, ""))
 	mux.Handle("DELETE /uploads/{id}", protect(uploadHandler.HandleDelete, ""))
 
-	mux.Handle("GET /loaders", protect(loadersHandler.HandleGetLoaders, ""))
-	mux.Handle("GET /loaders/{name}/versions", protect(loadersHandler.HandleGetLoaderVersions, ""))
-	mux.Handle("GET /loaders/{name}/metadata", protect(loadersHandler.HandleGetLoaderMetadata, ""))
-
 	mux.Handle("GET /servers", protect(serverHandler.HandleListServers, ""))
 	mux.Handle("GET /servers-stats", protect(serverHandler.HandleGetAllServerStats, ""))
-	mux.Handle("POST /servers", protect(serverHandler.HandleCreateServer, "admin"))
 
 	getServerAPI := protect(serverHandler.HandleGetServer, "")
 	mux.HandleFunc("GET /servers/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -290,7 +280,7 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("DELETE /servers/{id}/addons/{addonId}", protect(addonsHandler.HandleDeleteAddon, ""))
 
 	mux.Handle("POST /servers/{id}/start", protect(serverHandler.HandleStartServer, ""))
-	mux.Handle("POST /servers/{id}/eula", protect(serverHandler.HandleAcceptJavaEULA, ""))
+	mux.Handle("POST /servers/{id}/consent", protect(serverHandler.HandleAcceptConsent, ""))
 	mux.Handle("POST /servers/{id}/stop", protect(serverHandler.HandleStopServer, ""))
 	mux.Handle("POST /servers/{id}/restart", protect(serverHandler.HandleRestartServer, ""))
 	mux.Handle("POST /servers/{id}/kill", protect(serverHandler.HandleKillServer, ""))
@@ -318,8 +308,6 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("PUT /settings/sftp", protect(settingsHandler.HandleSetSFTPSettings, "admin"))
 	mux.Handle("GET /servers/{id}/sftp-info", protect(settingsHandler.HandleGetServerSFTPInfo, ""))
 
-	mux.Handle("GET /tunnels", protect(tunnelsHandler.HandleListTunnels, "admin"))
-	mux.Handle("POST /tunnels", protect(tunnelsHandler.HandleCreateTunnel, "admin"))
 	mux.Handle("GET /tunnels/agents", protect(tunnelsHandler.HandleListPlayitAgents, ""))
 	mux.Handle("POST /tunnels/agents/claim", protect(tunnelsHandler.HandleStartPlayitAgentClaim, "admin"))
 	mux.Handle("POST /tunnels/agents/claim/poll", protect(tunnelsHandler.HandlePollPlayitAgentClaim, "admin"))
@@ -328,13 +316,6 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("DELETE /tunnels/agents/{id}", protect(tunnelsHandler.HandleDeletePlayitAgent, "admin"))
 	mux.Handle("GET /tunnels/playit/status", protect(tunnelsHandler.HandlePlayitStatus, "admin"))
 	mux.Handle("POST /tunnels/playit/install", protect(tunnelsHandler.HandleInstallPlayitBinary, "admin"))
-	mux.Handle("POST /tunnels/playit/claim", protect(tunnelsHandler.HandleStartPlayitClaim, "admin"))
-	mux.Handle("POST /tunnels/playit/claim/poll", protect(tunnelsHandler.HandlePollPlayitClaim, "admin"))
-	mux.Handle("PUT /tunnels/{id}", protect(tunnelsHandler.HandleUpdateTunnel, "admin"))
-	mux.Handle("DELETE /tunnels/{id}", protect(tunnelsHandler.HandleDeleteTunnel, "admin"))
-	mux.Handle("POST /tunnels/{id}/start", protect(tunnelsHandler.HandleStartTunnel, "admin"))
-	mux.Handle("POST /tunnels/{id}/stop", protect(tunnelsHandler.HandleStopTunnel, "admin"))
-	mux.Handle("GET /tunnels/{id}/logs", protect(tunnelsHandler.HandleGetTunnelLogs, "admin"))
 	mux.Handle("GET /servers/{id}/tunnels", protect(tunnelsHandler.HandleListServerTunnels, ""))
 	mux.Handle("POST /servers/{id}/playit", protect(tunnelsHandler.HandleEnableServerPlayit, ""))
 	mux.Handle("DELETE /servers/{id}/playit", protect(tunnelsHandler.HandleDisableServerPlayit, ""))

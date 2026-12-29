@@ -69,9 +69,7 @@ func TestAllocatePortSkipsPortsUsedByServers(t *testing.T) {
 		Name:       "Used Server",
 		FolderName: "used-server",
 		Version:    "1.21.1",
-		Loader:     "vanilla",
 		Port:       occupiedPort,
-		RAM:        4096,
 		Status:     "STOPPED",
 		CreatedAt:  time.Now(),
 	})

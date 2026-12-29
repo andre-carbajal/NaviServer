@@ -163,7 +163,6 @@ func (m *Manager) provisionRecipe(ctx context.Context, request ProvisionRequest)
 		CreatedAt: time.Now(), Capabilities: &serverType.Capabilities, PluginAvailable: true,
 		Endpoints: endpoints, Port: primaryPort,
 	}
-	serverRecord.RAM = configInt(configuration, "ram")
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

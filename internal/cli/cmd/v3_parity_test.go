@@ -49,12 +49,13 @@ func TestCLIV3ParityHandlers(t *testing.T) {
 			_, _ = w.Write([]byte(`{"delivery":{"id":"d1","webhook_id":"wh-1","status_code":200,"success":true}}`))
 		case "DELETE /webhooks/wh-1":
 			_, _ = w.Write([]byte(`{"deleted":true}`))
-		case "GET /tunnels":
-			_, _ = w.Write([]byte(`{"tunnels":[{"id":"t1","name":"Playit","provider":"playit","status":"stopped","local_port":25565}]}`))
-		case "POST /tunnels/t1/start":
-			_, _ = w.Write([]byte(`{"tunnel":{"id":"t1","name":"Playit","provider":"playit","status":"running","local_port":25565}}`))
-		case "POST /tunnels/t1/stop":
-			_, _ = w.Write([]byte(`{"tunnel":{"id":"t1","name":"Playit","provider":"playit","status":"stopped","local_port":25565}}`))
+		case "GET /tunnels/agents":
+			_, _ = w.Write([]byte(`{"agents":[{"id":"ag-1","name":"Primary Agent","status":"running","tunnels":[{"id":"t1","name":"Playit","provider":"playit","status":"running","local_port":25565,"public_address":"srv.gl.joinmc.link"}]}]}`))
+		case "POST /servers/s1/playit":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"tunnel":{"id":"t1","name":"Playit","provider":"playit","status":"running","local_port":25565,"public_address":"srv.gl.joinmc.link"}}`))
+		case "DELETE /servers/s1/playit":
+			_, _ = w.Write([]byte(`{"deleted":true}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -88,10 +89,10 @@ func TestCLIV3ParityHandlers(t *testing.T) {
 	if err := handleTunnelList(); err != nil {
 		t.Fatalf("handleTunnelList failed: %v", err)
 	}
-	if err := handleTunnelStart("t1"); err != nil {
-		t.Fatalf("handleTunnelStart failed: %v", err)
+	if err := handleTunnelEnable("s1", "ag-1"); err != nil {
+		t.Fatalf("handleTunnelEnable failed: %v", err)
 	}
-	if err := handleTunnelStop("t1"); err != nil {
-		t.Fatalf("handleTunnelStop failed: %v", err)
+	if err := handleTunnelDisable("s1"); err != nil {
+		t.Fatalf("handleTunnelDisable failed: %v", err)
 	}
 }

@@ -6,15 +6,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var loadersCmd = &cobra.Command{
-	Use:   "loaders",
-	Short: "List available loaders",
-	Args:  cobra.NoArgs,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		return handleListLoaders()
-	},
-}
-
 var updateCmd = &cobra.Command{
 	Use:   "update",
 	Short: "Check for updates",
@@ -34,29 +25,7 @@ var restartCmd = &cobra.Command{
 }
 
 func init() {
-	RootCmd.AddCommand(loadersCmd, updateCmd, restartCmd)
-}
-
-func handleListLoaders() error {
-	loaders, err := Client.ListLoaders()
-	if err != nil {
-		return fmt.Errorf("list loaders: %w", err)
-	}
-
-	if isJSONOutput() {
-		return printJSON(map[string]any{
-			"action":  "list_loaders",
-			"status":  "ok",
-			"loaders": loaders,
-		})
-	}
-
-	rows := make([][]string, 0, len(loaders))
-	for _, l := range loaders {
-		rows = append(rows, []string{l})
-	}
-	printTable([]string{"LOADER"}, rows)
-	return nil
+	RootCmd.AddCommand(updateCmd, restartCmd)
 }
 
 func handleCheckUpdates() error {

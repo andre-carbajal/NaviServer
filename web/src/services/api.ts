@@ -25,8 +25,6 @@ import type {
   PlayitAgentClaimPollRequest,
   PlayitAgentClaimPollResponse,
   PlayitBinaryStatus,
-  PlayitClaimPollRequest,
-  PlayitClaimPollResponse,
   PlayitClaimSession,
   SFTPSettings,
   Schedule,
@@ -39,7 +37,6 @@ import type {
   ServerStatsHistoryResponse,
   ServerVersionUpdateResult,
   Tunnel,
-  TunnelInput,
   TwoFactorEnableResponse,
   TwoFactorSetupResponse,
   TwoFactorStatus,
@@ -52,7 +49,7 @@ import type {
   WebhookDelivery,
   WebhookInput,
 } from '../types';
-import type { OperationAccepted } from '../types/plugins';
+import type { ConsentRequirement, OperationAccepted } from '../types/plugins';
 import { resolveApiBaseUrl, resolveWsBaseUrl } from '../utils/apiUrls';
 
 export const API_BASE_URL = resolveApiBaseUrl(import.meta.env, window.location);
@@ -123,9 +120,6 @@ apiInstance.interceptors.response.use(
 );
 
 export const api = {
-  getLoaders: () => apiInstance.get<string[]>('/loaders'),
-  getLoaderVersions: (loader: string) =>
-    apiInstance.get<string[]>(`/loaders/${loader}/versions`),
   getServers: () => apiInstance.get<Server[]>('/servers'),
   getServer: (id: string) => apiInstance.get<Server>(`/servers/${id}`),
   getServerStats: (id: string) =>
@@ -139,21 +133,6 @@ export const api = {
   getServerIconUrl: (id: string) => `${API_BASE_URL}/servers/${id}/icon`,
   deleteServerIcon: (id: string) =>
     apiInstance.delete<{ deleted: boolean }>(`/servers/${id}/icon`),
-  createServer: (data: {
-    name: string;
-    loader: string;
-    version?: string;
-    ram: number;
-    requestId?: string;
-    loaderOptions?: {
-      mcVersion?: string;
-      includeSnapshots?: boolean;
-      includeUnstable?: boolean;
-      buildVersion?: string;
-      loaderVersion?: string;
-      installerVersion?: string;
-    };
-  }) => apiInstance.post<Server>('/servers', data),
   getServerSettings: (id: string) =>
     apiInstance.get<ServerSettings>(`/servers/${id}/settings`),
   updateServerSettings: (id: string, data: ServerSettings) =>
@@ -184,8 +163,12 @@ export const api = {
     ),
   deleteServer: (id: string) => apiInstance.delete(`/servers/${id}`),
   startServer: (id: string) => apiInstance.post(`/servers/${id}/start`),
-  acceptJavaEULA: (id: string) =>
-    apiInstance.post(`/servers/${id}/eula`, { accepted: true }),
+  acceptConsent: (id: string) =>
+    apiInstance.post(`/servers/${id}/consent`, { accepted: true }),
+  getPluginConsentRequirements: (pluginId: string) =>
+    apiInstance.get<ConsentRequirement[]>(
+      `/plugins/${encodeURIComponent(pluginId)}/consent-requirements`,
+    ),
   stopServer: (id: string) => apiInstance.post(`/servers/${id}/stop`),
   restartServer: (id: string) => apiInstance.post(`/servers/${id}/restart`),
   killServer: (id: string) => apiInstance.post(`/servers/${id}/kill`),
@@ -215,30 +198,6 @@ export const api = {
   getServerSFTPInfo: (serverId: string) =>
     apiInstance.get<ServerSFTPInfo>(
       `/servers/${encodeURIComponent(serverId)}/sftp-info`,
-    ),
-  listTunnels: () => apiInstance.get<{ tunnels: Tunnel[] }>('/tunnels'),
-  createTunnel: (data: TunnelInput) =>
-    apiInstance.post<{ tunnel: Tunnel }>('/tunnels', data),
-  updateTunnel: (id: string, data: TunnelInput) =>
-    apiInstance.put<{ tunnel: Tunnel }>(
-      `/tunnels/${encodeURIComponent(id)}`,
-      data,
-    ),
-  deleteTunnel: (id: string) =>
-    apiInstance.delete<{ deleted: boolean }>(
-      `/tunnels/${encodeURIComponent(id)}`,
-    ),
-  startTunnel: (id: string) =>
-    apiInstance.post<{ tunnel: Tunnel }>(
-      `/tunnels/${encodeURIComponent(id)}/start`,
-    ),
-  stopTunnel: (id: string) =>
-    apiInstance.post<{ tunnel: Tunnel }>(
-      `/tunnels/${encodeURIComponent(id)}/stop`,
-    ),
-  getTunnelLogs: (id: string) =>
-    apiInstance.get<{ logs: string[] }>(
-      `/tunnels/${encodeURIComponent(id)}/logs`,
     ),
   listServerTunnels: (serverId: string) =>
     apiInstance.get<{ tunnels: Tunnel[] }>(
@@ -271,7 +230,7 @@ export const api = {
       { timeout: 30000 },
     ),
   enableServerPlayit: (serverId: string, agentId: string, name?: string) =>
-    apiInstance.post<{ tunnel: Tunnel }>(
+    apiInstance.post<{ tunnel: Tunnel; restart_required?: boolean }>(
       `/servers/${encodeURIComponent(serverId)}/playit`,
       {
         agent_id: agentId,
@@ -289,13 +248,6 @@ export const api = {
   installPlayitBinary: () =>
     apiInstance.post<{ installed: boolean; binary_path: string }>(
       '/tunnels/playit/install',
-    ),
-  startPlayitClaim: () =>
-    apiInstance.post<PlayitClaimSession>('/tunnels/playit/claim'),
-  pollPlayitClaim: (data: PlayitClaimPollRequest) =>
-    apiInstance.post<PlayitClaimPollResponse>(
-      '/tunnels/playit/claim/poll',
-      data,
     ),
   listSchedules: (serverId: string) =>
     apiInstance.get<{ schedules: Schedule[] }>(

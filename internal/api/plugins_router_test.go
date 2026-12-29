@@ -22,12 +22,12 @@ func TestPluginManagementRoutesRequireAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	manager := server.NewManager(t.TempDir(), store, nil)
+	manager := server.NewManager(t.TempDir(), store)
 	manager.Plugins, err = plugins.NewManager(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := NewAPIServer(manager, nil, store, ws.NewHubManager(10), nil, nil, nil, &config.Config{JWTSecret: "test-secret"})
+	api := NewAPIServer(manager, nil, store, ws.NewHubManager(10), nil, nil, &config.Config{JWTSecret: "test-secret"})
 	handler := api.CreateHTTPServer(":0").Handler
 	routes := []string{"GET /plugins", "GET /plugins/official", "POST /plugins", "DELETE /plugins/example", "POST /plugins/example/update", "PUT /plugins/example/policy", "GET /plugins/example/configuration", "PUT /plugins/example/configuration", "GET /plugins/github-credentials", "PUT /plugins/github-credentials", "DELETE /plugins/github-credentials", "GET /recipes", "POST /recipes", "GET /recipes/example/1.0.0/terms?digest=bad"}
 	for _, route := range routes {
@@ -72,12 +72,12 @@ func TestRecipeSurfacesRejectPublicLinkAndNonAdminAccess(t *testing.T) {
 	if err := store.CreatePublicLink(&domain.PublicLink{Token: "public-link-token", ServerID: "server", Action: "control"}); err != nil {
 		t.Fatal(err)
 	}
-	manager := server.NewManager(t.TempDir(), store, nil)
+	manager := server.NewManager(t.TempDir(), store)
 	manager.Plugins, err = plugins.NewManager(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := NewAPIServer(manager, nil, store, ws.NewHubManager(10), nil, nil, nil, &config.Config{JWTSecret: "test-secret"})
+	api := NewAPIServer(manager, nil, store, ws.NewHubManager(10), nil, nil, &config.Config{JWTSecret: "test-secret"})
 	handler := api.CreateHTTPServer(":0").Handler
 
 	for _, path := range []string{

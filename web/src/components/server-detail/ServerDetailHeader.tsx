@@ -80,22 +80,23 @@ export function ServerDetailHeader({
     };
   }, [server.id, server.status]);
 
+  const activeTunnel =
+    serverTunnels.find(
+      (tun) =>
+        tun.enabled &&
+        (tun.public_address?.trim() ||
+          (tun.status === 'running' && tun.hostname?.trim())),
+    ) ??
+    serverTunnels.find(
+      (tun) => tun.enabled && tun.status === 'running' && tun.hostname?.trim(),
+    );
   const activeTunnelAddress =
-    serverTunnels
-      .find(
-        (tun) =>
-          tun.enabled &&
-          (tun.public_address?.trim() ||
-            (tun.status === 'running' && tun.hostname?.trim())),
-      )
-      ?.public_address?.trim() ||
-    serverTunnels
-      .find(
-        (tun) =>
-          tun.enabled && tun.status === 'running' && tun.hostname?.trim(),
-      )
-      ?.hostname?.trim() ||
-    '';
+    activeTunnel?.public_address?.trim() || activeTunnel?.hostname?.trim() || '';
+
+  const showBedrockPlayitPort =
+    activeTunnel?.protocol === 'both' &&
+    Boolean(activeTunnelAddress) &&
+    !activeTunnelAddress.includes(':');
 
   const hasPendingRunningTunnel =
     !activeTunnelAddress &&
@@ -195,7 +196,11 @@ export function ServerDetailHeader({
             <div className="tw:inline-flex tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1">
               <div
                 className="tw:inline-flex tw:h-8 tw:min-w-0 tw:max-w-full tw:items-center tw:gap-1.5 tw:overflow-hidden tw:rounded-lg tw:border tw:border-emerald-500/35 tw:bg-emerald-500/10 tw:px-2.5"
-                title="Playit.gg public tunnel address"
+                title={
+                  showBedrockPlayitPort
+                    ? 'Playit.gg public tunnel address (Port 19132)'
+                    : 'Playit.gg public tunnel address'
+                }
               >
                 <Globe
                   size={13}
@@ -210,6 +215,9 @@ export function ServerDetailHeader({
                   title="Click to copy Playit.gg address"
                 >
                   {activeTunnelAddress}
+                  {showBedrockPlayitPort && (
+                    <span className="tw:opacity-75">:19132</span>
+                  )}
                 </button>
               </div>
               <CopyButton

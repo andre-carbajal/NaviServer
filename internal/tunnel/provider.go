@@ -18,7 +18,7 @@ type Provider interface {
 	ParsePublicAddress(line string, t domain.Tunnel) string
 }
 
-var rePlayitAddr = regexp.MustCompile(`\b[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.(?:gl\.)?(?:joinmc\.link|at\.ply\.gg|playit\.gg)(?::\d+)?\b`)
+var rePlayitAddr = regexp.MustCompile(`\b[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.(?:gl\.)?(?:joinmc\.link|(?:at\.|tun\.)?ply\.gg|playit\.gg)(?::\d+)?\b`)
 
 // --- Playit.gg Provider ---
 

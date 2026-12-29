@@ -78,9 +78,7 @@ func newShutdownTestSupervisor(t *testing.T, modes map[string]string) (*Supervis
 			Name:       id,
 			FolderName: id,
 			Version:    "1.21.1",
-			Loader:     "vanilla",
 			Port:       25565,
-			RAM:        1024,
 			Status:     "RUNNING",
 			CreatedAt:  time.Now(),
 		}

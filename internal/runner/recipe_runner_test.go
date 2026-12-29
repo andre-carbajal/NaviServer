@@ -41,7 +41,7 @@ func recipeSupervisorFixture(t *testing.T, ready, exitsEarly bool) (*Supervisor,
 		t.Fatal(err)
 	}
 	pm.SetRecipeStore(recipeStore)
-	s := NewSupervisor(store, nil, ws.NewHubManager(128), filepath.Join(root, "servers"))
+	s := NewSupervisor(store, ws.NewHubManager(128), filepath.Join(root, "servers"))
 	s.Plugins = pm
 
 	raw, err := os.ReadFile(filepath.Join("..", "recipes", "testdata", "minimal-v1.json"))

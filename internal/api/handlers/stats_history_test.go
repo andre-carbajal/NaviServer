@@ -13,7 +13,7 @@ import (
 )
 
 func TestHandleGetServerStatsHistoryPermissionsAndPayload(t *testing.T) {
-	sup := runner.NewSupervisor(nil, nil, nil, t.TempDir())
+	sup := runner.NewSupervisor(nil, nil, t.TempDir())
 	now := time.Now().UTC().Truncate(time.Second)
 	sup.RecordStatsSample("srv-1", domain.ServerStatsSample{
 		Timestamp:     now,

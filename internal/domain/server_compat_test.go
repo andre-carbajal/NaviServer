@@ -17,8 +17,8 @@ func TestLegacyServerFixtureStillDecodesAndRoundTrips(t *testing.T) {
 	if err := json.Unmarshal(legacyServerV1, &server); err != nil {
 		t.Fatal(err)
 	}
-	if server.ID != "legacy-server-1" || server.FolderName != "legacy-java-world" || server.Loader != "paper" || server.Port != 25565 || server.RAM != 4096 {
-		t.Fatalf("legacy server fields were not preserved: %#v", server)
+	if server.ID != "legacy-server-1" || server.FolderName != "legacy-java-world" || server.Port != 25565 {
+		t.Fatalf("core server fields were not preserved: %#v", server)
 	}
 	encoded, err := json.Marshal(server)
 	if err != nil {
@@ -28,9 +28,14 @@ func TestLegacyServerFixtureStillDecodesAndRoundTrips(t *testing.T) {
 	if err := json.Unmarshal(encoded, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"id", "name", "folderName", "version", "loader", "port", "ram", "status", "customArgs", "created_at"} {
+	for _, key := range []string{"id", "name", "folderName", "version", "port", "status", "created_at"} {
 		if _, ok := decoded[key]; !ok {
-			t.Errorf("legacy API field %q disappeared after round trip", key)
+			t.Errorf("core API field %q disappeared after round trip", key)
+		}
+	}
+	for _, retired := range []string{"loader", "ram", "customArgs", "javaVersion"} {
+		if _, ok := decoded[retired]; ok {
+			t.Errorf("retired legacy field %q should not be serialized at top level", retired)
 		}
 	}
 }

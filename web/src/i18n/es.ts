@@ -357,6 +357,15 @@ export const es: Record<TranslationKey, string> = {
   'tunnels.playitInstallingBinary': 'Instalando agente...',
   'tunnels.playitBinaryMissing':
     'No se encontró el binario de Playit en el equipo.',
+  'tunnels.playitBinaryOutdatedTitle':
+    'Se requiere actualizar el agente Playit.gg',
+  'tunnels.playitBinaryOutdated':
+    'La versión instalada de playitd ({version}) es inferior a 2.0.3, necesaria para los túneles NetherNet de Minecraft Bedrock.',
+  'tunnels.playitBinaryOutdatedUnknown':
+    'La versión instalada de playitd es inferior a 2.0.3, necesaria para los túneles NetherNet de Minecraft Bedrock.',
+  'tunnels.playitUpdateBinary': 'Actualizar agente Playit.gg',
+  'tunnels.playitUpdatingBinary': 'Actualizando agente...',
+  'tunnels.playitUpdateSuccess': 'Agente Playit.gg actualizado correctamente.',
   'tunnels.playitClaimOpenBrowser': 'Abrir autorización en Playit.gg',
   'tunnels.playitClaimWaitingVisit':
     'Abre el enlace de arriba en tu navegador para autorizar este agente...',
@@ -383,36 +392,15 @@ export const es: Record<TranslationKey, string> = {
   'tunnels.agentRenamed': 'Agente renombrado a "{name}".',
   'tunnels.tunnelLabel': 'Túnel',
   'tunnels.addTunnel': 'Agregar túnel',
+  'tunnels.noJavaServers': 'No hay servidores de Minecraft Java disponibles',
   'tunnels.tunnelAdded': 'Túnel "{name}" creado.',
   'tunnels.tunnelDeleted': 'Túnel "{name}" eliminado.',
   'tunnels.deleteTunnelTitle': 'Eliminar túnel',
   'tunnels.deleteTunnelMessage':
     '¿Seguro que quieres eliminar el túnel "{name}"? Se liberará su dirección pública en Playit.gg pero el agente seguirá vinculado.',
-
-  // Server Playit Card
-  'serverPlayit.title': 'Túnel Playit.gg',
-  'serverPlayit.description':
-    'Expón este servidor públicamente mediante un agente Playit.gg vinculado sin abrir puertos.',
-  'serverPlayit.loading': 'Cargando estado de Playit.gg...',
-  'serverPlayit.noAgents': 'Aún no hay agentes de Playit.gg vinculados.',
-  'serverPlayit.goToTunnels': 'Vincular un agente Playit',
-  'serverPlayit.selectAgent': 'Agente Playit',
-  'serverPlayit.tunnelName': 'Nombre del túnel',
-  'serverPlayit.tunnelNamePlaceholder': 'ej. Survival SMP',
-  'serverPlayit.enableButton': 'Activar Playit.gg',
-  'serverPlayit.enabling': 'Activando...',
-  'serverPlayit.disableButton': 'Desactivar Playit.gg',
-  'serverPlayit.disabling': 'Desactivando...',
-  'serverPlayit.activeAgent': 'Agente',
-  'serverPlayit.publicAddress': 'Dirección pública',
-  'serverPlayit.pendingAddress':
-    'Esperando a que Playit.gg asigne una dirección pública...',
-  'serverPlayit.enabledSuccess': 'Playit.gg activado para este servidor.',
-  'serverPlayit.disabledSuccess': 'Playit.gg desactivado para este servidor.',
-  'serverPlayit.disableTitle': 'Desactivar Playit.gg',
-  'serverPlayit.disableMessage':
-    '¿Seguro que quieres desactivar Playit.gg para "{name}"? Se eliminará su dirección pública.',
-  'serverPlayit.unknownAgent': 'Agente Playit vinculado',
+  'tunnels.enabling': 'Activando...',
+  'tunnels.restartRequired':
+    'Reinicia este servidor para que la configuración de red del túnel surta efecto.',
 
   // Plugins
   'plugins.adminRequired': 'La gestión de plugins requiere un administrador.',

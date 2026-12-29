@@ -38,21 +38,6 @@ const writeCreatingServers = (servers: Server[]) => {
 interface ServerContextType {
   servers: Server[];
   loading: boolean;
-  createServer: (data: {
-    name: string;
-    loader: string;
-    version?: string;
-    ram: number;
-    requestId?: string;
-    loaderOptions?: {
-      mcVersion?: string;
-      includeSnapshots?: boolean;
-      includeUnstable?: boolean;
-      buildVersion?: string;
-      loaderVersion?: string;
-      installerVersion?: string;
-    };
-  }) => Promise<boolean>;
   startServer: (id: string) => Promise<void>;
   stopServer: (id: string) => Promise<void>;
   deleteServer: (id: string) => Promise<void>;
@@ -232,56 +217,6 @@ export const ServerProvider: React.FC<{ children: ReactNode }> = ({
     return () => window.clearTimeout(restoreTimer);
   }, [trackProgress]);
 
-  const createServer = useCallback(
-    async (data: {
-      name: string;
-      loader: string;
-      version?: string;
-      ram: number;
-      requestId?: string;
-      loaderOptions?: {
-        mcVersion?: string;
-        includeSnapshots?: boolean;
-        includeUnstable?: boolean;
-        buildVersion?: string;
-        loaderVersion?: string;
-        installerVersion?: string;
-      };
-    }) => {
-      const tempId = data.requestId || `temp-${Date.now()}`;
-
-      const tempServer: Server = {
-        id: tempId,
-        name: data.name,
-        loader: data.loader,
-        version: data.loaderOptions?.mcVersion || data.version || 'latest',
-        ram: data.ram,
-        port: 0,
-        status: 'CREATING',
-        progress: 0,
-        progressMessage: 'Initializing...',
-      };
-
-      setServers((prev) => [...prev, tempServer]);
-
-      const list = readCreatingServers();
-      list.push(tempServer);
-      writeCreatingServers(list);
-
-      trackProgress(tempId);
-
-      try {
-        await api.createServer(data);
-        return true;
-      } catch (err) {
-        console.error(err);
-        removeCreatingServer(tempId);
-        throw err;
-      }
-    },
-    [removeCreatingServer, trackProgress],
-  );
-
   const startServer = useCallback(
     async (id: string) => {
       try {
@@ -352,7 +287,6 @@ export const ServerProvider: React.FC<{ children: ReactNode }> = ({
     () => ({
       servers,
       loading,
-      createServer,
       startServer,
       stopServer,
       deleteServer,
@@ -361,7 +295,6 @@ export const ServerProvider: React.FC<{ children: ReactNode }> = ({
     [
       servers,
       loading,
-      createServer,
       startServer,
       stopServer,
       deleteServer,

@@ -234,77 +234,52 @@ func handleListServers() error {
 			s.Status,
 			fmt.Sprintf("%d", s.Port),
 			s.Version,
-			s.Loader,
-			fmt.Sprintf("%d", s.RAM),
+			s.TypeID,
 		})
 	}
 
-	printTable([]string{"ID", "NAME", "STATUS", "PORT", "VERSION", "LOADER", "RAM_MB"}, rows)
+	printTable([]string{"ID", "NAME", "STATUS", "PORT", "VERSION", "TYPE"}, rows)
 	return nil
 }
 
 func handleCreateServer(name, loader string, ram int, async bool) error {
-	req := sdk.CreateServerRequest{
-		Name:   name,
-		Loader: loader,
-		LoaderOptions: sdk.LoaderOptions{
-			MCVersion:        createMCVersion,
-			IncludeSnapshots: createIncludeSnapshots,
-			IncludeUnstable:  createIncludeUnstable,
-			BuildVersion:     createBuildVersion,
-			LoaderVersion:    createLoaderVersion,
-		},
-		Ram:       ram,
-		RequestID: uuid.New().String(),
+	cfg := map[string]any{
+		"loader":           loader,
+		"version":          createMCVersion,
+		"ram":              ram,
+		"includeSnapshots": createIncludeSnapshots,
+		"includeUnstable":  createIncludeUnstable,
+	}
+	if createBuildVersion != "" {
+		cfg["buildVersion"] = createBuildVersion
+	}
+	if createLoaderVersion != "" {
+		cfg["loaderVersion"] = createLoaderVersion
+	}
+	req := map[string]any{
+		"name":          name,
+		"pluginId":      "minecraft-java",
+		"typeId":        "minecraft-java",
+		"version":       createMCVersion,
+		"configuration": cfg,
 	}
 
-	if async {
-		if err := Client.CreateServer(req); err != nil {
-			return fmt.Errorf("create server %s: %w", name, err)
-		}
-
-		if isJSONOutput() {
-			return printJSON(map[string]any{
-				"action":      "create_server",
-				"status":      "accepted",
-				"server_name": name,
-				"request_id":  req.RequestID,
-				"mode":        "async",
-			})
-		}
-
-		fmt.Printf("OK  create command accepted: %s\n", name)
-		fmt.Printf("Request ID: %s\n", req.RequestID)
-		return nil
-	}
-
-	conn, err := connectProgressWS(req.RequestID)
-	if err != nil {
-		return fmt.Errorf("connect create progress stream: %w", err)
-	}
-	defer conn.Close()
-
-	if err := Client.CreateServer(req); err != nil {
-		return fmt.Errorf("create server %s: %w", name, err)
-	}
-
-	lastMsg, err := waitCreateCompletion(conn)
+	op, err := Client.CreatePluginServer(req)
 	if err != nil {
 		return fmt.Errorf("create server %s: %w", name, err)
 	}
 
 	if isJSONOutput() {
 		return printJSON(map[string]any{
-			"action":      "create_server",
-			"status":      "ok",
-			"server_name": name,
-			"request_id":  req.RequestID,
-			"mode":        "sync",
-			"message":     lastMsg,
+			"action":       "create_server",
+			"status":       "accepted",
+			"server_name":  name,
+			"operation_id": op.ID,
+			"async":        async,
 		})
 	}
 
-	fmt.Printf("OK  server created: %s\n", name)
+	fmt.Printf("OK  create command accepted: %s (operation: %s)\n", name, op.ID)
 	return nil
 }
 

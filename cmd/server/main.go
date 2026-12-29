@@ -18,13 +18,11 @@ import (
 	"syscall"
 	"time"
 
-	"naviserver/internal/addons"
 	"naviserver/internal/api"
 	"naviserver/internal/audit"
 	"naviserver/internal/backup"
 	"naviserver/internal/config"
 	"naviserver/internal/domain"
-	"naviserver/internal/jvm"
 	"naviserver/internal/logging"
 	"naviserver/internal/runner"
 	"naviserver/internal/scheduler"
@@ -258,8 +256,7 @@ func startDaemonService(ctx context.Context) {
 		}
 	}()
 
-	jvmMgr := jvm.NewManager(cfg.RuntimesPath)
-	srvMgr := server.NewManager(cfg.ServersPath, store, jvmMgr)
+	srvMgr := server.NewManager(cfg.ServersPath, store)
 	bufferSize := config.DefaultLogBufferSize
 	if val, err := store.GetSetting("log_buffer_size"); err == nil {
 		if n, err := strconv.Atoi(val); err == nil && n >= 0 {
@@ -267,7 +264,7 @@ func startDaemonService(ctx context.Context) {
 		}
 	}
 	hubManager := ws.NewHubManager(bufferSize)
-	supervisor := runner.NewSupervisor(store, jvmMgr, hubManager, cfg.ServersPath)
+	supervisor := runner.NewSupervisor(store, hubManager, cfg.ServersPath)
 	backupManager := backup.NewManager(cfg.ServersPath, cfg.BackupsPath, store)
 	srvMgr.RuntimesPath = cfg.RuntimesPath
 	supervisor.RuntimesPath = cfg.RuntimesPath
@@ -286,7 +283,6 @@ func startDaemonService(ctx context.Context) {
 		}
 	}()
 
-	addonsManager := addons.NewManager(srvMgr)
 	uploadManager, err := upload.NewManager(srvMgr, backupManager, hubManager)
 	if err != nil {
 		daemonLog.Error("failed to initialize upload manager", "error", err)
@@ -310,7 +306,6 @@ func startDaemonService(ctx context.Context) {
 
 	webhookDispatcher := webhooks.NewDispatcher(store)
 	webhookDispatcher.Start(ctx)
-	supervisor.OnEvent = webhookDispatcher.Emit
 	backupManager.OnEvent = webhookDispatcher.Emit
 
 	sched := scheduler.NewScheduler(store, supervisor, backupManager)
@@ -327,8 +322,13 @@ func startDaemonService(ctx context.Context) {
 
 	tunnelManager := tunnel.NewManager(store, cfg.API.Port)
 	tunnelManager.SetDataDir(configDir)
+	tunnelManager.SetServersPath(cfg.ServersPath)
+	tunnelManager.SetPluginHook(&pluginTunnelHook{platform: pluginManager, supervisor: supervisor})
 	tunnelManager.StartAutoStart(ctx)
 
+	supervisor.BeforeStart = func(srv *domain.Server) {
+		tunnelManager.SyncServerForActiveTunnel(srv)
+	}
 	supervisor.OnEvent = func(event, serverID string, data map[string]any) {
 		webhookDispatcher.Emit(event, serverID, data)
 		tunnelManager.HandleServerEvent(event, serverID)
@@ -340,7 +340,6 @@ func startDaemonService(ctx context.Context) {
 		store,
 		hubManager,
 		backupManager,
-		addonsManager,
 		uploadManager,
 		cfg,
 	)

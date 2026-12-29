@@ -84,7 +84,7 @@ func (s *Supervisor) Context(srv *domain.Server) sdk.ServerContext {
 	}
 	var consent []sdk.ConsentReceipt
 	_ = json.Unmarshal(srv.Consent, &consent)
-	return sdk.ServerContext{Consent: consent, Endpoints: srv.Endpoints, Status: srv.Status, ServerID: srv.ID, TypeID: srv.TypeID, Directory: directory, RuntimesPath: s.RuntimesPath, Version: srv.Version, Loader: srv.Loader, JavaVersion: srv.JavaVersion, RAM: srv.RAM, CustomArgs: srv.CustomArgs, Port: srv.Port, Configuration: configuration, PluginConfiguration: pluginConfiguration}
+	return sdk.ServerContext{Consent: consent, Endpoints: srv.Endpoints, Status: srv.Status, ServerID: srv.ID, TypeID: srv.TypeID, Directory: directory, RuntimesPath: s.RuntimesPath, Version: srv.Version, Port: srv.Port, Configuration: configuration, PluginConfiguration: pluginConfiguration}
 }
 
 type pluginExecution struct {
