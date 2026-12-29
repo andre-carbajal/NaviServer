@@ -319,6 +319,11 @@ export interface UpdateSFTPSettingsRequest {
   port: number;
 }
 
+export interface PluginUpdateSettings {
+  enabled: boolean;
+  interval_hours: number;
+}
+
 export interface ServerSFTPInfo {
   enabled: boolean;
   host: string;

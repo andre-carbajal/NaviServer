@@ -26,6 +26,7 @@ import type {
   PlayitAgentClaimPollResponse,
   PlayitBinaryStatus,
   PlayitClaimSession,
+  PluginUpdateSettings,
   SFTPSettings,
   Schedule,
   ScheduleInput,
@@ -190,6 +191,10 @@ export const api = {
   getSFTPSettings: () => apiInstance.get<SFTPSettings>('/settings/sftp'),
   updateSFTPSettings: (data: UpdateSFTPSettingsRequest) =>
     apiInstance.put<SFTPSettings>('/settings/sftp', data),
+  getPluginUpdateSettings: () =>
+    apiInstance.get<PluginUpdateSettings>('/settings/plugin-updates'),
+  updatePluginUpdateSettings: (data: PluginUpdateSettings) =>
+    apiInstance.put<PluginUpdateSettings>('/settings/plugin-updates', data),
   getServerSFTPInfo: (serverId: string) =>
     apiInstance.get<ServerSFTPInfo>(
       `/servers/${encodeURIComponent(serverId)}/sftp-info`,

@@ -37,6 +37,35 @@ func (h *PluginHandler) OfficialCatalog(w http.ResponseWriter, r *http.Request) 
 	h.writeJSON(w, http.StatusOK, h.Manager.Plugins.OfficialCatalog())
 }
 
+func (h *PluginHandler) CheckUpdates(w http.ResponseWriter, r *http.Request) {
+	if h.Manager == nil || h.Manager.Plugins == nil {
+		h.writeError(w, http.StatusServiceUnavailable, "plugin platform unavailable")
+		return
+	}
+	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	refresh := r.Method == http.MethodPost || strings.EqualFold(r.URL.Query().Get("refresh"), "true")
+	if refresh {
+		statuses, err := h.Manager.Plugins.CheckUpdates(r.Context(), id)
+		if err != nil {
+			h.writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		h.writeJSON(w, http.StatusOK, statuses)
+		return
+	}
+	statuses := h.Manager.Plugins.CachedUpdateStatuses()
+	if id != "" {
+		filtered := make([]plugins.PluginUpdateStatus, 0, 1)
+		for _, s := range statuses {
+			if s.PluginID == id {
+				filtered = append(filtered, s)
+			}
+		}
+		statuses = filtered
+	}
+	h.writeJSON(w, http.StatusOK, statuses)
+}
+
 func (h *PluginHandler) Management(w http.ResponseWriter, r *http.Request) {
 	manager := h.Manager.Plugins
 	if manager == nil {

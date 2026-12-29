@@ -4,6 +4,7 @@ import { api } from '../services/api';
 import type {
   BackupStorageConfig,
   BackupStorageTestResponse,
+  PluginUpdateSettings,
   SFTPSettings,
   UpdateBackupStorageRequest,
   UpdateSFTPSettingsRequest,
@@ -30,6 +31,11 @@ export const DEFAULT_SFTP_SETTINGS: SFTPSettings = {
   port: 2022,
   running: false,
   host_fingerprint: '',
+};
+
+export const DEFAULT_PLUGIN_UPDATE_SETTINGS: PluginUpdateSettings = {
+  enabled: true,
+  interval_hours: 24,
 };
 
 const validatePortRange = (range: { start: number; end: number }) => {
@@ -89,6 +95,15 @@ export const useGlobalSettings = (
   const [isSavingSFTP, setIsSavingSFTP] = useState(false);
   const [sftpError, setSftpError] = useState<string | null>(null);
   const [sftpSaved, setSftpSaved] = useState(false);
+  const [pluginUpdateSettings, setPluginUpdateSettings] =
+    useState<PluginUpdateSettings>(DEFAULT_PLUGIN_UPDATE_SETTINGS);
+  const [initialPluginUpdateSettings, setInitialPluginUpdateSettings] =
+    useState<PluginUpdateSettings>(DEFAULT_PLUGIN_UPDATE_SETTINGS);
+  const [isSavingPluginUpdates, setIsSavingPluginUpdates] = useState(false);
+  const [pluginUpdatesError, setPluginUpdatesError] = useState<string | null>(
+    null,
+  );
+  const [pluginUpdatesSaved, setPluginUpdatesSaved] = useState(false);
   useEffect(() => {
     const fetchSettings = async () => {
       try {
@@ -99,6 +114,7 @@ export const useGlobalSettings = (
           interfaces,
           storageResult,
           sftpResult,
+          pluginUpdateResult,
         ] = await Promise.all([
           api.getPortRange(),
           api.getLogBufferSize(),
@@ -109,6 +125,9 @@ export const useGlobalSettings = (
             : Promise.resolve(null),
           api.getSFTPSettings
             ? api.getSFTPSettings().catch(() => null)
+            : Promise.resolve(null),
+          api.getPluginUpdateSettings
+            ? api.getPluginUpdateSettings().catch(() => null)
             : Promise.resolve(null),
         ]);
         setPortRange(ports.data);
@@ -140,6 +159,14 @@ export const useGlobalSettings = (
           };
           setSftpSettings(normalizedSFTP);
           setInitialSftpSettings(normalizedSFTP);
+        }
+        if (pluginUpdateResult?.data) {
+          const normalizedPluginUpdates: PluginUpdateSettings = {
+            ...DEFAULT_PLUGIN_UPDATE_SETTINGS,
+            ...pluginUpdateResult.data,
+          };
+          setPluginUpdateSettings(normalizedPluginUpdates);
+          setInitialPluginUpdateSettings(normalizedPluginUpdates);
         }
       } catch (error) {
         console.error('Failed to fetch settings:', error);
@@ -356,6 +383,58 @@ export const useGlobalSettings = (
     sftpSettings.bind_address !== initialSftpSettings.bind_address ||
     sftpSettings.port !== initialSftpSettings.port;
 
+  const updatePluginUpdateField = <K extends keyof PluginUpdateSettings>(
+    key: K,
+    value: PluginUpdateSettings[K],
+  ) => {
+    setPluginUpdatesError(null);
+    setPluginUpdatesSaved(false);
+    setPluginUpdateSettings((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const savePluginUpdateSettings = async () => {
+    if (
+      !Number.isInteger(pluginUpdateSettings.interval_hours) ||
+      pluginUpdateSettings.interval_hours < 1 ||
+      pluginUpdateSettings.interval_hours > 8760
+    ) {
+      setPluginUpdatesError(
+        'Check interval must be a whole number from 1 to 8760 hours.',
+      );
+      return;
+    }
+    setIsSavingPluginUpdates(true);
+    setPluginUpdatesError(null);
+    setPluginUpdatesSaved(false);
+    try {
+      const response = await api.updatePluginUpdateSettings({
+        enabled: pluginUpdateSettings.enabled,
+        interval_hours: pluginUpdateSettings.interval_hours,
+      });
+      const saved: PluginUpdateSettings = response?.data
+        ? { ...DEFAULT_PLUGIN_UPDATE_SETTINGS, ...response.data }
+        : pluginUpdateSettings;
+      setPluginUpdateSettings(saved);
+      setInitialPluginUpdateSettings(saved);
+      setPluginUpdatesSaved(true);
+    } catch (error) {
+      console.error('Failed to save plugin update settings:', error);
+      setPluginUpdatesError(
+        getApiErrorMessage(
+          error,
+          'Failed to save plugin update check settings. Please try again.',
+        ),
+      );
+    } finally {
+      setIsSavingPluginUpdates(false);
+    }
+  };
+
+  const pluginUpdatesChanged =
+    pluginUpdateSettings.enabled !== initialPluginUpdateSettings.enabled ||
+    pluginUpdateSettings.interval_hours !==
+      initialPluginUpdateSettings.interval_hours;
+
   const restart = async () => {
     if (
       !(await showConfirm({
@@ -434,6 +513,13 @@ export const useGlobalSettings = (
     sftpError,
     sftpSaved,
     saveSFTPSettings,
+    pluginUpdateSettings,
+    setPluginUpdateField: updatePluginUpdateField,
+    pluginUpdatesChanged,
+    isSavingPluginUpdates,
+    pluginUpdatesError,
+    pluginUpdatesSaved,
+    savePluginUpdateSettings,
     isRestarting,
     restart,
   };

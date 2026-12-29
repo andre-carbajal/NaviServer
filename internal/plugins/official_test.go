@@ -1,10 +1,15 @@
 package plugins
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 )
@@ -36,7 +41,7 @@ func TestOfficialPluginsManifestAndHelpers(t *testing.T) {
 	if !ok {
 		t.Fatal("minecraft-java missing from official catalog")
 	}
-	if !javaPlugin.Seed || !javaPlugin.Required || javaPlugin.SeedVersion != "1.0.0" {
+	if !javaPlugin.Seed || !javaPlugin.Required || javaPlugin.SeedVersion != "1.1.0" {
 		t.Fatalf("unexpected minecraft-java metadata: %+v", javaPlugin)
 	}
 	if javaPlugin.Repository != "https://github.com/andre-carbajal/plugin-minecraft-java" {
@@ -280,5 +285,75 @@ func TestRegisterSeededRespectsTombstoneForNonRequiredPlugins(t *testing.T) {
 	}
 	if len(m.List()) != 1 || m.List()[0].Manifest.ID != manifest.ID {
 		t.Fatalf("expected required plugin to be seeded, got %+v", m.List())
+	}
+}
+
+func TestCheckUpdatesAndBackgroundCacheWithoutAutoApply(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/andre-carbajal/plugin-minecraft-java/releases/latest" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"tag_name":   "v1.2.0",
+				"draft":      false,
+				"prerelease": false,
+				"assets":     []any{},
+			})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	m, err := NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.APIBase = srv.URL
+
+	manifest := seededTestManifest("minecraft-java", "1.0.0")
+	if err := m.RegisterSeeded(manifest, t.TempDir(), "https://github.com/andre-carbajal/plugin-minecraft-java"); err != nil {
+		t.Fatal(err)
+	}
+	if m.List()[0].UpdatePolicy.Automatic {
+		t.Fatal("expected automatic updates to remain disabled by default")
+	}
+
+	statuses, err := m.CheckUpdates(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(statuses) != 1 || !statuses[0].UpdateAvailable || statuses[0].LatestVersion != "v1.2.0" {
+		t.Fatalf("unexpected update check result: %+v", statuses)
+	}
+
+	cached := m.CachedUpdateStatuses()
+	if len(cached) != 1 || !cached[0].UpdateAvailable || cached[0].LatestVersion != "v1.2.0" {
+		t.Fatalf("unexpected cached update statuses: %+v", cached)
+	}
+
+	// Background runUpdates populates cache without auto-installing when Automatic is false.
+	m.mu.Lock()
+	m.updateChecks = map[string]PluginUpdateStatus{}
+	m.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		m.runUpdates(ctx, 5*time.Millisecond)
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		c := m.CachedUpdateStatuses()
+		if len(c) == 1 && c[0].UpdateAvailable && c[0].LatestVersion == "v1.2.0" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if got := m.CachedUpdateStatuses(); len(got) != 1 || !got[0].UpdateAvailable {
+		t.Fatalf("background check did not cache available update: %+v", got)
+	}
+	if m.List()[0].Version != "1.0.0" {
+		t.Fatalf("background check should not auto-install when Automatic is false, got %s", m.List()[0].Version)
 	}
 }

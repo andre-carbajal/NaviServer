@@ -331,12 +331,9 @@ func TestDeferredManualMajorRetriesChosenVersionAndRechecksLease(t *testing.T) {
 }
 
 func TestAutomaticUpdatesAreOptInAndDeferActiveGames(t *testing.T) {
-	t.Run("opt-in defers then updates", func(t *testing.T) {
+	t.Run("deferred update retries when active game clears", func(t *testing.T) {
 		m, _, _ := activationFixture(t)
 		installActivation(t, m, "1.0.0")
-		if err := m.SetPolicy("activation", true, 1); err != nil {
-			t.Fatal(err)
-		}
 		active := atomic.Bool{}
 		active.Store(true)
 		m.CanUpdate = func(string) error {
@@ -344,6 +341,9 @@ func TestAutomaticUpdatesAreOptInAndDeferActiveGames(t *testing.T) {
 				return errors.New("active games")
 			}
 			return nil
+		}
+		if _, err := m.Update(context.Background(), "activation", "1.1.0"); err == nil {
+			t.Fatal("expected active update to defer")
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})
@@ -358,11 +358,6 @@ func TestAutomaticUpdatesAreOptInAndDeferActiveGames(t *testing.T) {
 			}
 			return check()
 		}
-		if !waitFor(func() bool { return m.List()[0].DeferredVersion == "1.1.0" }) {
-			cancel()
-			<-done
-			t.Fatal("automatic update was not deferred for the active game")
-		}
 		if record := m.List()[0]; record.Version != "1.0.0" || !strings.Contains(record.Deferred, "active") {
 			cancel()
 			<-done
@@ -372,26 +367,40 @@ func TestAutomaticUpdatesAreOptInAndDeferActiveGames(t *testing.T) {
 		if !waitFor(func() bool { return m.List()[0].Version == "1.1.0" }) {
 			cancel()
 			<-done
-			t.Fatal("deferred automatic update did not retry after the guard cleared")
+			t.Fatal("deferred update did not retry after the guard cleared")
 		}
 		cancel()
 		<-done
 	})
 
-	t.Run("manual remains default", func(t *testing.T) {
+	t.Run("background check never auto-installs and respects disabled config", func(t *testing.T) {
 		m, _, _ := activationFixture(t)
 		installActivation(t, m, "1.0.0")
-		if err := m.SetPolicy("activation", false, 1); err != nil {
-			t.Fatal(err)
-		}
+		m.SetUpdateCheckConfig(false, 24)
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})
 		go func() { defer close(done); m.runUpdates(ctx, 5*time.Millisecond) }()
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(60 * time.Millisecond)
+		if got := m.CachedUpdateStatuses(); len(got) != 1 || got[0].UpdateAvailable || got[0].CheckedAt != "" {
+			cancel()
+			<-done
+			t.Fatalf("disabled update check still checked: %+v", got)
+		}
+		m.SetUpdateCheckConfig(true, 1)
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			if c := m.CachedUpdateStatuses(); len(c) == 1 && c[0].UpdateAvailable {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
 		cancel()
 		<-done
+		if got := m.CachedUpdateStatuses(); len(got) != 1 || !got[0].UpdateAvailable {
+			t.Fatalf("enabled update check did not cache available update: %+v", got)
+		}
 		if record := m.List()[0]; record.Version != "1.0.0" {
-			t.Fatalf("disabled automatic policy updated package: %+v", record)
+			t.Fatalf("background check auto-installed update: %+v", record)
 		}
 	})
 }

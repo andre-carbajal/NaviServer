@@ -4,11 +4,13 @@ import { ApiDocsCard } from '../components/settings/ApiDocsCard';
 import { AppearanceCard } from '../components/settings/AppearanceCard';
 import { BackupStorageCard } from '../components/settings/BackupStorageCard';
 import { NetworkSettingsCards } from '../components/settings/NetworkSettingsCards';
+import { PluginUpdateSettingsCard } from '../components/settings/PluginUpdateSettingsCard';
 import { SftpSettingsCard } from '../components/settings/SftpSettingsCard';
 import { SystemInfoCard } from '../components/settings/SystemInfoCard';
 import { useTheme } from '../context/ThemeContext';
 import {
   DEFAULT_BACKUP_STORAGE,
+  DEFAULT_PLUGIN_UPDATE_SETTINGS,
   DEFAULT_SFTP_SETTINGS,
   useGlobalSettings,
 } from '../hooks/useGlobalSettings';
@@ -57,6 +59,13 @@ const Settings: React.FC = () => {
     sftpError = null,
     sftpSaved = false,
     saveSFTPSettings,
+    pluginUpdateSettings = DEFAULT_PLUGIN_UPDATE_SETTINGS,
+    setPluginUpdateField,
+    pluginUpdatesChanged = false,
+    isSavingPluginUpdates = false,
+    pluginUpdatesError = null,
+    pluginUpdatesSaved = false,
+    savePluginUpdateSettings,
     isRestarting,
   } = settings;
 
@@ -132,6 +141,16 @@ const Settings: React.FC = () => {
         sftpError={sftpError}
         sftpSaved={sftpSaved}
         saveSFTPSettings={saveSFTPSettings}
+      />
+
+      <PluginUpdateSettingsCard
+        pluginUpdateSettings={pluginUpdateSettings}
+        setPluginUpdateField={setPluginUpdateField}
+        pluginUpdatesChanged={pluginUpdatesChanged}
+        isSavingPluginUpdates={isSavingPluginUpdates}
+        pluginUpdatesError={pluginUpdatesError}
+        pluginUpdatesSaved={pluginUpdatesSaved}
+        savePluginUpdateSettings={savePluginUpdateSettings}
       />
 
       <SystemInfoCard

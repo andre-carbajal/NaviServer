@@ -26,6 +26,15 @@ type UpdatePolicy struct {
 	IntervalHours int  `json:"intervalHours"`
 }
 
+type PluginUpdateStatus struct {
+	PluginID        string `json:"pluginId"`
+	CurrentVersion  string `json:"currentVersion"`
+	LatestVersion   string `json:"latestVersion,omitempty"`
+	UpdateAvailable bool   `json:"updateAvailable"`
+	CheckedAt       string `json:"checkedAt,omitempty"`
+	Error           string `json:"error,omitempty"`
+}
+
 type Record struct {
 	Manifest        sdk.Manifest         `json:"manifest"`
 	Source          string               `json:"source"`
@@ -75,8 +84,12 @@ type Manager struct {
 	activationBlocked map[string]bool
 	recipeStore       *gamerecipes.Store
 	leases            map[string]*sync.Mutex
-	required          map[string]bool
-	token             string
+	required            map[string]bool
+	updateChecks        map[string]PluginUpdateStatus
+	checkUpdatesEnabled bool
+	checkIntervalHours  int
+	updateConfigCh      chan struct{}
+	token               string
 	ConfigureHost     func(*Host)
 	CanRemove         func(string) error
 	CanUpdate         func(string) error
@@ -88,7 +101,7 @@ func NewManager(root string) (*Manager, error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}
-	m := &Manager{root: root, hosts: map[string]*Host{}, activationBlocked: map[string]bool{}, leases: map[string]*sync.Mutex{}, state: inventory{Records: map[string]Record{}, Removed: map[string]bool{}}, APIBase: "https://api.github.com"}
+	m := &Manager{root: root, hosts: map[string]*Host{}, activationBlocked: map[string]bool{}, leases: map[string]*sync.Mutex{}, updateChecks: map[string]PluginUpdateStatus{}, checkUpdatesEnabled: true, checkIntervalHours: 24, updateConfigCh: make(chan struct{}, 1), state: inventory{Records: map[string]Record{}, Removed: map[string]bool{}}, APIBase: "https://api.github.com"}
 	m.Client = &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) > 5 {
 			return errors.New("too many redirects")
@@ -270,6 +283,7 @@ func (m *Manager) Remove(id string) error {
 		h.Close()
 	}
 	delete(m.hosts, id)
+	delete(m.updateChecks, id)
 	return nil
 }
 
@@ -703,6 +717,9 @@ func (m *Manager) install(ctx context.Context, expected, repo, version string) (
 	}
 	m.mu.Lock()
 	m.hosts[manifest.ID] = h
+	if m.updateChecks != nil {
+		delete(m.updateChecks, manifest.ID)
+	}
 	m.mu.Unlock()
 	if snapshot != nil {
 		if e = snapshot.Finalize(); e != nil {
@@ -732,6 +749,109 @@ func (m *Manager) RetryDeferred(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
+func (m *Manager) CachedUpdateStatuses() []PluginUpdateStatus {
+	records := m.List()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]PluginUpdateStatus, 0, len(records))
+	for _, r := range records {
+		if status, ok := m.updateChecks[r.Manifest.ID]; ok && status.CurrentVersion == r.Version {
+			out = append(out, status)
+			continue
+		}
+		out = append(out, PluginUpdateStatus{
+			PluginID:       r.Manifest.ID,
+			CurrentVersion: r.Version,
+		})
+	}
+	return out
+}
+
+func (m *Manager) CheckUpdates(ctx context.Context, pluginID string) ([]PluginUpdateStatus, error) {
+	records := m.List()
+	results := make([]PluginUpdateStatus, 0, len(records))
+	found := false
+	for _, r := range records {
+		if pluginID != "" && r.Manifest.ID != pluginID {
+			continue
+		}
+		found = true
+		if r.Source == "" {
+			status := PluginUpdateStatus{
+				PluginID:       r.Manifest.ID,
+				CurrentVersion: r.Version,
+				CheckedAt:      time.Now().UTC().Format(time.RFC3339),
+			}
+			m.storeUpdateCheck(status)
+			results = append(results, status)
+			continue
+		}
+		status := m.checkPluginUpdate(ctx, r)
+		results = append(results, status)
+	}
+	if pluginID != "" && !found {
+		return nil, errors.New("plugin not installed")
+	}
+	return results, nil
+}
+
+func (m *Manager) checkPluginUpdate(ctx context.Context, r Record) PluginUpdateStatus {
+	status := PluginUpdateStatus{
+		PluginID:       r.Manifest.ID,
+		CurrentVersion: r.Version,
+		CheckedAt:      time.Now().UTC().Format(time.RFC3339),
+	}
+	rel, err := m.resolve(ctx, r.Source, "")
+	if err != nil {
+		status.Error = err.Error()
+		m.storeUpdateCheck(status)
+		return status
+	}
+	status.LatestVersion = rel.Tag
+	old, next := semver.FindStringSubmatch(r.Version), semver.FindStringSubmatch(rel.Tag)
+	if len(old) == 4 && len(next) == 4 && old[1] == next[1] && newerVersion(r.Version, rel.Tag) {
+		status.UpdateAvailable = true
+	}
+	m.storeUpdateCheck(status)
+	return status
+}
+
+func (m *Manager) storeUpdateCheck(status PluginUpdateStatus) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.updateChecks == nil {
+		m.updateChecks = map[string]PluginUpdateStatus{}
+	}
+	m.updateChecks[status.PluginID] = status
+}
+
+func (m *Manager) SetUpdateCheckConfig(enabled bool, intervalHours int) {
+	if intervalHours < 1 || intervalHours > 8760 {
+		intervalHours = 24
+	}
+	m.mu.Lock()
+	m.checkUpdatesEnabled = enabled
+	m.checkIntervalHours = intervalHours
+	ch := m.updateConfigCh
+	m.mu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (m *Manager) GetUpdateCheckConfig() (bool, int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	hours := m.checkIntervalHours
+	if hours < 1 || hours > 8760 {
+		hours = 24
+	}
+	return m.checkUpdatesEnabled, hours
+}
+
 func (m *Manager) RunUpdates(ctx context.Context) {
 	m.runUpdates(ctx, time.Minute)
 }
@@ -741,41 +861,42 @@ func (m *Manager) runUpdates(ctx context.Context, pollInterval time.Duration) {
 	defer ticker.Stop()
 	last := map[string]time.Time{}
 	log := logging.Component("plugin")
+	step := func(forceCheck bool) {
+		enabled, intervalHours := m.GetUpdateCheckConfig()
+		interval := time.Duration(intervalHours) * time.Hour
+		for _, r := range m.List() {
+			if r.DeferredVersion != "" {
+				if m.CanUpdate == nil || m.CanUpdate(r.Manifest.ID) == nil {
+					if _, err := m.Update(ctx, r.Manifest.ID, r.DeferredVersion); err != nil {
+						log.Warn("deferred plugin update failed", "plugin", r.Manifest.ID, "version", r.DeferredVersion, "err", err)
+					} else {
+						log.Info("deferred plugin update applied", "plugin", r.Manifest.ID, "version", r.DeferredVersion)
+					}
+				}
+				continue
+			}
+			if !enabled || r.Source == "" {
+				continue
+			}
+			if !forceCheck && !last[r.Manifest.ID].IsZero() && time.Since(last[r.Manifest.ID]) < interval {
+				continue
+			}
+			last[r.Manifest.ID] = time.Now()
+			status := m.checkPluginUpdate(ctx, r)
+			if status.Error != "" {
+				log.Warn("plugin update check failed", "plugin", r.Manifest.ID, "source", r.Source, "err", status.Error)
+			}
+		}
+	}
+	step(false)
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-m.updateConfigCh:
+			step(true)
 		case <-ticker.C:
-			for _, r := range m.List() {
-				if r.DeferredVersion != "" {
-					if m.CanUpdate == nil || m.CanUpdate(r.Manifest.ID) == nil {
-						if _, err := m.Update(ctx, r.Manifest.ID, r.DeferredVersion); err != nil {
-							log.Warn("deferred plugin update failed", "plugin", r.Manifest.ID, "version", r.DeferredVersion, "err", err)
-						} else {
-							log.Info("deferred plugin update applied", "plugin", r.Manifest.ID, "version", r.DeferredVersion)
-						}
-					}
-					continue
-				}
-				if !r.UpdatePolicy.Automatic || r.Source == "" || time.Since(last[r.Manifest.ID]) < time.Duration(r.UpdatePolicy.IntervalHours)*time.Hour {
-					continue
-				}
-				last[r.Manifest.ID] = time.Now()
-				rel, e := m.resolve(ctx, r.Source, "")
-				if e != nil {
-					log.Warn("automatic plugin update check failed", "plugin", r.Manifest.ID, "source", r.Source, "err", e)
-					continue
-				}
-				old, next := semver.FindStringSubmatch(r.Version), semver.FindStringSubmatch(rel.Tag)
-				if len(old) != 4 || len(next) != 4 || old[1] != next[1] || !newerVersion(r.Version, rel.Tag) {
-					continue
-				}
-				if _, err := m.Update(ctx, r.Manifest.ID, rel.Tag); err != nil {
-					log.Warn("automatic plugin update failed", "plugin", r.Manifest.ID, "from", r.Version, "to", rel.Tag, "err", err)
-				} else {
-					log.Info("automatic plugin update applied", "plugin", r.Manifest.ID, "from", r.Version, "to", rel.Tag)
-				}
-			}
+			step(false)
 		}
 	}
 }

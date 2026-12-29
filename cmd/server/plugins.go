@@ -18,6 +18,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"time"
 
 	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
@@ -311,6 +313,17 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 		}
 		return fmt.Errorf("backup server type unavailable")
 	}
+	updateCheckEnabled := true
+	if raw, err := store.GetSetting("plugin_update_check_enabled"); err == nil {
+		updateCheckEnabled = !strings.EqualFold(strings.TrimSpace(raw), "false")
+	}
+	updateCheckInterval := 24
+	if raw, err := store.GetSetting("plugin_update_check_interval_hours"); err == nil {
+		if parsed, convErr := strconv.Atoi(strings.TrimSpace(raw)); convErr == nil && parsed >= 1 && parsed <= 8760 {
+			updateCheckInterval = parsed
+		}
+	}
+	platform.SetUpdateCheckConfig(updateCheckEnabled, updateCheckInterval)
 	go platform.RunUpdates(ctx)
 	return platform, nil
 }

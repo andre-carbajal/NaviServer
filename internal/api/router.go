@@ -187,6 +187,8 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 		mux.Handle(route, protect(pluginHandler.Management, "admin"))
 	}
 	mux.Handle("GET /plugins/official", protect(pluginHandler.OfficialCatalog, "admin"))
+	mux.Handle("GET /plugins/updates", protect(pluginHandler.CheckUpdates, "admin"))
+	mux.Handle("POST /plugins/updates/check", protect(pluginHandler.CheckUpdates, "admin"))
 	mux.Handle("GET /plugins/{id}/configuration", protect(pluginHandler.PluginConfiguration, "admin"))
 	mux.Handle("PUT /plugins/{id}/configuration", protect(pluginHandler.PluginConfiguration, "admin"))
 	mux.HandleFunc("GET /plugins", func(w http.ResponseWriter, r *http.Request) {
@@ -306,6 +308,8 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	mux.Handle("POST /settings/backup-storage/test", protect(settingsHandler.HandleTestBackupStorage, "admin"))
 	mux.Handle("GET /settings/sftp", protect(settingsHandler.HandleGetSFTPSettings, "admin"))
 	mux.Handle("PUT /settings/sftp", protect(settingsHandler.HandleSetSFTPSettings, "admin"))
+	mux.Handle("GET /settings/plugin-updates", protect(settingsHandler.HandleGetPluginUpdateSettings, "admin"))
+	mux.Handle("PUT /settings/plugin-updates", protect(settingsHandler.HandleSetPluginUpdateSettings, "admin"))
 	mux.Handle("GET /servers/{id}/sftp-info", protect(settingsHandler.HandleGetServerSFTPInfo, ""))
 
 	mux.Handle("GET /tunnels/agents", protect(tunnelsHandler.HandleListPlayitAgents, ""))

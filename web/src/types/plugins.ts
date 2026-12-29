@@ -151,3 +151,12 @@ export interface OfficialPlugin {
   installed: boolean;
   installedVersion?: string;
 }
+
+export interface PluginUpdateStatus {
+  pluginId: string;
+  currentVersion: string;
+  latestVersion?: string;
+  updateAvailable: boolean;
+  checkedAt?: string;
+  error?: string;
+}

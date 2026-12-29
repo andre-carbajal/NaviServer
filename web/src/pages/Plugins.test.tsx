@@ -23,6 +23,8 @@ vi.mock('../services/plugins', () => ({
   pluginsApi: {
     list: vi.fn(),
     listOfficial: vi.fn(),
+    updates: vi.fn(),
+    checkUpdates: vi.fn(),
     assetResource: vi.fn(),
     install: vi.fn(),
     pluginConfiguration: vi.fn(),
@@ -53,6 +55,8 @@ beforeEach(() => {
   auth.role = 'admin';
   vi.mocked(pluginsApi.list).mockResolvedValue({ data: [plugin] } as never);
   vi.mocked(pluginsApi.listOfficial).mockResolvedValue({ data: [] } as never);
+  vi.mocked(pluginsApi.updates).mockResolvedValue({ data: [] } as never);
+  vi.mocked(pluginsApi.checkUpdates).mockResolvedValue({ data: [] } as never);
   vi.mocked(pluginsApi.policy).mockResolvedValue({} as never);
   vi.mocked(pluginsApi.install).mockResolvedValue({} as never);
   vi.mocked(pluginsApi.update).mockResolvedValue({} as never);
@@ -103,7 +107,7 @@ describe('plugin administrator management', () => {
     expect(pluginsApi.pluginConfiguration).not.toHaveBeenCalled();
   });
 
-  it('shows source, compatibility and deferred-update state and saves policy', async () => {
+  it('shows source, compatibility, deferred-update state, and manual update without auto-update policy form', async () => {
     render(<Plugins />);
 
     expect(await screen.findByText(/Example Plugin/)).toBeTruthy();
@@ -111,25 +115,13 @@ describe('plugin administrator management', () => {
     expect(
       screen.getByText(/https:\/\/github\.com\/example\/plugin/),
     ).toBeTruthy();
-    expect(screen.getByText(/Supported hosts: linux\/amd64/)).toBeTruthy();
+    expect(screen.getByLabelText('linux/amd64')).toBeTruthy();
     expect(screen.getByText('Update deferred: server is running')).toBeTruthy();
+    expect(
+      screen.queryByLabelText('Automatic compatible stable updates'),
+    ).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save policy' })).toBeNull();
 
-    fireEvent.click(
-      screen.getByLabelText('Automatic compatible stable updates'),
-    );
-    fireEvent.change(screen.getByLabelText(/Check interval/), {
-      target: { value: '48' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save policy' }));
-
-    await waitFor(() =>
-      expect(pluginsApi.policy).toHaveBeenCalledWith(
-        'example-plugin',
-        true,
-        48,
-      ),
-    );
-    await screen.findByText('Operation completed.');
     fireEvent.change(
       screen.getByLabelText('Update version for Example Plugin'),
       { target: { value: '1.3.0' } },
@@ -250,7 +242,7 @@ describe('plugin administrator management', () => {
     );
   });
 
-  it('renders official plugins, supports one-click install, and disables unsupported platforms', async () => {
+  it('renders unified plugin list without a separate Official Plugins section, supports filtering and update checks', async () => {
     const officialCatalog: OfficialPlugin[] = [
       {
         id: 'minecraft-java',
@@ -258,7 +250,10 @@ describe('plugin administrator management', () => {
         description: 'Official Minecraft Java Edition server support.',
         repository: 'https://github.com/naviserver/plugin-minecraft-java',
         required: true,
-        platforms: [{ os: 'linux', arch: 'amd64' }],
+        platforms: [
+          { os: 'linux', arch: 'amd64' },
+          { os: 'darwin', arch: 'arm64' },
+        ],
         compatible: true,
         installed: true,
         installedVersion: '1.0.0',
@@ -284,19 +279,72 @@ describe('plugin administrator management', () => {
         installed: false,
       },
     ];
+    vi.mocked(pluginsApi.list).mockResolvedValue({
+      data: [
+        {
+          ...plugin,
+          manifest: {
+            ...plugin.manifest,
+            id: 'minecraft-java',
+            name: 'Minecraft Java',
+            version: '1.0.0',
+            // Packaged release manifests narrow platforms to the host target;
+            // the card should still display all platforms from the catalog.
+            platforms: [{ os: 'linux', arch: 'amd64' }],
+          },
+          source: 'https://github.com/naviserver/plugin-minecraft-java',
+          version: '1.0.0',
+          required: true,
+          deferred: undefined,
+        },
+      ],
+    } as never);
     vi.mocked(pluginsApi.listOfficial).mockResolvedValue({
       data: officialCatalog,
+    } as never);
+    vi.mocked(pluginsApi.checkUpdates).mockResolvedValue({
+      data: [
+        {
+          pluginId: 'minecraft-java',
+          currentVersion: '1.0.0',
+          latestVersion: 'v1.1.0',
+          updateAvailable: true,
+        },
+      ],
     } as never);
 
     render(<Plugins />);
 
-    expect(await screen.findByText('Official Plugins')).toBeTruthy();
-    expect(screen.getByText('Minecraft Java')).toBeTruthy();
-    expect(screen.getByText('Installed')).toBeTruthy();
-    expect(screen.getByText('1.0.0')).toBeTruthy();
+    expect(await screen.findByText('Minecraft Java')).toBeTruthy();
+    expect(screen.queryByText('Official Plugins')).toBeNull();
+    expect(
+      screen.getByText('Official Minecraft Java Edition server support.'),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('darwin/arm64')).toBeTruthy();
     expect(screen.getByText('Required')).toBeTruthy();
 
-    expect(screen.getByText('Unsupported platform')).toBeTruthy();
+    // Filter by search query
+    fireEvent.change(
+      screen.getByPlaceholderText(
+        'Filter plugins by name, description, or repository...',
+      ),
+      { target: { value: 'Hytale' } },
+    );
+    expect(screen.getByText('Hytale')).toBeTruthy();
+    expect(screen.queryByText('Minecraft Java')).toBeNull();
+
+    // Clear search and filter by Available
+    fireEvent.change(
+      screen.getByPlaceholderText(
+        'Filter plugins by name, description, or repository...',
+      ),
+      { target: { value: '' } },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Available' }));
+    expect(screen.getByText('Hytale')).toBeTruthy();
+    expect(screen.getByText('Bedrock Windows')).toBeTruthy();
+    expect(screen.queryByText('Minecraft Java')).toBeNull();
+
     const unsupportedBtn = screen.getByRole('button', {
       name: 'Install Bedrock Windows',
     }) as HTMLButtonElement;
@@ -315,7 +363,11 @@ describe('plugin administrator management', () => {
       ),
     );
     await screen.findByText('Operation completed.');
-    expect(pluginsApi.list).toHaveBeenCalledTimes(2);
-    expect(pluginsApi.listOfficial).toHaveBeenCalledTimes(2);
+
+    // Switch back to All and check for updates
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
+    await waitFor(() => expect(pluginsApi.checkUpdates).toHaveBeenCalled());
+    expect(await screen.findByText('v1.1.0')).toBeTruthy();
   });
 });

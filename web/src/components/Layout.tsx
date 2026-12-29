@@ -15,17 +15,19 @@ import {
 } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router-dom';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../i18n';
 import { api } from '../services/api';
+import { pluginsApi } from '../services/plugins';
 import { PluginNavigation } from './plugins/PluginNavigation';
 
 const Layout: React.FC = () => {
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [releaseUrl, setReleaseUrl] = useState('');
   const [version, setVersion] = useState('');
+  const [pluginUpdatesCount, setPluginUpdatesCount] = useState(0);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { user, logout } = useAuth();
   const { t } = useTranslation();
@@ -50,6 +52,36 @@ const Layout: React.FC = () => {
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [isMobileMenuOpen]);
+
+  const refreshPluginUpdates = useCallback(() => {
+    if (user?.role !== 'admin' || !pluginsApi?.updates) {
+      setPluginUpdatesCount(0);
+      return;
+    }
+    pluginsApi
+      .updates()
+      .then((response) => {
+        const count = (response.data ?? []).filter(
+          (item) => item.updateAvailable,
+        ).length;
+        setPluginUpdatesCount(count);
+      })
+      .catch(() => {});
+  }, [user?.role]);
+
+  useEffect(() => {
+    refreshPluginUpdates();
+    window.addEventListener(
+      'naviserver:plugin-updates-changed',
+      refreshPluginUpdates,
+    );
+    return () => {
+      window.removeEventListener(
+        'naviserver:plugin-updates-changed',
+        refreshPluginUpdates,
+      );
+    };
+  }, [refreshPluginUpdates]);
 
   useEffect(() => {
     api
@@ -169,7 +201,20 @@ const Layout: React.FC = () => {
                 className={navLinkClass}
               >
                 <Puzzle size={18} />
-                <span>{t('nav.plugins')}</span>
+                <span className="tw:flex-1">{t('nav.plugins')}</span>
+                {pluginUpdatesCount > 0 && (
+                  <span
+                    aria-label={t('plugins.updatesFoundCount', {
+                      count: pluginUpdatesCount,
+                    })}
+                    title={t('plugins.updatesFoundCount', {
+                      count: pluginUpdatesCount,
+                    })}
+                    className="tw:inline-flex tw:min-w-[20px] tw:items-center tw:justify-center tw:rounded-full tw:bg-amber-500/20 tw:px-1.5 tw:py-0.5 tw:text-[0.7rem] tw:font-bold tw:text-[var(--badge-amber-text)]"
+                  >
+                    {pluginUpdatesCount}
+                  </span>
+                )}
               </NavLink>
               <NavLink
                 to="/tunnels"

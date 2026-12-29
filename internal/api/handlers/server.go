@@ -414,13 +414,15 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 	}
 
 	var addonsResult any
-	bridge := &AddonsHandler{BaseHandler: h.BaseHandler}
-	pluginResult, handled, addonErr := bridge.callAddonPlugin(r, id, "addons.update-server-version", map[string]any{"includeDependencies": includeDependencies}, true)
-	if handled {
-		if addonErr != nil {
-			addonsResult = map[string]any{"updated": []string{}, "disabled": []string{}, "failed": []map[string]string{{"id": "addons", "reason": addonErr.Error()}}}
-		} else {
-			addonsResult = pluginResult
+	if srv.Capabilities != nil && srv.Capabilities.Addons {
+		bridge := &AddonsHandler{BaseHandler: h.BaseHandler}
+		pluginResult, handled, addonErr := bridge.callAddonPlugin(r, id, "addons.update-server-version", map[string]any{"includeDependencies": includeDependencies}, true)
+		if handled {
+			if addonErr != nil {
+				addonsResult = map[string]any{"updated": []string{}, "disabled": []string{}, "failed": []map[string]string{{"id": "addons", "reason": addonErr.Error()}}}
+			} else {
+				addonsResult = pluginResult
+			}
 		}
 	}
 
@@ -482,13 +484,15 @@ func (h *ServerHandler) runPluginServerVersionUpdate(ctx context.Context, reques
 	progress(85)
 
 	var addonsResult any
-	bridge := &AddonsHandler{BaseHandler: h.BaseHandler}
-	pluginResult, handled, addonErr := bridge.callAddonPlugin(request.Clone(ctx), record.ID, "addons.update-server-version", map[string]any{"includeDependencies": includeDependencies}, true)
-	if handled {
-		if addonErr != nil {
-			addonsResult = map[string]any{"updated": []string{}, "disabled": []string{}, "failed": []map[string]string{{"id": "addons", "reason": addonErr.Error()}}}
-		} else {
-			addonsResult = pluginResult
+	if record.Capabilities != nil && record.Capabilities.Addons {
+		bridge := &AddonsHandler{BaseHandler: h.BaseHandler}
+		pluginResult, handled, addonErr := bridge.callAddonPlugin(request.Clone(ctx), record.ID, "addons.update-server-version", map[string]any{"includeDependencies": includeDependencies}, true)
+		if handled {
+			if addonErr != nil {
+				addonsResult = map[string]any{"updated": []string{}, "disabled": []string{}, "failed": []map[string]string{{"id": "addons", "reason": addonErr.Error()}}}
+			} else {
+				addonsResult = pluginResult
+			}
 		}
 	}
 	result["addons"] = addonsResult

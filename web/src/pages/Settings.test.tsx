@@ -27,6 +27,10 @@ vi.mock('../hooks/useGlobalSettings', () => ({
     running: false,
     host_fingerprint: '',
   },
+  DEFAULT_PLUGIN_UPDATE_SETTINGS: {
+    enabled: true,
+    interval_hours: 24,
+  },
   useGlobalSettings: mockUseGlobalSettings,
 }));
 vi.mock('../hooks/useModalDialog', () => ({
@@ -260,5 +264,70 @@ describe('Settings port pool', () => {
       name: 'API Docs (OpenAPI)',
     }) as HTMLAnchorElement;
     expect(apiDocsLink.getAttribute('href')).toMatch(/\/api\/docs$/);
+  });
+
+  it('renders plugin update checking settings and triggers save handler', () => {
+    const setPluginUpdateField = vi.fn();
+    const savePluginUpdateSettings = vi.fn();
+
+    mockUseGlobalSettings.mockReturnValue({
+      loading: false,
+      portRange: { start: 25565, end: 25575 },
+      setPortRange: vi.fn(),
+      portRangeError: null,
+      portsChanged: false,
+      isSaving: false,
+      savePorts: vi.fn(),
+      publicIP: 'localhost',
+      setPublicIP: vi.fn(),
+      initialPublicIP: 'localhost',
+      networkInterfaces: [],
+      publicIPWarning: null,
+      isSavingPublicIP: false,
+      savePublicIP: vi.fn(),
+      logBufferSize: 1000,
+      initialLogBufferSize: 1000,
+      logBufferError: null,
+      isSavingLogBuffer: false,
+      changeLogBuffer: vi.fn(),
+      saveLogBuffer: vi.fn(),
+      pluginUpdateSettings: {
+        enabled: true,
+        interval_hours: 24,
+      },
+      setPluginUpdateField,
+      pluginUpdatesChanged: true,
+      isSavingPluginUpdates: false,
+      pluginUpdatesError: null,
+      pluginUpdatesSaved: false,
+      savePluginUpdateSettings,
+      isRestarting: false,
+      restart: vi.fn(),
+    });
+
+    render(<Settings />);
+
+    expect(
+      screen.getByRole('heading', { name: 'Plugin Update Checking' }),
+    ).toBeTruthy();
+    const toggle = screen.getByLabelText(
+      'Enable automatic plugin update checks',
+    ) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    const interval = screen.getByLabelText(
+      'Check interval (hours)',
+    ) as HTMLInputElement;
+    expect(interval.value).toBe('24');
+
+    fireEvent.click(toggle);
+    expect(setPluginUpdateField).toHaveBeenCalledWith('enabled', false);
+
+    fireEvent.change(interval, { target: { value: '12' } });
+    expect(setPluginUpdateField).toHaveBeenCalledWith('interval_hours', 12);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Save Plugin Update Settings' }),
+    );
+    expect(savePluginUpdateSettings).toHaveBeenCalledOnce();
   });
 });

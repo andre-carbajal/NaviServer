@@ -4,6 +4,7 @@ import type {
   OfficialPlugin,
   PluginJob,
   PluginRecord,
+  PluginUpdateStatus,
   RecipeRef,
   ServerType,
 } from '../types/plugins';
@@ -12,6 +13,15 @@ import { apiInstance } from './api';
 export const pluginsApi = {
   list: () => apiInstance.get<PluginRecord[]>('/plugins'),
   listOfficial: () => apiInstance.get<OfficialPlugin[]>('/plugins/official'),
+  updates: (id?: string) =>
+    apiInstance.get<PluginUpdateStatus[]>('/plugins/updates', {
+      params: id ? { id } : undefined,
+    }),
+  checkUpdates: (id?: string) =>
+    apiInstance.post<PluginUpdateStatus[]>('/plugins/updates/check', null, {
+      params: id ? { id } : undefined,
+      timeout: 60000,
+    }),
   install: (repository: string, version: string) =>
     apiInstance.post('/plugins', { repository, version }, { timeout: 300000 }),
   update: (id: string, version = '') =>

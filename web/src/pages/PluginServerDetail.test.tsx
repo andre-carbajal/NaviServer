@@ -509,6 +509,28 @@ describe('plugin server common controls', () => {
     expect(await screen.findByText('Plugin addons panel')).toBeTruthy();
   });
 
+  it('hides the addons tab when capabilities.addons is false', async () => {
+    const noAddonsServer: Server = {
+      ...server,
+      capabilities: {
+        ...server.capabilities!,
+        addons: false,
+      },
+    };
+    vi.mocked(api.getServer).mockResolvedValue({
+      data: noAddonsServer,
+    } as never);
+
+    render(
+      <MemoryRouter>
+        <PluginServerDetail initialServer={noAddonsServer} />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('button', { name: 'Overview' });
+    expect(screen.queryByRole('button', { name: /add-ons|mods/i })).toBeNull();
+  });
+
   it('prompts for plugin consent on 409 consent_required and retries start after acceptance', async () => {
     const stoppedServer: Server = {
       ...server,
@@ -593,7 +615,9 @@ describe('plugin server common controls', () => {
     const modalButtons = screen.getAllByRole('button', {
       name: 'Delete Server',
     });
-    const confirmButton = modalButtons[modalButtons.length - 1] as HTMLButtonElement;
+    const confirmButton = modalButtons[
+      modalButtons.length - 1
+    ] as HTMLButtonElement;
     expect(confirmButton.disabled).toBe(true);
 
     fireEvent.change(confirmInput, { target: { value: stoppedServer.name } });

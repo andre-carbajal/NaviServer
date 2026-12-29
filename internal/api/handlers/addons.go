@@ -370,10 +370,10 @@ func (h *AddonsHandler) callAddonPlugin(r *http.Request, id, method string, extr
 	if err != nil {
 		return nil, true, fmt.Errorf("server plugin unavailable: %w", err)
 	}
-	supported := recipeServer && srv.Capabilities != nil && srv.Capabilities.Addons
-	if !recipeServer {
+	supported := srv.Capabilities != nil && srv.Capabilities.Addons
+	if !recipeServer && !supported {
 		for _, t := range host.Manifest.Types {
-			if t.ID == srv.TypeID && t.Capabilities.Addons {
+			if t.ID == srv.TypeID && t.Capabilities.Addons && srv.Capabilities == nil {
 				supported = true
 			}
 		}

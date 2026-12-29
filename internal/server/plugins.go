@@ -8,6 +8,7 @@ import (
 	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"github.com/google/uuid"
 	"naviserver/internal/domain"
+	"naviserver/internal/plugins"
 	gamerecipes "naviserver/internal/recipes"
 	"os"
 	"path/filepath"
@@ -206,6 +207,7 @@ func (m *Manager) Provision(ctx context.Context, request ProvisionRequest) (reco
 	if err = m.Store.SaveServer(record); err != nil {
 		return nil, err
 	}
+	m.decorate(record)
 	keepFiles = true
 	return record, nil
 }
@@ -266,13 +268,86 @@ func (m *Manager) decorate(record *domain.Server) {
 	if err != nil {
 		return
 	}
-	record.PluginAvailable = host.Available()
 	for _, item := range host.Manifest.Types {
 		if item.ID == record.TypeID {
 			copy := item.Capabilities
 			record.Capabilities = &copy
 		}
 	}
+	m.resolvePluginCapabilities(record, host)
+	record.PluginAvailable = host.Available()
+}
+
+func (m *Manager) resolvePluginCapabilities(record *domain.Server, host *plugins.Host) {
+	if record == nil || host == nil || record.Capabilities == nil {
+		return
+	}
+	if !host.Available() {
+		if host.Directory == "" || host.Manifest.EntryPoint == "" {
+			return
+		}
+		if _, err := os.Stat(filepath.Join(host.Directory, host.Manifest.EntryPoint)); err != nil {
+			return
+		}
+	}
+	cacheKey := fmt.Sprintf("%s\x00%s\x00%s\x00%s", host.Manifest.ID, host.Manifest.Version, record.TypeID, string(record.Configuration))
+	m.capabilityCacheMu.Lock()
+	if m.capabilityCache != nil {
+		if entry, ok := m.capabilityCache[cacheKey]; ok {
+			m.capabilityCacheMu.Unlock()
+			if entry.capabilities != nil {
+				resolved := *entry.capabilities
+				record.Capabilities = &resolved
+			}
+			return
+		}
+	}
+	m.capabilityCacheMu.Unlock()
+
+	var serverCtx sdk.ServerContext
+	if m.PluginContext != nil {
+		serverCtx = m.PluginContext(record)
+	} else {
+		var conf map[string]any
+		if len(record.Configuration) > 0 {
+			_ = json.Unmarshal(record.Configuration, &conf)
+		}
+		serverCtx = sdk.ServerContext{
+			ServerID:      record.ID,
+			TypeID:        record.TypeID,
+			Version:       record.Version,
+			Port:          record.Port,
+			Status:        record.Status,
+			Configuration: conf,
+		}
+	}
+
+	callCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	var resp struct {
+		Capabilities *sdk.Capabilities `json:"capabilities"`
+	}
+	err := host.Call(callCtx, "server.capabilities", serverCtx, &resp)
+	if err == nil && resp.Capabilities != nil {
+		resolved := *resp.Capabilities
+		record.Capabilities = &resolved
+		copied := resolved
+		m.storeCachedCapabilities(cacheKey, &copied)
+		return
+	}
+	if host.Available() {
+		m.storeCachedCapabilities(cacheKey, nil)
+	}
+}
+
+func (m *Manager) storeCachedCapabilities(key string, caps *sdk.Capabilities) {
+	m.capabilityCacheMu.Lock()
+	defer m.capabilityCacheMu.Unlock()
+	if m.capabilityCache == nil {
+		m.capabilityCache = map[string]cachedServerCapabilities{}
+	}
+	m.capabilityCache[key] = cachedServerCapabilities{capabilities: caps}
 }
 
 func configInt(configuration map[string]any, key string) int {

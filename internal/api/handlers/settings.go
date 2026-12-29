@@ -343,3 +343,67 @@ func (h *SettingsHandler) HandleGetServerSFTPInfo(w http.ResponseWriter, r *http
 		"host_fingerprint": status.HostFingerprint,
 	})
 }
+
+func (h *SettingsHandler) HandleGetPluginUpdateSettings(w http.ResponseWriter, r *http.Request) {
+	enabled := true
+	intervalHours := 24
+	if h.Store != nil {
+		if raw, err := h.Store.GetSetting("plugin_update_check_enabled"); err == nil {
+			enabled = !strings.EqualFold(strings.TrimSpace(raw), "false")
+		}
+		if raw, err := h.Store.GetSetting("plugin_update_check_interval_hours"); err == nil {
+			if parsed, convErr := strconv.Atoi(strings.TrimSpace(raw)); convErr == nil && parsed >= 1 && parsed <= 8760 {
+				intervalHours = parsed
+			}
+		}
+	} else if h.Manager != nil && h.Manager.Plugins != nil {
+		enabled, intervalHours = h.Manager.Plugins.GetUpdateCheckConfig()
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"enabled":        enabled,
+		"interval_hours": intervalHours,
+	})
+}
+
+func (h *SettingsHandler) HandleSetPluginUpdateSettings(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled       bool `json:"enabled"`
+		IntervalHours int  `json:"interval_hours"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+	if req.IntervalHours < 1 || req.IntervalHours > 8760 {
+		http.Error(w, "interval_hours must be between 1 and 8760", http.StatusBadRequest)
+		return
+	}
+	if h.Store != nil {
+		enabledVal := "false"
+		if req.Enabled {
+			enabledVal = "true"
+		}
+		if err := h.Store.SetSetting("plugin_update_check_enabled", enabledVal); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if err := h.Store.SetSetting("plugin_update_check_interval_hours", strconv.Itoa(req.IntervalHours)); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	if h.Manager != nil && h.Manager.Plugins != nil {
+		h.Manager.Plugins.SetUpdateCheckConfig(req.Enabled, req.IntervalHours)
+	}
+	h.recordAudit(r, "settings.plugin_updates.update", "setting", "plugin_updates", "", map[string]any{
+		"enabled":        req.Enabled,
+		"interval_hours": req.IntervalHours,
+	})
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"enabled":        req.Enabled,
+		"interval_hours": req.IntervalHours,
+	})
+}

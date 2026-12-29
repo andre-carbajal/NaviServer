@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	pluginsdk "github.com/andre-carbajal/naviserver-plugin-sdk"
@@ -23,15 +24,21 @@ import (
 	"naviserver/internal/storage"
 )
 
+type cachedServerCapabilities struct {
+	capabilities *pluginsdk.Capabilities
+}
+
 type Manager struct {
-	Jobs           *operations.Registry
-	AcquireStopped func(string) (func(), error)
-	PluginContext  func(*domain.Server) pluginsdk.ServerContext
-	Plugins        *plugins.Manager
-	RuntimesPath   string
-	ServersPath    string
-	Store          *storage.GormStore
-	RecipeFetcher  recipes.Fetcher
+	Jobs              *operations.Registry
+	AcquireStopped    func(string) (func(), error)
+	PluginContext     func(*domain.Server) pluginsdk.ServerContext
+	Plugins           *plugins.Manager
+	RuntimesPath      string
+	ServersPath       string
+	Store             *storage.GormStore
+	RecipeFetcher     recipes.Fetcher
+	capabilityCacheMu sync.Mutex
+	capabilityCache   map[string]cachedServerCapabilities
 }
 
 var (

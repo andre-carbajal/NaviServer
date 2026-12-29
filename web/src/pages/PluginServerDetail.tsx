@@ -168,6 +168,11 @@ export default function PluginServerDetail({
         }
       : undefined;
   const caps = server.capabilities;
+  useEffect(() => {
+    if (tab === 'addons' && caps && !caps.addons) {
+      setTab('overview');
+    }
+  }, [tab, caps]);
   const admin = user?.role === 'admin';
   const canPower = hasServerPermission(
     server.permissions,

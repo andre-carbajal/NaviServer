@@ -16,12 +16,14 @@ type Setting struct {
 
 func (s *GormStore) initDefaultSettings() error {
 	defaults := map[string]string{
-		"port_range_start":  "25565",
-		"port_range_end":    "25600",
-		"log_buffer_size":   strconv.Itoa(config.DefaultLogBufferSize),
-		"sftp_enabled":      "false",
-		"sftp_bind_address": "0.0.0.0",
-		"sftp_port":         "2022",
+		"port_range_start":                   "25565",
+		"port_range_end":                     "25600",
+		"log_buffer_size":                    strconv.Itoa(config.DefaultLogBufferSize),
+		"sftp_enabled":                       "false",
+		"sftp_bind_address":                  "0.0.0.0",
+		"sftp_port":                          "2022",
+		"plugin_update_check_enabled":        "true",
+		"plugin_update_check_interval_hours": "24",
 	}
 
 	for key, value := range defaults {
