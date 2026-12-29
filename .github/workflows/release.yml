@@ -5,6 +5,10 @@ on:
     tags:
       - 'v*'
 
+env:
+  GONOPROXY: github.com/andre-carbajal/naviserver-plugin-sdk
+  GONOSUMDB: github.com/andre-carbajal/naviserver-plugin-sdk
+
 jobs:
   validate:
     name: Validate source

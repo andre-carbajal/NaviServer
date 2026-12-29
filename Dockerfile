@@ -19,6 +19,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config \
     python3 \
     && rm -rf /var/lib/apt/lists/*
+ENV GONOPROXY=github.com/andre-carbajal/naviserver-plugin-sdk \
+    GONOSUMDB=github.com/andre-carbajal/naviserver-plugin-sdk
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .

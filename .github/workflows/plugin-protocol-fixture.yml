@@ -23,6 +23,10 @@ on:
 permissions:
   contents: read
 
+env:
+  GONOPROXY: github.com/andre-carbajal/naviserver-plugin-sdk
+  GONOSUMDB: github.com/andre-carbajal/naviserver-plugin-sdk
+
 jobs:
   official-plugins-catalog:
     name: Validate official plugin fetch script
