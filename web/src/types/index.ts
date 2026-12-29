@@ -495,30 +495,6 @@ export interface UploadStatusResponse {
   error?: string;
 }
 
-export interface ServerSettings {
-  name: string;
-  ram: number;
-  customArgs: string;
-  loader: string;
-  version: string;
-  javaVersion: number;
-  requiredJavaVersion: number;
-  gamemode: 'survival' | 'creative' | 'adventure' | 'spectator';
-  difficulty: 'peaceful' | 'easy' | 'normal' | 'hard';
-  motd: string;
-  onlineMode: boolean;
-  spawnProtection: number;
-  pvp: boolean;
-  allowFlight: boolean;
-  enableCommandBlock: boolean;
-  hardcore: boolean;
-  whiteList?: boolean;
-  enforceWhitelist?: boolean;
-  maxPlayers: number;
-  viewDistance: number;
-  simulationDistance: number;
-}
-
 export type AddonSource = 'modrinth' | 'curseforge' | 'manual';
 
 type AddonStatus = 'installed' | 'update_available' | 'unknown_source';

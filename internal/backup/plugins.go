@@ -95,7 +95,13 @@ func (m *Manager) AcquireBackupLease(id string) (func(), error) {
 	if !m.isOnlineServer(srv) && m.AcquireStopped != nil {
 		release, stopErr := m.AcquireStopped(id)
 		if stopErr == nil {
-			return release, nil
+			lock, _ := m.instanceLocks.LoadOrStore(id, &sync.Mutex{})
+			mutex := lock.(*sync.Mutex)
+			mutex.Lock()
+			return func() {
+				mutex.Unlock()
+				release()
+			}, nil
 		}
 		// Re-check whether the server transitioned to RUNNING concurrently.
 		srv, err = m.Store.GetServerByID(id)

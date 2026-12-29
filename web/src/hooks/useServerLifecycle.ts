@@ -19,6 +19,7 @@ interface UseServerLifecycleOptions {
   showAlert: (options: AlertOptions) => Promise<void>;
   showConfirm: (options: ConfirmOptions) => Promise<boolean>;
   closeMenu: () => void;
+  onError?: (message: string) => void;
 }
 
 export const useServerLifecycle = ({
@@ -28,6 +29,7 @@ export const useServerLifecycle = ({
   showAlert,
   showConfirm,
   closeMenu,
+  onError,
 }: UseServerLifecycleOptions) => {
   const [powerAction, setPowerAction] = useState<PowerAction>(null);
 
@@ -131,6 +133,8 @@ export const useServerLifecycle = ({
           message: getApiErrorMessage(error, 'Failed to start server.'),
           variant: 'danger',
         });
+      } else {
+        onError?.(getApiErrorMessage(error, 'Operation failed.'));
       }
     } finally {
       setPowerAction(null);

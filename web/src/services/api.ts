@@ -32,7 +32,6 @@ import type {
   ScheduleRun,
   Server,
   ServerSFTPInfo,
-  ServerSettings,
   ServerStats,
   ServerStatsHistoryResponse,
   ServerVersionUpdateResult,
@@ -133,10 +132,6 @@ export const api = {
   getServerIconUrl: (id: string) => `${API_BASE_URL}/servers/${id}/icon`,
   deleteServerIcon: (id: string) =>
     apiInstance.delete<{ deleted: boolean }>(`/servers/${id}/icon`),
-  getServerSettings: (id: string) =>
-    apiInstance.get<ServerSettings>(`/servers/${id}/settings`),
-  updateServerSettings: (id: string, data: ServerSettings) =>
-    apiInstance.put(`/servers/${id}/settings`, data),
   updateServerAutoBackup: (
     id: string,
     data: {

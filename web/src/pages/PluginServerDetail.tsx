@@ -48,6 +48,7 @@ import { useAuth } from '../context/AuthContext';
 import { useConsole } from '../hooks/useConsole';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { useContributions } from '../hooks/usePluginContributions';
+import { useServerLifecycle } from '../hooks/useServerLifecycle';
 import { useServerStats } from '../hooks/useServerStats';
 import { useServerStatsHistory } from '../hooks/useServerStatsHistory';
 import { useTranslation } from '../i18n';
@@ -79,10 +80,6 @@ export default function PluginServerDetail({
   const [commandHistory, setCommandHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [powerAction, setPowerAction] = useState<
-    'start' | 'stop' | 'restart' | 'kill' | null
-  >(null);
   const [isPowerMenuOpen, setIsPowerMenuOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -94,7 +91,33 @@ export default function PluginServerDetail({
   const navigate = useNavigate();
   const { user } = useAuth();
   const { t } = useTranslation();
-  const { showConfirm, modalDialog } = useModalDialog();
+  const { showAlert, showConfirm, modalDialog } = useModalDialog();
+
+  const refreshServer = async (): Promise<boolean> => {
+    try {
+      const response = await api.getServer(initialServer.id);
+      setServer(response.data);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const { powerAction, start, stop, restart, kill } = useServerLifecycle({
+    server,
+    refresh: refreshServer,
+    setServer: (updater) =>
+      setServer((previous) =>
+        typeof updater === 'function'
+          ? (updater(previous) ?? previous)
+          : (updater ?? previous),
+      ),
+    showAlert,
+    showConfirm,
+    closeMenu: () => setIsPowerMenuOpen(false),
+    onError: setError,
+  });
+  const busy = powerAction !== null;
 
   const rawConfiguredRam = config?.configuration?.ram;
   const allocatedRamMb =
@@ -187,10 +210,7 @@ export default function PluginServerDetail({
       ?.map((allocation) => allocation.configKey)
       .filter((key): key is string => Boolean(key)) ?? [];
 
-  const powerControlState = getPowerControlState(
-    server.status,
-    powerAction ?? (busy ? 'stop' : null),
-  );
+  const powerControlState = getPowerControlState(server.status, powerAction);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -259,24 +279,6 @@ export default function PluginServerDetail({
       active = false;
     };
   }, [admin, server.id]);
-
-  async function run(
-    fn: () => Promise<unknown>,
-    action?: 'start' | 'stop' | 'restart' | 'kill',
-  ) {
-    setBusy(true);
-    if (action) setPowerAction(action);
-    setIsPowerMenuOpen(false);
-    setError('');
-    try {
-      await fn();
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Operation failed.'));
-    } finally {
-      setBusy(false);
-      setPowerAction(null);
-    }
-  }
 
   const handleConsoleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowUp') {
@@ -426,9 +428,10 @@ export default function PluginServerDetail({
               <Button
                 className="tw:max-[1024px]:!h-12 tw:max-[1024px]:!flex-1 tw:max-[1024px]:!rounded-xl tw:max-[1024px]:!text-base tw:max-[1024px]:!font-semibold"
                 disabled={busy}
-                onClick={() =>
-                  void run(() => api.startServer(server.id), 'start')
-                }
+                onClick={() => {
+                  setError('');
+                  void start();
+                }}
               >
                 {powerAction === 'start' ? (
                   <LoaderCircle size={16} className="tw:animate-spin" />
@@ -446,9 +449,10 @@ export default function PluginServerDetail({
                   variant="danger"
                   className="tw:max-[1024px]:!h-12 tw:max-[1024px]:!flex-1 tw:max-[1024px]:!rounded-xl tw:max-[1024px]:!text-base tw:max-[1024px]:!font-semibold"
                   disabled={powerControlState.stopDisabled}
-                  onClick={() =>
-                    void run(() => api.stopServer(server.id), 'stop')
-                  }
+                  onClick={() => {
+                    setError('');
+                    void stop();
+                  }}
                 >
                   {powerAction === 'stop' ? (
                     <LoaderCircle size={16} className="tw:animate-spin" />
@@ -472,9 +476,10 @@ export default function PluginServerDetail({
                     <button
                       type="button"
                       className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:border-0 tw:bg-transparent tw:px-3 tw:py-2.5 tw:text-left tw:text-text-main tw:hover:bg-white/[0.06] tw:disabled:cursor-not-allowed tw:disabled:text-text-muted tw:disabled:opacity-55"
-                      onClick={() =>
-                        void run(() => api.restartServer(server.id), 'restart')
-                      }
+                      onClick={() => {
+                        setError('');
+                        void restart();
+                      }}
                       disabled={powerControlState.restartDisabled}
                     >
                       <RotateCcw size={15} /> Restart
@@ -482,9 +487,10 @@ export default function PluginServerDetail({
                     <button
                       type="button"
                       className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:border-0 tw:bg-transparent tw:px-3 tw:py-2.5 tw:text-left tw:text-text-main tw:hover:bg-white/[0.06] tw:disabled:cursor-not-allowed tw:disabled:text-text-muted tw:disabled:opacity-55"
-                      onClick={() =>
-                        void run(() => api.killServer(server.id), 'kill')
-                      }
+                      onClick={() => {
+                        setError('');
+                        void kill();
+                      }}
                       disabled={powerControlState.killDisabled}
                     >
                       <Skull size={15} /> Kill

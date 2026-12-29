@@ -43,6 +43,9 @@ vi.mock('../components/plugins/PluginScreen', () => ({
 vi.mock('../components/server-detail/ConsolePanel', () => ({
   ConsolePanel: () => <p>Common console interactive</p>,
 }));
+vi.mock('../components/server-detail/AddonsPanel', () => ({
+  default: () => <p>Plugin addons panel</p>,
+}));
 vi.mock('../services/api', () => ({
   api: {
     getServer: vi.fn(),
@@ -53,6 +56,8 @@ vi.mock('../services/api', () => ({
     getServerIconUrl: vi.fn(() => '/icon'),
     stopServer: vi.fn(),
     startServer: vi.fn(),
+    acceptConsent: vi.fn(),
+    getPluginConsentRequirements: vi.fn(),
     restartServer: vi.fn(),
     killServer: vi.fn(),
     deleteServer: vi.fn(),
@@ -118,6 +123,11 @@ beforeEach(() => {
   vi.mocked(pluginsApi.types).mockResolvedValue({ data: [] } as never);
   vi.mocked(api.restartServer).mockResolvedValue({} as never);
   vi.mocked(api.killServer).mockResolvedValue({} as never);
+  vi.mocked(api.startServer).mockResolvedValue({} as never);
+  vi.mocked(api.acceptConsent).mockResolvedValue({} as never);
+  vi.mocked(api.getPluginConsentRequirements).mockResolvedValue({
+    data: [],
+  } as never);
   vi.mocked(api.deleteServer).mockResolvedValue({} as never);
   vi.mocked(api.getServerVersionOptions).mockResolvedValue({
     data: { versions: ['1.26.71', '1.26.70'] },
@@ -458,13 +468,97 @@ describe('plugin server common controls', () => {
       expect(api.restartServer).toHaveBeenCalledWith('server-1'),
     );
 
-    fireEvent.click(moreBtn);
+    cleanup();
+    render(
+      <MemoryRouter>
+        <PluginServerDetail initialServer={server} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'More server actions' }),
+    );
     const killBtn = screen.getByRole('button', { name: 'Kill' });
     expect((killBtn as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(killBtn);
     await waitFor(() =>
       expect(api.killServer).toHaveBeenCalledWith('server-1'),
     );
+  });
+
+  it('renders the addons tab when capabilities.addons is true', async () => {
+    const addonsServer: Server = {
+      ...server,
+      capabilities: {
+        ...server.capabilities!,
+        addons: true,
+      },
+    };
+    vi.mocked(api.getServer).mockResolvedValue({ data: addonsServer } as never);
+
+    render(
+      <MemoryRouter>
+        <PluginServerDetail initialServer={addonsServer} />
+      </MemoryRouter>,
+    );
+
+    const modsTab = await screen.findByRole('button', {
+      name: /add-ons|mods/i,
+    });
+    fireEvent.click(modsTab);
+    expect(await screen.findByText('Plugin addons panel')).toBeTruthy();
+  });
+
+  it('prompts for plugin consent on 409 consent_required and retries start after acceptance', async () => {
+    const stoppedServer: Server = {
+      ...server,
+      pluginId: 'minecraft-java',
+      typeId: 'minecraft-java',
+      status: 'STOPPED',
+    };
+    vi.mocked(api.getServer).mockResolvedValue({
+      data: stoppedServer,
+    } as never);
+    vi.mocked(api.startServer)
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Consent required'), {
+          isAxiosError: true,
+          response: { status: 409, data: { code: 'consent_required' } },
+        }),
+      )
+      .mockResolvedValueOnce({} as never);
+    vi.mocked(api.getPluginConsentRequirements).mockResolvedValue({
+      data: [
+        {
+          id: 'minecraft-eula',
+          title: 'Minecraft EULA',
+          url: 'https://www.minecraft.net/en-us/eula',
+          version: 'current',
+        },
+      ],
+    } as never);
+
+    render(
+      <MemoryRouter>
+        <PluginServerDetail initialServer={stoppedServer} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Start' }));
+
+    const eulaLink = await screen.findByRole('link', {
+      name: 'Minecraft EULA',
+    });
+    expect(eulaLink.getAttribute('href')).toBe(
+      'https://www.minecraft.net/en-us/eula',
+    );
+    expect(api.acceptConsent).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Accept and start' }));
+    await waitFor(() =>
+      expect(api.acceptConsent).toHaveBeenCalledWith('server-1'),
+    );
+    await waitFor(() => expect(api.startServer).toHaveBeenCalledTimes(2));
   });
 
   it('confirms server deletion via DeleteServerModal inside Configuration instead of window.confirm', async () => {

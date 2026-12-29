@@ -229,3 +229,57 @@ func TestS3BackupLifecycleAndRetentionPruning(t *testing.T) {
 		t.Fatalf("expected retention pruning on S3: firstExists=%v secondExists=%v", firstExists, secondExists)
 	}
 }
+
+func TestAcquireBackupLeaseSerializesAcrossRunningToStoppedTransition(t *testing.T) {
+	m, store, _, _ := newTestBackupManager(t)
+	createTestServerForBackups(t, store, "srv-transition", 2, false, nil)
+	if err := store.UpdateStatus("srv-transition", "RUNNING"); err != nil {
+		t.Fatal(err)
+	}
+	m.AcquireStopped = func(id string) (func(), error) {
+		return func() {}, nil
+	}
+
+	releaseOnline, err := m.AcquireBackupLease("srv-transition")
+	if err != nil {
+		t.Fatalf("online AcquireBackupLease failed: %v", err)
+	}
+
+	// Simulate server stopping while the online backup is still in flight.
+	if err := store.UpdateStatus("srv-transition", "STOPPED"); err != nil {
+		t.Fatal(err)
+	}
+
+	acquiredStopped := make(chan func(), 1)
+	errCh := make(chan error, 1)
+	go func() {
+		rel, err := m.AcquireBackupLease("srv-transition")
+		if err != nil {
+			errCh <- err
+			return
+		}
+		acquiredStopped <- rel
+	}()
+
+	select {
+	case rel := <-acquiredStopped:
+		rel()
+		releaseOnline()
+		t.Fatal("stopped backup lease overlapped with in-flight online backup lease")
+	case err := <-errCh:
+		releaseOnline()
+		t.Fatalf("stopped AcquireBackupLease failed unexpectedly: %v", err)
+	case <-time.After(80 * time.Millisecond):
+	}
+
+	releaseOnline()
+
+	select {
+	case rel := <-acquiredStopped:
+		rel()
+	case err := <-errCh:
+		t.Fatalf("stopped AcquireBackupLease failed after release: %v", err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("stopped AcquireBackupLease did not acquire after online lease released")
+	}
+}
