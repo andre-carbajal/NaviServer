@@ -366,3 +366,36 @@ func TestCompleteFinalizesServerFileAsynchronously(t *testing.T) {
 	}
 	t.Fatal("timed out waiting for upload finalization")
 }
+
+func TestCompletedSessionsEvictAfterTTL(t *testing.T) {
+	hubs := ws.NewHubManager(8)
+	manager, err := NewManager(nil, nil, hubs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = manager.Close() })
+	manager.sessionTTL = 25 * time.Millisecond
+
+	created, err := manager.Create(validFileInput("client-ttl", "user-1", 3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.AppendChunk(created.ID, "user-1", 0, 2, 3, bytes.NewReader([]byte("xyz"))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.CompleteWithFinalizer(created.ID, "user-1", func(_ FinalizationTarget, r io.Reader) error {
+		_, err := io.ReadAll(r)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := manager.Get(created.ID, "user-1"); errors.Is(err, ErrNotFound) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("completed upload session was not evicted after TTL")
+}

@@ -22,7 +22,6 @@ type cliErrorKind int
 
 const (
 	cliErrorValidation cliErrorKind = iota
-	cliErrorOperation
 )
 
 type cliError struct {

@@ -73,28 +73,28 @@ type ActivationSnapshotRef struct {
 }
 
 type Manager struct {
-	Snapshot          func(context.Context, string, string, string, string) (*ActivationSnapshot, error)
-	RecoverSnapshot   func(context.Context, ActivationSnapshotRef, bool) error
-	InventoryStore    InventoryStore
-	root              string
-	mu                sync.Mutex
-	typeMu            sync.Mutex
-	state             inventory
-	hosts             map[string]*Host
-	activationBlocked map[string]bool
-	recipeStore       *gamerecipes.Store
-	leases            map[string]*sync.Mutex
+	Snapshot            func(context.Context, string, string, string, string) (*ActivationSnapshot, error)
+	RecoverSnapshot     func(context.Context, ActivationSnapshotRef, bool) error
+	InventoryStore      InventoryStore
+	root                string
+	mu                  sync.Mutex
+	typeMu              sync.Mutex
+	state               inventory
+	hosts               map[string]*Host
+	activationBlocked   map[string]bool
+	recipeStore         *gamerecipes.Store
+	leases              map[string]*sync.Mutex
 	required            map[string]bool
 	updateChecks        map[string]PluginUpdateStatus
 	checkUpdatesEnabled bool
 	checkIntervalHours  int
 	updateConfigCh      chan struct{}
 	token               string
-	ConfigureHost     func(*Host)
-	CanRemove         func(string) error
-	CanUpdate         func(string) error
-	Client            *http.Client
-	APIBase           string
+	ConfigureHost       func(*Host)
+	CanRemove           func(string) error
+	CanUpdate           func(string) error
+	Client              *http.Client
+	APIBase             string
 }
 
 func NewManager(root string) (*Manager, error) {
@@ -279,11 +279,14 @@ func (m *Manager) Remove(id string) error {
 		delete(m.state.Removed, id)
 		return e
 	}
-	if h := m.hosts[id]; h != nil {
-		h.Close()
-	}
+	h := m.hosts[id]
 	delete(m.hosts, id)
 	delete(m.updateChecks, id)
+	m.mu.Unlock()
+	if h != nil {
+		h.Close()
+	}
+	m.mu.Lock()
 	return nil
 }
 
@@ -734,21 +737,6 @@ func (m *Manager) install(ctx context.Context, expected, repo, version string) (
 	return &r, nil
 }
 
-// RetryDeferred replays only a previously chosen package version, not interrupted game operations.
-// The update path rechecks server/operation guards under the same plugin lease.
-func (m *Manager) RetryDeferred(ctx context.Context) error {
-	var failures []error
-	for _, record := range m.List() {
-		if record.DeferredVersion == "" || record.Source == "" {
-			continue
-		}
-		if _, err := m.Update(ctx, record.Manifest.ID, record.DeferredVersion); err != nil {
-			failures = append(failures, err)
-		}
-	}
-	return errors.Join(failures...)
-}
-
 func (m *Manager) CachedUpdateStatuses() []PluginUpdateStatus {
 	records := m.List()
 	m.mu.Lock()
@@ -803,6 +791,9 @@ func (m *Manager) checkPluginUpdate(ctx context.Context, r Record) PluginUpdateS
 	}
 	rel, err := m.resolve(ctx, r.Source, "")
 	if err != nil {
+		if ctx.Err() != nil {
+			return status
+		}
 		status.Error = err.Error()
 		m.storeUpdateCheck(status)
 		return status

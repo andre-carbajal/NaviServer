@@ -279,11 +279,24 @@ func (m *Manager) DeleteServer(id string) error {
 	if folderName == "" {
 		folderName = id
 		if _, err := os.Stat(filepath.Join(m.ServersPath, folderName)); os.IsNotExist(err) {
-			folderName = sanitizeFolderName(srv.Name)
+			candidate := sanitizeFolderName(srv.Name)
+			if candidate != "" && candidate != "." && candidate != ".." && !strings.ContainsAny(candidate, `/\`) {
+				folderName = candidate
+			}
 		}
 	}
+	if folderName == "" || folderName == "." || folderName == ".." || strings.ContainsAny(folderName, `/\`) || filepath.IsAbs(folderName) {
+		return fmt.Errorf("unsafe server folder name %q", folderName)
+	}
 
-	serverDir := filepath.Join(m.ServersPath, folderName)
+	absServersPath, err := filepath.Abs(m.ServersPath)
+	if err != nil {
+		return fmt.Errorf("error resolving servers path: %w", err)
+	}
+	serverDir, err := filepath.Abs(filepath.Join(absServersPath, folderName))
+	if err != nil || serverDir == absServersPath || !strings.HasPrefix(serverDir, absServersPath+string(filepath.Separator)) {
+		return fmt.Errorf("unsafe server directory path")
+	}
 
 	if err := os.RemoveAll(serverDir); err != nil {
 		return fmt.Errorf("error deleting server files: %w", err)

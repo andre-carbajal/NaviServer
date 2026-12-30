@@ -84,14 +84,12 @@ func handleBackupCreate(serverID, name string) error {
 		return printJSON(map[string]string{
 			"action":    "create_backup",
 			"server_id": serverID,
-			"status":    "ok",
-			"message":   resp.Message,
-			"path":      resp.Path,
+			"status":    resp.Status,
+			"id":        resp.ID,
 		})
 	}
 
-	fmt.Printf("OK  backup created for server %s\n", serverID)
-	fmt.Printf("Path: %s\n", resp.Path)
+	fmt.Printf("OK  backup started for server %s (id: %s, status: %s)\n", serverID, resp.ID, resp.Status)
 	return nil
 }
 

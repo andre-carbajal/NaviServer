@@ -177,6 +177,8 @@ func (h *UploadHandler) authorize(kind upload.Kind, serverID, role string, r *ht
 			if !h.hasPermission(r, serverID, domain.PermBackupsManage) {
 				return upload.ErrForbidden
 			}
+		} else if role != "admin" || !h.hasAPIKeyScope(r, domain.PermBackupsManage) {
+			return upload.ErrForbidden
 		}
 	case upload.KindServerIcon:
 		if role != "admin" || serverID == "" {

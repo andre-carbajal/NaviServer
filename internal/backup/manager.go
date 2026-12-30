@@ -40,11 +40,16 @@ type Manager struct {
 	BackupsPath             string
 	Store                   *storage.GormStore
 
-	activeBackups   map[string]context.CancelFunc
+	activeBackups   map[string]activeBackupJob
 	activeBackupsMu sync.Mutex
 
 	activeAutoBackups   map[string]struct{}
 	activeAutoBackupsMu sync.Mutex
+}
+
+type activeBackupJob struct {
+	cancel   context.CancelFunc
+	serverID string
 }
 
 func NewManager(serversPath, backupsPath string, store *storage.GormStore) *Manager {
@@ -53,7 +58,7 @@ func NewManager(serversPath, backupsPath string, store *storage.GormStore) *Mana
 		BackupsPath:             backupsPath,
 		Store:                   store,
 		OnlineBackupSettleDelay: 500 * time.Millisecond,
-		activeBackups:           make(map[string]context.CancelFunc),
+		activeBackups:           make(map[string]activeBackupJob),
 		activeAutoBackups:       make(map[string]struct{}),
 	}
 }
@@ -215,7 +220,7 @@ func (m *Manager) StartBackupJobWith(serverID, requestID string, progressChan ch
 	ctx, cancel := context.WithCancel(context.Background())
 
 	m.activeBackupsMu.Lock()
-	m.activeBackups[requestID] = cancel
+	m.activeBackups[requestID] = activeBackupJob{cancel: cancel, serverID: serverID}
 	m.activeBackupsMu.Unlock()
 
 	go func() {
@@ -245,16 +250,26 @@ func (m *Manager) StartBackupJobWith(serverID, requestID string, progressChan ch
 	}()
 }
 
+func (m *Manager) GetActiveBackupServerID(requestID string) (string, bool) {
+	m.activeBackupsMu.Lock()
+	defer m.activeBackupsMu.Unlock()
+	job, ok := m.activeBackups[requestID]
+	if !ok {
+		return "", false
+	}
+	return job.serverID, true
+}
+
 func (m *Manager) CancelBackup(requestID string) {
 	m.activeBackupsMu.Lock()
-	cancel, ok := m.activeBackups[requestID]
+	job, ok := m.activeBackups[requestID]
 	if ok {
 		delete(m.activeBackups, requestID)
 	}
 	m.activeBackupsMu.Unlock()
 
-	if ok {
-		cancel()
+	if ok && job.cancel != nil {
+		job.cancel()
 	}
 }
 

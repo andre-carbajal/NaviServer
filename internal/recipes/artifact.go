@@ -42,7 +42,7 @@ func (f Fetcher) Fetch(ctx context.Context, artifact Artifact) ([]byte, error) {
 	}
 	transport := f.Transport
 	if transport == nil {
-		transport = safeTransport(resolver)
+		transport = NewSafeTransport(resolver, false)
 	}
 	client := &http.Client{
 		Transport: transport,
@@ -106,7 +106,12 @@ func (r *progressReader) Read(buffer []byte) (int, error) {
 	return n, err
 }
 
-func safeTransport(resolver IPResolver) *http.Transport {
+// NewSafeTransport returns an HTTP transport that refuses connections to
+// loopback, private, link-local, and reserved network addresses.
+func NewSafeTransport(resolver IPResolver, allowIPLiteral bool) *http.Transport {
+	if resolver == nil {
+		resolver = net.DefaultResolver
+	}
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	return &http.Transport{
 		Proxy:                 nil,
@@ -119,9 +124,9 @@ func safeTransport(resolver IPResolver) *http.Transport {
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			host, port, err := net.SplitHostPort(address)
 			if err != nil {
-				return nil, errors.New("invalid artifact destination")
+				return nil, errors.New("invalid destination address")
 			}
-			ips, err := resolvePublicHost(ctx, resolver, host)
+			ips, err := ResolvePublicHost(ctx, resolver, host, allowIPLiteral)
 			if err != nil {
 				return nil, err
 			}
@@ -145,21 +150,51 @@ func resolvePublic(ctx context.Context, resolver IPResolver, u *url.URL) ([]net.
 	if u.Port() != "" && u.Port() != "443" {
 		return nil, errors.New("nonstandard artifact ports are not allowed")
 	}
-	return resolvePublicHost(ctx, resolver, u.Hostname())
+	return ResolvePublicHost(ctx, resolver, u.Hostname(), false)
 }
 
-func resolvePublicHost(ctx context.Context, resolver IPResolver, host string) ([]net.IPAddr, error) {
+// ValidateWebhookURL checks that rawURL is an http/https URL whose target host
+// resolves solely to public IP addresses (blocking loopback, private, and link-local ranges).
+func ValidateWebhookURL(ctx context.Context, resolver IPResolver, rawURL string) error {
+	if resolver == nil {
+		resolver = net.DefaultResolver
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Hostname() == "" {
+		return errors.New("url must be a valid http or https URL")
+	}
+	if u.User != nil {
+		return errors.New("url must not contain credentials")
+	}
+	_, err = ResolvePublicHost(ctx, resolver, u.Hostname(), true)
+	return err
+}
+
+// ResolvePublicHost validates host and verifies all resolved addresses are public.
+func ResolvePublicHost(ctx context.Context, resolver IPResolver, host string, allowIPLiteral bool) ([]net.IPAddr, error) {
+	if resolver == nil {
+		resolver = net.DefaultResolver
+	}
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	if host == "" || strings.Contains(host, "%") || net.ParseIP(host) != nil || host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
-		return nil, errors.New("invalid artifact hostname")
+	if host == "" || strings.Contains(host, "%") || host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
+		return nil, errors.New("invalid destination hostname")
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if !allowIPLiteral {
+			return nil, errors.New("invalid artifact hostname")
+		}
+		if !IsPublicAddress(ip) {
+			return nil, errors.New("destination resolves to a non-public address")
+		}
+		return []net.IPAddr{{IP: ip}}, nil
 	}
 	addresses, err := resolver.LookupIPAddr(ctx, host)
 	if err != nil || len(addresses) == 0 || len(addresses) > 32 {
-		return nil, errors.New("artifact hostname lookup failed")
+		return nil, errors.New("destination hostname lookup failed")
 	}
 	for _, address := range addresses {
-		if !isPublicAddress(address.IP) {
-			return nil, errors.New("artifact hostname resolves to a non-public address")
+		if !IsPublicAddress(address.IP) {
+			return nil, errors.New("destination hostname resolves to a non-public address")
 		}
 	}
 	return addresses, nil
@@ -177,7 +212,8 @@ var blockedPrefixes = func() []netip.Prefix {
 	return prefixes
 }()
 
-func isPublicAddress(ip net.IP) bool {
+// IsPublicAddress reports whether ip is a publicly routable unicast address.
+func IsPublicAddress(ip net.IP) bool {
 	address, err := netip.ParseAddr(ip.String())
 	if err != nil {
 		return false

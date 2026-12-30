@@ -19,6 +19,8 @@ func writeFileError(w http.ResponseWriter, err error) {
 	http.Error(w, err.Error(), http.StatusInternalServerError)
 }
 
+const maxEditableFileBytes int64 = 16 << 20
+
 type FilesHandler struct {
 	*BaseHandler
 }
@@ -75,11 +77,17 @@ func (h *FilesHandler) HandleSaveFileContent(w http.ResponseWriter, r *http.Requ
 	}
 
 	if !h.hasPermission(r, id, domain.PermFilesWrite) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, errForbidden, http.StatusForbidden)
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxEditableFileBytes)
 	content, err := io.ReadAll(r.Body)
 	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			http.Error(w, "File too large", http.StatusRequestEntityTooLarge)
+			return
+		}
 		http.Error(w, "Failed to read body", http.StatusInternalServerError)
 		return
 	}
@@ -172,8 +180,8 @@ func (h *FilesHandler) HandleDownloadFile(w http.ResponseWriter, r *http.Request
 	_, filename := filepath.Split(path)
 
 	if isDir {
-		w.Header().Set("Content-Disposition", "attachment; filename="+filename+".zip")
-		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", attachmentContentDisposition(filename+".zip"))
+		w.Header().Set(headerContentType, "application/zip")
 		err := h.Manager.DownloadDirectory(id, path, w)
 		if err != nil {
 			// Too late for http.Error headers, but we can log it
@@ -193,8 +201,8 @@ func (h *FilesHandler) HandleDownloadFile(w http.ResponseWriter, r *http.Request
 	}
 	defer fileReader.Close()
 
-	w.Header().Set("Content-Disposition", "attachment; filename="+filename)
-	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", attachmentContentDisposition(filename))
+	w.Header().Set(headerContentType, "application/octet-stream")
 
 	io.Copy(w, fileReader)
 }

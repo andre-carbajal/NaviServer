@@ -468,3 +468,31 @@ func TestSFTPSettingsEnvOverrides(t *testing.T) {
 		t.Fatalf("unexpected env-overridden config: %+v", cfg)
 	}
 }
+
+func TestSFTPPasswordAuthRateLimiting(t *testing.T) {
+	sftpSrv, _, _, _ := setupSFTPTestEnv(t)
+
+	for i := range sftpPasswordRateLimitMax {
+		_, err := ssh.Dial("tcp", sftpSrv.Addr(), &ssh.ClientConfig{
+			User:            "admin.srv-1",
+			Auth:            []ssh.AuthMethod{ssh.Password("wrongpass")},
+			HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+			Timeout:         2 * time.Second,
+		})
+		if err == nil {
+			t.Fatalf("attempt %d unexpectedly succeeded", i+1)
+		}
+	}
+
+	// Next attempt even with valid password must be blocked by per-IP rate limit.
+	client, err := ssh.Dial("tcp", sftpSrv.Addr(), &ssh.ClientConfig{
+		User:            "admin.srv-1",
+		Auth:            []ssh.AuthMethod{ssh.Password("secretpass")},
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		Timeout:         2 * time.Second,
+	})
+	if err == nil {
+		_ = client.Close()
+		t.Fatal("expected rate-limited password attempt to be rejected")
+	}
+}

@@ -5,13 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"naviserver/pkg/sdk"
-	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
-	"github.com/gorilla/websocket"
 	"github.com/spf13/cobra"
 )
 
@@ -281,67 +278,6 @@ func handleCreateServer(name, loader string, ram int, async bool) error {
 
 	fmt.Printf("OK  create command accepted: %s (operation: %s)\n", name, op.ID)
 	return nil
-}
-
-func connectProgressWS(requestID string) (*websocket.Conn, error) {
-	wsURL, err := Client.GetWebSocketURL(fmt.Sprintf("/ws/progress/%s", requestID))
-	if err != nil {
-		return nil, err
-	}
-
-	header := http.Header{}
-	Client.AddCLIHeaders(header)
-
-	conn, _, err := websocket.DefaultDialer.Dial(wsURL, header)
-	if err == nil {
-		return conn, nil
-	}
-
-	time.Sleep(500 * time.Millisecond)
-	conn, _, err = websocket.DefaultDialer.Dial(wsURL, header)
-	if err != nil {
-		return nil, err
-	}
-
-	return conn, nil
-}
-
-func waitCreateCompletion(conn *websocket.Conn) (string, error) {
-	lastMessage := ""
-
-	for {
-		var event sdk.ProgressEvent
-		if err := conn.ReadJSON(&event); err != nil {
-			if lastMessage == "Server created successfully" {
-				return lastMessage, nil
-			}
-			return "", fmt.Errorf("progress stream closed before completion: %w", err)
-		}
-
-		message := strings.TrimSpace(event.Message)
-		if message != "" {
-			lastMessage = message
-		}
-
-		if !isJSONOutput() {
-			if event.Progress > 0 {
-				fmt.Printf("[%.0f%%] %s\n", event.Progress, message)
-			} else {
-				fmt.Printf("[....] %s\n", message)
-			}
-		}
-
-		if event.Progress < 0 || strings.HasPrefix(strings.ToLower(message), "error:") {
-			if message == "" {
-				message = "server creation failed"
-			}
-			return "", errors.New(message)
-		}
-
-		if message == "Server created successfully" {
-			return message, nil
-		}
-	}
 }
 
 func handleDeleteServer(id string) error {

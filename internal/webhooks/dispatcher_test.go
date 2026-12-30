@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -14,6 +15,29 @@ import (
 	"naviserver/internal/domain"
 	"naviserver/internal/storage"
 )
+
+type staticWebhookResolver map[string][]string
+
+func (r staticWebhookResolver) LookupIPAddr(_ context.Context, host string) ([]net.IPAddr, error) {
+	ips := r[host]
+	out := make([]net.IPAddr, 0, len(ips))
+	for _, ip := range ips {
+		out = append(out, net.IPAddr{IP: net.ParseIP(ip)})
+	}
+	return out, nil
+}
+
+func routeWebhookToServer(handler http.Handler) http.RoundTripper {
+	return roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec.Result(), nil
+	})
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func newWebhookTestStore(t *testing.T) *storage.GormStore {
 	t.Helper()
@@ -31,26 +55,25 @@ func TestDispatcherJSONSignatureAndDiscordEmbed(t *testing.T) {
 	var gotJSONBody []byte
 	var gotSig string
 	var gotEventHeader string
-	jsonServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var gotDiscord map[string]any
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/json", func(w http.ResponseWriter, r *http.Request) {
 		gotSig = r.Header.Get("X-NaviServer-Signature-256")
 		gotEventHeader = r.Header.Get("X-NaviServer-Event")
 		gotJSONBody, _ = io.ReadAll(r.Body)
 		w.WriteHeader(http.StatusOK)
-	}))
-	defer jsonServer.Close()
-
-	var gotDiscord map[string]any
-	discordServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	})
+	mux.HandleFunc("/discord", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(body, &gotDiscord)
 		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer discordServer.Close()
+	})
 
 	srvID := "srv-1"
 	jsonHook := &domain.Webhook{
 		Name:    "JSON Global",
-		URL:     jsonServer.URL,
+		URL:     "https://hooks.example.test/json",
 		Format:  domain.WebhookFormatJSON,
 		Events:  []string{domain.WebhookEventServerStarted},
 		Enabled: true,
@@ -63,7 +86,7 @@ func TestDispatcherJSONSignatureAndDiscordEmbed(t *testing.T) {
 	discordHook := &domain.Webhook{
 		ServerID: &srvID,
 		Name:     "Discord Server",
-		URL:      discordServer.URL,
+		URL:      "https://hooks.example.test/discord",
 		Format:   domain.WebhookFormatDiscord,
 		Events:   []string{domain.WebhookEventServerStarted},
 		Enabled:  true,
@@ -73,6 +96,7 @@ func TestDispatcherJSONSignatureAndDiscordEmbed(t *testing.T) {
 	}
 
 	d := NewDispatcher(store)
+	d.SetResolverAndTransport(staticWebhookResolver{"hooks.example.test": {"93.184.216.34"}}, routeWebhookToServer(mux))
 	d.SetBackoffBase(time.Millisecond)
 	d.Start(context.Background())
 
@@ -107,33 +131,31 @@ func TestDispatcherRetriesOn5xxAndStopsOn4xx(t *testing.T) {
 	store := newWebhookTestStore(t)
 
 	var attempts5xx atomic.Int32
-	server5xx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var attempts4xx atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/5xx", func(w http.ResponseWriter, r *http.Request) {
 		n := attempts5xx.Add(1)
 		if n < 3 {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-	}))
-	defer server5xx.Close()
-
-	var attempts4xx atomic.Int32
-	server4xx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	})
+	mux.HandleFunc("/4xx", func(w http.ResponseWriter, r *http.Request) {
 		attempts4xx.Add(1)
 		w.WriteHeader(http.StatusBadRequest)
-	}))
-	defer server4xx.Close()
+	})
 
 	hook5xx := &domain.Webhook{
 		Name:    "Flaky",
-		URL:     server5xx.URL,
+		URL:     "https://hooks.example.test/5xx",
 		Format:  domain.WebhookFormatJSON,
 		Events:  []string{domain.WebhookEventBackupFailed},
 		Enabled: true,
 	}
 	hook4xx := &domain.Webhook{
 		Name:    "BadRequest",
-		URL:     server4xx.URL,
+		URL:     "https://hooks.example.test/4xx",
 		Format:  domain.WebhookFormatJSON,
 		Events:  []string{domain.WebhookEventBackupFailed},
 		Enabled: true,
@@ -146,6 +168,7 @@ func TestDispatcherRetriesOn5xxAndStopsOn4xx(t *testing.T) {
 	}
 
 	d := NewDispatcher(store)
+	d.SetResolverAndTransport(staticWebhookResolver{"hooks.example.test": {"93.184.216.34"}}, routeWebhookToServer(mux))
 	d.SetBackoffBase(time.Millisecond)
 	d.SetMaxRetries(3)
 
@@ -163,5 +186,37 @@ func TestDispatcherRetriesOn5xxAndStopsOn4xx(t *testing.T) {
 	}
 	if del4xx.Success || del4xx.Attempts != 1 || del4xx.StatusCode != 400 {
 		t.Fatalf("expected 4xx to not retry (1 attempt), got %+v", del4xx)
+	}
+}
+
+func TestDispatcherBlocksPrivateAndLoopbackTargets(t *testing.T) {
+	store := newWebhookTestStore(t)
+	d := NewDispatcher(store)
+	d.SetResolverAndTransport(staticWebhookResolver{"internal.example": {"10.0.0.5"}}, routeWebhookToServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Fatal("private target should never be dialed")
+	})))
+
+	for _, targetURL := range []string{
+		"http://127.0.0.1:8080/hook",
+		"http://169.254.169.254/latest/meta-data/",
+		"http://[::1]/hook",
+		"http://localhost/hook",
+		"https://internal.example/hook",
+	} {
+		hook := &domain.Webhook{
+			ID:      "hook-" + targetURL,
+			Name:    "SSRF",
+			URL:     targetURL,
+			Format:  domain.WebhookFormatJSON,
+			Events:  []string{domain.WebhookEventServerStarted},
+			Enabled: true,
+		}
+		del, err := d.SendTest(context.Background(), hook)
+		if err != nil {
+			t.Fatalf("SendTest returned unexpected error for %s: %v", targetURL, err)
+		}
+		if del.Success {
+			t.Fatalf("expected SSRF target %s to be blocked", targetURL)
+		}
 	}
 }

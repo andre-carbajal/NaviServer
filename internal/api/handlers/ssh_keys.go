@@ -19,9 +19,9 @@ type SSHKeysHandler struct {
 }
 
 func (h *SSHKeysHandler) HandleListSSHKeys(w http.ResponseWriter, r *http.Request) {
-	ctxData, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	ctxData, ok := h.userClaims(r)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -34,16 +34,16 @@ func (h *SSHKeysHandler) HandleListSSHKeys(w http.ResponseWriter, r *http.Reques
 		keys = []domain.UserSSHKey{}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ssh_keys": keys,
 	})
 }
 
 func (h *SSHKeysHandler) HandleCreateSSHKey(w http.ResponseWriter, r *http.Request) {
-	ctxData, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	ctxData, ok := h.userClaims(r)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -52,7 +52,7 @@ func (h *SSHKeysHandler) HandleCreateSSHKey(w http.ResponseWriter, r *http.Reque
 		PublicKey string `json:"public_key"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		http.Error(w, errInvalidJSON, http.StatusBadRequest)
 		return
 	}
 
@@ -99,7 +99,7 @@ func (h *SSHKeysHandler) HandleCreateSSHKey(w http.ResponseWriter, r *http.Reque
 		"fingerprint": key.Fingerprint,
 	})
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ssh_key": key,
@@ -113,9 +113,9 @@ func (h *SSHKeysHandler) HandleDeleteSSHKey(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	ctxData, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	ctxData, ok := h.userClaims(r)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -129,7 +129,7 @@ func (h *SSHKeysHandler) HandleDeleteSSHKey(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if key.UserID != ctxData["id"] {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, errForbidden, http.StatusForbidden)
 		return
 	}
 
@@ -143,7 +143,7 @@ func (h *SSHKeysHandler) HandleDeleteSSHKey(w http.ResponseWriter, r *http.Reque
 		"fingerprint": key.Fingerprint,
 	})
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	_ = json.NewEncoder(w).Encode(map[string]bool{
 		"deleted": true,
 	})

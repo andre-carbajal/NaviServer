@@ -56,15 +56,6 @@ type PortRange struct {
 	End   int `json:"end"`
 }
 
-type CreateServerRequest struct {
-	Name          string        `json:"name"`
-	Version       string        `json:"version,omitempty"`
-	Loader        string        `json:"loader"`
-	LoaderOptions LoaderOptions `json:"loaderOptions"`
-	Ram           int           `json:"ram"`
-	RequestID     string        `json:"requestId"`
-}
-
 type RecipeRef struct {
 	ID      string `json:"id"`
 	Version string `json:"version"`
@@ -109,23 +100,6 @@ type PluginJob struct {
 	ErrorCode string  `json:"errorCode,omitempty"`
 	Error     string  `json:"error,omitempty"`
 	Result    any     `json:"result,omitempty"`
-}
-
-type LoaderOptions struct {
-	MCVersion        string `json:"mcVersion,omitempty"`
-	IncludeSnapshots bool   `json:"includeSnapshots,omitempty"`
-	IncludeUnstable  bool   `json:"includeUnstable,omitempty"`
-	BuildVersion     string `json:"buildVersion,omitempty"`
-	LoaderVersion    string `json:"loaderVersion,omitempty"`
-	InstallerVersion string `json:"installerVersion,omitempty"`
-}
-
-type LoaderMetadata struct {
-	LatestVersion     string   `json:"latestVersion,omitempty"`
-	MinecraftVersions []string `json:"minecraftVersions,omitempty"`
-	BuildVersions     []string `json:"buildVersions,omitempty"`
-	LoaderVersions    []string `json:"loaderVersions,omitempty"`
-	InstallerVersions []string `json:"installerVersions,omitempty"`
 }
 
 type RestoreBackupRequest struct {

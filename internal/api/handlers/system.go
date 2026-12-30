@@ -80,8 +80,13 @@ func (h *SystemHandler) HandleRestartDaemon(w http.ResponseWriter, r *http.Reque
 		flusher.Flush()
 	}
 
+	onRestart := h.OnRestart
 	go func() {
 		time.Sleep(300 * time.Millisecond)
+		if onRestart != nil {
+			onRestart()
+			return
+		}
 		os.Exit(1)
 	}()
 }

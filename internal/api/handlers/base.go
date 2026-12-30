@@ -2,7 +2,10 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"path/filepath"
+	"strings"
 
 	"naviserver/internal/audit"
 	"naviserver/internal/backup"
@@ -30,6 +33,7 @@ type BaseHandler struct {
 	TunnelManager *tunnel.Manager
 	Config        *config.Config
 	Audit         *audit.Logger
+	OnRestart     func()
 }
 
 func NewBaseHandler(
@@ -56,8 +60,32 @@ func NewBaseHandler(
 	}
 }
 
+const (
+	headerContentType = "Content-Type"
+	contentTypeJSON   = "application/json"
+	errMissingID      = "Missing ID"
+	errForbidden      = "Forbidden"
+	errUnauthorized   = "Unauthorized"
+	errInvalidJSON    = "Invalid JSON"
+	errServerNotFound = "Server not found"
+)
+
+func attachmentContentDisposition(filename string) string {
+	clean := strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, filepath.Base(filename))
+	if clean == "" || clean == "." || clean == ".." {
+		clean = "download"
+	}
+	escaped := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(clean)
+	return fmt.Sprintf(`attachment; filename="%s"`, escaped)
+}
+
 func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
 }

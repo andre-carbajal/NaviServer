@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
+	"naviserver/internal/version"
 )
 
 var identifier = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
@@ -153,7 +154,7 @@ func newerVersion(old, next string) bool {
 		return false
 	}
 	for i := 2; i < 4; i++ {
-		if cmp := compareNumericVersion(a[i], b[i]); cmp != 0 {
+		if cmp := version.CompareBestEffort(a[i], b[i]); cmp != 0 {
 			return cmp < 0
 		}
 	}

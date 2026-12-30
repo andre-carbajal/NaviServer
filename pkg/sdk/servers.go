@@ -50,10 +50,6 @@ func (c *Client) StartServer(id string) error {
 	return c.post(fmt.Sprintf("/servers/%s/start", id), nil, nil)
 }
 
-func (c *Client) AcceptConsent(id string) error {
-	return c.post(fmt.Sprintf("/servers/%s/consent", id), map[string]bool{"accepted": true}, nil)
-}
-
 func (c *Client) StopServer(id string) error {
 	return c.post(fmt.Sprintf("/servers/%s/stop", id), nil, nil)
 }

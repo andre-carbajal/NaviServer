@@ -136,8 +136,20 @@ func TestHandleCreateAllowsPermittedFileAndGlobalBackup(t *testing.T) {
 	}), "viewer", "viewer")
 	backupRecorder := httptest.NewRecorder()
 	handler.HandleCreate(backupRecorder, backupRequest)
-	if backupRecorder.Code != http.StatusCreated {
-		t.Fatalf("expected global backup upload, got %d", backupRecorder.Code)
+	if backupRecorder.Code != http.StatusForbidden {
+		t.Fatalf("expected non-admin global backup upload to be forbidden, got %d", backupRecorder.Code)
+	}
+
+	adminBackupRequest := requestWithUploadUser(newCreateUploadRequest(t, map[string]any{
+		"clientId":   "admin-backup-client",
+		"kind":       upload.KindBackup,
+		"filename":   "backup.zip",
+		"totalBytes": 0,
+	}), "admin-1", "admin")
+	adminBackupRecorder := httptest.NewRecorder()
+	handler.HandleCreate(adminBackupRecorder, adminBackupRequest)
+	if adminBackupRecorder.Code != http.StatusCreated {
+		t.Fatalf("expected admin global backup upload, got %d", adminBackupRecorder.Code)
 	}
 }
 

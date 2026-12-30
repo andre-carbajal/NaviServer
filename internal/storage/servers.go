@@ -160,6 +160,39 @@ func (s *GormStore) UpdateServerVersion(id, version string) error {
 	return s.db.Model(&Server{}).Where("id = ?", id).Update("version", version).Error
 }
 
+func toDomainServer(gs Server) domain.Server {
+	enabled, intervalValue, intervalUnit, maxBackups := normalizeAutoBackupConfig(
+		gs.AutoBackupEnabled,
+		gs.AutoBackupIntervalValue,
+		gs.AutoBackupIntervalUnit,
+		gs.AutoBackupMaxBackups,
+	)
+
+	return domain.Server{
+		ID:                      gs.ID,
+		Endpoints:               decodeEndpoints(gs.Endpoints),
+		Consent:                 json.RawMessage(gs.Consent),
+		ConfigurationRevision:   gs.ConfigurationRevision,
+		PluginID:                gs.PluginID,
+		TypeID:                  gs.TypeID,
+		RecipeID:                gs.RecipeID,
+		RecipeVersion:           gs.RecipeVersion,
+		RecipeDigest:            gs.RecipeDigest,
+		Configuration:           json.RawMessage(gs.Configuration),
+		Name:                    gs.Name,
+		FolderName:              gs.FolderName,
+		Version:                 gs.Version,
+		Port:                    gs.Port,
+		Status:                  gs.Status,
+		CreatedAt:               gs.CreatedAt,
+		AutoBackupEnabled:       enabled,
+		AutoBackupIntervalValue: intervalValue,
+		AutoBackupIntervalUnit:  intervalUnit,
+		AutoBackupMaxBackups:    maxBackups,
+		AutoBackupLastRunAt:     gs.AutoBackupLastRunAt,
+	}
+}
+
 func (s *GormStore) ListServers() ([]domain.Server, error) {
 	var gormServers []Server
 	if err := s.db.Find(&gormServers).Error; err != nil {
@@ -168,36 +201,7 @@ func (s *GormStore) ListServers() ([]domain.Server, error) {
 
 	var servers []domain.Server
 	for _, gs := range gormServers {
-		enabled, intervalValue, intervalUnit, maxBackups := normalizeAutoBackupConfig(
-			gs.AutoBackupEnabled,
-			gs.AutoBackupIntervalValue,
-			gs.AutoBackupIntervalUnit,
-			gs.AutoBackupMaxBackups,
-		)
-
-		servers = append(servers, domain.Server{
-			ID:                      gs.ID,
-			Endpoints:               decodeEndpoints(gs.Endpoints),
-			Consent:                 json.RawMessage(gs.Consent),
-			ConfigurationRevision:   gs.ConfigurationRevision,
-			PluginID:                gs.PluginID,
-			TypeID:                  gs.TypeID,
-			RecipeID:                gs.RecipeID,
-			RecipeVersion:           gs.RecipeVersion,
-			RecipeDigest:            gs.RecipeDigest,
-			Configuration:           json.RawMessage(gs.Configuration),
-			Name:                    gs.Name,
-			FolderName:              gs.FolderName,
-			Version:                 gs.Version,
-			Port:                    gs.Port,
-			Status:                  gs.Status,
-			CreatedAt:               gs.CreatedAt,
-			AutoBackupEnabled:       enabled,
-			AutoBackupIntervalValue: intervalValue,
-			AutoBackupIntervalUnit:  intervalUnit,
-			AutoBackupMaxBackups:    maxBackups,
-			AutoBackupLastRunAt:     gs.AutoBackupLastRunAt,
-		})
+		servers = append(servers, toDomainServer(gs))
 	}
 	return servers, nil
 }
@@ -212,41 +216,40 @@ func (s *GormStore) GetServerByID(id string) (*domain.Server, error) {
 		return nil, fmt.Errorf("error querying server: %w", result.Error)
 	}
 
-	enabled, intervalValue, intervalUnit, maxBackups := normalizeAutoBackupConfig(
-		gormServer.AutoBackupEnabled,
-		gormServer.AutoBackupIntervalValue,
-		gormServer.AutoBackupIntervalUnit,
-		gormServer.AutoBackupMaxBackups,
-	)
-
-	return &domain.Server{
-		ID:                      gormServer.ID,
-		Endpoints:               decodeEndpoints(gormServer.Endpoints),
-		Consent:                 json.RawMessage(gormServer.Consent),
-		ConfigurationRevision:   gormServer.ConfigurationRevision,
-		PluginID:                gormServer.PluginID,
-		TypeID:                  gormServer.TypeID,
-		RecipeID:                gormServer.RecipeID,
-		RecipeVersion:           gormServer.RecipeVersion,
-		RecipeDigest:            gormServer.RecipeDigest,
-		Configuration:           json.RawMessage(gormServer.Configuration),
-		Name:                    gormServer.Name,
-		FolderName:              gormServer.FolderName,
-		Version:                 gormServer.Version,
-		Port:                    gormServer.Port,
-		Status:                  gormServer.Status,
-		CreatedAt:               gormServer.CreatedAt,
-		AutoBackupEnabled:       enabled,
-		AutoBackupIntervalValue: intervalValue,
-		AutoBackupIntervalUnit:  intervalUnit,
-		AutoBackupMaxBackups:    maxBackups,
-		AutoBackupLastRunAt:     gormServer.AutoBackupLastRunAt,
-	}, nil
+	srv := toDomainServer(gormServer)
+	return &srv, nil
 }
 
 func (s *GormStore) DeleteServer(id string) error {
-	_ = s.DeleteTunnelsByServerID(id)
-	return s.db.Delete(&Server{}, "id = ?", id).Error
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Delete(&TunnelRecord{}, "server_id = ?", id).Error; err != nil {
+			return err
+		}
+		if err := tx.Delete(&Permission{}, "server_id = ?", id).Error; err != nil {
+			return err
+		}
+		if err := tx.Delete(&PublicLink{}, "server_id = ?", id).Error; err != nil {
+			return err
+		}
+		scheduleIDs := tx.Model(&ScheduleRecord{}).Where("server_id = ?", id).Select("id")
+		if err := tx.Where("schedule_id IN (?)", scheduleIDs).Delete(&ScheduleTaskRecord{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Delete(&ScheduleRunRecord{}, "server_id = ?", id).Error; err != nil {
+			return err
+		}
+		if err := tx.Delete(&ScheduleRecord{}, "server_id = ?", id).Error; err != nil {
+			return err
+		}
+		webhookIDs := tx.Model(&WebhookRecord{}).Where("server_id = ?", id).Select("id")
+		if err := tx.Where("webhook_id IN (?)", webhookIDs).Delete(&WebhookDeliveryRecord{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Delete(&WebhookRecord{}, "server_id = ?", id).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&Server{}, "id = ?", id).Error
+	})
 }
 
 func (s *GormStore) UpdateStatus(id, status string) error {

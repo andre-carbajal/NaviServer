@@ -51,17 +51,6 @@ func OfficialPlugins() []OfficialPlugin {
 	return out
 }
 
-// OfficialPluginByID returns the official plugin entry matching id, if present.
-func OfficialPluginByID(id string) (OfficialPlugin, bool) {
-	for _, p := range officialPlugins {
-		if p.ID == id {
-			p.Platforms = append([]OfficialPluginPlatform(nil), p.Platforms...)
-			return p, true
-		}
-	}
-	return OfficialPlugin{}, false
-}
-
 // IsPlatformCompatible reports whether this official plugin supports the given OS and architecture.
 func (p OfficialPlugin) IsPlatformCompatible(goos, goarch string) bool {
 	if len(p.Platforms) == 0 {

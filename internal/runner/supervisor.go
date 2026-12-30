@@ -84,6 +84,7 @@ type ActiveProcess struct {
 	StopTimeout   time.Duration
 	Cmd           *exec.Cmd
 	Stdin         io.WriteCloser
+	stdinMu       sync.Mutex
 	Cancel        context.CancelFunc
 	StartedAt     time.Time
 	Done          chan struct{}
@@ -91,10 +92,22 @@ type ActiveProcess struct {
 	killRequested bool
 }
 
+func (p *ActiveProcess) writeStdin(data []byte) error {
+	if p == nil || p.Stdin == nil {
+		return fmt.Errorf("server process stdin is not available")
+	}
+	p.stdinMu.Lock()
+	defer p.stdinMu.Unlock()
+	_, err := p.Stdin.Write(data)
+	return err
+}
+
 const (
 	gracefulShutdownTimeout = 45 * time.Second
 	processKillWaitTimeout  = 5 * time.Second
 	processPollInterval     = 250 * time.Millisecond
+	consoleScannerInitBytes = 64 * 1024
+	consoleScannerMaxBytes  = 1024 * 1024
 )
 
 func NewSupervisor(store *storage.GormStore, hubManager *ws.HubManager, serversPath string) *Supervisor {
@@ -147,6 +160,14 @@ func (s *Supervisor) ClearServerStatsHistory(serverID string) {
 	s.statsMu.Lock()
 	defer s.statsMu.Unlock()
 	delete(s.statsHistory, serverID)
+}
+
+func (s *Supervisor) DeleteServer(serverID string) {
+	if s == nil || serverID == "" {
+		return
+	}
+	s.ClearServerStatsHistory(serverID)
+	s.instances.Delete(serverID)
 }
 
 func (s *Supervisor) recordStatsSnapshot(serverID string, stats *domain.ServerStats) {
@@ -414,34 +435,16 @@ func (s *Supervisor) launchProcess(serverID string, srv *domain.Server, plan *st
 
 	ready := make(chan struct{})
 	var readyOnce sync.Once
-	go func() {
-		scanner := bufio.NewScanner(stdout)
-		for scanner.Scan() {
-			select {
-			case <-ctx.Done():
-				return
-			default:
-				text := scanner.Text()
-				if plan.readiness != nil && plan.readiness.MatchString(text) {
-					readyOnce.Do(func() { close(ready) })
-				}
-				hub.Broadcast([]byte(text))
-			}
+	go scanProcessPipe(ctx, stdout, func(text string) {
+		if plan.readiness != nil && plan.readiness.MatchString(text) {
+			readyOnce.Do(func() { close(ready) })
 		}
-	}()
+		hub.Broadcast([]byte(text))
+	})
 
-	go func() {
-		scanner := bufio.NewScanner(stderr)
-		for scanner.Scan() {
-			select {
-			case <-ctx.Done():
-				return
-			default:
-				text := scanner.Text()
-				hub.Broadcast([]byte(text))
-			}
-		}
-	}()
+	go scanProcessPipe(ctx, stderr, func(text string) {
+		hub.Broadcast([]byte(text))
+	})
 
 	if err := cmd.Start(); err != nil {
 		cancel()
@@ -461,21 +464,6 @@ func (s *Supervisor) launchProcess(serverID string, srv *domain.Server, plan *st
 		return nil, nil, fmt.Errorf("could not update status to RUNNING: %w", err)
 	}
 
-	commands := hub.StartCommandSession()
-	go func() {
-		defer hub.StopCommandSession(commands)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case command := <-commands:
-				if _, err := stdin.Write(command); err != nil {
-					return
-				}
-			}
-		}
-	}()
-
 	done := make(chan struct{})
 	activeProc := &ActiveProcess{
 		StopCommand: plan.stopCommand,
@@ -486,6 +474,21 @@ func (s *Supervisor) launchProcess(serverID string, srv *domain.Server, plan *st
 		StartedAt:   time.Now(),
 		Done:        done,
 	}
+
+	commands := hub.StartCommandSession()
+	go func() {
+		defer hub.StopCommandSession(commands)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case command := <-commands:
+				if err := activeProc.writeStdin(command); err != nil {
+					return
+				}
+			}
+		}
+	}()
 	s.mu.Lock()
 	s.processes[serverID] = activeProc
 	s.mu.Unlock()
@@ -635,7 +638,7 @@ func (s *Supervisor) requestStop(serverID string, fallbackTimeout time.Duration)
 		return nil
 	}
 
-	if _, err := io.WriteString(proc.Stdin, stopCommand(proc)+"\n"); err != nil {
+	if err := proc.writeStdin([]byte(stopCommand(proc) + "\n")); err != nil {
 		if killErr := s.forceKillProcess(serverID, proc); killErr != nil {
 			return errors.Join(err, killErr)
 		}
@@ -767,8 +770,20 @@ func (s *Supervisor) SendCommand(serverID, cmd string) error {
 		return fmt.Errorf("server is not running")
 	}
 
-	_, err := io.WriteString(proc.Stdin, cmd+"\n")
-	return err
+	return proc.writeStdin([]byte(cmd + "\n"))
+}
+
+func scanProcessPipe(ctx context.Context, pipe io.Reader, onLine func(string)) {
+	scanner := bufio.NewScanner(pipe)
+	scanner.Buffer(make([]byte, consoleScannerInitBytes), consoleScannerMaxBytes)
+	for scanner.Scan() {
+		select {
+		case <-ctx.Done():
+			return
+		default:
+			onLine(scanner.Text())
+		}
+	}
 }
 
 func (s *Supervisor) GetServerStats(serverID string) (*domain.ServerStats, error) {

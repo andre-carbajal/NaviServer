@@ -22,14 +22,14 @@ func (h *UsersHandler) HandleListUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	json.NewEncoder(w).Encode(users)
 }
 
 func (h *UsersHandler) HandleCreateUser(w http.ResponseWriter, r *http.Request) {
 	var req RegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		http.Error(w, errInvalidJSON, http.StatusBadRequest)
 		return
 	}
 
@@ -76,7 +76,7 @@ func (h *UsersHandler) HandleCreateUser(w http.ResponseWriter, r *http.Request) 
 		"role":     newUser.Role,
 	})
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(newUser)
 }
@@ -84,17 +84,13 @@ func (h *UsersHandler) HandleCreateUser(w http.ResponseWriter, r *http.Request) 
 func (h *UsersHandler) HandleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
-		http.Error(w, "Missing ID", http.StatusBadRequest)
+		http.Error(w, errMissingID, http.StatusBadRequest)
 		return
 	}
 
-	userCtx := r.Context().Value(domain.UserContextKey)
-	if userCtx != nil {
-		claims := userCtx.(map[string]string)
-		if claims["id"] == id {
-			http.Error(w, "Cannot delete your own account", http.StatusBadRequest)
-			return
-		}
+	if claims, ok := h.userClaims(r); ok && claims["id"] == id {
+		http.Error(w, "Cannot delete your own account", http.StatusBadRequest)
+		return
 	}
 
 	if err := h.Store.DeleteUser(id); err != nil {
@@ -147,7 +143,7 @@ func (h *UsersHandler) HandleUpdatePermissions(w http.ResponseWriter, r *http.Re
 func (h *UsersHandler) HandleGetPermissions(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
-		http.Error(w, "Missing ID", http.StatusBadRequest)
+		http.Error(w, errMissingID, http.StatusBadRequest)
 		return
 	}
 
@@ -157,25 +153,24 @@ func (h *UsersHandler) HandleGetPermissions(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	json.NewEncoder(w).Encode(perms)
 }
 
 func (h *UsersHandler) HandleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
-		http.Error(w, "Missing ID", http.StatusBadRequest)
+		http.Error(w, errMissingID, http.StatusBadRequest)
 		return
 	}
 
-	userCtx := r.Context().Value(domain.UserContextKey)
-	if userCtx == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+	claims, ok := h.userClaims(r)
+	if !ok {
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
-	claims := userCtx.(map[string]string)
 	if claims["role"] != "admin" && claims["id"] != id {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, errForbidden, http.StatusForbidden)
 		return
 	}
 
@@ -183,7 +178,7 @@ func (h *UsersHandler) HandleUpdatePassword(w http.ResponseWriter, r *http.Reque
 		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		http.Error(w, errInvalidJSON, http.StatusBadRequest)
 		return
 	}
 

@@ -16,9 +16,9 @@ func (h *WSHandler) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Missing ID", http.StatusBadRequest)
 		return
 	}
-	claims, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	claims, ok := h.userClaims(r)
 	if !ok || claims["id"] == "" {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
 

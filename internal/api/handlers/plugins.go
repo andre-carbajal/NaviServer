@@ -67,11 +67,11 @@ func (h *PluginHandler) CheckUpdates(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PluginHandler) Management(w http.ResponseWriter, r *http.Request) {
-	manager := h.Manager.Plugins
-	if manager == nil {
+	if h.Manager == nil || h.Manager.Plugins == nil {
 		h.writeError(w, http.StatusServiceUnavailable, "plugin platform unavailable")
 		return
 	}
+	manager := h.Manager.Plugins
 	id := r.PathValue("id")
 	switch {
 	case r.URL.Path == "/plugins/github-credentials":
@@ -156,7 +156,7 @@ func (h *PluginHandler) Management(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (h *PluginHandler) Types(w http.ResponseWriter, r *http.Request) {
-	if h.Manager.Plugins == nil {
+	if h.Manager == nil || h.Manager.Plugins == nil {
 		h.writeJSON(w, http.StatusOK, []any{})
 		return
 	}
@@ -339,6 +339,10 @@ func provisionFingerprint(request server.ProvisionRequest) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 func (h *PluginHandler) Consent(w http.ResponseWriter, r *http.Request) {
+	if h.Manager == nil || h.Manager.Plugins == nil {
+		h.writeError(w, http.StatusServiceUnavailable, "plugin platform unavailable")
+		return
+	}
 	host, err := h.Manager.Plugins.Get(r.PathValue("id"))
 	if err != nil {
 		h.writeError(w, http.StatusConflict, err.Error())
@@ -432,6 +436,10 @@ func (h *PluginHandler) PluginConfiguration(w http.ResponseWriter, r *http.Reque
 }
 
 func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
+	if h.Manager == nil || h.Manager.Plugins == nil || h.Store == nil {
+		h.writeError(w, http.StatusServiceUnavailable, "plugin configuration unavailable")
+		return
+	}
 	id := r.PathValue("id")
 	record, err := h.Store.GetServerByID(id)
 	if err != nil || record == nil {
@@ -549,6 +557,10 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 	h.writeJSON(w, http.StatusOK, map[string]bool{"updated": true})
 }
 func (h *PluginHandler) Assets(w http.ResponseWriter, r *http.Request) {
+	if h.Manager == nil || h.Manager.Plugins == nil {
+		http.NotFound(w, r)
+		return
+	}
 	host, err := h.Manager.Plugins.Get(r.PathValue("id"))
 	if err != nil || host.Manifest.Version != r.PathValue("version") {
 		http.NotFound(w, r)
@@ -616,6 +628,10 @@ func (h *PluginHandler) Assets(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, info.Name(), info.ModTime(), handle)
 }
 func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
+	if h.Manager == nil || h.Manager.Plugins == nil {
+		h.writeError(w, http.StatusServiceUnavailable, "plugin platform unavailable")
+		return
+	}
 	var body struct {
 		ContributionID, ServerID, Method string
 		PluginVersion                    string           `json:"pluginVersion"`
@@ -904,7 +920,7 @@ func reservedContext(raw json.RawMessage) bool {
 }
 
 func (h *PluginHandler) Job(w http.ResponseWriter, r *http.Request) {
-	if h.Manager.Jobs == nil {
+	if h.Manager == nil || h.Manager.Jobs == nil {
 		http.NotFound(w, r)
 		return
 	}

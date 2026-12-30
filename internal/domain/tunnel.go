@@ -13,10 +13,6 @@ const (
 	TunnelStatusError    = "error"
 )
 
-func IsValidTunnelProvider(provider string) bool {
-	return provider == TunnelProviderPlayit
-}
-
 type PlayitAgent struct {
 	ID            string    `json:"id"`
 	Name          string    `json:"name"`

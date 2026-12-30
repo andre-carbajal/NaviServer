@@ -349,13 +349,3 @@ func (m *Manager) storeCachedCapabilities(key string, caps *sdk.Capabilities) {
 	}
 	m.capabilityCache[key] = cachedServerCapabilities{capabilities: caps}
 }
-
-func configInt(configuration map[string]any, key string) int {
-	switch value := configuration[key].(type) {
-	case int:
-		return value
-	case float64:
-		return int(value)
-	}
-	return 0
-}

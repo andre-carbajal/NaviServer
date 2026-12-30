@@ -2,8 +2,7 @@ package main
 
 import (
 	"context"
-	// Required by the go:embed directives for the tray icons below.
-	_ "embed"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,9 +11,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strconv"
-	"sync"
+	"strings"
 	"syscall"
 	"time"
 
@@ -35,23 +33,25 @@ import (
 	"naviserver/internal/upload"
 	"naviserver/internal/webhooks"
 	"naviserver/internal/ws"
-
-	"github.com/emersion/go-autostart"
-	"github.com/getlantern/systray"
-	"github.com/pkg/browser"
 )
 
-//go:embed icon.png
-var iconPngData []byte
-
-//go:embed icon.ico
-var iconIcoData []byte
-
-var headless bool
+var (
+	headless    bool
+	healthcheck bool
+)
 
 func main() {
 	flag.BoolVar(&headless, "headless", false, "Run in headless mode (no GUI)")
+	flag.BoolVar(&healthcheck, "healthcheck", false, "Check local daemon /health endpoint and exit 0 or 1")
 	flag.Parse()
+
+	if healthcheck {
+		if err := runHealthcheck(); err != nil {
+			fmt.Fprintf(os.Stderr, "healthcheck failed: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	logging.Init()
 	daemonLog := logging.Component("daemon")
@@ -66,7 +66,7 @@ func main() {
 		if errors.Is(err, singleinstance.ErrAlreadyRunning) {
 			daemonLog.Warn("NaviServer is already running")
 			if !headless {
-				_ = browser.OpenURL(fmt.Sprintf("http://localhost:%d", resolveConfiguredPort()))
+				openBrowser(fmt.Sprintf("http://localhost:%d", resolveConfiguredPort()))
 				return
 			}
 			os.Exit(1)
@@ -83,129 +83,12 @@ func main() {
 	}
 }
 
-func runDesktop() {
-	systray.Run(onReady, onExit)
-}
-
-func onReady() {
-	systray.SetTooltip("NaviServer Daemon")
-	if runtime.GOOS == "windows" {
-		systray.SetIcon(iconIcoData)
-	} else {
-		systray.SetIcon(iconPngData)
-	}
-
-	mStatus := systray.AddMenuItem("Status: Running", "Current status")
-	mStatus.Disable()
-	systray.AddSeparator()
-	mOpenUI := systray.AddMenuItem("Open Web UI", "Open dashboard")
-	mRestart := systray.AddMenuItem("Restart Daemon", "Reload configuration and restart server")
-	mStartLogin := systray.AddMenuItemCheckbox("Start at Login", "Run on startup", false)
-	systray.AddSeparator()
-
-	mVersion := systray.AddMenuItem(fmt.Sprintf("Version: %s", updater.CurrentVersion), "Current version")
-	mVersion.Disable()
-
-	go func() {
-		info, err := updater.CheckForUpdates()
-		if err == nil && info.UpdateAvailable {
-			mVersion.SetTitle(fmt.Sprintf("Update Available: %s ⚠️", info.LatestVersion))
-			mVersion.SetTooltip("Click to open release page")
-			mVersion.Enable()
-		}
-	}()
-
-	systray.AddSeparator()
-	mQuit := systray.AddMenuItem("Exit", "Quit application")
-
-	executable, err := os.Executable()
-	var appAutoStart *autostart.App
-	if err == nil {
-		appAutoStart = &autostart.App{
-			Name:        "NaviServer",
-			DisplayName: "NaviServer Daemon",
-			Exec:        []string{executable},
-		}
-		if appAutoStart.IsEnabled() {
-			mStartLogin.Check()
-		}
-	} else {
-		logging.Component("daemon").Warn("failed to resolve executable path", "error", err)
-		mStartLogin.Disable()
-	}
-
-	var cancel context.CancelFunc
-	var wg sync.WaitGroup
-
-	startService := func() {
-		serviceCtx, serviceCancel := context.WithCancel(context.Background())
-		cancel = serviceCancel
-		wg.Go(func() {
-			defer serviceCancel()
-			startDaemonService(serviceCtx)
-		})
-		mStatus.SetTitle("Status: Running")
-	}
-
-	startService()
-
-	go func() {
-		for {
-			select {
-			case <-mOpenUI.ClickedCh:
-				port := resolveConfiguredPort()
-				_ = browser.OpenURL(fmt.Sprintf("http://localhost:%d", port))
-
-			case <-mRestart.ClickedCh:
-				mStatus.SetTitle("Status: Restarting...")
-				logging.Component("daemon").Info("restarting daemon service")
-
-				cancel()
-				wg.Wait()
-
-				startService()
-				logging.Component("daemon").Info("daemon service restarted")
-
-			case <-mStartLogin.ClickedCh:
-				if appAutoStart == nil {
-					continue
-				}
-				if mStartLogin.Checked() {
-					if err := appAutoStart.Disable(); err == nil {
-						mStartLogin.Uncheck()
-					}
-				} else {
-					if err := appAutoStart.Enable(); err == nil {
-						mStartLogin.Check()
-					}
-				}
-
-			case <-mVersion.ClickedCh:
-				info, err := updater.CheckForUpdates()
-				if err == nil && info.UpdateAvailable {
-					_ = browser.OpenURL(info.ReleaseURL)
-				}
-
-			case <-mQuit.ClickedCh:
-				mStatus.SetTitle("Status: Stopping...")
-				cancel()
-				wg.Wait()
-				systray.Quit()
-				return
-			}
-		}
-	}()
-}
-
-func onExit() {
-	logging.Component("daemon").Info("application exited")
-}
-
 func runHeadless() {
 	daemonLog := logging.Component("daemon")
 	daemonLog.Info("starting in headless mode")
 
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
@@ -213,17 +96,20 @@ func runHeadless() {
 	serviceDone := make(chan struct{})
 	go func() {
 		defer close(serviceDone)
-		startDaemonService(ctx)
+		startDaemonService(ctx, cancel)
 	}()
 
-	sig := <-sigs
-	daemonLog.Info("shutdown signal received", "signal", sig.String())
-	cancel()
-	<-serviceDone
+	select {
+	case sig := <-sigs:
+		daemonLog.Info("shutdown signal received", "signal", sig.String())
+		cancel()
+		<-serviceDone
+	case <-serviceDone:
+	}
 	signal.Stop(sigs)
 }
 
-func startDaemonService(ctx context.Context) {
+func startDaemonService(ctx context.Context, onRestart func()) {
 	daemonLog := logging.Component("daemon")
 
 	configDir, err := resolveConfigDir()
@@ -347,6 +233,7 @@ func startDaemonService(ctx context.Context) {
 	apiServer.Webhooks = webhookDispatcher
 	apiServer.SFTPServer = sftpServer
 	apiServer.TunnelManager = tunnelManager
+	apiServer.OnRestart = onRestart
 	listenAddr := net.JoinHostPort(cfg.API.Host, strconv.Itoa(cfg.API.Port))
 
 	httpServer := apiServer.CreateHTTPServer(listenAddr)
@@ -441,19 +328,39 @@ func resolveConfigDir() (string, error) {
 }
 
 func resolveConfiguredPort() int {
+	if rawPort := strings.TrimSpace(os.Getenv("NAVISERVER_PORT")); rawPort != "" {
+		if port, err := strconv.Atoi(rawPort); err == nil && port > 0 && port <= 65535 {
+			return port
+		}
+	}
+
 	configDir, err := resolveConfigDir()
-	if err != nil {
-		return config.GetPort()
-	}
-
-	cfg, err := config.LoadConfig(configDir)
-	if err != nil {
-		return config.GetPort()
-	}
-
-	if cfg.API.Port > 0 {
-		return cfg.API.Port
+	if err == nil {
+		if raw, readErr := os.ReadFile(filepath.Join(configDir, "config.json")); readErr == nil {
+			var parsed struct {
+				API struct {
+					Port int `json:"port"`
+				} `json:"api"`
+			}
+			if json.Unmarshal(raw, &parsed) == nil && parsed.API.Port > 0 && parsed.API.Port <= 65535 {
+				return parsed.API.Port
+			}
+		}
 	}
 
 	return config.GetPort()
+}
+
+func runHealthcheck() error {
+	port := resolveConfiguredPort()
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/health", port))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected status code %d", resp.StatusCode)
+	}
+	return nil
 }

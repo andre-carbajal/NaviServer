@@ -1,13 +1,14 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
 	"naviserver/internal/domain"
+	"naviserver/internal/recipes"
 	"naviserver/internal/webhooks"
 )
 
@@ -24,7 +25,7 @@ type webhookRequest struct {
 	Secret  *string  `json:"secret,omitempty"`
 }
 
-func validateWebhookRequest(req *webhookRequest) string {
+func (h *WebhooksHandler) validateWebhookRequest(ctx context.Context, req *webhookRequest) string {
 	req.Name = strings.TrimSpace(req.Name)
 	req.URL = strings.TrimSpace(req.URL)
 	req.Format = strings.TrimSpace(strings.ToLower(req.Format))
@@ -37,9 +38,12 @@ func validateWebhookRequest(req *webhookRequest) string {
 	if req.URL == "" {
 		return "url is required"
 	}
-	parsed, err := url.Parse(req.URL)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return "url must be a valid http or https URL"
+	var resolver recipes.IPResolver
+	if h != nil && h.Webhooks != nil {
+		resolver = h.Webhooks.EffectiveResolver()
+	}
+	if err := recipes.ValidateWebhookURL(ctx, resolver, req.URL); err != nil {
+		return err.Error()
 	}
 	if !domain.IsValidWebhookFormat(req.Format) {
 		return "format must be json or discord"
@@ -238,7 +242,7 @@ func (h *WebhooksHandler) createWebhook(w http.ResponseWriter, r *http.Request, 
 		http.Error(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
-	if errMsg := validateWebhookRequest(&req); errMsg != "" {
+	if errMsg := h.validateWebhookRequest(r.Context(), &req); errMsg != "" {
 		http.Error(w, errMsg, http.StatusBadRequest)
 		return
 	}
@@ -297,7 +301,7 @@ func (h *WebhooksHandler) updateWebhook(w http.ResponseWriter, r *http.Request, 
 		http.Error(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
-	if errMsg := validateWebhookRequest(&req); errMsg != "" {
+	if errMsg := h.validateWebhookRequest(r.Context(), &req); errMsg != "" {
 		http.Error(w, errMsg, http.StatusBadRequest)
 		return
 	}

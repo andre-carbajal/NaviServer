@@ -5,7 +5,6 @@ import (
 	"maps"
 	"net"
 	"strconv"
-	"strings"
 	"sync"
 
 	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
@@ -169,39 +168,6 @@ func (a *PortAllocator) Prepare(
 		})
 	}
 	return config, endpoints, primary, release, nil
-}
-
-// ReserveTCPPort is retained for legacy creation flows.
-func (a *PortAllocator) ReserveTCPPort(excludeServerID string) (int, func(), error) {
-	if a == nil || a.store == nil {
-		return 0, nil, fmt.Errorf("port allocator unavailable")
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	start, end, err := a.store.GetPortRange()
-	if err != nil {
-		return 0, nil, err
-	}
-	if start < 1 || end > 65535 || start > end {
-		return 0, nil, fmt.Errorf("invalid configured port range %d-%d; expected 1..65535", start, end)
-	}
-	blocked, err := a.blockedEndpoints(excludeServerID)
-	if err != nil {
-		return 0, nil, err
-	}
-	for _, endpoints := range a.leases {
-		blocked = append(blocked, endpoints...)
-	}
-	port, err := a.firstFreePort(start, end, 1, "tcp", "", blocked)
-	if err != nil {
-		return 0, nil, err
-	}
-	a.nextID++
-	id := a.nextID
-	a.leases[id] = []sdk.Endpoint{{Name: "legacy", Protocol: "tcp", Port: port}}
-	var once sync.Once
-	release := func() { once.Do(func() { a.mu.Lock(); delete(a.leases, id); a.mu.Unlock() }) }
-	return port, release, nil
 }
 
 func (a *PortAllocator) blockedEndpoints(excludeID string) ([]sdk.Endpoint, error) {
@@ -386,38 +352,4 @@ func setAllocatedValue(configuration map[string]any, property sdk.Schema, key st
 		configuration[key] = fmt.Sprintf("%d-%d", start, start+count-1)
 	}
 	return nil
-}
-
-// ParseLocalPortRange decodes an allocated integer or the contiguous string
-// range used by plugin configuration fields.
-func ParseLocalPortRange(value any) (int, int, error) {
-	text, ok := value.(string)
-	if !ok {
-		if port, isInt := value.(int); isInt {
-			return port, port, nil
-		}
-		if port, isNumber := value.(float64); isNumber && port == float64(int(port)) {
-			return int(port), int(port), nil
-		}
-		return 0, 0, fmt.Errorf("port allocation is not an integer or range")
-	}
-	parts := strings.Split(text, "-")
-	if len(parts) > 2 {
-		return 0, 0, fmt.Errorf("invalid port allocation range")
-	}
-	start, err := strconv.Atoi(parts[0])
-	if err != nil {
-		return 0, 0, err
-	}
-	end := start
-	if len(parts) == 2 {
-		end, err = strconv.Atoi(parts[1])
-		if err != nil {
-			return 0, 0, err
-		}
-	}
-	if start < 1 || end < start || end > 65535 {
-		return 0, 0, fmt.Errorf("invalid port allocation range %d-%d", start, end)
-	}
-	return start, end, nil
 }

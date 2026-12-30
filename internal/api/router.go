@@ -44,6 +44,7 @@ type Server struct {
 	Config          *config.Config
 	RateLimiter     *RateLimiter
 	RateLimitConfig *RateLimitConfig
+	OnRestart       func()
 }
 
 func NewAPIServer(
@@ -133,6 +134,10 @@ func (api *Server) CreateHTTPServer(listenAddr string) *http.Server {
 	baseHandler.Webhooks = api.Webhooks
 	baseHandler.SFTPServer = api.SFTPServer
 	baseHandler.TunnelManager = api.TunnelManager
+	baseHandler.OnRestart = api.OnRestart
+	if api.HubManager != nil && api.Config != nil {
+		api.HubManager.SetAllowedOrigins(api.Config.API.AllowedOrigins)
+	}
 
 	authHandler := &handlers.AuthHandler{BaseHandler: baseHandler}
 	sshKeysHandler := &handlers.SSHKeysHandler{BaseHandler: baseHandler}

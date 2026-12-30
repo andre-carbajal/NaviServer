@@ -6,9 +6,9 @@ import (
 	gamerecipes "naviserver/internal/recipes"
 	"slices"
 	"sort"
-	"strings"
 
 	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
+	"naviserver/internal/version"
 )
 
 type TypeRegistration struct {
@@ -275,21 +275,5 @@ func (m *Manager) ResolveType(pluginID, typeID string, ref *gamerecipes.Ref) (sd
 }
 
 func compareRecipeVersions(a, b string) int {
-	left, right := strings.Split(a, "."), strings.Split(b, ".")
-	for i := range 3 {
-		if cmp := compareNumericVersion(left[i], right[i]); cmp != 0 {
-			return cmp
-		}
-	}
-	return 0
-}
-
-func compareNumericVersion(a, b string) int {
-	if len(a) < len(b) || len(a) == len(b) && a < b {
-		return -1
-	}
-	if len(a) > len(b) || a > b {
-		return 1
-	}
-	return 0
+	return version.CompareBestEffort(a, b)
 }

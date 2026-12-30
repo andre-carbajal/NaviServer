@@ -48,12 +48,12 @@ require (
 require (
 	github.com/andre-carbajal/naviserver-plugin-sdk v1.0.0
 	github.com/emersion/go-autostart v0.0.0-20250403115856-34830d6457d2
-	github.com/gen2brain/go-unarr v0.2.5
 	github.com/getlantern/systray v1.2.2
 	github.com/glebarez/sqlite v1.11.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.3
+	github.com/nwaples/rardecode/v2 v2.4.7
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c
 	github.com/pkg/sftp v1.13.13
 	github.com/shirou/gopsutil/v3 v3.24.5

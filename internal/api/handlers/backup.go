@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	backupstorage "naviserver/internal/backup/storage"
 	"naviserver/internal/domain"
@@ -29,19 +28,22 @@ func (h *BackupHandler) HandleUploadBackup(w http.ResponseWriter, r *http.Reques
 
 	serverID := r.FormValue("serverId")
 
+	claims, ok := h.userClaims(r)
+	if !ok {
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
+		return
+	}
 	if serverID != "" {
 		if !h.hasPermission(r, serverID, domain.PermBackupsManage) {
 			http.Error(w, "Forbidden: No permission to manage backups for this server", http.StatusForbidden)
 			return
 		}
+	} else if claims["role"] != "admin" || !h.hasAPIKeyScope(r, domain.PermBackupsManage) {
+		http.Error(w, "Forbidden: Only administrators can upload unassigned backups", http.StatusForbidden)
+		return
 	}
 
-	var userID string
-	userCtx := r.Context().Value(domain.UserContextKey)
-	if userCtx != nil {
-		claims := userCtx.(map[string]string)
-		userID = claims["id"]
-	}
+	userID := claims["id"]
 
 	if err := h.BackupManager.UploadBackup(file, handler.Filename, serverID, userID); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -68,9 +70,7 @@ func (h *BackupHandler) HandleDownloadBackup(w http.ResponseWriter, r *http.Requ
 			return
 		}
 	}
-	userCtx := r.Context().Value(domain.UserContextKey)
-	if userCtx != nil {
-		claims := userCtx.(map[string]string)
+	if claims, ok := h.userClaims(r); ok {
 		if claims["role"] != "admin" && backup == nil {
 			http.Error(w, "Backup not found", http.StatusNotFound)
 			return
@@ -79,7 +79,7 @@ func (h *BackupHandler) HandleDownloadBackup(w http.ResponseWriter, r *http.Requ
 
 		if role != "admin" {
 			if backup.ServerID == "" {
-				http.Error(w, "Forbidden", http.StatusForbidden)
+				http.Error(w, errForbidden, http.StatusForbidden)
 				return
 			}
 
@@ -88,7 +88,7 @@ func (h *BackupHandler) HandleDownloadBackup(w http.ResponseWriter, r *http.Requ
 				return
 			}
 		} else if !h.hasAPIKeyScope(r, domain.PermBackupsRead) && !h.hasAPIKeyScope(r, domain.PermBackupsManage) {
-			http.Error(w, "Forbidden", http.StatusForbidden)
+			http.Error(w, errForbidden, http.StatusForbidden)
 			return
 		}
 	}
@@ -100,8 +100,8 @@ func (h *BackupHandler) HandleDownloadBackup(w http.ResponseWriter, r *http.Requ
 		}
 		defer rc.Close()
 
-		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", name))
-		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", attachmentContentDisposition(name))
+		w.Header().Set(headerContentType, "application/zip")
 		if size > 0 {
 			w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 		}
@@ -115,7 +115,7 @@ func (h *BackupHandler) HandleDownloadBackup(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", name))
+	w.Header().Set("Content-Disposition", attachmentContentDisposition(name))
 	http.ServeFile(w, r, path)
 }
 
@@ -134,9 +134,7 @@ func (h *BackupHandler) HandleDeleteBackup(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
-	userCtx := r.Context().Value(domain.UserContextKey)
-	if userCtx != nil {
-		claims := userCtx.(map[string]string)
+	if claims, ok := h.userClaims(r); ok {
 		if claims["role"] != "admin" && backup == nil {
 			http.Error(w, "Backup not found", http.StatusNotFound)
 			return
@@ -145,7 +143,7 @@ func (h *BackupHandler) HandleDeleteBackup(w http.ResponseWriter, r *http.Reques
 
 		if role != "admin" {
 			if backup.ServerID == "" {
-				http.Error(w, "Forbidden", http.StatusForbidden)
+				http.Error(w, errForbidden, http.StatusForbidden)
 				return
 			}
 
@@ -154,7 +152,7 @@ func (h *BackupHandler) HandleDeleteBackup(w http.ResponseWriter, r *http.Reques
 				return
 			}
 		} else if !h.hasAPIKeyScope(r, domain.PermBackupsManage) {
-			http.Error(w, "Forbidden", http.StatusForbidden)
+			http.Error(w, errForbidden, http.StatusForbidden)
 			return
 		}
 	}
@@ -187,13 +185,11 @@ func (h *BackupHandler) HandleRestoreBackup(w http.ResponseWriter, r *http.Reque
 		NewServerVersion string `json:"newServerVersion"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		http.Error(w, errInvalidJSON, http.StatusBadRequest)
 		return
 	}
 
-	userCtx := r.Context().Value(domain.UserContextKey)
-	if userCtx != nil {
-		claims := userCtx.(map[string]string)
+	if claims, ok := h.userClaims(r); ok {
 		role := claims["role"]
 
 		if role != "admin" {
@@ -204,7 +200,7 @@ func (h *BackupHandler) HandleRestoreBackup(w http.ResponseWriter, r *http.Reque
 			}
 
 			if backup.ServerID == "" {
-				http.Error(w, "Forbidden", http.StatusForbidden)
+				http.Error(w, errForbidden, http.StatusForbidden)
 				return
 			}
 
@@ -223,7 +219,7 @@ func (h *BackupHandler) HandleRestoreBackup(w http.ResponseWriter, r *http.Reque
 				return
 			}
 		} else if !h.hasAPIKeyScope(r, domain.PermBackupsManage) {
-			http.Error(w, "Forbidden", http.StatusForbidden)
+			http.Error(w, errForbidden, http.StatusForbidden)
 			return
 		}
 	}
@@ -244,20 +240,18 @@ func (h *BackupHandler) HandleRestoreBackup(w http.ResponseWriter, r *http.Reque
 func (h *BackupHandler) HandleListBackupsByServer(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
-		http.Error(w, "Missing ID", http.StatusBadRequest)
+		http.Error(w, errMissingID, http.StatusBadRequest)
 		return
 	}
 
-	userCtx := r.Context().Value(domain.UserContextKey)
 	userID := ""
 	role := ""
-	if userCtx != nil {
-		claims := userCtx.(map[string]string)
+	if claims, ok := h.userClaims(r); ok {
 		role = claims["role"]
 		userID = claims["id"]
 	}
 	if !h.hasAnyPermission(r, id, domain.PermBackupsRead, domain.PermBackupsManage) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, errForbidden, http.StatusForbidden)
 		return
 	}
 	backups, err := h.BackupManager.ListBackups(id, userID, role)
@@ -266,16 +260,14 @@ func (h *BackupHandler) HandleListBackupsByServer(w http.ResponseWriter, r *http
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	json.NewEncoder(w).Encode(backups)
 }
 
 func (h *BackupHandler) HandleListAllBackups(w http.ResponseWriter, r *http.Request) {
-	userCtx := r.Context().Value(domain.UserContextKey)
 	userID := ""
 	role := ""
-	if userCtx != nil {
-		claims := userCtx.(map[string]string)
+	if claims, ok := h.userClaims(r); ok {
 		role = claims["role"]
 		userID = claims["id"]
 	}
@@ -286,15 +278,38 @@ func (h *BackupHandler) HandleListAllBackups(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	json.NewEncoder(w).Encode(backups)
 }
 
 func (h *BackupHandler) HandleCancelBackup(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
-		http.Error(w, "Missing ID", http.StatusBadRequest)
+		http.Error(w, errMissingID, http.StatusBadRequest)
 		return
+	}
+
+	claims, ok := h.userClaims(r)
+	if !ok {
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
+		return
+	}
+
+	if claims["role"] == "admin" {
+		if !h.hasAPIKeyScope(r, domain.PermBackupsManage) {
+			http.Error(w, errForbidden, http.StatusForbidden)
+			return
+		}
+	} else {
+		serverID, found := h.BackupManager.GetActiveBackupServerID(id)
+		if !found {
+			http.Error(w, "Backup job not found", http.StatusNotFound)
+			return
+		}
+		if serverID == "" || !h.hasPermission(r, serverID, domain.PermBackupsManage) {
+			http.Error(w, errForbidden, http.StatusForbidden)
+			return
+		}
 	}
 
 	h.BackupManager.CancelBackup(id)

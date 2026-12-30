@@ -4,8 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
+	"time"
+
+	"naviserver/internal/version"
 )
 
 var (
@@ -35,7 +36,7 @@ func CheckForUpdates() (*UpdateInfo, error) {
 	req.Header.Set("User-Agent", "naviserver-updater")
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
 
-	client := &http.Client{}
+	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -72,29 +73,5 @@ func CheckForUpdates() (*UpdateInfo, error) {
 }
 
 func compareVersions(v1, v2 string) int {
-	v1 = strings.TrimPrefix(v1, "v")
-	v2 = strings.TrimPrefix(v2, "v")
-
-	parts1 := strings.Split(v1, ".")
-	parts2 := strings.Split(v2, ".")
-
-	for i := 0; i < len(parts1) && i < len(parts2); i++ {
-		n1, _ := strconv.Atoi(parts1[i])
-		n2, _ := strconv.Atoi(parts2[i])
-		if n1 > n2 {
-			return 1
-		}
-		if n1 < n2 {
-			return -1
-		}
-	}
-
-	if len(parts1) > len(parts2) {
-		return 1
-	}
-	if len(parts1) < len(parts2) {
-		return -1
-	}
-
-	return 0
+	return version.CompareBestEffort(v1, v2)
 }

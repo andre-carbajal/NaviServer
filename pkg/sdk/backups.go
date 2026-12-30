@@ -14,17 +14,11 @@ func (c *Client) ListServerBackups(serverID string) ([]BackupInfo, error) {
 	return backups, err
 }
 
-func (c *Client) CreateBackup(serverID, name string) (*struct {
-	Message string `json:"message"`
-	Path    string `json:"path"`
-}, error) {
+func (c *Client) CreateBackup(serverID, name string) (*OperationAccepted, error) {
 	payload := map[string]string{
 		"name": name,
 	}
-	var result struct {
-		Message string `json:"message"`
-		Path    string `json:"path"`
-	}
+	var result OperationAccepted
 	err := c.post(fmt.Sprintf("/servers/%s/backup", serverID), payload, &result)
 	return &result, err
 }

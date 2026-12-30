@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -36,9 +37,7 @@ func (h *ServerHandler) HandleListServers(w http.ResponseWriter, r *http.Request
 		h.applyRuntimeStatus(&servers[i])
 	}
 
-	userCtx := r.Context().Value(domain.UserContextKey)
-	if userCtx != nil {
-		claims := userCtx.(map[string]string)
+	if claims, ok := h.userClaims(r); ok {
 		role := claims["role"]
 		userID := claims["id"]
 
@@ -99,9 +98,7 @@ func (h *ServerHandler) HandleGetServer(w http.ResponseWriter, r *http.Request) 
 	}
 	h.applyRuntimeStatus(srv)
 
-	userCtx := r.Context().Value(domain.UserContextKey)
-	if userCtx != nil {
-		claims := userCtx.(map[string]string)
+	if claims, ok := h.userClaims(r); ok {
 		role := claims["role"]
 		userID := claims["id"]
 
@@ -141,8 +138,8 @@ func (h *ServerHandler) HandleUpdateServer(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Missing ID", http.StatusBadRequest)
 		return
 	}
-	if r.Context().Value(domain.UserContextKey) != nil && !h.hasPermission(r, id, domain.PermSettingsEdit) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	if _, hasUser := h.userClaims(r); hasUser && !h.hasPermission(r, id, domain.PermSettingsEdit) {
+		http.Error(w, errForbidden, http.StatusForbidden)
 		return
 	}
 
@@ -182,8 +179,8 @@ func (h *ServerHandler) HandleUpdateServerAutoBackup(w http.ResponseWriter, r *h
 		http.Error(w, "Missing ID", http.StatusBadRequest)
 		return
 	}
-	if r.Context().Value(domain.UserContextKey) != nil && !h.hasPermission(r, id, domain.PermSettingsEdit) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	if _, hasUser := h.userClaims(r); hasUser && !h.hasPermission(r, id, domain.PermSettingsEdit) {
+		http.Error(w, errForbidden, http.StatusForbidden)
 		return
 	}
 
@@ -241,8 +238,8 @@ func (h *ServerHandler) HandleGetServerSettings(w http.ResponseWriter, r *http.R
 		http.Error(w, "Missing ID", http.StatusBadRequest)
 		return
 	}
-	if r.Context().Value(domain.UserContextKey) != nil && !h.hasPermission(r, id, domain.PermSettingsEdit) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	if _, hasUser := h.userClaims(r); hasUser && !h.hasPermission(r, id, domain.PermSettingsEdit) {
+		http.Error(w, errForbidden, http.StatusForbidden)
 		return
 	}
 
@@ -266,8 +263,8 @@ func (h *ServerHandler) HandleUpdateServerSettings(w http.ResponseWriter, r *htt
 		http.Error(w, "Missing ID", http.StatusBadRequest)
 		return
 	}
-	if r.Context().Value(domain.UserContextKey) != nil && !h.hasPermission(r, id, domain.PermSettingsEdit) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+	if _, hasUser := h.userClaims(r); hasUser && !h.hasPermission(r, id, domain.PermSettingsEdit) {
+		http.Error(w, errForbidden, http.StatusForbidden)
 		return
 	}
 
@@ -339,11 +336,8 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 	}
 
 	userID := "system"
-	if userCtx := r.Context().Value(domain.UserContextKey); userCtx != nil {
-		claims := userCtx.(map[string]string)
-		if claims["id"] != "" {
-			userID = claims["id"]
-		}
+	if claims, ok := h.userClaims(r); ok && claims["id"] != "" {
+		userID = claims["id"]
 	}
 	if srv.PluginID != "" {
 		if h.Manager.Jobs == nil {
@@ -365,7 +359,7 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 			return
 		}
 		digest := sha256.Sum256(fingerprint)
-		claims, _ := r.Context().Value(domain.UserContextKey).(map[string]string)
+		claims, _ := h.userClaims(r)
 		job, err := h.Manager.Jobs.StartIdempotentForServer("server-version-update", srv.PluginID, id, userID, req.RequestID, hex.EncodeToString(digest[:]), func(ctx context.Context, operationID string) (any, error) {
 			if claims != nil {
 				ctx = context.WithValue(ctx, domain.UserContextKey, claims)
@@ -567,7 +561,7 @@ func (h *ServerHandler) HandleDeleteServer(w http.ResponseWriter, r *http.Reques
 		h.HubManager.RemoveHub(id)
 	}
 	if h.Supervisor != nil {
-		h.Supervisor.ClearServerStatsHistory(id)
+		h.Supervisor.DeleteServer(id)
 	}
 
 	h.recordAudit(r, "server.delete", "server", id, id, map[string]any{
@@ -631,7 +625,7 @@ func (h *ServerHandler) HandleAcceptConsent(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	defer release()
-	claims, _ := r.Context().Value(domain.UserContextKey).(map[string]string)
+	claims, _ := h.userClaims(r)
 	receipts, err := h.Manager.AcceptServerConsent(r.Context(), id, claims["id"])
 	if err != nil {
 		status := http.StatusBadRequest
@@ -722,7 +716,12 @@ func (h *ServerHandler) HandleKillServer(w http.ResponseWriter, r *http.Request)
 func (h *ServerHandler) HandleGetServerStats(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
-		http.Error(w, "Missing ID", http.StatusBadRequest)
+		http.Error(w, errMissingID, http.StatusBadRequest)
+		return
+	}
+
+	if !h.hasAnyPermission(r, id, domain.PermConsoleRead, domain.PermPowerControl) {
+		http.Error(w, errForbidden, http.StatusForbidden)
 		return
 	}
 
@@ -732,19 +731,19 @@ func (h *ServerHandler) HandleGetServerStats(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	json.NewEncoder(w).Encode(stats)
 }
 
 func (h *ServerHandler) HandleGetServerStatsHistory(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
-		http.Error(w, "Missing ID", http.StatusBadRequest)
+		http.Error(w, errMissingID, http.StatusBadRequest)
 		return
 	}
 
 	if !h.hasAnyPermission(r, id, domain.PermConsoleRead, domain.PermPowerControl) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, errForbidden, http.StatusForbidden)
 		return
 	}
 
@@ -753,20 +752,38 @@ func (h *ServerHandler) HandleGetServerStatsHistory(w http.ResponseWriter, r *ht
 		samples = h.Supervisor.GetServerStatsHistory(id)
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"samples": samples,
 	})
 }
 
 func (h *ServerHandler) HandleGetAllServerStats(w http.ResponseWriter, r *http.Request) {
+	claims, ok := h.userClaims(r)
+	if !ok {
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
+		return
+	}
+	if claims["role"] == "admin" && !h.hasAPIKeyScope(r, domain.PermConsoleRead) && !h.hasAPIKeyScope(r, domain.PermPowerControl) {
+		http.Error(w, errForbidden, http.StatusForbidden)
+		return
+	}
+
 	stats, err := h.Supervisor.GetAllServerStats()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(stats)
+
+	filtered := make(map[string]domain.ServerStats, len(stats))
+	for serverID, serverStats := range stats {
+		if h.hasAnyPermission(r, serverID, domain.PermConsoleRead, domain.PermPowerControl) {
+			filtered[serverID] = serverStats
+		}
+	}
+
+	w.Header().Set(headerContentType, contentTypeJSON)
+	json.NewEncoder(w).Encode(filtered)
 }
 
 func (h *ServerHandler) HandleGetServerIcon(w http.ResponseWriter, r *http.Request) {
@@ -859,10 +876,8 @@ func (h *ServerHandler) HandleBackupServer(w http.ResponseWriter, r *http.Reques
 	}
 	_ = json.NewDecoder(r.Body).Decode(&req)
 
-	userCtx := r.Context().Value(domain.UserContextKey)
-	var userID string
-	if userCtx != nil {
-		claims := userCtx.(map[string]string)
+	userID := ""
+	if claims, ok := h.userClaims(r); ok {
 		userID = claims["id"]
 	}
 	srv, err := h.Store.GetServerByID(id)
@@ -898,6 +913,9 @@ func (h *ServerHandler) HandleBackupServer(w http.ResponseWriter, r *http.Reques
 				jsonBytes, _ := json.Marshal(event)
 				broadcast(jsonBytes)
 			}
+		}
+		if h.HubManager != nil {
+			h.HubManager.ScheduleRemoveProgressHub(userID, hubID, 30*time.Second)
 		}
 	}()
 

@@ -26,7 +26,26 @@ type Permission struct {
 	Permissions     string `gorm:"not null;default:''"`
 }
 
+var ErrSetupAlreadyCompleted = errors.New("setup already completed")
+
 func (s *GormStore) CreateUser(user *domain.User) error {
+	return createUserTx(s.db, user)
+}
+
+func (s *GormStore) CreateInitialAdminUser(user *domain.User) error {
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		var count int64
+		if err := tx.Model(&User{}).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return ErrSetupAlreadyCompleted
+		}
+		return createUserTx(tx, user)
+	})
+}
+
+func createUserTx(db *gorm.DB, user *domain.User) error {
 	recoveryJSON := ""
 	if len(user.RecoveryCodes) > 0 {
 		if b, err := json.Marshal(user.RecoveryCodes); err == nil {
@@ -42,7 +61,7 @@ func (s *GormStore) CreateUser(user *domain.User) error {
 		TOTPSecret:    user.TOTPSecret,
 		RecoveryCodes: recoveryJSON,
 	}
-	return s.db.Create(gormUser).Error
+	return db.Create(gormUser).Error
 }
 
 func toDomainUser(gormUser User, includeSecrets bool) *domain.User {
@@ -115,6 +134,9 @@ func (s *GormStore) DeleteUser(id string) error {
 		if err := tx.Delete(&UserAPIKey{}, "user_id = ?", id).Error; err != nil {
 			return err
 		}
+		if err := tx.Delete(&UserSSHKeyRecord{}, "user_id = ?", id).Error; err != nil {
+			return err
+		}
 		return nil
 	})
 }
@@ -127,37 +149,56 @@ func (s *GormStore) SetPermissions(permissions []domain.Permission) error {
 	if len(permissions) == 0 {
 		return nil
 	}
-	return s.SetUserPermissions(permissions[0].UserID, permissions)
-}
-
-func (s *GormStore) SetUserPermissions(userID string, permissions []domain.Permission) error {
-	return s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Delete(&Permission{}, "user_id = ?", userID).Error; err != nil {
-			return err
+	grouped := make(map[string][]domain.Permission)
+	userOrder := make([]string, 0)
+	for _, p := range permissions {
+		if _, exists := grouped[p.UserID]; !exists {
+			userOrder = append(userOrder, p.UserID)
 		}
-
-		for _, p := range permissions {
-			if p.UserID == "" {
-				p.UserID = userID
-			}
-			p.Normalize()
-			rawPerms, err := json.Marshal(p.Permissions)
-			if err != nil {
-				return err
-			}
-			gormPerm := Permission{
-				UserID:          p.UserID,
-				ServerID:        p.ServerID,
-				CanViewConsole:  p.CanViewConsole,
-				CanControlPower: p.CanControlPower,
-				Permissions:     string(rawPerms),
-			}
-			if err := tx.Save(&gormPerm).Error; err != nil {
+		grouped[p.UserID] = append(grouped[p.UserID], p)
+	}
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		for _, userID := range userOrder {
+			if err := replaceUserPermissionsTx(tx, userID, grouped[userID]); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+func (s *GormStore) SetUserPermissions(userID string, permissions []domain.Permission) error {
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		return replaceUserPermissionsTx(tx, userID, permissions)
+	})
+}
+
+func replaceUserPermissionsTx(tx *gorm.DB, userID string, permissions []domain.Permission) error {
+	if err := tx.Delete(&Permission{}, "user_id = ?", userID).Error; err != nil {
+		return err
+	}
+
+	for _, p := range permissions {
+		if p.UserID == "" {
+			p.UserID = userID
+		}
+		p.Normalize()
+		rawPerms, err := json.Marshal(p.Permissions)
+		if err != nil {
+			return err
+		}
+		gormPerm := Permission{
+			UserID:          p.UserID,
+			ServerID:        p.ServerID,
+			CanViewConsole:  p.CanViewConsole,
+			CanControlPower: p.CanControlPower,
+			Permissions:     string(rawPerms),
+		}
+		if err := tx.Save(&gormPerm).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *GormStore) GetPermissions(userID string) ([]domain.Permission, error) {

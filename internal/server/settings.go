@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"naviserver/internal/domain"
 	gamerecipes "naviserver/internal/recipes"
+	"naviserver/internal/version"
 )
 
 func (m *Manager) GetServerSettings(id string) (map[string]any, error) {
@@ -235,13 +235,13 @@ func (m *Manager) ValidateServerVersionUpdate(id, targetVersion string) (*domain
 		return nil, "", fmt.Errorf("server must be stopped to update version")
 	}
 
-	version := strings.TrimSpace(targetVersion)
-	if version == "" {
+	trimmedVersion := strings.TrimSpace(targetVersion)
+	if trimmedVersion == "" {
 		return nil, "", fmt.Errorf("version is required")
 	}
-	isFuture, comparable := isFutureVersion(version, srv.Version)
-	if !comparable {
-		return nil, "", fmt.Errorf("unable to compare versions: current=%s target=%s", srv.Version, version)
+	isFuture, isComparable := isFutureVersion(trimmedVersion, srv.Version)
+	if !isComparable {
+		return nil, "", fmt.Errorf("unable to compare versions: current=%s target=%s", srv.Version, trimmedVersion)
 	}
 	if !isFuture {
 		return nil, "", fmt.Errorf("target version must be greater than current version")
@@ -252,11 +252,11 @@ func (m *Manager) ValidateServerVersionUpdate(id, targetVersion string) (*domain
 		return nil, "", err
 	}
 
-	if !slices.Contains(versions, version) {
-		return nil, "", fmt.Errorf("version %s is not available for server type %s", version, srv.TypeID)
+	if !slices.Contains(versions, trimmedVersion) {
+		return nil, "", fmt.Errorf("version %s is not available for server type %s", trimmedVersion, srv.TypeID)
 	}
 
-	return srv, version, nil
+	return srv, trimmedVersion, nil
 }
 
 func (m *Manager) ApplyServerVersionUpdate(id, version string) (string, error) {
@@ -335,51 +335,9 @@ func (m *Manager) ApplyServerVersionUpdateContext(ctx context.Context, id, versi
 }
 
 func isFutureVersion(candidate, current string) (bool, bool) {
-	candParts, okCand := parseNumericVersion(candidate)
-	currParts, okCurr := parseNumericVersion(current)
-	if !okCand || !okCurr {
+	cmp, ok := version.CompareNumeric(candidate, current)
+	if !ok {
 		return false, false
 	}
-
-	maxLen := max(len(candParts), len(currParts))
-	for i := range maxLen {
-		var cVal, curVal int
-		if i < len(candParts) {
-			cVal = candParts[i]
-		}
-		if i < len(currParts) {
-			curVal = currParts[i]
-		}
-		if cVal != curVal {
-			return cVal > curVal, true
-		}
-	}
-	return false, true
-}
-
-func parseNumericVersion(v string) ([]int, bool) {
-	trimmed := strings.TrimSpace(v)
-	if trimmed == "" {
-		return nil, false
-	}
-	trimmed = strings.TrimPrefix(trimmed, "v")
-	if idx := strings.IndexAny(trimmed, "-+"); idx >= 0 {
-		trimmed = trimmed[:idx]
-	}
-	segments := strings.Split(trimmed, ".")
-	if len(segments) == 0 {
-		return nil, false
-	}
-	parts := make([]int, 0, len(segments))
-	for _, seg := range segments {
-		if seg == "" {
-			return nil, false
-		}
-		num, err := strconv.Atoi(seg)
-		if err != nil || num < 0 {
-			return nil, false
-		}
-		parts = append(parts, num)
-	}
-	return parts, true
+	return cmp > 0, true
 }

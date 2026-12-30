@@ -277,6 +277,17 @@ paths:
           content:
             application/yaml:
               schema: { type: string }
+  /api/openapi.json:
+    get:
+      tags: [Health]
+      summary: Download OpenAPI 3.1 JSON specification
+      security: []
+      responses:
+        "200":
+          description: OpenAPI 3.1 JSON document
+          content:
+            application/json:
+              schema: { type: object }
   /api/docs:
     get:
       tags: [Health]
@@ -439,6 +450,12 @@ paths:
           schema: { type: string }
       responses:
         "204": { description: User deleted }
+  /users/permissions:
+    put:
+      tags: [Users]
+      summary: Update server permissions for one or more users (admin)
+      responses:
+        "200": { description: Permissions updated }
   /users/{id}/permissions:
     get:
       tags: [Users]
@@ -631,6 +648,16 @@ paths:
           schema: { type: string }
       responses:
         "200": { description: Icon uploaded }
+    delete:
+      tags: [Servers]
+      summary: Delete server icon (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Icon deleted }
   /servers/{id}/start:
     post:
       tags: [Servers]
@@ -929,6 +956,20 @@ paths:
           schema: { type: string }
       responses:
         "200": { description: Installed addons }
+  /servers/{id}/addons/categories:
+    get:
+      tags: [Addons]
+      summary: List addon categories for server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: source
+          in: query
+          schema: { type: string }
+      responses:
+        "200": { description: Addon categories }
   /servers/{id}/addons/sync:
     post:
       tags: [Addons]
@@ -1482,6 +1523,35 @@ paths:
       summary: Install a plugin (admin)
       responses:
         "201": { description: Plugin installed }
+  /plugins/official:
+    get:
+      tags: [Plugins]
+      summary: List official plugin catalog (admin)
+      responses:
+        "200": { description: Official plugins }
+  /plugins/updates:
+    get:
+      tags: [Plugins]
+      summary: Get cached plugin update statuses (admin)
+      parameters:
+        - name: id
+          in: query
+          schema: { type: string }
+        - name: refresh
+          in: query
+          schema: { type: boolean }
+      responses:
+        "200": { description: Plugin update statuses }
+  /plugins/updates/check:
+    post:
+      tags: [Plugins]
+      summary: Check for plugin updates (admin)
+      parameters:
+        - name: id
+          in: query
+          schema: { type: string }
+      responses:
+        "200": { description: Checked plugin update statuses }
   /plugins/{id}:
     delete:
       tags: [Plugins]
@@ -1559,6 +1629,25 @@ paths:
           schema: { type: string }
       responses:
         "200": { description: Operation result }
+  /plugin-assets/{id}/{version}/{path}:
+    get:
+      tags: [Plugins]
+      summary: Download plugin UI asset or icon
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: version
+          in: path
+          required: true
+          schema: { type: string }
+        - name: path
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Plugin asset }
   /plugins/github-credentials:
     get:
       tags: [Plugins]
@@ -1698,6 +1787,39 @@ paths:
       summary: Set public IP/hostname (admin)
       responses:
         "200": { description: Public IP updated }
+  /settings/plugin-updates:
+    get:
+      tags: [System]
+      summary: Get automatic plugin update check settings (admin)
+      responses:
+        "200": { description: Plugin update settings }
+    put:
+      tags: [System]
+      summary: Update automatic plugin update check settings (admin)
+      responses:
+        "200": { description: Plugin update settings updated }
+  /ws/servers/{id}/console:
+    get:
+      tags: [Servers]
+      summary: WebSocket stream for server console logs and commands
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "101": { description: Switching Protocols to WebSocket }
+  /ws/progress/{id}:
+    get:
+      tags: [System]
+      summary: WebSocket stream for asynchronous job or upload progress
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "101": { description: Switching Protocols to WebSocket }
   /system/interfaces:
     get:
       tags: [System]

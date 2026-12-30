@@ -51,6 +51,11 @@ type Status struct {
 	HostFingerprint string `json:"host_fingerprint"`
 }
 
+const (
+	sftpPasswordRateLimitMax    = 10
+	sftpPasswordRateLimitWindow = time.Minute
+)
+
 type Server struct {
 	store       *storage.GormStore
 	serversPath string
@@ -60,12 +65,15 @@ type Server struct {
 	hostSigner      ssh.Signer
 	hostFingerprint string
 
-	mu          sync.Mutex
-	cfg         Config
-	running     bool
-	listener    net.Listener
-	activeConns map[net.Conn]struct{}
-	wg          sync.WaitGroup
+	mu           sync.Mutex
+	cfg          Config
+	running      bool
+	listener     net.Listener
+	activeConns  map[net.Conn]struct{}
+	wg           sync.WaitGroup
+	pwAttemptMu  sync.Mutex
+	pwAttempts   map[string][]time.Time
+	pwAttemptOps int
 }
 
 func NewServer(store *storage.GormStore, serversPath, configDir string, auditLogger *audit.Logger) (*Server, error) {
@@ -82,6 +90,7 @@ func NewServer(store *storage.GormStore, serversPath, configDir string, auditLog
 		hostSigner:      signer,
 		hostFingerprint: fp,
 		activeConns:     make(map[net.Conn]struct{}),
+		pwAttempts:      make(map[string][]time.Time),
 		cfg: Config{
 			Enabled:     false,
 			BindAddress: DefaultBindAddress,
@@ -514,9 +523,53 @@ func (s *Server) recordLoginAudit(action, userID, username, ip, serverID string,
 	s.audit.RecordWithActor(userID, username, ip, action, "sftp", serverID, serverID, meta)
 }
 
+func (s *Server) allowPasswordAttempt(ip string) bool {
+	if ip == "" {
+		ip = "unknown"
+	}
+	now := time.Now()
+	cutoff := now.Add(-sftpPasswordRateLimitWindow)
+
+	s.pwAttemptMu.Lock()
+	defer s.pwAttemptMu.Unlock()
+	if s.pwAttempts == nil {
+		s.pwAttempts = make(map[string][]time.Time)
+	}
+	entries := s.pwAttempts[ip]
+	pruned := entries[:0]
+	for _, ts := range entries {
+		if ts.After(cutoff) {
+			pruned = append(pruned, ts)
+		}
+	}
+	if len(pruned) >= sftpPasswordRateLimitMax {
+		s.pwAttempts[ip] = pruned
+		return false
+	}
+	pruned = append(pruned, now)
+	s.pwAttempts[ip] = pruned
+	s.pwAttemptOps++
+	if s.pwAttemptOps%256 == 0 {
+		for k, list := range s.pwAttempts {
+			if len(list) == 0 || !list[len(list)-1].After(cutoff) {
+				delete(s.pwAttempts, k)
+			}
+		}
+	}
+	return true
+}
+
 func (s *Server) authenticatePassword(conn ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
 	ip := remoteIP(conn)
 	fullUser := conn.User()
+	if !s.allowPasswordAttempt(ip) {
+		logging.Component("sftp").Warn("SFTP password auth rate limited", "user", fullUser, "ip", ip)
+		s.recordLoginAudit("sftp.login_failed", "", fullUser, ip, "", map[string]any{
+			"auth_method": "password",
+			"reason":      "rate_limited",
+		})
+		return nil, errors.New("authentication failed")
+	}
 	user, srv, canWrite, serverRoot, err := s.resolveCredentialsTarget(fullUser)
 	if err != nil {
 		var uid, uname, srvID string

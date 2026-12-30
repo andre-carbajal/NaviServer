@@ -38,7 +38,6 @@ const (
 	PlayitClaimWaitingVisit  = "WaitingForUserVisit"
 	PlayitClaimWaitingUser   = "WaitingForUser"
 	PlayitClaimUserAccepted  = "UserAccepted"
-	PlayitClaimUserRejected  = "UserRejected"
 	maxPlayitDownloadBytes   = 150 << 20 // 150 MiB safety limit
 	maxPlayitResponseBytes   = 2 << 20   // 2 MiB JSON limit
 	playitTunnelPollAttempts = 10
@@ -473,17 +472,6 @@ func playitOriginFields(localIP string, localPort int, isNetherNetWithSignaling 
 		})
 	}
 	return fields
-}
-
-// EnsureTunnel finds an existing matching Playit tunnel for localPort or creates one via POST /v1/tunnels/create.
-func (c *PlayitClient) EnsureTunnel(ctx context.Context, secret string, localPort int, proto string, name string) (*PlayitAgentTunnel, error) {
-	return c.EnsureTunnelWithSpec(ctx, secret, "127.0.0.1", localPort, proto, "", name)
-}
-
-// EnsureTunnelWithLocalIP finds an existing matching Playit tunnel for localPort or creates one
-// configured with the resolved localIP via POST /v1/tunnels/create.
-func (c *PlayitClient) EnsureTunnelWithLocalIP(ctx context.Context, secret string, localIP string, localPort int, proto string, name string) (*PlayitAgentTunnel, error) {
-	return c.EnsureTunnelWithSpec(ctx, secret, localIP, localPort, proto, "", name)
 }
 
 // EnsureTunnelWithSpec finds an existing matching Playit tunnel for localPort or creates one

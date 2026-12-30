@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"naviserver/internal/backup"
 	"naviserver/internal/server"
@@ -20,7 +21,10 @@ import (
 	"github.com/google/uuid"
 )
 
-const ChunkSize int64 = 5 << 20
+const (
+	ChunkSize         int64 = 5 << 20
+	defaultSessionTTL       = 15 * time.Minute
+)
 
 type Kind string
 
@@ -99,6 +103,7 @@ type session struct {
 	RelativePath  string
 	ContentType   string
 	TempPath      string
+	FinishedAt    time.Time
 }
 
 type Manager struct {
@@ -106,10 +111,12 @@ type Manager struct {
 	backupManager *backup.Manager
 	hubManager    *ws.HubManager
 	tempDir       string
+	sessionTTL    time.Duration
 
 	mu       sync.RWMutex
 	sessions map[string]*session
 	clients  map[string]string
+	closed   bool
 }
 
 func NewManager(
@@ -127,16 +134,26 @@ func NewManager(
 		backupManager: backupManager,
 		hubManager:    hubManager,
 		tempDir:       tempDir,
+		sessionTTL:    defaultSessionTTL,
 		sessions:      make(map[string]*session),
 		clients:       make(map[string]string),
 	}, nil
 }
 
 func (m *Manager) Close() error {
-	if m == nil || m.tempDir == "" {
+	if m == nil {
 		return nil
 	}
-	return os.RemoveAll(m.tempDir)
+	m.mu.Lock()
+	m.closed = true
+	clear(m.sessions)
+	clear(m.clients)
+	tempDir := m.tempDir
+	m.mu.Unlock()
+	if tempDir == "" {
+		return nil
+	}
+	return os.RemoveAll(tempDir)
 }
 
 func (m *Manager) Create(input CreateInput) (View, error) {
@@ -146,6 +163,7 @@ func (m *Manager) Create(input CreateInput) (View, error) {
 
 	clientKey := input.UserID + "\x00" + input.ClientID
 	m.mu.Lock()
+	m.evictExpiredLocked(time.Now())
 	if existingID, ok := m.clients[clientKey]; ok {
 		if existing, exists := m.sessions[existingID]; exists {
 			existing.mu.Lock()
@@ -268,15 +286,6 @@ func (m *Manager) Complete(id, userID string) (View, error) {
 	return m.complete(id, userID, nil)
 }
 
-// CompleteWithFinalizer lets a caller route a server-file upload to an
-// assigned executor while retaining the manager's ownership and status flow.
-func (m *Manager) CompleteWithFinalizer(id, userID string, finalizer Finalizer) (View, error) {
-	if finalizer == nil {
-		return View{}, ErrInvalidRequest
-	}
-	return m.complete(id, userID, finalizer)
-}
-
 func (m *Manager) complete(id, userID string, finalizer Finalizer) (View, error) {
 	s, err := m.getSession(id, userID)
 	if err != nil {
@@ -325,6 +334,9 @@ func (m *Manager) Cancel(id, userID string) error {
 	s.mu.Unlock()
 	m.notify(s)
 	m.removeSession(id)
+	if m.hubManager != nil {
+		m.hubManager.ScheduleRemoveProgressHub(userID, id, 5*time.Second)
+	}
 	if err := os.Remove(s.TempPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -431,9 +443,23 @@ func (m *Manager) finalize(s *session, finalizer Finalizer) {
 		s.Progress = 100
 		s.Message = "Upload completed"
 	}
+	now := time.Now()
+	s.FinishedAt = now
+	sessionID := s.ID
+	userID := s.UserID
 	s.mu.Unlock()
 	m.notify(s)
 	_ = os.Remove(s.TempPath)
+
+	if m.hubManager != nil {
+		m.hubManager.ScheduleRemoveProgressHub(userID, sessionID, 30*time.Second)
+	}
+	if m.sessionTTL > 0 {
+		ttl := m.sessionTTL
+		time.AfterFunc(ttl, func() {
+			m.evictSessionIfExpired(sessionID, ttl)
+		})
+	}
 }
 
 func (m *Manager) finalizeTarget(s *session) error {
@@ -504,4 +530,46 @@ func (m *Manager) removeSession(id string) {
 	}
 	delete(m.sessions, id)
 	delete(m.clients, s.UserID+"\x00"+s.ClientID)
+}
+
+func (m *Manager) evictSessionIfExpired(id string, ttl time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return
+	}
+	s, ok := m.sessions[id]
+	if !ok {
+		return
+	}
+	s.mu.Lock()
+	finishedAt := s.FinishedAt
+	status := s.Status
+	clientKey := s.UserID + "\x00" + s.ClientID
+	s.mu.Unlock()
+	if (status == StatusCompleted || status == StatusError) && !finishedAt.IsZero() && time.Since(finishedAt) >= ttl {
+		delete(m.sessions, id)
+		if m.clients[clientKey] == id {
+			delete(m.clients, clientKey)
+		}
+	}
+}
+
+func (m *Manager) evictExpiredLocked(now time.Time) {
+	if m.sessionTTL <= 0 {
+		return
+	}
+	for id, s := range m.sessions {
+		s.mu.Lock()
+		finishedAt := s.FinishedAt
+		status := s.Status
+		clientKey := s.UserID + "\x00" + s.ClientID
+		s.mu.Unlock()
+		if (status == StatusCompleted || status == StatusError) && !finishedAt.IsZero() && now.Sub(finishedAt) >= m.sessionTTL {
+			delete(m.sessions, id)
+			if m.clients[clientKey] == id {
+				delete(m.clients, clientKey)
+			}
+		}
+	}
 }

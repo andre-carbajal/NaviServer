@@ -293,7 +293,7 @@ func (h *SettingsHandler) HandleGetServerSFTPInfo(w http.ResponseWriter, r *http
 	}
 
 	username := ""
-	if claims, ok := r.Context().Value(domain.UserContextKey).(map[string]string); ok {
+	if claims, ok := h.userClaims(r); ok {
 		username = claims["username"]
 		if username == "" && claims["id"] != "" && h.Store != nil {
 			if u, err := h.Store.GetUserByID(claims["id"]); err == nil && u != nil {

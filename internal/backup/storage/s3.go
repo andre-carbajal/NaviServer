@@ -66,12 +66,6 @@ func NewS3Adapter(cfg Config) (*S3Adapter, error) {
 	}, nil
 }
 
-func (a *S3Adapter) SetHTTPClient(client *http.Client) {
-	if client != nil {
-		a.httpClient = client
-	}
-}
-
 func (a *S3Adapter) Provider() string {
 	return ProviderS3
 }

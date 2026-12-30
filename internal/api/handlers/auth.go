@@ -2,15 +2,18 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"naviserver/internal/audit"
 	"naviserver/internal/auth"
 	"naviserver/internal/domain"
 	"naviserver/internal/logging"
+	"naviserver/internal/storage"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -36,8 +39,14 @@ type RegisterRequest struct {
 	Password string `json:"password"`
 }
 
+const (
+	minSetupPasswordLength = 8
+	errUserNotFound        = "User not found"
+)
+
 type AuthHandler struct {
 	*BaseHandler
+	setupMu sync.Mutex
 }
 
 func (h *AuthHandler) secureAuthCookie(r *http.Request) bool {
@@ -270,19 +279,9 @@ func (h *AuthHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) HandleSetup(w http.ResponseWriter, r *http.Request) {
-	users, err := h.Store.ListUsers()
-	if err != nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-	if len(users) > 0 {
-		http.Error(w, "Setup already completed", http.StatusForbidden)
-		return
-	}
-
 	var req RegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		http.Error(w, errInvalidJSON, http.StatusBadRequest)
 		return
 	}
 
@@ -293,6 +292,24 @@ func (h *AuthHandler) HandleSetup(w http.ResponseWriter, r *http.Request) {
 
 	if strings.Contains(req.Username, " ") {
 		http.Error(w, "Username cannot contain spaces", http.StatusBadRequest)
+		return
+	}
+
+	if len(req.Password) < minSetupPasswordLength {
+		http.Error(w, fmt.Sprintf("Password must be at least %d characters", minSetupPasswordLength), http.StatusBadRequest)
+		return
+	}
+
+	h.setupMu.Lock()
+	defer h.setupMu.Unlock()
+
+	users, err := h.Store.ListUsers()
+	if err != nil {
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	if len(users) > 0 {
+		http.Error(w, "Setup already completed", http.StatusForbidden)
 		return
 	}
 
@@ -309,7 +326,11 @@ func (h *AuthHandler) HandleSetup(w http.ResponseWriter, r *http.Request) {
 		Role:     "admin",
 	}
 
-	if err := h.Store.CreateUser(newUser); err != nil {
+	if err := h.Store.CreateInitialAdminUser(newUser); err != nil {
+		if errors.Is(err, storage.ErrSetupAlreadyCompleted) {
+			http.Error(w, "Setup already completed", http.StatusForbidden)
+			return
+		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -346,9 +367,9 @@ func (h *AuthHandler) HandleCheckSetup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) HandleMe(w http.ResponseWriter, r *http.Request) {
-	ctxData, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	ctxData, ok := h.userClaims(r)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -359,20 +380,20 @@ func (h *AuthHandler) HandleMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user == nil {
-		http.Error(w, "User not found", http.StatusNotFound)
+		http.Error(w, errUserNotFound, http.StatusNotFound)
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	json.NewEncoder(w).Encode(user)
 }
 
 // --- 2FA / TOTP Endpoints ---
 
 func (h *AuthHandler) Handle2FAStatus(w http.ResponseWriter, r *http.Request) {
-	ctxData, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	ctxData, ok := h.userClaims(r)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -382,11 +403,11 @@ func (h *AuthHandler) Handle2FAStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user == nil {
-		http.Error(w, "User not found", http.StatusNotFound)
+		http.Error(w, errUserNotFound, http.StatusNotFound)
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	json.NewEncoder(w).Encode(map[string]any{
 		"enabled":                  user.TOTPEnabled,
 		"recovery_codes_remaining": len(user.RecoveryCodes),
@@ -394,9 +415,9 @@ func (h *AuthHandler) Handle2FAStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) Handle2FASetup(w http.ResponseWriter, r *http.Request) {
-	ctxData, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	ctxData, ok := h.userClaims(r)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -406,7 +427,7 @@ func (h *AuthHandler) Handle2FASetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user == nil {
-		http.Error(w, "User not found", http.StatusNotFound)
+		http.Error(w, errUserNotFound, http.StatusNotFound)
 		return
 	}
 
@@ -422,7 +443,7 @@ func (h *AuthHandler) Handle2FASetup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	otpauthURL := auth.BuildOTPAuthURL("NaviServer", user.Username, secret)
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	json.NewEncoder(w).Encode(map[string]string{
 		"secret":      secret,
 		"otpauth_url": otpauthURL,
@@ -430,9 +451,9 @@ func (h *AuthHandler) Handle2FASetup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) Handle2FAEnable(w http.ResponseWriter, r *http.Request) {
-	ctxData, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	ctxData, ok := h.userClaims(r)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -440,7 +461,7 @@ func (h *AuthHandler) Handle2FAEnable(w http.ResponseWriter, r *http.Request) {
 		Code string `json:"code"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		http.Error(w, errInvalidJSON, http.StatusBadRequest)
 		return
 	}
 
@@ -450,7 +471,7 @@ func (h *AuthHandler) Handle2FAEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user == nil {
-		http.Error(w, "User not found", http.StatusNotFound)
+		http.Error(w, errUserNotFound, http.StatusNotFound)
 		return
 	}
 	if user.TOTPSecret == "" {
@@ -478,16 +499,16 @@ func (h *AuthHandler) Handle2FAEnable(w http.ResponseWriter, r *http.Request) {
 	logging.Component("auth").Info("2FA enabled", "username", user.Username, "ip", audit.ClientIP(r, h.trustProxy()))
 	h.recordAudit(r, "auth.2fa_enabled", "user", user.ID, "", nil)
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	json.NewEncoder(w).Encode(map[string]any{
 		"recovery_codes": plainCodes,
 	})
 }
 
 func (h *AuthHandler) Handle2FADisable(w http.ResponseWriter, r *http.Request) {
-	ctxData, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	ctxData, ok := h.userClaims(r)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -496,7 +517,7 @@ func (h *AuthHandler) Handle2FADisable(w http.ResponseWriter, r *http.Request) {
 		Code     string `json:"code"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		http.Error(w, errInvalidJSON, http.StatusBadRequest)
 		return
 	}
 
@@ -506,7 +527,7 @@ func (h *AuthHandler) Handle2FADisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user == nil {
-		http.Error(w, "User not found", http.StatusNotFound)
+		http.Error(w, errUserNotFound, http.StatusNotFound)
 		return
 	}
 	if !user.TOTPEnabled {
@@ -619,9 +640,9 @@ func (h *AuthHandler) Handle2FAVerify(w http.ResponseWriter, r *http.Request) {
 // --- Session Management Endpoints ---
 
 func (h *AuthHandler) HandleListSessions(w http.ResponseWriter, r *http.Request) {
-	ctxData, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	ctxData, ok := h.userClaims(r)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -637,7 +658,7 @@ func (h *AuthHandler) HandleListSessions(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	json.NewEncoder(w).Encode(sessions)
 }
 
@@ -648,9 +669,9 @@ func (h *AuthHandler) HandleRevokeSession(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	ctxData, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	ctxData, ok := h.userClaims(r)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -664,7 +685,7 @@ func (h *AuthHandler) HandleRevokeSession(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if sess.UserID != ctxData["id"] && ctxData["role"] != "admin" {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, errForbidden, http.StatusForbidden)
 		return
 	}
 
@@ -683,9 +704,9 @@ func (h *AuthHandler) HandleRevokeSession(w http.ResponseWriter, r *http.Request
 // --- Personal API Keys Endpoints ---
 
 func (h *AuthHandler) HandleListAPIKeys(w http.ResponseWriter, r *http.Request) {
-	ctxData, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	ctxData, ok := h.userClaims(r)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -695,14 +716,14 @@ func (h *AuthHandler) HandleListAPIKeys(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	json.NewEncoder(w).Encode(keys)
 }
 
 func (h *AuthHandler) HandleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
-	ctxData, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	ctxData, ok := h.userClaims(r)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -712,7 +733,7 @@ func (h *AuthHandler) HandleCreateAPIKey(w http.ResponseWriter, r *http.Request)
 		ExpiresInDays *int     `json:"expires_in_days,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		http.Error(w, errInvalidJSON, http.StatusBadRequest)
 		return
 	}
 
@@ -794,9 +815,9 @@ func (h *AuthHandler) HandleDeleteAPIKey(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	ctxData, ok := r.Context().Value(domain.UserContextKey).(map[string]string)
+	ctxData, ok := h.userClaims(r)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, errUnauthorized, http.StatusUnauthorized)
 		return
 	}
 
@@ -810,7 +831,7 @@ func (h *AuthHandler) HandleDeleteAPIKey(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if key.UserID != ctxData["id"] && ctxData["role"] != "admin" {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		http.Error(w, errForbidden, http.StatusForbidden)
 		return
 	}
 

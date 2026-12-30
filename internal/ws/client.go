@@ -32,16 +32,19 @@ type Client struct {
 
 	canWrite bool
 
-	replay chan []byte
-
+	replay  chan []byte
+	ready   chan struct{}
 	send    chan []byte
 	control chan []byte
 }
 
 func (c *Client) readPump() {
 	defer func() {
-		c.hub.unregister <- c
-		c.conn.Close()
+		select {
+		case c.hub.unregister <- c:
+		case <-c.hub.stop:
+		}
+		_ = c.conn.Close()
 	}()
 	c.conn.SetReadLimit(maxMessageSize)
 	c.conn.SetReadDeadline(time.Now().Add(pongWait))

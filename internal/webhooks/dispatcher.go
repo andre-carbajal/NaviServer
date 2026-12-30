@@ -7,8 +7,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"sort"
 	"strings"
@@ -17,6 +19,7 @@ import (
 
 	"naviserver/internal/domain"
 	"naviserver/internal/logging"
+	"naviserver/internal/recipes"
 )
 
 type Store interface {
@@ -34,6 +37,7 @@ type Event struct {
 type Dispatcher struct {
 	store       Store
 	httpClient  *http.Client
+	resolver    recipes.IPResolver
 	maxRetries  int
 	backoffBase time.Duration
 	workers     int
@@ -47,30 +51,50 @@ type Dispatcher struct {
 }
 
 func NewDispatcher(store Store) *Dispatcher {
-	return &Dispatcher{
+	d := &Dispatcher{
 		store:       store,
-		httpClient:  &http.Client{Timeout: 10 * time.Second},
+		resolver:    net.DefaultResolver,
 		maxRetries:  3,
 		backoffBase: 500 * time.Millisecond,
 		workers:     4,
 		queue:       make(chan Event, 256),
 	}
+	d.httpClient = d.buildHTTPClient(recipes.NewSafeTransport(d.resolver, true))
+	return d
 }
 
-func (d *Dispatcher) SetHTTPClient(client *http.Client) {
-	if client != nil {
-		d.httpClient = client
+func (d *Dispatcher) buildHTTPClient(transport http.RoundTripper) *http.Client {
+	return &http.Client{
+		Timeout:   10 * time.Second,
+		Transport: transport,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) > 5 {
+				return errors.New("too many webhook redirects")
+			}
+			return recipes.ValidateWebhookURL(req.Context(), d.EffectiveResolver(), req.URL.String())
+		},
 	}
+}
+
+func (d *Dispatcher) EffectiveResolver() recipes.IPResolver {
+	if d == nil || d.resolver == nil {
+		return net.DefaultResolver
+	}
+	return d.resolver
+}
+
+func (d *Dispatcher) SetResolverAndTransport(resolver recipes.IPResolver, transport http.RoundTripper) {
+	if resolver != nil {
+		d.resolver = resolver
+	}
+	if transport == nil {
+		transport = recipes.NewSafeTransport(d.EffectiveResolver(), true)
+	}
+	d.httpClient = d.buildHTTPClient(transport)
 }
 
 func (d *Dispatcher) SetBackoffBase(dur time.Duration) {
 	d.backoffBase = dur
-}
-
-func (d *Dispatcher) SetMaxRetries(n int) {
-	if n >= 0 {
-		d.maxRetries = n
-	}
 }
 
 func (d *Dispatcher) Start(parent context.Context) {
@@ -298,6 +322,25 @@ func (d *Dispatcher) deliver(ctx context.Context, webhook *domain.Webhook, ev Ev
 			}
 		}
 		logging.Component("webhook").Error("failed to marshal webhook payload", "webhook", webhook.ID, "event", ev.Type, "error", err)
+		return delivery
+	}
+
+	if err := recipes.ValidateWebhookURL(ctx, d.EffectiveResolver(), webhook.URL); err != nil {
+		delivery := &domain.WebhookDelivery{
+			WebhookID:    webhook.ID,
+			Event:        ev.Type,
+			StatusCode:   0,
+			Success:      false,
+			Attempts:     1,
+			ErrorMessage: fmt.Sprintf("blocked webhook URL: %v", err),
+			CreatedAt:    time.Now().UTC(),
+		}
+		if d.store != nil {
+			if err := d.store.CreateWebhookDelivery(delivery); err != nil {
+				logging.Component("webhook").Warn("failed to persist webhook delivery", "webhook", webhook.ID, "event", ev.Type, "error", err)
+			}
+		}
+		logging.Component("webhook").Warn("blocked webhook delivery to non-public target", "webhook", webhook.ID, "event", ev.Type, "error", err)
 		return delivery
 	}
 

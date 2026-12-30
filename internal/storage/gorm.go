@@ -65,6 +65,11 @@ func NewGormStore(path string) (*GormStore, error) {
 	if err != nil {
 		return nil, err
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, err
+	}
+	sqlDB.SetMaxOpenConns(1)
 
 	err = db.AutoMigrate(&Server{}, &Setting{}, &PluginConfiguration{}, &User{}, &Permission{}, &PublicLink{}, &Backup{}, &PluginInventory{}, &OperationRecord{}, &OperationIdempotencyRecord{}, &UserSession{}, &UserAPIKey{}, &UserSSHKeyRecord{}, &ActivityLogRecord{}, &ScheduleRecord{}, &ScheduleTaskRecord{}, &ScheduleRunRecord{}, &WebhookRecord{}, &WebhookDeliveryRecord{}, &PlayitAgentModel{}, &TunnelRecord{})
 	if err != nil {
@@ -91,6 +96,9 @@ func sqliteDSN(databasePath string) (string, error) {
 		}
 		query := dsn.Query()
 		query.Add("_pragma", "busy_timeout(5000)")
+		if !strings.Contains(strings.ToLower(databasePath), ":memory:") {
+			query.Add("_pragma", "journal_mode(WAL)")
+		}
 		dsn.RawQuery = query.Encode()
 		return dsn.String(), nil
 	}
@@ -104,6 +112,7 @@ func sqliteDSN(databasePath string) (string, error) {
 	dsn := &url.URL{Scheme: "file", Path: filepath.ToSlash(absolutePath)}
 	query := dsn.Query()
 	query.Add("_pragma", "busy_timeout(5000)")
+	query.Add("_pragma", "journal_mode(WAL)")
 	dsn.RawQuery = query.Encode()
 	return dsn.String(), nil
 }

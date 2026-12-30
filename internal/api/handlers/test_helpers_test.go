@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -46,13 +45,4 @@ func saveTestServer(t *testing.T, store *storage.GormStore, status string) *doma
 		t.Fatalf("failed to save server: %v", err)
 	}
 	return srv
-}
-
-func ensureTestServerDir(t *testing.T, serversPath, folderName string) string {
-	t.Helper()
-	dir := filepath.Join(serversPath, folderName)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return dir
 }

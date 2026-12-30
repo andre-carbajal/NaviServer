@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -319,12 +320,29 @@ func TestPhase2BackupStorageSettingsAndSecretRedaction(t *testing.T) {
 }
 
 func TestPhase2WebhooksGlobalServerScopedAndRBAC(t *testing.T) {
-	_, handler, store, adminToken, userToken := setupPhase2TestAPI(t)
+	apiSrv, handler, store, adminToken, userToken := setupPhase2TestAPI(t)
 
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	targetHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-	}))
-	defer target.Close()
+	})
+	apiSrv.Webhooks.SetResolverAndTransport(
+		phase2Resolver{"hooks.example.test": {"93.184.216.34"}},
+		phase2RoundTrip(func(req *http.Request) (*http.Response, error) {
+			rec := httptest.NewRecorder()
+			targetHandler.ServeHTTP(rec, req)
+			return rec.Result(), nil
+		}),
+	)
+
+	// SSRF private/loopback target must be rejected
+	if rec := doJSONReq(t, handler, http.MethodPost, "/webhooks", adminToken, map[string]any{
+		"name":   "Blocked SSRF",
+		"url":    "http://127.0.0.1:8080/hook",
+		"format": "json",
+		"events": []string{domain.WebhookEventAuthLoginFailed},
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 rejecting private webhook URL, got %d: %s", rec.Code, rec.Body.String())
+	}
 
 	// Global webhooks are admin-only
 	if rec := doJSONReq(t, handler, http.MethodGet, "/webhooks", userToken, nil); rec.Code != http.StatusForbidden {
@@ -334,7 +352,7 @@ func TestPhase2WebhooksGlobalServerScopedAndRBAC(t *testing.T) {
 	// Admin creates global webhook with secret
 	createGlobal := doJSONReq(t, handler, http.MethodPost, "/webhooks", adminToken, map[string]any{
 		"name":    "Global Alerts",
-		"url":     target.URL,
+		"url":     "https://hooks.example.test/global",
 		"format":  "json",
 		"events":  []string{domain.WebhookEventAuthLoginFailed, domain.WebhookEventServerCrashed},
 		"enabled": true,
@@ -377,7 +395,7 @@ func TestPhase2WebhooksGlobalServerScopedAndRBAC(t *testing.T) {
 	}
 	createSrv := doJSONReq(t, handler, http.MethodPost, "/servers/srv-1/webhooks", userToken, map[string]any{
 		"name":    "Discord Alerts",
-		"url":     target.URL,
+		"url":     "https://hooks.example.test/discord",
 		"format":  "discord",
 		"events":  []string{domain.WebhookEventBackupCompleted},
 		"enabled": true,
@@ -398,3 +416,18 @@ func TestPhase2WebhooksGlobalServerScopedAndRBAC(t *testing.T) {
 
 	_ = context.Background()
 }
+
+type phase2Resolver map[string][]string
+
+func (r phase2Resolver) LookupIPAddr(_ context.Context, host string) ([]net.IPAddr, error) {
+	ips := r[host]
+	out := make([]net.IPAddr, 0, len(ips))
+	for _, ip := range ips {
+		out = append(out, net.IPAddr{IP: net.ParseIP(ip)})
+	}
+	return out, nil
+}
+
+type phase2RoundTrip func(*http.Request) (*http.Response, error)
+
+func (f phase2RoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

@@ -856,19 +856,6 @@ func (m *Manager) StartAgent(agentID string) (*domain.PlayitAgentView, error) {
 	return m.GetAgent(agentID)
 }
 
-// StopAgent stops the shared playitd process for the given PlayitAgent.
-func (m *Manager) StopAgent(agentID string) (*domain.PlayitAgentView, error) {
-	agent, err := m.store.GetPlayitAgent(agentID)
-	if err != nil {
-		return nil, err
-	}
-	if agent == nil {
-		return nil, errors.New("playit agent not found")
-	}
-	m.stopAgentRuntime(agentID)
-	return m.GetAgent(agentID)
-}
-
 func (m *Manager) stopAgentRuntime(agentID string) {
 	m.mu.Lock()
 	rt := m.agentRuntimes[agentID]
