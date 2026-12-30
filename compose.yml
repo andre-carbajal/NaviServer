@@ -1,16 +1,28 @@
 services:
   naviserver:
-    # GHCR is the repository default. To use Docker Hub instead, set:
-    # NAVISERVER_IMAGE=anvian/naviserver:latest
-    image: ${NAVISERVER_IMAGE:-ghcr.io/andre-carbajal/naviserver:latest}
+    # GHCR is the repository default. Pin NAVISERVER_VERSION (for example 1.2.3)
+    # in production instead of tracking :latest. To use Docker Hub instead, set:
+    # NAVISERVER_IMAGE=anvian/naviserver
+    image: ${NAVISERVER_IMAGE:-ghcr.io/andre-carbajal/naviserver}:${NAVISERVER_VERSION:-latest}
     container_name: naviserver
     restart: unless-stopped
+    init: true
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     ports:
+      # NaviServer Web UI, API, and WebSocket (TCP):
       - "${NAVISERVER_HTTP_PORT:-23008}:23008"
-      # Minecraft server port examples (default allocation range: 25565-25600):
-      - "25565-25600:25565-25600"       # Publish the entire default range
-      # - "25565:25565"                 # First Minecraft server
-      # - "25566:25566"                 # Second Minecraft server
+      # Embedded SFTP server (disabled by default; enable via NAVISERVER_SFTP_ENABLED=true):
+      # - "${NAVISERVER_SFTP_PORT:-2022}:2022"
+      # Minecraft server ports (default allocation range: 25565-25600).
+      # Publishing the entire range creates many proxy rules on Docker hosts;
+      # prefer publishing only the individual TCP (Java) / UDP (Bedrock) ports you use.
+      - "25565-25600:25565-25600"
+      # - "25565:25565/tcp"             # Example Minecraft Java server
+      # - "19132:19132/udp"             # Example Minecraft Bedrock server (installable via UI)
     environment:
       NAVISERVER_HOST: 0.0.0.0
       NAVISERVER_PORT: 23008

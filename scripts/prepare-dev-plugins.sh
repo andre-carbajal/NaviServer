@@ -6,9 +6,7 @@
 #   1. Remote fetch: NAVISERVER_FETCH_OFFICIAL_PLUGINS=1 delegates to
 #      scripts/fetch-official-plugins.sh targeting dist/dev/plugins.
 #   2. Explicit/sibling standalone repo: NAVISERVER_DEV_PLUGIN_DIRS (colon-separated)
-#      or ../plugin-<id> when NAVISERVER_USE_SIBLING_PLUGINS=1 (or automatically if
-#      cmd/plugins/<id> no longer exists in this repo).
-#   3. In-repo fallback: builds ./cmd/plugins/<id> while present in NaviServer.
+#      or ../plugin-<id>.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -73,24 +71,17 @@ for game in java bedrock; do
     source_label="override ($explicit_dir)"
   elif [[ "${NAVISERVER_FETCH_OFFICIAL_PLUGINS:-0}" == "1" ]]; then
     continue
-  elif [[ "${NAVISERVER_USE_SIBLING_PLUGINS:-0}" == "1" || ! -d "$root/cmd/plugins/$id" ]]; then
+  else
     sibling_dir="$root/../plugin-$id"
     if [[ -d "$sibling_dir/cmd/$id" ]]; then
       source_dir="$sibling_dir"
       build_pkg="./cmd/$id"
       source_label="sibling ($sibling_dir)"
-    elif [[ "${NAVISERVER_USE_SIBLING_PLUGINS:-0}" == "1" ]]; then
-      printf 'Sibling plugin repo not found for %s: expected %s/cmd/%s\n' "$id" "$sibling_dir" "$id" >&2
-      exit 1
     else
-      printf 'No source found for %s: cmd/plugins/%s is absent and %s/cmd/%s was not found.\n' "$id" "$id" "$sibling_dir" "$id" >&2
+      printf 'No source found for %s: expected %s/cmd/%s.\n' "$id" "$sibling_dir" "$id" >&2
       printf 'Set NAVISERVER_DEV_PLUGIN_DIRS, clone ../plugin-%s, or run with NAVISERVER_FETCH_OFFICIAL_PLUGINS=1.\n' "$id" >&2
       exit 1
     fi
-  else
-    source_dir="$root"
-    build_pkg="./cmd/plugins/$id"
-    source_label="in-repo"
   fi
 
   (

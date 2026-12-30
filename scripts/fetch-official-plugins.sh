@@ -4,10 +4,35 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 catalog="$root/internal/plugins/official_plugins.json"
-target_os="${GOOS:-$(go env GOOS)}"
-target_arch="${GOARCH:-$(go env GOARCH)}"
+target_os="${GOOS:-}"
+target_arch="${GOARCH:-}"
 out_dir="${OUT_DIR:-$root/dist/plugins}"
 dry_run=0
+
+resolve_host_os() {
+  if command -v go >/dev/null 2>&1; then
+    go env GOOS
+    return
+  fi
+  case "$(uname -s)" in
+    Linux) printf 'linux\n' ;;
+    Darwin) printf 'darwin\n' ;;
+    MINGW*|MSYS*|CYGWIN*) printf 'windows\n' ;;
+    *) uname -s | tr '[:upper:]' '[:lower:]' ;;
+  esac
+}
+
+resolve_host_arch() {
+  if command -v go >/dev/null 2>&1; then
+    go env GOARCH
+    return
+  fi
+  case "$(uname -m)" in
+    x86_64|amd64) printf 'amd64\n' ;;
+    aarch64|arm64) printf 'arm64\n' ;;
+    *) uname -m ;;
+  esac
+}
 
 usage() {
   cat <<'EOF'
@@ -77,6 +102,13 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if [[ -z "$target_os" ]]; then
+  target_os="$(resolve_host_os)"
+fi
+if [[ -z "$target_arch" ]]; then
+  target_arch="$(resolve_host_arch)"
+fi
 
 if [[ ! -f "$catalog" ]]; then
   printf 'Official plugin catalog not found: %s\n' "$catalog" >&2

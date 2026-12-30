@@ -8,7 +8,6 @@ fi
 command -v dpkg-deb >/dev/null || { echo "dpkg-deb is required" >&2; exit 2; }
 
 package="$1"
-arch="$(dpkg-deb -f "$package" Architecture)"
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
 dpkg-deb -x "$package" "$root"
@@ -64,4 +63,4 @@ for required in libc6 libgtk-3-0 libayatana-appindicator3-1 ca-certificates; do
     [[ "$found" == true ]] || { echo "missing package dependency: $required (Depends: $depends)" >&2; exit 1; }
 done
 
-echo "PASS $package: app, web UI, Java/Bedrock plugins, icons, and runtime dependencies"
+echo "PASS $package: app, web UI, bundled Java plugin, icons, and runtime dependencies"

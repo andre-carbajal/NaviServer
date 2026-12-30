@@ -40,7 +40,7 @@ Start with the [installation guide](wiki/installation.md). It covers native inst
 
 ## Quick start with Docker
 
-Docker is the quickest way to run NaviServer on a server. The image supports `linux/amd64` and `linux/arm64` (note that the bundled Bedrock plugin requires `linux/amd64`).
+Docker is the quickest way to run NaviServer on a server. The image supports `linux/amd64` and `linux/arm64` and includes the official `minecraft-java` plugin by default; the optional `minecraft-bedrock` plugin (`linux/amd64`) is not pre-bundled (`seed: false`) and can be installed from the Web UI plugins catalog.
 The examples use the image published in GitHub Container Registry:
 `ghcr.io/andre-carbajal/naviserver`. The equivalent image is also available from Docker Hub as
 `anvian/naviserver`.
@@ -83,9 +83,9 @@ The [CLI documentation](wiki/cli.md) contains the complete command reference, au
 
 - Native desktop/headless builds: Windows, macOS and Linux.
 - Docker images: `linux/amd64` and `linux/arm64`.
-- Bundled plugins:
-  - **Minecraft Java**: Vanilla, Paper, Fabric, Forge and NeoForge (all supported platforms).
-  - **Minecraft Bedrock**: `linux/amd64` (Ubuntu 22.04+ / container runtime).
+- Official plugins:
+  - **Minecraft Java** (`minecraft-java`, pre-bundled by default): Vanilla, Paper, Fabric, Forge and NeoForge (all supported platforms).
+  - **Minecraft Bedrock** (`minecraft-bedrock`, installable from the UI/plugins catalog): `linux/amd64` (Ubuntu 22.04+ / container runtime) and `windows/amd64`.
 
 ## Documentation
 
