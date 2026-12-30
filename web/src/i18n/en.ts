@@ -437,7 +437,6 @@ export const en = {
   'serverTabs.ariaLabel': 'Server sections',
   'serverTabs.overview': 'Overview',
   'serverTabs.console': 'Console',
-  'serverTabs.players': 'Players',
   'serverTabs.files': 'Files',
   'serverTabs.schedules': 'Schedules',
   'serverTabs.webhooks': 'Webhooks',

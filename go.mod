@@ -46,7 +46,7 @@ require (
 )
 
 require (
-	github.com/andre-carbajal/naviserver-plugin-sdk v1.0.1
+	github.com/andre-carbajal/naviserver-plugin-sdk v1.0.2
 	github.com/emersion/go-autostart v0.0.0-20250403115856-34830d6457d2
 	github.com/getlantern/systray v1.2.2
 	github.com/glebarez/sqlite v1.11.0

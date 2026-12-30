@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useTheme } from '../../context/ThemeContext';
+import { useTranslation } from '../../i18n';
 import { pluginsApi } from '../../services/plugins';
 import type {
   CreationDraft,
@@ -30,7 +31,9 @@ export function PluginScreen({
   disabled?: boolean;
 }) {
   const { resolvedTheme } = useTheme();
+  const { locale } = useTranslation();
   const resolvedThemeRef = useRef(resolvedTheme);
+  const localeRef = useRef(locale);
   const frame = useRef<HTMLIFrameElement>(null);
   const port = useRef<MessagePort | null>(null);
   const readyTimer = useRef<number | null>(null);
@@ -73,6 +76,10 @@ export function PluginScreen({
       );
     }
   }, [resolvedTheme, resizeToken]);
+  useEffect(() => {
+    localeRef.current = locale;
+    port.current?.postMessage({ type: 'naviserver:locale', locale });
+  }, [locale]);
   const draftCallback = useRef(onDraft);
   const disabledRef = useRef(disabled);
   useEffect(() => {
@@ -235,6 +242,10 @@ export function PluginScreen({
           type: 'naviserver:busy',
           busy: disabledRef.current,
         });
+        active.postMessage({
+          type: 'naviserver:locale',
+          locale: localeRef.current,
+        });
         return;
       }
       if (
@@ -281,6 +292,7 @@ export function PluginScreen({
         serverId,
         recipe,
         contributionId: contribution.id,
+        locale: localeRef.current,
       },
       '*',
       [channel.port2],
@@ -331,7 +343,7 @@ export function PluginScreen({
         <iframe
           key={assetKey}
           ref={frame}
-          title={contribution.title}
+          title={contribution.titles?.[locale] || contribution.title}
           srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'"><style id="naviserver-native-theme">${getPluginScreenTheme(initialTheme)}</style><script>(function(){var t=${JSON.stringify(resizeToken)},o=0;function a(m){if(m==='light'||m==='dark'){document.documentElement.setAttribute('data-theme',m);document.documentElement.style.colorScheme=m;}}a(${JSON.stringify(initialTheme)});window.addEventListener('message',function(e){var d=e&&e.data;if(d&&d.type==='naviserver:theme'&&d.token===t)a(d.theme);});function s(){var b=document.body;if(!b)return;if(!o&&typeof ResizeObserver==='function'){o=1;new ResizeObserver(s).observe(b);}var h=Math.ceil(b.getBoundingClientRect().height);if(h>0)parent.postMessage({type:'naviserver:resize',token:t,height:h},'*');}window.addEventListener('DOMContentLoaded',s);window.addEventListener('load',s);s();})();</script>${html}`}
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"

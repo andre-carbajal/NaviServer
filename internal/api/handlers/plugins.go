@@ -685,6 +685,7 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	claims, _ := h.userClaims(r)
+	var serverRecord *domain.Server
 	if operation.Scope == "create" {
 		if claims["role"] != "admin" || operation.Permission != "admin" || contribution.Scope != "create" || contribution.TypeID == "" || body.ServerID != "" {
 			h.writeError(w, http.StatusForbidden, "Forbidden")
@@ -750,6 +751,7 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 			h.writeError(w, http.StatusForbidden, "Forbidden")
 			return
 		}
+		serverRecord = record
 	}
 	if reservedContext(body.Params) {
 		h.writeError(w, http.StatusBadRequest, "operation params cannot override server context")
@@ -773,16 +775,56 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 		}
 		secretValues = schemaSecretStrings(*schema, configuration)
 	}
+	secretValues = append(secretValues, serverSecretValues(host.Manifest, serverRecord)...)
 	var result any
-	input := map[string]any{"serverId": body.ServerID, "params": body.Params}
-	if operation.Scope == "create" {
-		input = map[string]any{"typeId": contribution.TypeID, "params": body.Params}
-	}
+	input := h.operationInput(r, operation.Scope, contribution.TypeID, body.ServerID, serverRecord, body.Params)
 	if err = host.Call(r.Context(), body.Method, input, &result); err != nil {
 		h.writeError(w, http.StatusConflict, "extension operation failed")
 		return
 	}
 	h.writeJSON(w, http.StatusOK, redactPluginSecrets(result, secretValues))
+}
+
+func (h *PluginHandler) operationInput(r *http.Request, scope, typeID, serverID string, record *domain.Server, params json.RawMessage) map[string]any {
+	if scope == "create" {
+		return map[string]any{"typeId": typeID, "params": params}
+	}
+	input := map[string]any{"serverId": serverID, "params": params}
+	if scope != "server" {
+		return input
+	}
+	if h.Supervisor != nil && record != nil {
+		if encoded, err := json.Marshal(h.Supervisor.Context(record)); err == nil {
+			_ = json.Unmarshal(encoded, &input)
+		}
+	}
+	input["serverId"] = serverID
+	input["params"] = params
+	input["permissions"] = map[string]any{
+		"canWriteConsole": h.hasPermission(r, serverID, domain.PermConsoleWrite),
+	}
+	return input
+}
+
+func serverSecretValues(manifest sdk.Manifest, record *domain.Server) []string {
+	if record == nil || len(record.Configuration) == 0 {
+		return nil
+	}
+	var configSchema *sdk.Schema
+	for i := range manifest.Types {
+		if manifest.Types[i].ID == record.TypeID {
+			configSchema = &manifest.Types[i].Configuration
+			break
+		}
+	}
+	if configSchema == nil {
+		return nil
+	}
+	values := map[string]any{}
+	if json.Unmarshal(record.Configuration, &values) != nil || len(values) == 0 {
+		return nil
+	}
+	return schemaSecretStrings(*configSchema, values)
 }
 
 func contributionHasCapabilities(contribution sdk.UIContribution, capabilities sdk.Capabilities) bool {
@@ -902,7 +944,7 @@ func reservedContext(raw json.RawMessage) bool {
 		case map[string]any:
 			for key, nested := range item {
 				switch key {
-				case "serverId", "pluginId", "typeId", "directory", "runtimesPath", "consent", "status", "pluginConfiguration":
+				case "serverId", "pluginId", "typeId", "directory", "runtimesPath", "consent", "status", "pluginConfiguration", "permissions", "canWriteConsole":
 					return true
 				}
 				if walk(nested) {

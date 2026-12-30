@@ -51,7 +51,6 @@ import { useConsole } from '../hooks/useConsole';
 import { type ConfirmOptions, useModalDialog } from '../hooks/useModalDialog';
 import { useContributions } from '../hooks/usePluginContributions';
 import { useServerLifecycle } from '../hooks/useServerLifecycle';
-import { useServerPlayers } from '../hooks/useServerPlayers';
 import { useServerStats } from '../hooks/useServerStats';
 import { useServerStatsHistory } from '../hooks/useServerStatsHistory';
 import { type TranslateFn, useTranslation } from '../i18n';
@@ -74,12 +73,6 @@ import { getPowerControlState } from '../utils/serverDetail';
 const FileExplorer = lazy(
   () => import('../components/server-detail/FileExplorer'),
 );
-const PlayersPanel = lazy(
-  () => import('../components/server-detail/PlayersPanel'),
-);
-const PlayerActionsModal = lazy(
-  () => import('../components/server-detail/PlayerActionsModal'),
-);
 
 const formatPlayerCountText = (
   status: Server['status'],
@@ -98,9 +91,9 @@ const humanizeType = (typeId?: string) =>
 
 const buildServerNavigation = (
   t: TranslateFn,
+  locale: string,
   flags: {
     showConsole: boolean;
-    showPlayers: boolean;
     showFiles: boolean;
     showAddons: boolean;
     canManageSchedules: boolean;
@@ -120,15 +113,6 @@ const buildServerNavigation = (
           value: 'console',
           label: t('serverTabs.console'),
           icon: <Terminal size={16} />,
-        },
-      ]
-    : []),
-  ...(flags.showPlayers
-    ? [
-        {
-          value: 'players',
-          label: t('serverTabs.players'),
-          icon: <Users size={16} />,
         },
       ]
     : []),
@@ -184,7 +168,7 @@ const buildServerNavigation = (
     : []),
   ...extensions.map((ui) => ({
     value: `extension:${ui.id}`,
-    label: ui.title,
+    label: ui.titles?.[locale] || ui.title,
     icon: <Puzzle size={16} />,
   })),
 ];
@@ -347,7 +331,6 @@ const ServerTabContent = ({
   caps,
   permissions,
   consoleProps,
-  playersState,
   schema,
   config,
   onConfigChange,
@@ -392,7 +375,6 @@ const ServerTabContent = ({
     onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
     onSubmit: (event: React.FormEvent) => void;
   };
-  playersState: ReturnType<typeof useServerPlayers>;
   schema: Schema | null;
   config: ConfigurationResult | null;
   onConfigChange: (next: ConfigurationResult | null) => void;
@@ -436,43 +418,6 @@ const ServerTabContent = ({
         onKeyDown={consoleProps.onKeyDown}
         onSubmit={consoleProps.onSubmit}
       />
-    );
-  }
-  if (tab === 'players' && caps?.players) {
-    return (
-      <Suspense
-        fallback={
-          <p className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4 tw:text-sm tw:text-text-muted">
-            Loading players…
-          </p>
-        }
-      >
-        <PlayersPanel
-          banned={playersState.lists.filteredBannedItems}
-          bannedCount={playersState.lists.bannedItems.length}
-          canModerate={permissions.canConsoleWrite}
-          filter={playersState.filter}
-          isActionLoading={playersState.isActionLoading}
-          isServerRunning={server.status === 'RUNNING'}
-          maxPlayers={stats.maxPlayers}
-          online={playersState.lists.filteredOnlineItems}
-          onlineCount={playersState.lists.onlineItems.length}
-          onlinePlayers={stats.onlinePlayers}
-          operators={playersState.lists.filteredOperatorItems}
-          operatorCount={playersState.lists.operatorItems.length}
-          whitelist={playersState.lists.filteredWhitelistItems}
-          whitelistCount={playersState.lists.whitelistItems.length}
-          whitelistEnabled={playersState.whitelistEnabled}
-          search={playersState.search}
-          onAddWhitelist={playersState.handleAddWhitelist}
-          onFilterChange={playersState.setFilter}
-          onPardon={playersState.handlePardon}
-          onRemoveWhitelist={playersState.handleRemoveWhitelist}
-          onSearchChange={playersState.setSearch}
-          onSelectPlayer={playersState.openPlayerActions}
-          onToggleWhitelist={playersState.handleToggleWhitelist}
-        />
-      </Suspense>
     );
   }
   if (tab === 'files' && caps?.files && permissions.canFiles) {
@@ -567,7 +512,7 @@ export default function PluginServerDetail({
   const powerMenuRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { t } = useTranslation();
+  const { locale, t } = useTranslation();
   const { showAlert, showConfirm, modalDialog } = useModalDialog();
 
   const refreshServer = async (): Promise<boolean> => {
@@ -639,10 +584,7 @@ export default function PluginServerDetail({
   const caps = server.capabilities;
 
   useEffect(() => {
-    if (
-      (tab === 'addons' && caps && !caps.addons) ||
-      (tab === 'players' && caps && !caps.players)
-    ) {
+    if (tab === 'addons' && caps && !caps.addons) {
       setTab('overview');
     }
   }, [tab, caps]);
@@ -674,17 +616,6 @@ export default function PluginServerDetail({
     'schedules.manage',
     admin,
   );
-  const playersState = useServerPlayers({
-    server,
-    active: tab === 'players' && Boolean(caps?.players),
-    canReadFiles: Boolean(caps?.files && canFiles),
-    canModerate: canConsoleWrite,
-    isConsoleConnected: consoleState.isConnected,
-    onlinePlayersList: stats.players,
-    sendCommand: consoleState.sendCommand,
-    showAlert,
-    showConfirm,
-  });
   const canEditSettings = hasServerPermission(
     server.permissions,
     'settings.edit',
@@ -805,9 +736,9 @@ export default function PluginServerDetail({
   const showConfigTab = admin || (canEditSettings && Boolean(schema));
   const navigation = buildServerNavigation(
     t,
+    locale,
     {
       showConsole: Boolean(caps?.console && canConsole),
-      showPlayers: Boolean(caps?.players),
       showFiles: Boolean(caps?.files && canFiles),
       showAddons: Boolean(caps?.addons),
       canManageSchedules,
@@ -955,7 +886,6 @@ export default function PluginServerDetail({
           onKeyDown: handleConsoleKeyDown,
           onSubmit: handleConsoleSubmit,
         }}
-        playersState={playersState}
         schema={schema}
         config={config}
         onConfigChange={setConfig}
@@ -1003,18 +933,6 @@ export default function PluginServerDetail({
           onClose={() => setShareOpen(false)}
           serverId={server.id}
         />
-      )}
-      {playersState.isActionsOpen && (
-        <Suspense fallback={null}>
-          <PlayerActionsModal
-            isOpen={playersState.isActionsOpen}
-            onClose={() => playersState.setIsActionsOpen(false)}
-            selectedPlayer={playersState.selectedPlayer}
-            isLoading={playersState.isActionLoading}
-            onRunConsoleAction={playersState.runConsoleAction}
-            onDeletePlayerData={playersState.handleDeletePlayerData}
-          />
-        </Suspense>
       )}
       {modalDialog}
     </ServerDetailShell>

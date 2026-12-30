@@ -159,7 +159,7 @@ func TestPluginOperationAuthorizationAndContribution(t *testing.T) {
 
 func TestPluginOperationRejectsNestedServerScopeOverride(t *testing.T) {
 	h, _ := pluginHandlerFixture(t)
-	for _, params := range []string{`{"serverId":"denied"}`, `{"nested":{"serverId":"denied"}}`, `{"pluginConfiguration":{"apiKey":"spoof"}}`} {
+	for _, params := range []string{`{"serverId":"denied"}`, `{"nested":{"serverId":"denied"}}`, `{"pluginConfiguration":{"apiKey":"spoof"}}`, `{"permissions":{"canWriteConsole":true}}`, `{"canWriteConsole":true}`} {
 		r := pluginRequest("POST", "/plugins/test-plugin/operations", `{"pluginVersion":"1.0.0","resourcePath":"ui/index.html","contributionId":"server","serverId":"allowed","method":"extension.echo","params":`+params+`}`, "user")
 		r.SetPathValue("id", "test-plugin")
 		rec := httptest.NewRecorder()
@@ -167,6 +167,39 @@ func TestPluginOperationRejectsNestedServerScopeOverride(t *testing.T) {
 		if rec.Code < 400 {
 			t.Fatalf("accepted scope override: %s", rec.Body.String())
 		}
+	}
+}
+
+func TestPluginOperationProvidesServerContextAndConsoleWritePermission(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	callEcho := func(role string) map[string]any {
+		r := pluginRequest("POST", "/plugins/test-plugin/operations", `{"pluginVersion":"1.0.0","resourcePath":"ui/index.html","contributionId":"server","serverId":"allowed","method":"extension.echo","params":{"action":"read"}}`, role)
+		r.SetPathValue("id", "test-plugin")
+		rec := httptest.NewRecorder()
+		h.Operations(rec, r)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 for role=%s, got %d %s", role, rec.Code, rec.Body.String())
+		}
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	out := callEcho("user")
+	perms, _ := out["permissions"].(map[string]any)
+	if out["directory"] == "" || perms == nil || perms["canWriteConsole"] != true {
+		t.Fatalf("expected host server context and canWriteConsole=true, got %+v", out)
+	}
+
+	if err := h.Store.SetPermissions([]domain.Permission{{UserID: "user", ServerID: "allowed", Permissions: []string{domain.PermConsoleRead}}}); err != nil {
+		t.Fatal(err)
+	}
+	readOnly := callEcho("user")
+	readOnlyPerms, _ := readOnly["permissions"].(map[string]any)
+	if readOnlyPerms == nil || readOnlyPerms["canWriteConsole"] != false {
+		t.Fatalf("expected canWriteConsole=false for console.read user, got %+v", readOnly)
 	}
 }
 

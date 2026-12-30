@@ -55,6 +55,8 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 			}
 			return result
 		}
+		host.CoreMethods = []string{"core.server.stats", "core.server.command"}
+		host.CoreService = pluginCoreService(id, platform, store, supervisor)
 	}
 	platform.Snapshot = snapshotCallback(root, supervisor, store)
 	platform.RecoverSnapshot = snapshotRecovery(root, supervisor, store)
@@ -397,4 +399,64 @@ func (h *pluginTunnelHook) SyncServerTunnel(ctx context.Context, srv *domain.Ser
 	}
 	var res sdk.TunnelSyncResult
 	return host.Call(ctx, sdk.MethodTunnelSync, req, &res)
+}
+
+func pluginCoreService(pluginID string, platform *plugins.Manager, store *storage.GormStore, supervisor *runner.Supervisor) sdk.Handler {
+	return func(_ context.Context, method string, raw json.RawMessage) (any, error) {
+		if store == nil || supervisor == nil {
+			return nil, fmt.Errorf("core server service unavailable")
+		}
+		var req struct {
+			ServerID string `json:"serverId"`
+			Command  string `json:"command"`
+		}
+		if len(raw) > 0 && json.Unmarshal(raw, &req) != nil {
+			return nil, fmt.Errorf("invalid core request payload")
+		}
+		serverID := strings.TrimSpace(req.ServerID)
+		if serverID == "" {
+			return nil, fmt.Errorf("serverId is required")
+		}
+		srv, err := store.GetServerByID(serverID)
+		if err != nil || srv == nil {
+			return nil, fmt.Errorf("server not found")
+		}
+		if !pluginOwnsServer(pluginID, platform, srv) {
+			return nil, fmt.Errorf("forbidden: server belongs to another plugin")
+		}
+		switch method {
+		case "core.server.stats":
+			return map[string]any{
+				"serverId": srv.ID,
+				"status":   srv.Status,
+				"running":  supervisor.IsRunning(srv.ID),
+			}, nil
+		case "core.server.command":
+			cmd := strings.TrimSpace(req.Command)
+			if cmd == "" || len(cmd) > 512 || strings.ContainsAny(cmd, "\r\n\x00") {
+				return nil, fmt.Errorf("invalid server command")
+			}
+			if err := supervisor.SendCommand(srv.ID, cmd); err != nil {
+				return nil, err
+			}
+			return map[string]any{"accepted": true}, nil
+		default:
+			return nil, &sdk.RPCError{Code: -32601, Message: "core service not available"}
+		}
+	}
+}
+
+func pluginOwnsServer(pluginID string, platform *plugins.Manager, srv *domain.Server) bool {
+	if srv == nil || pluginID == "" {
+		return false
+	}
+	if srv.PluginID == pluginID {
+		return true
+	}
+	if srv.PluginID == gamerecipes.ProviderID && platform != nil {
+		ref := gamerecipes.Ref{ID: srv.RecipeID, Version: srv.RecipeVersion, Digest: srv.RecipeDigest}
+		provider, err := platform.ResolveRecipeProvider(ref)
+		return err == nil && provider != nil && provider.Record.Manifest.ID == pluginID
+	}
+	return false
 }

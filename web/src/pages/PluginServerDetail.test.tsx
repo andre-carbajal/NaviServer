@@ -642,7 +642,7 @@ describe('plugin server common controls', () => {
     );
   });
 
-  it('shows player count in the header, removes it from Overview, and provides full Players & Whitelist management', async () => {
+  it('shows player count in the header and omits Players metric and hardcoded Players tab', async () => {
     const javaServer: Server = {
       ...server,
       pluginId: 'minecraft-java',
@@ -667,30 +667,6 @@ describe('plugin server common controls', () => {
         players: [{ name: 'Steve', id: 'uuid-steve' }],
       },
     } as never);
-    vi.mocked(api.getFileContent).mockImplementation((_id, path) => {
-      if (path === '/ops.json') {
-        return Promise.resolve({
-          data: JSON.stringify([{ name: 'Steve', uuid: 'uuid-steve' }]),
-        } as never);
-      }
-      if (path === '/whitelist.json') {
-        return Promise.resolve({
-          data: JSON.stringify([{ name: 'Alex', uuid: 'uuid-alex' }]),
-        } as never);
-      }
-      if (path === '/banned-players.json') {
-        return Promise.resolve({
-          data: JSON.stringify([{ name: 'Griefer', uuid: 'uuid-griefer' }]),
-        } as never);
-      }
-      if (path === '/banned-ips.json') {
-        return Promise.resolve({ data: '[]' } as never);
-      }
-      if (path === '/server.properties') {
-        return Promise.resolve({ data: 'white-list=true\n' } as never);
-      }
-      return Promise.reject(new Error('not found'));
-    });
 
     render(
       <MemoryRouter>
@@ -702,39 +678,8 @@ describe('plugin server common controls', () => {
     expect(header.textContent).toContain('1 / 20');
     expect(screen.getByLabelText('Players: 1 / 20')).toBeTruthy();
 
-    // Overview no longer renders a dedicated Players metric card
+    // Overview no longer renders a dedicated Players metric card, and no hardcoded Players tab exists natively
     expect(screen.queryByRole('heading', { name: 'Players' })).toBeNull();
-    const playersTab = screen.getByRole('button', { name: 'Players' });
-    fireEvent.click(playersTab);
-
-    expect(await screen.findByText('Player Management')).toBeTruthy();
-    expect(await screen.findByText('Steve')).toBeTruthy();
-
-    // Open player actions modal from online player row
-    fireEvent.click(screen.getByRole('button', { name: /Steve/i }));
-    expect(await screen.findByText('Player Actions')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Kick Player' }));
-    await waitFor(() =>
-      expect(sendCommandMock).toHaveBeenCalledWith('kick Steve'),
-    );
-
-    // Switch to Whitelist filter and manage whitelist
-    fireEvent.click(await screen.findByRole('button', { name: /Whitelist/i }));
-    expect(await screen.findByText('Enabled')).toBeTruthy();
-    expect(screen.getByText('Alex')).toBeTruthy();
-
-    fireEvent.change(
-      screen.getByPlaceholderText('Player username (e.g. Notch)'),
-      { target: { value: 'Notch' } },
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Add Player' }));
-    await waitFor(() =>
-      expect(sendCommandMock).toHaveBeenCalledWith('whitelist add Notch'),
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Disable Whitelist' }));
-    await waitFor(() =>
-      expect(sendCommandMock).toHaveBeenCalledWith('whitelist off'),
-    );
+    expect(screen.queryByRole('button', { name: 'Players' })).toBeNull();
   });
 });

@@ -49,6 +49,7 @@ interface PortAllocation {
 export interface UIContribution {
   id: string;
   title: string;
+  titles?: Record<string, string>;
   scope: 'global' | 'server' | 'create';
   path: string;
   operations?: string[];

@@ -4,10 +4,12 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'bun:test';
 
 import { ThemeProvider, useTheme } from '../../context/ThemeContext';
+import { I18nProvider, useTranslation } from '../../i18n';
 import { pluginsApi } from '../../services/plugins';
 import { PluginScreen } from './PluginScreen';
 
@@ -221,6 +223,7 @@ describe('creation message bridge', () => {
       pluginId: 'test',
       version: '1.0.0',
       contributionId: 'creation',
+      locale: 'en',
       serverId: undefined,
       recipe: undefined,
     });
@@ -229,6 +232,10 @@ describe('creation message bridge', () => {
     expect(port.postMessage).toHaveBeenCalledWith({
       type: 'naviserver:busy',
       busy: false,
+    });
+    expect(port.postMessage).toHaveBeenCalledWith({
+      type: 'naviserver:locale',
+      locale: 'en',
     });
     view.rerender(<PluginScreen {...props} disabled />);
     expect(port.postMessage).toHaveBeenCalledWith({
@@ -500,4 +507,81 @@ it('syncs active dark/light theme into sandboxed plugin iframes when toggled', a
     }),
     '*',
   );
+});
+
+it('forwards locale in naviserver:init and notifies iframe when locale changes', async () => {
+  vi.mocked(pluginsApi.asset).mockResolvedValueOnce({
+    data: '<p>Localized plugin</p>',
+  } as never);
+
+  const Harness = () => {
+    const { setLocale } = useTranslation();
+    return (
+      <>
+        <button type="button" onClick={() => setLocale('es')}>
+          Switch ES
+        </button>
+        <PluginScreen
+          pluginId="locale-test"
+          version="1.0.0"
+          contribution={{
+            id: 'localized',
+            title: 'Players',
+            titles: { en: 'Players', es: 'Jugadores' },
+            scope: 'server',
+            path: 'players.html',
+          }}
+          serverId="srv-1"
+        />
+      </>
+    );
+  };
+
+  render(
+    <I18nProvider>
+      <ThemeProvider>
+        <Harness />
+      </ThemeProvider>
+    </I18nProvider>,
+  );
+
+  const iframe = (await screen.findByTitle('Players')) as HTMLIFrameElement;
+  const sentPorts: MessagePort[] = [];
+  const postSpy = vi
+    .spyOn(iframe.contentWindow!, 'postMessage')
+    .mockImplementation(
+      (
+        _data: unknown,
+        _origin?: string | WindowPostMessageOptions,
+        transfer?: Transferable[],
+      ) => {
+        if (Array.isArray(transfer) && transfer[0]) {
+          sentPorts.push(transfer[0] as MessagePort);
+        }
+      },
+    );
+
+  fireEvent.load(iframe);
+  expect(postSpy).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'naviserver:init',
+      locale: 'en',
+      contributionId: 'localized',
+      serverId: 'srv-1',
+    }),
+    '*',
+    expect.any(Array),
+  );
+  const received: unknown[] = [];
+  sentPorts[0].onmessage = (event) => {
+    received.push(event.data);
+  };
+  fireEvent.click(screen.getByRole('button', { name: 'Switch ES' }));
+  await waitFor(() =>
+    expect(received).toContainEqual({
+      type: 'naviserver:locale',
+      locale: 'es',
+    }),
+  );
+  expect(screen.getByTitle('Jugadores')).toBeTruthy();
 });
