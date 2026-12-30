@@ -1,4 +1,4 @@
-import { createRoot } from 'react-dom/client';
+import { type Root, createRoot } from 'react-dom/client';
 
 import { StrictMode } from 'react';
 
@@ -13,7 +13,8 @@ const app = (
 );
 
 if (import.meta.hot) {
-  const root = (import.meta.hot.data.root ??= createRoot(rootElement));
+  const hotData = import.meta.hot.data as { root?: Root };
+  const root = (hotData.root ??= createRoot(rootElement));
   root.render(app);
 } else {
   createRoot(rootElement).render(app);

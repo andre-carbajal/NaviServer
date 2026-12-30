@@ -108,7 +108,9 @@ export default function Plugins() {
     const [inventory, official, cachedUpdates] = await Promise.all([
       pluginsApi.list(),
       pluginsApi.listOfficial(),
-      pluginsApi.updates?.().catch(() => ({ data: [] as PluginUpdateStatus[] })),
+      pluginsApi
+        .updates?.()
+        .catch(() => ({ data: [] as PluginUpdateStatus[] })),
     ]);
     setRecords(inventory.data);
     setOfficialPlugins(official.data);

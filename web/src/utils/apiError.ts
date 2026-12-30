@@ -1,10 +1,34 @@
-import axios from 'axios';
+export interface ApiErrorResponse<T = unknown> {
+  data: T;
+  status: number;
+  statusText: string;
+  headers: Record<string, string>;
+}
+
+export class ApiError<T = unknown> extends Error {
+  readonly isApiError = true;
+  code?: string;
+  response?: ApiErrorResponse<T>;
+
+  constructor(message: string, code?: string, response?: ApiErrorResponse<T>) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+    this.response = response;
+  }
+}
+
+export const isApiError = <T = unknown>(error: unknown): error is ApiError<T> =>
+  error instanceof ApiError ||
+  (typeof error === 'object' &&
+    error !== null &&
+    (error as { isApiError?: unknown }).isApiError === true);
 
 export const getApiErrorMessage = (
   error: unknown,
   fallback: string,
 ): string => {
-  if (axios.isAxiosError(error)) {
+  if (isApiError(error)) {
     const data: unknown = error.response?.data;
     if (typeof data === 'string' && data.trim()) {
       return data.trim();

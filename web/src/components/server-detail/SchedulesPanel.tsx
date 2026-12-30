@@ -25,15 +25,16 @@ import type {
 import { getApiErrorMessage } from '../../utils/apiError';
 import ConfirmationModal from '../ConfirmationModal';
 import { Button } from '../ui/Button';
+import { INPUT_CLASS } from '../ui/FormField';
 import { Modal } from '../ui/Modal';
 
-export interface CronPreset {
+interface CronPreset {
   id: 'hourly' | 'daily' | 'weekly' | 'custom';
   label: string;
   expression: string;
 }
 
-export const CRON_PRESETS: CronPreset[] = [
+const CRON_PRESETS: CronPreset[] = [
   { id: 'hourly', label: 'Every hour', expression: '0 * * * *' },
   { id: 'daily', label: 'Daily at 4 AM', expression: '0 4 * * *' },
   { id: 'weekly', label: 'Weekly', expression: '0 4 * * 0' },
@@ -49,9 +50,6 @@ const TASK_ACTION_OPTIONS: Array<{ value: ScheduleTaskAction; label: string }> =
   ];
 
 const POWER_ACTIONS = ['start', 'stop', 'restart', 'kill'] as const;
-
-const INPUT_CLASS =
-  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3 tw:py-2 tw:text-sm tw:text-white tw:outline-none tw:focus:border-primary';
 
 const detectPresetId = (cron: string): CronPreset['id'] => {
   const trimmed = cron.trim();

@@ -31,7 +31,6 @@ vi.mock('../services/plugins', () => ({
     savePluginConfiguration: vi.fn(),
     update: vi.fn(),
     remove: vi.fn(),
-    policy: vi.fn(),
   },
 }));
 
@@ -57,7 +56,6 @@ beforeEach(() => {
   vi.mocked(pluginsApi.listOfficial).mockResolvedValue({ data: [] } as never);
   vi.mocked(pluginsApi.updates).mockResolvedValue({ data: [] } as never);
   vi.mocked(pluginsApi.checkUpdates).mockResolvedValue({ data: [] } as never);
-  vi.mocked(pluginsApi.policy).mockResolvedValue({} as never);
   vi.mocked(pluginsApi.install).mockResolvedValue({} as never);
   vi.mocked(pluginsApi.update).mockResolvedValue({} as never);
   vi.mocked(pluginsApi.remove).mockResolvedValue({} as never);
@@ -158,7 +156,7 @@ describe('plugin administrator management', () => {
   it('installs a plugin from GitHub and reports a blocked removal', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const blockedRemoval = Object.assign(new Error('request failed'), {
-      isAxiosError: true,
+      isApiError: true,
       response: { data: { error: 'Associated servers must be removed first' } },
     });
     vi.mocked(pluginsApi.remove).mockRejectedValueOnce(blockedRemoval);

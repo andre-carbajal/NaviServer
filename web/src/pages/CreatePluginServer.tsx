@@ -1,6 +1,5 @@
 import { ArrowLeft, Check, ChevronRight } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { v4 as uuidv4 } from 'uuid';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -16,6 +15,7 @@ import type { ContributionGroup, ServerType } from '../types/plugins';
 import { getApiErrorMessage } from '../utils/apiError';
 import { supportsCapabilities } from '../utils/pluginCapabilities';
 import { schemaDefaults } from '../utils/pluginSchema';
+import { generateUuid } from '../utils/uuid';
 
 export default function CreatePluginServer({
   embedded = false,
@@ -61,7 +61,9 @@ export default function CreatePluginServer({
   const [searchParams, setSearchParams] = useSearchParams();
   const jobId = searchParams.get('job');
   const onSucceeded = useCallback(
-    (serverId: string) => navigate(`/servers/${serverId}`),
+    (serverId: string) => {
+      void navigate(`/servers/${serverId}`);
+    },
     [navigate],
   );
   const { job, pollError } = usePluginJob(
@@ -123,7 +125,9 @@ export default function CreatePluginServer({
     }
     const requirementsRequest = selected.recipe
       ? pluginsApi.recipeTerms(selected.recipe)
-      : apiInstance.get(
+      : apiInstance.get<
+          { id: string; title: string; url: string; version: string }[]
+        >(
           `/plugins/${encodeURIComponent(selected.pluginId)}/consent-requirements`,
           { params: { typeId: selected.typeId } },
         );
@@ -401,11 +405,14 @@ export default function CreatePluginServer({
             };
             const fingerprint = JSON.stringify(payload);
             if (requestIdentity.current?.payload !== fingerprint) {
-              requestIdentity.current = { payload: fingerprint, id: uuidv4() };
+              requestIdentity.current = {
+                payload: fingerprint,
+                id: generateUuid(),
+              };
             }
             const response = await pluginsApi.create({
               ...payload,
-              requestId: requestIdentity.current!.id,
+              requestId: requestIdentity.current.id,
             });
             if (response.data.status !== 'running' || !response.data.id)
               throw new Error('Invalid operation response.');

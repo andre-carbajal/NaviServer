@@ -90,6 +90,11 @@ const ConsoleView: React.FC<ConsoleViewProps> = ({ logs, emptyMessage }) => {
     const term = xtermRef.current;
     if (!term || !terminalReady) return;
 
+    if (logs.length < lastLogIndexRef.current) {
+      term.clear();
+      lastLogIndexRef.current = 0;
+    }
+
     if (logs.length > lastLogIndexRef.current) {
       const newLogs = logs.slice(lastLogIndexRef.current);
       newLogs.forEach((line) => {

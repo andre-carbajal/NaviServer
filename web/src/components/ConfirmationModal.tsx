@@ -44,9 +44,9 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           >
             {isDangerous ? <AlertTriangle size={20} /> : <Info size={20} />}
           </div>
-          <p className="tw:m-0 tw:text-sm tw:leading-relaxed tw:text-text-muted">
+          <div className="tw:m-0 tw:text-sm tw:leading-relaxed tw:text-text-muted">
             {message}
-          </p>
+          </div>
         </div>
 
         <div className="tw:flex tw:justify-end tw:gap-2.5 tw:border-t tw:border-border/60 tw:pt-4 tw:max-[640px]:flex-col tw:max-[640px]:[&_button]:w-full">

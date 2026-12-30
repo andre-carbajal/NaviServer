@@ -32,7 +32,7 @@ const formatMetadata = (metadata: AuditLog['metadata']): string => {
   try {
     return JSON.stringify(metadata);
   } catch {
-    return String(metadata);
+    return '[unserializable metadata]';
   }
 };
 

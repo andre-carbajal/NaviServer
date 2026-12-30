@@ -1,12 +1,10 @@
-import axios from 'axios';
-
 import { createElement, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 
 import { api } from '../services/api';
 import type { Server } from '../types';
 import type { ConsentRequirement } from '../types/plugins';
-import { getApiErrorMessage } from '../utils/apiError';
+import { getApiErrorMessage, isApiError } from '../utils/apiError';
 import type { AlertOptions } from './useModalDialog';
 import type { ConfirmOptions } from './useModalDialog';
 
@@ -48,7 +46,7 @@ export const useServerLifecycle = ({
       if (action === 'start' || action === 'restart') {
         await refresh();
         if (
-          axios.isAxiosError<{ code?: string; message?: string }>(error) &&
+          isApiError<{ code?: string; message?: string }>(error) &&
           error.response?.status === 409 &&
           error.response.data?.code === 'consent_required'
         ) {

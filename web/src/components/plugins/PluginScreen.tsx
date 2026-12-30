@@ -8,6 +8,7 @@ import type {
   UIContribution,
 } from '../../types/plugins';
 import { inlinePluginScreenAssets } from '../../utils/pluginScreenAssets';
+import { generateUuid } from '../../utils/uuid';
 import { Button } from '../ui/Button';
 import { getPluginScreenTheme } from './pluginScreenTheme';
 
@@ -35,12 +36,13 @@ export function PluginScreen({
   const readyTimer = useRef<number | null>(null);
   const [error, setError] = useState('');
   const [retryCount, setRetryCount] = useState(0);
+  const resourcesKey = JSON.stringify(contribution.resources ?? []);
   const assetKey = JSON.stringify([
     pluginId,
     version,
     contribution.id,
     contribution.path,
-    contribution.resources ?? [],
+    resourcesKey,
     recipe?.id,
     recipe?.version,
     recipe?.digest,
@@ -91,6 +93,7 @@ export function PluginScreen({
   );
   useEffect(() => {
     let active = true;
+    const resources = JSON.parse(resourcesKey) as string[];
     setError('');
     void pluginsApi
       .asset(pluginId, version, contribution.path)
@@ -98,7 +101,7 @@ export function PluginScreen({
         const html = await inlinePluginScreenAssets(
           response.data,
           contribution.path,
-          contribution.resources ?? [],
+          resources,
           async (path) => {
             const resource = await pluginsApi.assetResource(
               pluginId,
@@ -109,11 +112,7 @@ export function PluginScreen({
           },
         );
         if (active) {
-          const resizeToken =
-            typeof crypto !== 'undefined' &&
-            typeof crypto.randomUUID === 'function'
-              ? crypto.randomUUID()
-              : `${Date.now()}-${Math.random()}`;
+          const resizeToken = generateUuid();
           setLoadedHtml({
             key: assetKey,
             value: html,
@@ -128,7 +127,7 @@ export function PluginScreen({
     return () => {
       active = false;
     };
-  }, [pluginId, version, contribution.path, assetKey, fail]);
+  }, [pluginId, version, contribution.path, resourcesKey, assetKey, fail]);
   useEffect(() => {
     if (!resizeToken) return;
     const onMessage = (event: MessageEvent) => {

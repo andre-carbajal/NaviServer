@@ -13,7 +13,6 @@ import type {
   Addon,
   AddonCategory,
   AddonInstallDependency,
-  AddonListResponse,
   AddonReleaseType,
   AddonSearchResult,
   AddonSource,
@@ -36,12 +35,87 @@ interface AddonsPanelProps {
   ) => Promise<boolean>;
 }
 
+const SEARCH_BATCH_SIZE = 20;
+
+const buildAddonSearchKey = (
+  source: 'modrinth' | 'curseforge',
+  query: string,
+  gameVersion: string,
+  categories: string[],
+  releaseTypes: AddonReleaseType[],
+): string =>
+  `${source}\n${query}\n${gameVersion}\n${[...categories].sort().join(',')}\n${[...releaseTypes].sort().join(',')}`;
+
+const fetchHydratedVersions = async (
+  serverId: string,
+  entries: Array<[string, AddonSearchResult]>,
+  gameVersion: string,
+  releaseTypes: AddonReleaseType[],
+) =>
+  Promise.all(
+    entries.map(async ([key, result]) => {
+      const response = await api.getAddonVersions(serverId, {
+        source: result.source as Exclude<AddonSource, 'manual'>,
+        projectId: result.projectId,
+        ...(gameVersion ? { gameVersion } : {}),
+        ...(releaseTypes.length > 0 ? { releaseTypes } : {}),
+      });
+      return {
+        key,
+        versions: response.data.versions || [],
+      };
+    }),
+  );
+
+const fetchInstallPreviewDependencies = async (
+  serverId: string,
+  selectedEntries: Array<[string, AddonSearchResult]>,
+  resolveChosenVersion: (
+    key: string,
+    result: AddonSearchResult,
+  ) => AddonSearchResult['latest'] | null,
+): Promise<AddonInstallDependency[]> => {
+  const responses = await Promise.all(
+    selectedEntries.map(async ([key, result]) => {
+      if (result.source !== 'modrinth' && result.source !== 'curseforge') {
+        throw new Error(`Unsupported addon source: ${result.source}`);
+      }
+      const version = resolveChosenVersion(key, result);
+      if (!version) {
+        throw new Error(
+          `No compatible version found for ${result.projectName}`,
+        );
+      }
+      const response = await api.previewAddonInstall(serverId, {
+        source: result.source,
+        projectId: result.projectId,
+        versionId: result.source === 'modrinth' ? version.versionId : undefined,
+        fileId: result.source === 'curseforge' ? version.fileId : undefined,
+      });
+      return response.data.dependencies || [];
+    }),
+  );
+
+  const selectedRootKeys = new Set(
+    selectedEntries.map(([, result]) => `${result.source}:${result.projectId}`),
+  );
+  const dependencyMap = new Map<string, AddonInstallDependency>();
+  for (const dependencies of responses) {
+    for (const dependency of dependencies) {
+      const dependencyKey = `${dependency.source}:${dependency.projectId}`;
+      if (!selectedRootKeys.has(dependencyKey)) {
+        dependencyMap.set(dependencyKey, dependency);
+      }
+    }
+  }
+  return Array.from(dependencyMap.values());
+};
+
 const AddonsPanel: React.FC<AddonsPanelProps> = ({
   server,
   canManage,
   confirmAction,
 }) => {
-  const SEARCH_BATCH_SIZE = 20;
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<Addon[]>([]);
   const [addonType, setAddonType] = useState<'mod' | 'plugin'>('mod');
@@ -117,7 +191,7 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
         const response = useSync
           ? await api.syncAddons(server.id)
           : await api.listAddons(server.id);
-        const data = response.data as AddonListResponse;
+        const data = response.data;
         setItems(data.items || []);
         setAddonType(data.addonType || 'mod');
       } catch (err) {
@@ -130,8 +204,10 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
   );
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadAddons(false);
+    const loadTimer = window.setTimeout(() => {
+      void loadAddons(false);
+    }, 0);
+    return () => window.clearTimeout(loadTimer);
   }, [loadAddons]);
 
   const runAction = async (key: string, action: () => Promise<unknown>) => {
@@ -168,8 +244,15 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
       const offset = overrides?.offset ?? 0;
       const append = overrides?.append ?? false;
       const requestId = ++searchRequestRef.current;
+
       if (!append) {
-        lastBaseSearchKey.current = `${source}\n${query}\n${gameVersion}\n${[...categories].sort().join(',')}\n${[...releaseTypes].sort().join(',')}`;
+        lastBaseSearchKey.current = buildAddonSearchKey(
+          source,
+          query,
+          gameVersion,
+          categories,
+          releaseTypes,
+        );
       }
 
       if (append) {
@@ -179,6 +262,7 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
       }
       setSearchError(null);
       setError(null);
+
       try {
         const response = await api.searchAddons(server.id, {
           query,
@@ -189,23 +273,17 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
           ...(categories.length > 0 ? { categories } : {}),
           ...(releaseTypes.length > 0 ? { releaseTypes } : {}),
         });
-        if (searchRequestRef.current != requestId) {
-          return;
-        }
+        if (searchRequestRef.current !== requestId) return;
+
         const nextItems = response.data.items || [];
-        if (append) {
-          setSearchResults((prev) => mergeAddonResults(prev, nextItems));
-        } else {
-          setSearchResults(nextItems);
-        }
+        setSearchResults((prev) =>
+          append ? mergeAddonResults(prev, nextItems) : nextItems,
+        );
         setSearchOffset(response.data.nextOffset || offset + nextItems.length);
         setSearchHasMore(Boolean(response.data.hasMore));
       } catch (err) {
-        if (searchRequestRef.current !== requestId) {
-          return;
-        }
-        const message = getApiErrorMessage(err, 'Search failed');
-        setSearchError(message);
+        if (searchRequestRef.current !== requestId) return;
+        setSearchError(getApiErrorMessage(err, 'Search failed'));
         if (!append) {
           setSearchResults([]);
           setSearchOffset(0);
@@ -213,11 +291,8 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
         setSearchHasMore(false);
       } finally {
         if (searchRequestRef.current === requestId) {
-          if (append) {
-            setSearchingMore(false);
-          } else {
-            setSearching(false);
-          }
+          setSearchingMore(false);
+          setSearching(false);
         }
       }
     },
@@ -228,14 +303,11 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
       selectedCategories,
       selectedReleaseTypes,
       server.id,
-      SEARCH_BATCH_SIZE,
     ],
   );
 
   useEffect(() => {
-    if (!isInstallOpen) {
-      return;
-    }
+    if (!isInstallOpen) return;
     let active = true;
     if (!api.getServerVersionOptions) {
       setAvailableVersions(server.version ? [server.version] : []);
@@ -261,9 +333,7 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
   }, [isInstallOpen, server.id, server.version]);
 
   useEffect(() => {
-    if (!isInstallOpen || !api.getAddonCategories) {
-      return;
-    }
+    if (!isInstallOpen || !api.getAddonCategories) return;
     let active = true;
     setLoadingCategories(true);
     setCategoriesError(null);
@@ -276,13 +346,10 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
       .catch((err) => {
         if (!active) return;
         setAvailableCategories([]);
-        const message = getApiErrorMessage(err, '');
-        setCategoriesError(message || null);
+        setCategoriesError(getApiErrorMessage(err, '') || null);
       })
       .finally(() => {
-        if (active) {
-          setLoadingCategories(false);
-        }
+        if (active) setLoadingCategories(false);
       });
     return () => {
       active = false;
@@ -320,11 +387,10 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
   };
 
   const handleManualSearch = () => {
-    const query = searchQuery.trim();
     setSearchOffset(0);
     setSearchHasMore(false);
     void handleSearch({
-      query,
+      query: searchQuery.trim(),
       source: searchSource,
     });
   };
@@ -346,8 +412,7 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
   };
 
   const clearFilters = () => {
-    const defaultVersion = server.version || '';
-    setSelectedGameVersion(defaultVersion);
+    setSelectedGameVersion(server.version || '');
     setHideInstalled(false);
     setSelectedReleaseTypes([]);
     setSelectedCategories([]);
@@ -362,14 +427,17 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
     selectedCategories.length;
 
   useEffect(() => {
-    if (!isInstallOpen) {
-      return;
-    }
+    if (!isInstallOpen) return;
     const query = searchQuery.trim();
-    const searchKey = `${searchSource}\n${query}\n${selectedGameVersion}\n${[...selectedCategories].sort().join(',')}\n${[...selectedReleaseTypes].sort().join(',')}`;
-    if (searchKey === lastBaseSearchKey.current) {
-      return;
-    }
+    const searchKey = buildAddonSearchKey(
+      searchSource,
+      query,
+      selectedGameVersion,
+      selectedCategories,
+      selectedReleaseTypes,
+    );
+    if (searchKey === lastBaseSearchKey.current) return;
+
     const timeout = window.setTimeout(() => {
       setSearchOffset(0);
       setSearchHasMore(false);
@@ -393,9 +461,7 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
   ]);
 
   const loadMoreSearchResults = useCallback(() => {
-    if (searching || searchingMore || !searchHasMore) {
-      return;
-    }
+    if (searching || searchingMore || !searchHasMore) return;
     void handleSearch({
       query: searchQuery.trim(),
       source: searchSource,
@@ -413,13 +479,9 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
   ]);
 
   useEffect(() => {
-    if (!isInstallOpen || searching || searchingMore || !searchHasMore) {
-      return;
-    }
+    if (!isInstallOpen || searching || searchingMore || !searchHasMore) return;
     const resultsElement = searchResultsRef.current;
-    if (!resultsElement) {
-      return;
-    }
+    if (!resultsElement) return;
     const hasScrollableOverflow =
       resultsElement.scrollHeight > resultsElement.clientHeight + 8;
     if (!hasScrollableOverflow) {
@@ -510,15 +572,14 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
   const installedProjectKeys = useMemo(() => {
     const keys = new Set<string>();
     for (const addon of items) {
-      if (!addon.projectId) continue;
-      keys.add(`${addon.source}-${addon.projectId}`);
+      if (addon.projectId) {
+        keys.add(`${addon.source}-${addon.projectId}`);
+      }
     }
     return keys;
   }, [items]);
   const visibleSearchResults = useMemo(() => {
-    if (!hideInstalled) {
-      return searchResults;
-    }
+    if (!hideInstalled) return searchResults;
     return searchResults.filter(
       (result) =>
         !installedProjectKeys.has(`${result.source}-${result.projectId}`),
@@ -536,7 +597,7 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
     },
     [selectedVersionByKey],
   );
-  const selectedVersionSignature = Object.entries(selectedInstalls)
+  const selectedVersionSignature = selectedInstallEntries
     .map(
       ([key, result]) =>
         `${key}:${selectedVersionByKey[key] || result.latest?.versionId || ''}`,
@@ -553,68 +614,65 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
     );
   const installDependencyError = installPreviewError || summaryVersionsError;
 
+  const applyHydratedVersions = useCallback(
+    (
+      updates: Array<{
+        key: string;
+        versions: NonNullable<AddonSearchResult['versions']>;
+      }>,
+    ) => {
+      for (const update of updates) {
+        hydratedVersionKeys.current.add(update.key);
+      }
+      setSelectedInstalls((prev) => {
+        const next = { ...prev };
+        for (const update of updates) {
+          const current = next[update.key];
+          if (!current) continue;
+          next[update.key] = {
+            ...current,
+            latest: update.versions[0] || current.latest,
+            versions: update.versions,
+          };
+        }
+        return next;
+      });
+      setSelectedVersionByKey((prev) => {
+        const next = { ...prev };
+        for (const update of updates) {
+          if (!next[update.key] && update.versions[0]) {
+            next[update.key] = update.versions[0].versionId;
+          }
+        }
+        return next;
+      });
+      setHydratedVersionKeyState((prev) => {
+        const next = { ...prev };
+        for (const update of updates) {
+          next[update.key] = true;
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
   useEffect(() => {
-    if (!isInstallSummaryOpen || selectedInstallKey === '') {
-      return;
-    }
+    if (!isInstallSummaryOpen || selectedInstallKey === '') return;
     const entriesToHydrate = Object.entries(selectedInstalls).filter(
       ([key]) => !hydratedVersionKeys.current.has(key),
     );
-    if (entriesToHydrate.length === 0) {
-      return;
-    }
+    if (entriesToHydrate.length === 0) return;
 
     let cancelled = false;
-    void Promise.all(
-      entriesToHydrate.map(async ([key, result]) => {
-        const response = await api.getAddonVersions(server.id, {
-          source: result.source as Exclude<AddonSource, 'manual'>,
-          projectId: result.projectId,
-          ...(selectedGameVersion ? { gameVersion: selectedGameVersion } : {}),
-          ...(selectedReleaseTypes.length > 0
-            ? { releaseTypes: selectedReleaseTypes }
-            : {}),
-        });
-        return {
-          key,
-          versions: response.data.versions || [],
-        };
-      }),
+    void fetchHydratedVersions(
+      server.id,
+      entriesToHydrate,
+      selectedGameVersion,
+      selectedReleaseTypes,
     )
       .then((updates) => {
-        if (cancelled) return;
-        for (const update of updates) {
-          hydratedVersionKeys.current.add(update.key);
-        }
-        setSelectedInstalls((prev) => {
-          const next = { ...prev };
-          for (const update of updates) {
-            const current = next[update.key];
-            if (!current) continue;
-            next[update.key] = {
-              ...current,
-              latest: update.versions[0] || current.latest,
-              versions: update.versions,
-            };
-          }
-          return next;
-        });
-        setSelectedVersionByKey((prev) => {
-          const next = { ...prev };
-          for (const update of updates) {
-            if (!next[update.key] && update.versions[0]) {
-              next[update.key] = update.versions[0].versionId;
-            }
-          }
-          return next;
-        });
-        setHydratedVersionKeyState((prev) => {
-          const next = { ...prev };
-          for (const update of updates) {
-            next[update.key] = true;
-          }
-          return next;
-        });
+        if (!cancelled) applyHydratedVersions(updates);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -624,15 +682,14 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
         );
       })
       .finally(() => {
-        if (!cancelled) {
-          setLoadingSummaryVersions(false);
-        }
+        if (!cancelled) setLoadingSummaryVersions(false);
       });
 
     return () => {
       cancelled = true;
     };
   }, [
+    applyHydratedVersions,
     isInstallSummaryOpen,
     selectedGameVersion,
     selectedInstallKey,
@@ -643,101 +700,63 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
 
   useEffect(() => {
     const requestId = ++installPreviewRequestRef.current;
-    // This effect resets transient preview state when the selected roots or
-    // the dependency checkbox changes. The async request below is still
-    // cancelled and guarded by requestId before applying results.
-    /* eslint-disable react-hooks/set-state-in-effect */
-    if (
-      !isInstallSummaryOpen ||
-      !includeDependencies ||
-      selectedInstallKey === ''
-    ) {
-      setLoadingInstallPreview(false);
-      setInstallPreviewError(null);
-      setPreviewDependencies([]);
-      return;
-    }
-    if (!summaryVersionsReady || loadingSummaryVersions) {
-      setLoadingInstallPreview(false);
-      setInstallPreviewError(null);
-      setPreviewDependencies([]);
-      return;
+    const shouldPreview =
+      isInstallSummaryOpen &&
+      includeDependencies &&
+      selectedInstallKey !== '' &&
+      summaryVersionsReady &&
+      !loadingSummaryVersions;
+
+    if (!shouldPreview) {
+      const resetTimer = window.setTimeout(() => {
+        if (installPreviewRequestRef.current !== requestId) return;
+        setLoadingInstallPreview(false);
+        setInstallPreviewError(null);
+        setPreviewDependencies([]);
+      }, 0);
+      return () => window.clearTimeout(resetTimer);
     }
 
     let cancelled = false;
-    setLoadingInstallPreview(true);
-    setInstallPreviewError(null);
-    setPreviewDependencies([]);
+    const previewTimer = window.setTimeout(() => {
+      setLoadingInstallPreview(true);
+      setInstallPreviewError(null);
+      setPreviewDependencies([]);
 
-    const previewRequests = Object.entries(selectedInstalls).map(
-      async ([key, result]) => {
-        if (result.source !== 'modrinth' && result.source !== 'curseforge') {
-          throw new Error(`Unsupported addon source: ${result.source}`);
-        }
-        const version = resolveChosenVersion(key, result);
-        if (!version) {
-          throw new Error(
-            `No compatible version found for ${result.projectName}`,
-          );
-        }
-        const response = await api.previewAddonInstall(server.id, {
-          source: result.source,
-          projectId: result.projectId,
-          versionId:
-            result.source === 'modrinth' ? version.versionId : undefined,
-          fileId: result.source === 'curseforge' ? version.fileId : undefined,
-        });
-        return response.data.dependencies || [];
-      },
-    );
-
-    void Promise.all(previewRequests)
-      .then((responses) => {
-        if (cancelled || installPreviewRequestRef.current !== requestId) {
-          return;
-        }
-        const selectedRootKeys = new Set(
-          selectedInstallEntries.map(
-            ([, result]) => `${result.source}:${result.projectId}`,
-          ),
-        );
-        const dependencyMap = new Map<string, AddonInstallDependency>();
-        for (const dependencies of responses) {
-          for (const dependency of dependencies) {
-            const dependencyKey = `${dependency.source}:${dependency.projectId}`;
-            if (selectedRootKeys.has(dependencyKey)) {
-              continue;
-            }
-            dependencyMap.set(dependencyKey, dependency);
+      void fetchInstallPreviewDependencies(
+        server.id,
+        selectedInstallEntries,
+        resolveChosenVersion,
+      )
+        .then((dependencies) => {
+          if (!cancelled && installPreviewRequestRef.current === requestId) {
+            setPreviewDependencies(dependencies);
           }
-        }
-        setPreviewDependencies(Array.from(dependencyMap.values()));
-      })
-      .catch((err: unknown) => {
-        if (cancelled || installPreviewRequestRef.current !== requestId) {
-          return;
-        }
-        setInstallPreviewError(
-          getApiErrorMessage(err, 'Failed to preview dependencies'),
-        );
-      })
-      .finally(() => {
-        if (!cancelled && installPreviewRequestRef.current === requestId) {
-          setLoadingInstallPreview(false);
-        }
-      });
+        })
+        .catch((err: unknown) => {
+          if (!cancelled && installPreviewRequestRef.current === requestId) {
+            setInstallPreviewError(
+              getApiErrorMessage(err, 'Failed to preview dependencies'),
+            );
+          }
+        })
+        .finally(() => {
+          if (!cancelled && installPreviewRequestRef.current === requestId) {
+            setLoadingInstallPreview(false);
+          }
+        });
+    }, 0);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(previewTimer);
     };
-    /* eslint-enable react-hooks/set-state-in-effect */
   }, [
     includeDependencies,
     isInstallSummaryOpen,
     loadingSummaryVersions,
     selectedInstallKey,
     selectedInstallEntries,
-    selectedInstalls,
     selectedVersionSignature,
     resolveChosenVersion,
     server.id,
@@ -750,10 +769,7 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
     checked: boolean,
   ) => {
     if (checked) {
-      setSelectedInstalls((prev) => ({
-        ...prev,
-        [key]: result,
-      }));
+      setSelectedInstalls((prev) => ({ ...prev, [key]: result }));
       setSelectedVersionByKey((prev) => ({
         ...prev,
         [key]: result.latest?.versionId || '',
@@ -763,9 +779,9 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
     setSelectedInstalls((prev) => {
       const next = { ...prev };
       delete next[key];
-      hydratedVersionKeys.current.delete(key);
       return next;
     });
+    hydratedVersionKeys.current.delete(key);
     setHydratedVersionKeyState((prev) => {
       const next = { ...prev };
       delete next[key];
@@ -828,7 +844,7 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
         <div className="tw:mt-3 tw:flex tw:flex-wrap tw:items-center tw:gap-2.5">
           <Button
             variant="secondary"
-            onClick={() => loadAddons(true)}
+            onClick={() => void loadAddons(true)}
             disabled={loading || actionKey !== null}
           >
             {loading ? (

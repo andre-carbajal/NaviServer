@@ -91,7 +91,9 @@ export function ServerDetailHeader({
       (tun) => tun.enabled && tun.status === 'running' && tun.hostname?.trim(),
     );
   const activeTunnelAddress =
-    activeTunnel?.public_address?.trim() || activeTunnel?.hostname?.trim() || '';
+    activeTunnel?.public_address?.trim() ||
+    activeTunnel?.hostname?.trim() ||
+    '';
 
   const showBedrockPlayitPort =
     activeTunnel?.protocol === 'both' &&

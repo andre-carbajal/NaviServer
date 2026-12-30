@@ -32,11 +32,6 @@ export const pluginsApi = {
     ),
   remove: (id: string) =>
     apiInstance.delete(`/plugins/${encodeURIComponent(id)}`),
-  policy: (id: string, auto: boolean, intervalHours: number) =>
-    apiInstance.put(`/plugins/${encodeURIComponent(id)}/policy`, {
-      auto,
-      intervalHours,
-    }),
   pluginConfiguration: (id: string) =>
     apiInstance.get<ConfigurationResult>(
       `/plugins/${encodeURIComponent(id)}/configuration`,

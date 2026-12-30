@@ -48,6 +48,30 @@ function formatEnumOption(option: unknown): string {
   return text;
 }
 
+const getInputType = (field: Schema): 'password' | 'text' | 'number' => {
+  if (field.secret) return 'password';
+  return field.type === 'string' ? 'text' : 'number';
+};
+
+const formatInputValue = (value: unknown): string => {
+  if (value === '[REDACTED]' || value === undefined || value === null) {
+    return '';
+  }
+  if (
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  ) {
+    return String(value);
+  }
+  return '';
+};
+
+const parseFieldInput = (field: Schema, rawValue: string) => {
+  if (field.type === 'string') return rawValue;
+  return rawValue === '' ? undefined : Number(rawValue);
+};
+
 export function SchemaForm({
   schema,
   value,
@@ -156,35 +180,21 @@ export function SchemaForm({
                       className={inputClass}
                       required={required && !field.secret}
                       disabled={disabled}
-                      type={
-                        field.secret
-                          ? 'password'
-                          : field.type === 'string'
-                            ? 'text'
-                            : 'number'
-                      }
+                      type={getInputType(field)}
                       autoComplete={field.secret ? 'new-password' : undefined}
                       placeholder={
                         field.secret && current === '[REDACTED]'
                           ? 'Unchanged — enter to replace'
                           : undefined
                       }
-                      value={
-                        current === '[REDACTED]' ? '' : String(current ?? '')
-                      }
+                      value={formatInputValue(current)}
                       min={field.minimum}
                       max={field.maximum}
                       minLength={field.minLength}
                       maxLength={field.maxLength}
                       step={field.type === 'integer' ? 1 : 'any'}
                       onChange={(event) =>
-                        set(
-                          field.type === 'string'
-                            ? event.target.value
-                            : event.target.value === ''
-                              ? undefined
-                              : Number(event.target.value),
-                        )
+                        set(parseFieldInput(field, event.target.value))
                       }
                       aria-describedby={`${id}-help`}
                     />

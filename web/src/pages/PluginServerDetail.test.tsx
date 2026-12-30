@@ -547,7 +547,7 @@ describe('plugin server common controls', () => {
     vi.mocked(api.startServer)
       .mockRejectedValueOnce(
         Object.assign(new Error('Consent required'), {
-          isAxiosError: true,
+          isApiError: true,
           response: { status: 409, data: { code: 'consent_required' } },
         }),
       )

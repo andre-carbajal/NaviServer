@@ -6,7 +6,7 @@ export const INPUT_CLASS =
 export const CHECKBOX_CLASS =
   "tw:grid tw:h-4 tw:w-4 tw:shrink-0 tw:cursor-pointer tw:appearance-none tw:place-content-center tw:rounded tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:p-0 tw:transition-colors tw:before:flex tw:before:h-[0.65em] tw:before:w-[0.65em] tw:before:items-center tw:before:justify-center tw:before:leading-none tw:before:scale-0 tw:before:origin-center tw:before:content-['✓'] tw:before:text-[10px] tw:before:font-bold tw:before:text-white tw:checked:border-primary tw:checked:bg-primary tw:checked:before:scale-100 tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-primary tw:disabled:cursor-not-allowed tw:disabled:opacity-60";
 
-export type FieldLabelProps = React.LabelHTMLAttributes<HTMLLabelElement>;
+type FieldLabelProps = React.LabelHTMLAttributes<HTMLLabelElement>;
 
 export const FieldLabel: React.FC<FieldLabelProps> = ({
   className = '',
@@ -21,7 +21,7 @@ export const FieldLabel: React.FC<FieldLabelProps> = ({
   </label>
 );
 
-export type InputProps = React.InputHTMLAttributes<HTMLInputElement>;
+type InputProps = React.InputHTMLAttributes<HTMLInputElement>;
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ className = '', ...props }, ref) => (
@@ -34,7 +34,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 );
 Input.displayName = 'Input';
 
-export type SelectProps = React.SelectHTMLAttributes<HTMLSelectElement>;
+type SelectProps = React.SelectHTMLAttributes<HTMLSelectElement>;
 
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
   ({ className = '', children, ...props }, ref) => (
@@ -48,51 +48,3 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
   ),
 );
 Select.displayName = 'Select';
-
-export type TextareaProps = React.TextareaHTMLAttributes<HTMLTextAreaElement>;
-
-export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ className = '', ...props }, ref) => (
-    <textarea
-      ref={ref}
-      className={`${INPUT_CLASS} ${className}`.trim()}
-      {...props}
-    />
-  ),
-);
-Textarea.displayName = 'Textarea';
-
-export interface CheckboxProps extends Omit<
-  React.InputHTMLAttributes<HTMLInputElement>,
-  'type'
-> {
-  label?: React.ReactNode;
-  wrapperClassName?: string;
-}
-
-export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
-  ({ className = '', label, wrapperClassName = '', ...props }, ref) => {
-    const input = (
-      <input
-        ref={ref}
-        type="checkbox"
-        className={`${CHECKBOX_CLASS} ${className}`.trim()}
-        {...props}
-      />
-    );
-
-    if (label === undefined) {
-      return input;
-    }
-
-    return (
-      <label
-        className={`tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:text-sm tw:text-text-main ${wrapperClassName}`.trim()}
-      >
-        {input}
-        <span>{label}</span>
-      </label>
-    );
-  },
-);
-Checkbox.displayName = 'Checkbox';

@@ -70,7 +70,7 @@ describe('useServerLifecycle', () => {
     vi.mocked(api.startServer)
       .mockRejectedValueOnce(
         Object.assign(new Error('Consent required'), {
-          isAxiosError: true,
+          isApiError: true,
           response: { status: 409, data: { code: 'consent_required' } },
         }),
       )
@@ -106,7 +106,7 @@ describe('useServerLifecycle', () => {
     vi.mocked(api.startServer)
       .mockRejectedValueOnce(
         Object.assign(new Error('Consent required'), {
-          isAxiosError: true,
+          isApiError: true,
           response: { status: 409, data: { code: 'consent_required' } },
         }),
       )
@@ -164,7 +164,7 @@ describe('useServerLifecycle', () => {
     const showConfirm = vi.fn().mockResolvedValue(false);
     vi.mocked(api.startServer).mockRejectedValueOnce(
       Object.assign(new Error('Consent required'), {
-        isAxiosError: true,
+        isApiError: true,
         response: { status: 409, data: { code: 'consent_required' } },
       }),
     );
@@ -196,7 +196,7 @@ describe('useServerLifecycle', () => {
     vi.mocked(api.restartServer)
       .mockRejectedValueOnce(
         Object.assign(new Error('Consent required'), {
-          isAxiosError: true,
+          isApiError: true,
           response: { status: 409, data: { code: 'consent_required' } },
         }),
       )

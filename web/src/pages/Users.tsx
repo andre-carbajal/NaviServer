@@ -54,8 +54,7 @@ const UsersPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchUsers();
+    void fetchUsers();
   }, [fetchUsers]);
 
   const adminCount = useMemo(

@@ -1,29 +1,40 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 
 import Layout from './components/Layout';
 import PrivateRoute from './components/PrivateRoute';
-import { GlobalPluginScreen } from './components/plugins/PluginNavigation';
 import UploadTray from './components/uploads/UploadTray';
 import { AuthProvider } from './context/AuthContext';
 import { ServerProvider } from './context/ServerContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { UploadProvider } from './context/UploadContext';
 import { I18nProvider } from './i18n';
-import AuditLogsPage from './pages/AuditLogs';
-import Backups from './pages/Backups';
-import CreatePluginServer from './pages/CreatePluginServer';
-import Dashboard from './pages/Dashboard';
-import Login from './pages/Login';
-import Plugins from './pages/Plugins';
-import PublicServer from './pages/PublicServer';
-import SecurityPage from './pages/Security';
-import ServerDetail from './pages/ServerDetail';
-import Settings from './pages/Settings';
-import TunnelsPage from './pages/Tunnels';
-import UsersPage from './pages/Users';
-import WebhooksPage from './pages/Webhooks';
+
+const AuditLogsPage = lazy(() => import('./pages/AuditLogs'));
+const Backups = lazy(() => import('./pages/Backups'));
+const CreatePluginServer = lazy(() => import('./pages/CreatePluginServer'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Login = lazy(() => import('./pages/Login'));
+const Plugins = lazy(() => import('./pages/Plugins'));
+const PublicServer = lazy(() => import('./pages/PublicServer'));
+const SecurityPage = lazy(() => import('./pages/Security'));
+const ServerDetail = lazy(() => import('./pages/ServerDetail'));
+const Settings = lazy(() => import('./pages/Settings'));
+const TunnelsPage = lazy(() => import('./pages/Tunnels'));
+const UsersPage = lazy(() => import('./pages/Users'));
+const WebhooksPage = lazy(() => import('./pages/Webhooks'));
+const GlobalPluginScreen = lazy(() =>
+  import('./components/plugins/PluginNavigation').then((mod) => ({
+    default: mod.GlobalPluginScreen,
+  })),
+);
+
+const RouteFallback = () => (
+  <output className="tw:block tw:p-6 tw:text-sm tw:text-text-muted">
+    Loading...
+  </output>
+);
 
 const App = () => {
   const [notification, setNotification] = useState<{
@@ -38,9 +49,11 @@ const App = () => {
 
   useEffect(() => {
     const handleNetworkError = (event: Event) => {
-      const customEvent = event as CustomEvent;
+      const customEvent = event as CustomEvent<{ message?: string }>;
       setNotification({
-        message: customEvent.detail.message,
+        message:
+          customEvent.detail?.message ??
+          'Backend unavailable. Make sure NaviServer is running.',
         visible: true,
         type: 'error',
       });
@@ -86,38 +99,46 @@ const App = () => {
                   </div>
                 )}
                 <UploadTray />
-                <Routes>
-                  <Route path="/login" element={<Login />} />
-                  <Route path="/public/:token" element={<PublicServer />} />
-                  <Route
-                    path="/backups"
-                    element={<Navigate to="/servers/backups/all" replace />}
-                  />
-                  <Route element={<PrivateRoute />}>
-                    <Route path="/" element={<Layout />}>
-                      <Route index element={<Dashboard />} />
-                      <Route path="servers/backups/all" element={<Backups />} />
-                      <Route path="servers/:id" element={<ServerDetail />} />
-                      <Route path="servers/:id/backups" element={<Backups />} />
-                      <Route path="users" element={<UsersPage />} />
-                      <Route path="security" element={<SecurityPage />} />
-                      <Route path="audit-logs" element={<AuditLogsPage />} />
-                      <Route path="webhooks" element={<WebhooksPage />} />
-                      <Route path="tunnels" element={<TunnelsPage />} />
-                      <Route path="settings" element={<Settings />} />
-                      <Route path="plugins" element={<Plugins />} />
-                      <Route
-                        path="plugin-servers/new"
-                        element={<CreatePluginServer />}
-                      />
-                      <Route
-                        path="extensions/:pluginId/:contributionId"
-                        element={<GlobalPluginScreen />}
-                      />
+                <Suspense fallback={<RouteFallback />}>
+                  <Routes>
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/public/:token" element={<PublicServer />} />
+                    <Route
+                      path="/backups"
+                      element={<Navigate to="/servers/backups/all" replace />}
+                    />
+                    <Route element={<PrivateRoute />}>
+                      <Route path="/" element={<Layout />}>
+                        <Route index element={<Dashboard />} />
+                        <Route
+                          path="servers/backups/all"
+                          element={<Backups />}
+                        />
+                        <Route path="servers/:id" element={<ServerDetail />} />
+                        <Route
+                          path="servers/:id/backups"
+                          element={<Backups />}
+                        />
+                        <Route path="users" element={<UsersPage />} />
+                        <Route path="security" element={<SecurityPage />} />
+                        <Route path="audit-logs" element={<AuditLogsPage />} />
+                        <Route path="webhooks" element={<WebhooksPage />} />
+                        <Route path="tunnels" element={<TunnelsPage />} />
+                        <Route path="settings" element={<Settings />} />
+                        <Route path="plugins" element={<Plugins />} />
+                        <Route
+                          path="plugin-servers/new"
+                          element={<CreatePluginServer />}
+                        />
+                        <Route
+                          path="extensions/:pluginId/:contributionId"
+                          element={<GlobalPluginScreen />}
+                        />
+                      </Route>
                     </Route>
-                  </Route>
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </Suspense>
               </BrowserRouter>
             </ServerProvider>
           </UploadProvider>

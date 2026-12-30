@@ -14,14 +14,12 @@ import {
   X,
 } from 'lucide-react';
 import { useParams } from 'react-router-dom';
-import { v4 as uuidv4 } from 'uuid';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import ConfirmationModal from '../components/ConfirmationModal';
 import AutomaticBackupSettings, {
   type AutoBackupDraft,
-  type AutoBackupUnit,
 } from '../components/backups/AutomaticBackupSettings';
 import CreateBackupModal from '../components/backups/CreateBackupModal';
 import EditBackupModal from '../components/backups/EditBackupModal';
@@ -47,6 +45,7 @@ import {
   getDroppedUploadEntries,
   getUploadEntries,
 } from '../utils/uploadEntries';
+import { generateUuid } from '../utils/uuid';
 
 const Backups: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -157,7 +156,10 @@ const Backups: React.FC = () => {
 
       ws.onmessage = (event) => {
         try {
-          const msgData = JSON.parse(event.data);
+          const msgData = JSON.parse(String(event.data)) as {
+            progress: number;
+            message: string;
+          };
 
           if (msgData.progress >= 100 || msgData.progress === -1) {
             ws.close();
@@ -206,7 +208,7 @@ const Backups: React.FC = () => {
   }, [trackProgress, token]);
 
   const handleCreateBackup = async (serverId: string, name: string) => {
-    const requestId = uuidv4();
+    const requestId = generateUuid();
     const selectedServer = servers.find((s) => s.id === serverId);
     const serverName = selectedServer ? selectedServer.name : 'Unknown';
 
@@ -420,7 +422,7 @@ const Backups: React.FC = () => {
         ...(prev[serverId] ?? {
           enabled: false,
           intervalValue: 24,
-          intervalUnit: 'hour' as AutoBackupUnit,
+          intervalUnit: 'hour',
           maxBackups: 10,
           saving: false,
           dirty: false,

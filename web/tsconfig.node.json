@@ -22,5 +22,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["build.ts", "dev.ts", "preview.ts"]
+  "include": ["build.ts", "dev.ts", "preview.ts", "serve-shared.ts"]
 }

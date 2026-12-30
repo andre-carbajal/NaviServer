@@ -28,6 +28,65 @@ interface PublicServerInfo {
   tunnel_address?: string;
 }
 
+const STATUS_BADGE_CLASSES: Record<string, string> = {
+  RUNNING: 'tw:bg-green-600',
+  STOPPED: 'tw:bg-red-500',
+  CREATING: 'tw:bg-blue-500',
+  STARTING: 'tw:bg-orange-500',
+  STOPPING: 'tw:bg-orange-500',
+};
+
+const getStatusBadgeClass = (status: string): string =>
+  STATUS_BADGE_CLASSES[status] ?? 'tw:bg-white/10';
+
+const PublicServerActionButton: React.FC<{
+  status: string;
+  actionLoading: boolean;
+  onAction: (action: 'start' | 'stop') => Promise<void>;
+}> = ({ status, actionLoading, onAction }) => {
+  const isOffline = status === 'OFFLINE' || status === 'STOPPED';
+  if (isOffline) {
+    return (
+      <button
+        type="button"
+        className="tw:flex tw:flex-1 tw:cursor-pointer tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:border tw:border-transparent tw:bg-primary tw:px-4 tw:py-3 tw:font-semibold tw:text-white tw:transition-all tw:duration-200 tw:hover:bg-primary-hover tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
+        onClick={() => void onAction('start')}
+        disabled={actionLoading}
+      >
+        {actionLoading ? (
+          <Loader2 className="tw:animate-spin" />
+        ) : (
+          <Power size={20} />
+        )}
+        Start Server
+      </button>
+    );
+  }
+
+  const disabled =
+    actionLoading || status === 'STOPPING' || status === 'STARTING';
+  const cursorClass =
+    status === 'STOPPING' || status === 'STARTING'
+      ? 'tw:opacity-50'
+      : 'tw:cursor-pointer';
+
+  return (
+    <button
+      type="button"
+      className={`tw:flex tw:flex-1 tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500 tw:px-4 tw:py-3 tw:font-semibold tw:text-white tw:transition-all tw:duration-200 tw:hover:bg-red-600 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 ${cursorClass}`}
+      onClick={() => void onAction('stop')}
+      disabled={disabled}
+    >
+      {actionLoading ? (
+        <Loader2 className="tw:animate-spin" />
+      ) : (
+        <Square size={20} />
+      )}
+      Stop Server
+    </button>
+  );
+};
+
 const PublicServer: React.FC = () => {
   const { token } = useParams<{ token: string }>();
   const [info, setInfo] = useState<PublicServerInfo | null>(null);
@@ -54,7 +113,7 @@ const PublicServer: React.FC = () => {
     const initialFetch = window.setTimeout(() => {
       void fetchInfo();
     }, 0);
-    const interval = setInterval(fetchInfo, 5000);
+    const interval = setInterval(() => void fetchInfo(), 5000);
     return () => {
       window.clearTimeout(initialFetch);
       clearInterval(interval);
@@ -98,7 +157,9 @@ const PublicServer: React.FC = () => {
   }
 
   if (!info) return null;
-  const isStopping = info.status === 'STOPPING';
+
+  const showPlayers =
+    info.status === 'RUNNING' && info.capabilities?.players === true;
 
   return (
     <div className="tw:relative tw:z-[9999] tw:box-border tw:flex tw:min-h-screen tw:w-full tw:items-center tw:justify-center tw:bg-bg-dark tw:p-5">
@@ -133,7 +194,7 @@ const PublicServer: React.FC = () => {
           </div>
 
           <div
-            className={`tw:mb-4 tw:inline-flex tw:items-center tw:gap-2 tw:rounded-xl tw:px-4 tw:py-1.5 tw:text-[0.9rem] tw:font-bold tw:text-white tw:uppercase ${info.status === 'RUNNING' ? 'tw:bg-green-600' : info.status === 'STOPPED' ? 'tw:bg-red-500' : info.status === 'CREATING' ? 'tw:bg-blue-500' : info.status === 'STARTING' || info.status === 'STOPPING' ? 'tw:bg-orange-500' : 'tw:bg-white/10'}`}
+            className={`tw:mb-4 tw:inline-flex tw:items-center tw:gap-2 tw:rounded-xl tw:px-4 tw:py-1.5 tw:text-[0.9rem] tw:font-bold tw:text-white tw:uppercase ${getStatusBadgeClass(info.status)}`}
           >
             {info.status === 'RUNNING' ? (
               <Wifi size={16} />
@@ -143,7 +204,7 @@ const PublicServer: React.FC = () => {
             {info.status}
           </div>
 
-          {info.status === 'RUNNING' && info.capabilities?.players === true && (
+          {showPlayers && (
             <div className="tw:mb-6 tw:flex tw:items-center tw:gap-2 tw:rounded-full tw:border tw:border-white/10 tw:bg-white/5 tw:px-3 tw:py-1 tw:text-sm tw:text-gray-400">
               <div className="tw:h-2 tw:w-2 tw:rounded-full tw:bg-green-500"></div>
               <span className="tw:font-medium tw:text-white">
@@ -187,37 +248,11 @@ const PublicServer: React.FC = () => {
         )}
 
         <div className="tw:mt-6 tw:flex tw:justify-center tw:gap-3">
-          {info.status === 'OFFLINE' || info.status === 'STOPPED' ? (
-            <button
-              type="button"
-              className="tw:flex tw:flex-1 tw:cursor-pointer tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:border tw:border-transparent tw:bg-primary tw:px-4 tw:py-3 tw:font-semibold tw:text-white tw:transition-all tw:duration-200 tw:hover:bg-primary-hover tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
-              onClick={() => handleAction('start')}
-              disabled={actionLoading}
-            >
-              {actionLoading ? (
-                <Loader2 className="tw:animate-spin" />
-              ) : (
-                <Power size={20} />
-              )}
-              Start Server
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={`tw:flex tw:flex-1 tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500 tw:px-4 tw:py-3 tw:font-semibold tw:text-white tw:transition-all tw:duration-200 tw:hover:bg-red-600 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 ${isStopping || info.status === 'STARTING' ? 'tw:opacity-50' : 'tw:cursor-pointer'}`}
-              onClick={() => handleAction('stop')}
-              disabled={
-                actionLoading || isStopping || info.status === 'STARTING'
-              }
-            >
-              {actionLoading ? (
-                <Loader2 className="tw:animate-spin" />
-              ) : (
-                <Square size={20} />
-              )}
-              Stop Server
-            </button>
-          )}
+          <PublicServerActionButton
+            status={info.status}
+            actionLoading={actionLoading}
+            onAction={handleAction}
+          />
         </div>
       </div>
 

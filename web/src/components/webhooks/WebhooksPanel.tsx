@@ -23,14 +23,15 @@ import type {
 import { getApiErrorMessage } from '../../utils/apiError';
 import ConfirmationModal from '../ConfirmationModal';
 import { Button } from '../ui/Button';
+import { INPUT_CLASS } from '../ui/FormField';
 import { Modal } from '../ui/Modal';
 
-export interface WebhookEventOption {
+interface WebhookEventOption {
   id: WebhookEvent;
   label: string;
 }
 
-export const WEBHOOK_EVENTS: WebhookEventOption[] = [
+const WEBHOOK_EVENTS: WebhookEventOption[] = [
   { id: 'server.started', label: 'Server Started' },
   { id: 'server.stopped', label: 'Server Stopped' },
   { id: 'server.crashed', label: 'Server Crashed' },
@@ -41,9 +42,6 @@ export const WEBHOOK_EVENTS: WebhookEventOption[] = [
   { id: 'plugin.updated', label: 'Plugin Updated' },
   { id: 'auth.login_failed', label: 'Auth Login Failed' },
 ];
-
-const INPUT_CLASS =
-  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:text-sm tw:text-text-main tw:outline-none tw:focus:border-primary';
 
 const formatTimestamp = (value?: string): string => {
   if (!value) return '-';

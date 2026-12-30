@@ -23,7 +23,7 @@ const dictionaries: Record<Locale, Record<TranslationKey, string>> = {
 const isLocale = (value: unknown): value is Locale =>
   value === 'en' || value === 'es';
 
-export const detectInitialLocale = (): Locale => {
+const detectInitialLocale = (): Locale => {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
@@ -51,7 +51,7 @@ export const detectInitialLocale = (): Locale => {
   return 'en';
 };
 
-export const createTranslator =
+const createTranslator =
   (locale: Locale): TranslateFn =>
   (key, vars) => {
     const template = dictionaries[locale]?.[key] ?? en[key] ?? key;

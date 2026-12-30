@@ -6,6 +6,7 @@ import { useTranslation } from '../../i18n';
 import { api } from '../../services/api';
 import type { Server } from '../../types';
 import { Button } from '../ui/Button';
+import { INPUT_CLASS as BASE_INPUT_CLASS } from '../ui/FormField';
 
 export type AutoBackupUnit = 'minute' | 'hour' | 'day';
 
@@ -31,8 +32,7 @@ interface AutomaticBackupSettingsProps {
   onSave: (serverId: string) => void;
 }
 
-const INPUT_CLASS =
-  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:text-sm tw:text-text-main tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-primary tw:focus:shadow-[0_0_0_3px_rgba(79,70,229,0.18)] tw:placeholder:text-text-muted';
+const INPUT_CLASS = `${BASE_INPUT_CLASS} tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:shadow-[0_0_0_3px_rgba(79,70,229,0.18)]`;
 
 const AutomaticBackupSettings: React.FC<AutomaticBackupSettingsProps> = ({
   canConfigure,

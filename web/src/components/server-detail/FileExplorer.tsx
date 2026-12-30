@@ -1,4 +1,3 @@
-import type { AxiosError } from 'axios';
 import {
   ArrowUp,
   ChevronRight,
@@ -21,6 +20,7 @@ import { useUploads } from '../../context/UploadContext';
 import { useModalDialog } from '../../hooks/useModalDialog';
 import { api } from '../../services/api';
 import type { FileEntry, ServerSFTPInfo } from '../../types';
+import { getApiErrorMessage } from '../../utils/apiError';
 import {
   formatFileSize,
   getParentServerPath,
@@ -68,14 +68,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
       const response = await api.listFiles(serverId, currentPath);
       setFiles(response.data || []);
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message || 'Failed to load files');
-      } else if (err && typeof err === 'object' && 'response' in err) {
-        const axiosError = err as AxiosError<string>;
-        setError(axiosError.response?.data || 'Failed to load files');
-      } else {
-        setError('Failed to load files');
-      }
+      setError(getApiErrorMessage(err, 'Failed to load files'));
     } finally {
       setLoading(false);
     }
@@ -148,14 +141,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
       setFilePendingDelete(null);
       void loadFiles();
     } catch (err: unknown) {
-      let errorMessage = 'Failed to delete file';
-      if (err instanceof Error) {
-        errorMessage = err.message;
-      } else if (err && typeof err === 'object' && 'response' in err) {
-        const axiosError = err as AxiosError<string>;
-        errorMessage = axiosError.response?.data || errorMessage;
-      }
-      setError(errorMessage);
+      setError(getApiErrorMessage(err, 'Failed to delete file'));
     } finally {
       setDeletingFile(false);
     }
@@ -171,16 +157,9 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
       setNewDirName('');
       await loadFiles();
     } catch (err: unknown) {
-      let errorMessage = 'Failed to create directory';
-      if (err instanceof Error) {
-        errorMessage = err.message;
-      } else if (err && typeof err === 'object' && 'response' in err) {
-        const axiosError = err as AxiosError<string>;
-        errorMessage = axiosError.response?.data || errorMessage;
-      }
       await showAlert({
         title: 'Action Failed',
-        message: errorMessage,
+        message: getApiErrorMessage(err, 'Failed to create directory'),
         variant: 'danger',
       });
     }
@@ -234,16 +213,9 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
         })),
       );
     } catch (err: unknown) {
-      let errorMessage = 'Failed to queue file';
-      if (err instanceof Error) {
-        errorMessage = err.message;
-      } else if (err && typeof err === 'object' && 'response' in err) {
-        const axiosError = err as AxiosError<string>;
-        errorMessage = axiosError.response?.data || errorMessage;
-      }
       await showAlert({
         title: 'Upload Failed',
-        message: errorMessage,
+        message: getApiErrorMessage(err, 'Failed to queue file'),
         variant: 'danger',
       });
     }
@@ -335,7 +307,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
         filePath={editingFile}
         onClose={() => {
           setEditingFile(null);
-          loadFiles();
+          void loadFiles();
         }}
       />
     );
@@ -452,7 +424,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
           )}
           <button
             type="button"
-            onClick={loadFiles}
+            onClick={() => void loadFiles()}
             className="tw:flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-2 tw:text-gray-400 tw:transition-all tw:duration-200 tw:hover:bg-[#2d2d2d] tw:hover:text-white tw:disabled:cursor-not-allowed tw:disabled:bg-transparent tw:disabled:opacity-50 tw:disabled:text-gray-400"
             title="Refresh"
           >
@@ -652,13 +624,13 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
             placeholder="New folder name..."
             className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-2 tw:py-1 tw:text-sm tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400"
             onKeyDown={(e) => {
-              if (e.key === 'Enter') handleCreateDir();
+              if (e.key === 'Enter') void handleCreateDir();
               if (e.key === 'Escape') setCreatingDir(false);
             }}
           />
           <button
             type="button"
-            onClick={handleCreateDir}
+            onClick={() => void handleCreateDir()}
             className="tw:whitespace-nowrap tw:inline-flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:border tw:border-transparent tw:bg-primary tw:px-3 tw:py-1 tw:text-xs tw:leading-[1.5] tw:font-semibold tw:text-white tw:transition-all tw:duration-200"
           >
             Create
@@ -751,7 +723,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ serverId }) => {
                         type="button"
                         onClick={(event) => {
                           event.stopPropagation();
-                          handleDownload(file);
+                          void handleDownload(file);
                         }}
                         className="tw:cursor-pointer tw:rounded-sm tw:border-0 tw:bg-transparent tw:p-1 tw:text-gray-400 tw:transition-all tw:duration-200 tw:hover:bg-[#333] tw:hover:text-white"
                         title="Download"

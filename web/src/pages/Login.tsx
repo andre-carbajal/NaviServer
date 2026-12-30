@@ -1,4 +1,3 @@
-import axios from 'axios';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
@@ -7,10 +6,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../i18n';
 import { api } from '../services/api';
-import { getApiErrorMessage } from '../utils/apiError';
+import { getApiErrorMessage, isApiError } from '../utils/apiError';
 
 const formatAuthError = (err: unknown): string => {
-  if (axios.isAxiosError(err)) {
+  if (isApiError(err)) {
     if (err.code === 'ERR_NETWORK') {
       return 'Backend unavailable. Start NaviServer daemon and try again.';
     }
@@ -59,7 +58,7 @@ const Login: React.FC = () => {
       setError('');
       setSetupChecked(true);
     } catch (err) {
-      if (axios.isAxiosError(err) && err.code === 'ERR_NETWORK') {
+      if (isApiError(err) && err.code === 'ERR_NETWORK') {
         setError('Backend unavailable. Start NaviServer daemon and try again.');
       } else {
         setError('Failed to check setup status.');
@@ -108,7 +107,7 @@ const Login: React.FC = () => {
 
       if (data.user) {
         login('', data.user);
-        navigate('/');
+        void navigate('/');
       } else {
         setError('Invalid authentication response.');
       }
@@ -136,7 +135,7 @@ const Login: React.FC = () => {
       const data = response.data;
       if (data.user) {
         login('', data.user);
-        navigate('/');
+        void navigate('/');
       } else {
         setError('Invalid verification response.');
       }

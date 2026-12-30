@@ -261,8 +261,6 @@ export const es: Record<TranslationKey, string> = {
   'users.you': 'Tú',
   'users.fullAccess': 'Acceso total',
   'users.empty': 'No se encontraron usuarios.',
-  'users.username': 'Usuario',
-  'users.role': 'Rol',
   'users.permissions': 'Permisos',
   'users.changePassword': 'Cambiar contraseña',
   'users.deleteTitle': 'Eliminar usuario',
@@ -341,27 +339,18 @@ export const es: Record<TranslationKey, string> = {
   'tunnels.title': 'Túneles',
   'tunnels.adminRequired':
     'Se requiere acceso de administrador para gestionar los túneles.',
-  'tunnels.serverTitle': 'Túneles del servidor',
   'tunnels.description':
     'Expón servidores locales al exterior mediante Playit.gg sin reenvío manual de puertos.',
   'tunnels.refreshAriaLabel': 'Actualizar túneles',
-  'tunnels.createTunnel': 'Crear túnel',
-  'tunnels.editTunnel': 'Editar túnel',
-  'tunnels.saveTunnel': 'Guardar túnel',
   'tunnels.loading': 'Cargando túneles...',
-  'tunnels.empty': 'Aún no hay túneles configurados.',
   'tunnels.local': 'Local:',
-  'tunnels.starting': 'Iniciando...',
-  'tunnels.stopping': 'Deteniendo...',
   'tunnels.logs': 'Registros',
-  'tunnels.tunnelLogs': 'Registros del túnel',
   'tunnels.loadingLogs': 'Cargando registros...',
   'tunnels.noLogs': 'Aún no hay registros disponibles.',
   'tunnels.playitLinkTitle': 'Vinculación con Playit.gg por navegador',
   'tunnels.playitLinkHint':
     'Vincula tu cuenta de Playit.gg desde el navegador para obtener automáticamente la clave del agente y crear la dirección pública.',
   'tunnels.playitLinkButton': 'Vincular cuenta por navegador',
-  'tunnels.playitLinkExistingButton': 'Vincular Playit',
   'tunnels.playitInstallBinary': 'Instalar agente Playit',
   'tunnels.playitInstallingBinary': 'Instalando agente...',
   'tunnels.playitBinaryMissing':
@@ -380,7 +369,6 @@ export const es: Record<TranslationKey, string> = {
     'Abre el enlace de arriba en tu navegador para autorizar este agente...',
   'tunnels.playitClaimWaitingUser': 'Esperando confirmación en Playit.gg...',
   'tunnels.playitClaimRejected': 'Se rechazó la autorización en Playit.gg.',
-  'tunnels.playitClaimSuccess': 'Cuenta de Playit.gg vinculada correctamente.',
   'tunnels.playitClaimCodeLabel': 'Código de vinculación:',
   'tunnels.playitStopLinking': 'Cancelar vinculación',
   'tunnels.linkAgent': 'Vincular agente Playit',
@@ -413,16 +401,12 @@ export const es: Record<TranslationKey, string> = {
 
   // Plugins
   'plugins.adminRequired': 'La gestión de plugins requiere un administrador.',
-  'plugins.officialTitle': 'Plugins oficiales',
-  'plugins.officialDescription':
-    'Plugins oficiales mantenidos por NaviServer. Instálalos con un solo clic.',
-  'plugins.officialEmpty': 'No hay plugins oficiales disponibles.',
   'plugins.officialInstall': 'Instalar',
   'plugins.installing': 'Instalando...',
-  'plugins.installedBadge': 'Instalado',
   'plugins.unsupportedPlatform': 'Plataforma no compatible',
   'plugins.listTitle': 'Plugins',
-  'plugins.searchPlaceholder': 'Filtrar plugins por nombre, descripción o repositorio...',
+  'plugins.searchPlaceholder':
+    'Filtrar plugins por nombre, descripción o repositorio...',
   'plugins.filterAll': 'Todos',
   'plugins.filterInstalled': 'Instalados',
   'plugins.filterAvailable': 'Disponibles',
@@ -433,7 +417,8 @@ export const es: Record<TranslationKey, string> = {
   'plugins.updateAvailableBadge': 'Actualización disponible:',
   'plugins.upToDate': 'Al día',
   'plugins.updatesChecked': 'Comprobación de actualizaciones completada.',
-  'plugins.updatesFoundCount': '{count} actualización(es) de plugins disponible(s)',
+  'plugins.updatesFoundCount':
+    '{count} actualización(es) de plugins disponible(s)',
   'plugins.installTitle': 'Instalar plugin de terceros',
   'plugins.installThirdPartyDescription':
     'Instala un plugin no oficial o personalizado desde GitHub Releases.',
@@ -445,15 +430,11 @@ export const es: Record<TranslationKey, string> = {
   'plugins.required': 'Obligatorio',
   'plugins.requiredHint':
     'Plugin predeterminado incluido con NaviServer. No se puede eliminar.',
-  'plugins.supportedHosts': 'Plataformas compatibles:',
   'plugins.updateDeferred': 'Actualización diferida:',
   'plugins.configurePlugin': 'Configurar plugin',
   'plugins.hideConfiguration': 'Ocultar configuración',
   'plugins.pluginConfiguration': 'Configuración del plugin',
   'plugins.saveConfiguration': 'Guardar configuración',
-  'plugins.autoUpdates': 'Actualizaciones estables compatibles automáticas',
-  'plugins.checkInterval': 'Intervalo de comprobación (horas)',
-  'plugins.savePolicy': 'Guardar política',
   'plugins.releaseTagPlaceholder': 'Etiqueta de versión (última si vacío)',
   'plugins.update': 'Actualizar',
   'plugins.remove': 'Eliminar',
@@ -467,17 +448,13 @@ export const es: Record<TranslationKey, string> = {
 
   // Server Detail Tabs
   'serverTabs.ariaLabel': 'Secciones del servidor',
-  'serverTabs.performance': 'Rendimiento',
   'serverTabs.overview': 'Resumen',
   'serverTabs.console': 'Consola',
   'serverTabs.files': 'Archivos',
-  'serverTabs.players': 'Jugadores',
   'serverTabs.schedules': 'Programaciones',
   'serverTabs.webhooks': 'Webhooks',
   'serverTabs.auditLogs': 'Auditoría',
-  'serverTabs.settings': 'Configuración',
   'serverTabs.configuration': 'Configuración',
-  'serverTabs.plugins': 'Plugins',
   'serverTabs.mods': 'Mods',
 
   // Addon Filters

@@ -45,7 +45,7 @@ describe('AuthContext', () => {
 
   it('clears auth state when the auth check fails', async () => {
     mockApi.getMe.mockRejectedValue({
-      isAxiosError: true,
+      isApiError: true,
       response: { status: 401 },
     });
 
@@ -83,7 +83,7 @@ describe('AuthContext', () => {
 
   it('lets login and logout update auth state', async () => {
     mockApi.getMe.mockRejectedValue({
-      isAxiosError: true,
+      isApiError: true,
       response: { status: 401 },
     });
     mockApi.logout.mockResolvedValue(undefined);

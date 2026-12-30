@@ -1,6 +1,6 @@
 import type { Server } from '../types';
 
-export type ServerPowerAction = null | 'start' | 'stop' | 'restart' | 'kill';
+type ServerPowerAction = null | 'start' | 'stop' | 'restart' | 'kill';
 
 export const getPowerControlState = (
   status: Server['status'],

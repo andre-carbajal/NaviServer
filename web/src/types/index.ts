@@ -206,7 +206,7 @@ export interface ServerStatsHistoryResponse {
   samples: ServerStatsSample[];
 }
 
-export interface PlayerInfo {
+interface PlayerInfo {
   name: string;
   id: string;
 }
@@ -333,9 +333,9 @@ export interface ServerSFTPInfo {
   host_fingerprint: string;
 }
 
-export type TunnelProvider = 'playit';
+type TunnelProvider = 'playit';
 
-export type TunnelStatus = 'stopped' | 'starting' | 'running' | 'error';
+type TunnelStatus = 'stopped' | 'starting' | 'running' | 'error';
 
 export interface Tunnel {
   id: string;
@@ -385,19 +385,6 @@ export interface PlayitAgentClaimPollResponse {
   agent?: PlayitAgent;
 }
 
-export interface TunnelInput {
-  name: string;
-  provider: TunnelProvider;
-  server_id?: string | null;
-  binary_path?: string;
-  local_port: number;
-  hostname?: string;
-  args?: string[];
-  enabled: boolean;
-  auto_start: boolean;
-  secret?: string;
-}
-
 export interface PlayitBinaryStatus {
   installed: boolean;
   binary_path?: string;
@@ -412,24 +399,6 @@ export interface PlayitClaimSession {
   code: string;
   claim_url: string;
   status: string;
-}
-
-export interface PlayitClaimPollRequest {
-  code: string;
-  tunnel_id?: string;
-  name?: string;
-  server_id?: string;
-  local_port?: number;
-  auto_create_tunnel?: boolean;
-  protocol?: string;
-}
-
-export interface PlayitClaimPollResponse {
-  status: string;
-  linked: boolean;
-  public_address?: string;
-  tunnel?: Tunnel;
-  warning?: string;
 }
 
 export interface AuditLog {

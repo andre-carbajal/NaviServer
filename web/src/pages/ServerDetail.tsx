@@ -36,12 +36,9 @@ export default function ServerDetail() {
     );
   if (!server)
     return (
-      <p
-        role="status"
-        className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4 tw:text-sm tw:text-text-muted"
-      >
+      <output className="tw:block tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4 tw:text-sm tw:text-text-muted">
         Loading server…
-      </p>
+      </output>
     );
   return <PluginServerDetail initialServer={server} />;
 }

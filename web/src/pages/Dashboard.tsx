@@ -6,7 +6,7 @@ import {
   Server as ServerIcon,
 } from 'lucide-react';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 
 import ServerListItem from '../components/dashboard/ServerListItem';
 import { Button } from '../components/ui/Button';
@@ -17,7 +17,8 @@ import { useTranslation } from '../i18n';
 import { api } from '../services/api';
 import type { ServerStats } from '../types';
 import { formatBytes } from '../utils/format';
-import CreatePluginServer from './CreatePluginServer';
+
+const CreatePluginServer = lazy(() => import('./CreatePluginServer'));
 
 const Dashboard: React.FC = () => {
   const { user } = useAuth();
@@ -36,8 +37,8 @@ const Dashboard: React.FC = () => {
       }
     };
 
-    fetchStats();
-    const interval = setInterval(fetchStats, 2000);
+    void fetchStats();
+    const interval = setInterval(() => void fetchStats(), 2000);
     return () => clearInterval(interval);
   }, []);
 
@@ -70,7 +71,17 @@ const Dashboard: React.FC = () => {
         title={t('dashboard.createNewServer')}
         contentClassName="tw:max-w-[600px]!"
       >
-        {createOpen && <CreatePluginServer embedded />}
+        {createOpen && (
+          <Suspense
+            fallback={
+              <p className="tw:m-0 tw:text-sm tw:text-text-muted">
+                {t('common.loading')}
+              </p>
+            }
+          >
+            <CreatePluginServer embedded />
+          </Suspense>
+        )}
       </Modal>
       <div className="tw:mb-5 tw:flex tw:items-center tw:justify-between tw:gap-3">
         <h1 className="tw:m-0">{t('dashboard.title')}</h1>

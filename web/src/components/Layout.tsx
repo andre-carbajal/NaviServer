@@ -17,6 +17,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 
 import React, { useCallback, useEffect, useState } from 'react';
 
+import appleTouchIcon from '../../public/apple-touch-icon.png';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../i18n';
 import { api } from '../services/api';
@@ -121,7 +122,7 @@ const Layout: React.FC = () => {
         </button>
         <div className="tw:flex tw:min-w-0 tw:flex-1 tw:items-center tw:gap-2 tw:border-0 tw:p-0 tw:text-[1.1rem] tw:font-bold tw:text-primary tw:max-[481px]:text-base tw:max-[320px]:[&>span]:hidden">
           <img
-            src="/apple-touch-icon.png"
+            src={appleTouchIcon}
             alt="NaviServer"
             className="tw:h-6 tw:w-6 tw:shrink-0 tw:max-[481px]:h-5 tw:max-[481px]:w-5"
           />
@@ -156,7 +157,7 @@ const Layout: React.FC = () => {
       >
         <div className="tw:flex tw:h-[60px] tw:shrink-0 tw:items-center tw:gap-3 tw:border-b tw:border-border tw:px-4 tw:text-[1.2rem] tw:font-bold tw:text-primary tw:min-[769px]:px-5">
           <img
-            src="/apple-touch-icon.png"
+            src={appleTouchIcon}
             alt="NaviServer"
             className="tw:h-6 tw:w-6"
           />

@@ -1,7 +1,3 @@
-import axios from 'axios';
-import type { AxiosProgressEvent } from 'axios';
-import { v4 as uuidv4 } from 'uuid';
-
 import {
   createContext,
   useCallback,
@@ -13,9 +9,10 @@ import {
 } from 'react';
 import type { ReactNode } from 'react';
 
-import { WS_BASE_URL, api } from '../services/api';
+import { type UploadProgressEvent, WS_BASE_URL, api } from '../services/api';
 import type { UploadStatusResponse, UploadTarget } from '../types';
-import { getApiErrorMessage } from '../utils/apiError';
+import { getApiErrorMessage, isApiError } from '../utils/apiError';
+import { generateUuid } from '../utils/uuid';
 import { useAuth } from './AuthContext';
 
 export interface UploadTask {
@@ -90,10 +87,10 @@ const toTask = (record: UploadRecord): UploadTask => {
 };
 
 const isAbortError = (error: unknown) =>
-  axios.isAxiosError(error) && error.code === 'ERR_CANCELED';
+  isApiError(error) && error.code === 'ERR_CANCELED';
 
 const isRetryableUploadError = (error: unknown) =>
-  axios.isAxiosError(error) &&
+  isApiError(error) &&
   ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(error.code ?? '');
 
 const wait = (duration: number, signal: AbortSignal) =>
@@ -115,6 +112,45 @@ const wait = (duration: number, signal: AbortSignal) =>
       resolve();
     }, duration);
   });
+
+const syncOrCreateUploadSession = async (
+  record: UploadRecord,
+  signal: AbortSignal,
+  setRecord: (id: string, patch: Partial<UploadRecord>) => void,
+): Promise<UploadStatusResponse> => {
+  if (record.serverUploadId) {
+    try {
+      return (await api.getUpload(record.serverUploadId, signal)).data;
+    } catch (error) {
+      if (!isApiError(error) || error.response?.status !== 404) {
+        throw error;
+      }
+      setRecord(record.id, { serverUploadId: undefined, uploadedBytes: 0 });
+    }
+  }
+
+  const created = (
+    await api.createUpload(
+      {
+        clientId: record.id,
+        filename: record.name,
+        totalBytes: record.totalBytes,
+        contentType: record.type,
+        target: record.target,
+      },
+      signal,
+    )
+  ).data;
+
+  setRecord(record.id, {
+    serverUploadId: created.id,
+    uploadedBytes: created.receivedBytes,
+    progress: created.progress,
+    status: created.status === 'pending' ? 'uploading' : created.status,
+  });
+
+  return created;
+};
 
 export const UploadProvider = ({ children }: { children: ReactNode }) => {
   const { isAuthenticated } = useAuth();
@@ -297,7 +333,9 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
         socketsRef.current.set(taskId, socket);
         socket.onmessage = (event) => {
           try {
-            const response = JSON.parse(event.data) as UploadStatusResponse;
+            const response = JSON.parse(
+              String(event.data),
+            ) as UploadStatusResponse;
             if (response.id === serverUploadId) {
               updateFromServer(taskId, response);
             }
@@ -335,6 +373,56 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
     [finishTask, updateFromServer],
   );
 
+  const uploadChunks = useCallback(
+    async (
+      id: string,
+      serverUploadId: string,
+      file: Blob,
+      totalBytes: number,
+      initialOffset: number,
+      signal: AbortSignal,
+    ) => {
+      let offset = initialOffset;
+      while (
+        offset < totalBytes &&
+        authenticatedRef.current &&
+        !unloadingRef.current
+      ) {
+        const start = offset;
+        const end = Math.min(start + CHUNK_SIZE, totalBytes);
+        const response = await api.uploadChunk(
+          serverUploadId,
+          start,
+          end,
+          totalBytes,
+          file.slice(start, end),
+          (progressEvent: UploadProgressEvent) => {
+            const loaded = Math.min(progressEvent.loaded, end - start);
+            const uploadedBytes = start + loaded;
+            publishProgress(id, {
+              uploadedBytes,
+              progress: Math.floor(
+                (uploadedBytes * 100) / Math.max(totalBytes, 1),
+              ),
+            });
+          },
+          signal,
+        );
+        flushProgress(id);
+        offset = response.data.receivedBytes;
+        setRecord(id, {
+          uploadedBytes: offset,
+          progress: response.data.progress,
+          status:
+            response.data.status === 'ready'
+              ? 'uploading'
+              : response.data.status,
+        });
+      }
+    },
+    [flushProgress, publishProgress, setRecord],
+  );
+
   const runTask = useCallback(
     async (id: string) => {
       const record = recordsRef.current.get(id);
@@ -346,44 +434,13 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
       const controller = new AbortController();
       controllersRef.current.set(id, controller);
       const { signal } = controller;
-      let serverStatus: UploadStatusResponse | undefined;
 
       try {
-        if (record.serverUploadId) {
-          try {
-            serverStatus = (await api.getUpload(record.serverUploadId, signal))
-              .data;
-          } catch (error) {
-            if (!axios.isAxiosError(error) || error.response?.status !== 404) {
-              throw error;
-            }
-            setRecord(id, { serverUploadId: undefined, uploadedBytes: 0 });
-          }
-        }
-
-        if (!serverStatus) {
-          serverStatus = (
-            await api.createUpload(
-              {
-                clientId: record.id,
-                filename: record.name,
-                totalBytes: record.totalBytes,
-                contentType: record.type,
-                target: record.target,
-              },
-              signal,
-            )
-          ).data;
-          setRecord(id, {
-            serverUploadId: serverStatus.id,
-            uploadedBytes: serverStatus.receivedBytes,
-            progress: serverStatus.progress,
-            status:
-              serverStatus.status === 'pending'
-                ? 'uploading'
-                : serverStatus.status,
-          });
-        }
+        const serverStatus = await syncOrCreateUploadSession(
+          record,
+          signal,
+          setRecord,
+        );
 
         if (serverStatus.status === 'completed') {
           finishTask(id, 'completed');
@@ -402,53 +459,23 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
           return;
         }
 
-        const serverUploadId = serverStatus.id;
-        let offset = serverStatus.receivedBytes;
-        if (offset > record.totalBytes) {
+        if (serverStatus.receivedBytes > record.totalBytes) {
           throw new Error('Server upload offset is invalid');
         }
         setRecord(id, {
           status: 'uploading',
-          uploadedBytes: offset,
+          uploadedBytes: serverStatus.receivedBytes,
           progress: serverStatus.progress,
         });
 
-        while (
-          offset < record.totalBytes &&
-          authenticatedRef.current &&
-          !unloadingRef.current
-        ) {
-          const start = offset;
-          const end = Math.min(start + CHUNK_SIZE, record.totalBytes);
-          const response = await api.uploadChunk(
-            serverUploadId,
-            start,
-            end,
-            record.totalBytes,
-            record.file.slice(start, end),
-            (progressEvent: AxiosProgressEvent) => {
-              const loaded = Math.min(progressEvent.loaded, end - start);
-              const uploadedBytes = start + loaded;
-              publishProgress(id, {
-                uploadedBytes,
-                progress: Math.floor(
-                  (uploadedBytes * 100) / Math.max(record.totalBytes, 1),
-                ),
-              });
-            },
-            signal,
-          );
-          flushProgress(id);
-          offset = response.data.receivedBytes;
-          setRecord(id, {
-            uploadedBytes: offset,
-            progress: response.data.progress,
-            status:
-              response.data.status === 'ready'
-                ? 'uploading'
-                : response.data.status,
-          });
-        }
+        await uploadChunks(
+          id,
+          serverStatus.id,
+          record.file,
+          record.totalBytes,
+          serverStatus.receivedBytes,
+          signal,
+        );
 
         if (
           signal.aborted ||
@@ -459,22 +486,47 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
         }
         setRecord(id, { status: 'processing' });
         const completeResponse = (
-          await api.completeUpload(serverUploadId, signal)
+          await api.completeUpload(serverStatus.id, signal)
         ).data;
         updateFromServer(id, completeResponse);
-        await waitForCompletion(id, serverUploadId, signal);
+        await waitForCompletion(id, serverStatus.id, signal);
       } finally {
         controllersRef.current.delete(id);
       }
     },
-    [
-      finishTask,
-      flushProgress,
-      publishProgress,
-      setRecord,
-      updateFromServer,
-      waitForCompletion,
-    ],
+    [finishTask, setRecord, updateFromServer, uploadChunks, waitForCompletion],
+  );
+
+  const handleTaskFailure = useCallback(
+    async (id: string, error: unknown): Promise<'stop' | 'retry' | 'next'> => {
+      if (
+        unloadingRef.current ||
+        !authenticatedRef.current ||
+        isAbortError(error)
+      ) {
+        return 'stop';
+      }
+      if (!isRetryableUploadError(error)) {
+        finishTask(id, 'error', getApiErrorMessage(error, 'Upload failed'));
+        return 'next';
+      }
+      clearProgressForTask(id);
+      setRecord(id, {
+        status: 'pending',
+        message: 'Waiting for connection...',
+      });
+      const retryIndex = Math.min(
+        retryAttemptRef.current,
+        NETWORK_RETRY_DELAYS_MS.length - 1,
+      );
+      retryAttemptRef.current = Math.min(
+        retryAttemptRef.current + 1,
+        NETWORK_RETRY_DELAYS_MS.length - 1,
+      );
+      await waitForNetworkRetry(NETWORK_RETRY_DELAYS_MS[retryIndex]);
+      return 'retry';
+    },
+    [clearProgressForTask, finishTask, setRecord, waitForNetworkRetry],
   );
 
   const drainQueue = useCallback(async () => {
@@ -496,47 +548,14 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
           await runTask(next.id);
           retryAttemptRef.current = 0;
         } catch (error) {
-          if (
-            unloadingRef.current ||
-            !authenticatedRef.current ||
-            isAbortError(error)
-          ) {
-            return;
-          }
-          if (isRetryableUploadError(error)) {
-            clearProgressForTask(next.id);
-            setRecord(next.id, {
-              status: 'pending',
-              message: 'Waiting for connection...',
-            });
-            const retryIndex = Math.min(
-              retryAttemptRef.current,
-              NETWORK_RETRY_DELAYS_MS.length - 1,
-            );
-            retryAttemptRef.current = Math.min(
-              retryAttemptRef.current + 1,
-              NETWORK_RETRY_DELAYS_MS.length - 1,
-            );
-            await waitForNetworkRetry(NETWORK_RETRY_DELAYS_MS[retryIndex]);
-            continue;
-          }
-          finishTask(
-            next.id,
-            'error',
-            getApiErrorMessage(error, 'Upload failed'),
-          );
+          const outcome = await handleTaskFailure(next.id, error);
+          if (outcome === 'stop') return;
         }
       }
     } finally {
       runningRef.current = false;
     }
-  }, [
-    clearProgressForTask,
-    finishTask,
-    runTask,
-    setRecord,
-    waitForNetworkRetry,
-  ]);
+  }, [handleTaskFailure, runTask]);
 
   useEffect(() => {
     const resumeOnNetworkRecovery = () => {
@@ -585,12 +604,11 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
       setUploads(terminalRecords.map(toTask));
 
       for (const record of activeRecords) {
-        if (record.serverUploadId) {
-          if (keepAlive) {
-            api.cancelUploadKeepAlive(record.serverUploadId);
-          } else {
-            void api.cancelUpload(record.serverUploadId).catch(() => undefined);
-          }
+        if (!record.serverUploadId) continue;
+        if (keepAlive) {
+          api.cancelUploadKeepAlive(record.serverUploadId);
+        } else {
+          void api.cancelUpload(record.serverUploadId).catch(() => undefined);
         }
       }
     },
@@ -621,12 +639,12 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
   }, [cancelAll, clearProgressTimers]);
 
   const enqueueUploads = useCallback(
-    async (items: EnqueueUploadItem[]) => {
+    (items: EnqueueUploadItem[]): Promise<string[]> => {
       if (!authenticatedRef.current || unloadingRef.current) {
-        throw new Error('Uploads are unavailable');
+        return Promise.reject(new Error('Uploads are unavailable'));
       }
       const records = items.map(({ input, callbacks }) => {
-        const id = uuidv4();
+        const id = generateUuid();
         const record: UploadRecord = {
           id,
           name: input.name,
@@ -661,7 +679,7 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
         ...records.map((record) => toTask(record)),
       ]);
       void drainQueue();
-      return records.map((record) => record.id);
+      return Promise.resolve(records.map((record) => record.id));
     },
     [drainQueue],
   );
@@ -674,19 +692,23 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
     [enqueueUploads],
   );
 
-  const cancelAllUploads = useCallback(async () => {
+  const cancelAllUploads = useCallback((): Promise<void> => {
     cancelAll(false, true);
+    return Promise.resolve();
   }, [cancelAll]);
 
   const dismissUpload = useCallback(
-    async (id: string) => {
+    (id: string): Promise<void> => {
       const record = recordsRef.current.get(id);
-      if (!record || !terminalStatuses.has(record.status)) return;
+      if (!record || !terminalStatuses.has(record.status)) {
+        return Promise.resolve();
+      }
       recordsRef.current.delete(id);
       callbacksRef.current.delete(id);
       clearProgressForTask(id);
       updateDerivedStats(record, undefined);
       setUploads((previous) => previous.filter((task) => task.id !== id));
+      return Promise.resolve();
     },
     [clearProgressForTask, updateDerivedStats],
   );
@@ -719,7 +741,6 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
   );
 };
 
-// eslint-disable-next-line react-refresh/only-export-components
 export const useUploads = () => {
   const context = useContext(UploadContext);
   if (!context) {

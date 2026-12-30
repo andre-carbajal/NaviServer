@@ -79,7 +79,7 @@ export const useModalDialog = () => {
               <Info size={20} />
             )}
           </div>
-          <p
+          <div
             className={`tw:m-0 tw:text-sm tw:leading-relaxed ${
               dialogState.variant === 'danger'
                 ? 'tw:text-[var(--badge-red-text)]'
@@ -87,7 +87,7 @@ export const useModalDialog = () => {
             }`}
           >
             {dialogState.message}
-          </p>
+          </div>
         </div>
 
         <div className="tw:flex tw:justify-end tw:gap-2.5 tw:border-t tw:border-border/60 tw:pt-4 tw:max-[640px]:flex-col tw:max-[640px]:[&_button]:w-full">

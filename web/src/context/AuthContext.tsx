@@ -1,5 +1,3 @@
-import axios from 'axios';
-
 import React, {
   createContext,
   use,
@@ -11,6 +9,7 @@ import React, {
 } from 'react';
 
 import { api } from '../services/api';
+import { isApiError } from '../utils/apiError';
 
 interface User {
   id: string;
@@ -45,7 +44,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       setUser(response.data);
       setToken('authenticated');
     } catch (error) {
-      if (axios.isAxiosError(error)) {
+      if (isApiError(error)) {
         const isUnauthorized = error.response?.status === 401;
         const isNetworkError = error.code === 'ERR_NETWORK';
         if (!isUnauthorized && !isNetworkError) {
@@ -107,7 +106,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 };
 
-// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
   const context = use(AuthContext);
   if (!context) {

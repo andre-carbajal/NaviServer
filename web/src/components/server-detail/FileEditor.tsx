@@ -1,11 +1,11 @@
 import type { OnMount } from '@monaco-editor/react';
 import { ArrowLeft, FileCode, Loader2, Save } from 'lucide-react';
-import { registerJson5Language } from 'monaco-json5-highlighter';
 
 import React, { Suspense, useEffect, useState } from 'react';
 
 import { useModalDialog } from '../../hooks/useModalDialog';
 import { api } from '../../services/api';
+import { getApiErrorMessage } from '../../utils/apiError';
 import { Button } from '../ui/Button';
 
 const getLanguage = (path: string) => {
@@ -43,13 +43,20 @@ const getLanguage = (path: string) => {
   }
 };
 
+let registerJson5LanguageFn: ((monaco: Parameters<OnMount>[1]) => void) | null =
+  null;
+
 const MonacoEditor = React.lazy(async () => {
-  const module = await import('@monaco-editor/react');
-  return { default: module.default };
+  const [editorModule, json5Module] = await Promise.all([
+    import('@monaco-editor/react'),
+    import('monaco-json5-highlighter'),
+  ]);
+  registerJson5LanguageFn = json5Module.registerJson5Language;
+  return { default: editorModule.default };
 });
 
 const handleEditorMount: OnMount = (editor, monaco) => {
-  registerJson5Language(monaco);
+  registerJson5LanguageFn?.(monaco);
   editor.focus();
 };
 
@@ -84,19 +91,14 @@ const FileEditor: React.FC<FileEditorProps> = ({
         setContent(text);
         setOriginalContent(text);
       } catch (err) {
-        const error = err as Error & { response?: { data?: string } };
-        setError(
-          error.response?.data ||
-            error.message ||
-            'Failed to load file content',
-        );
+        setError(getApiErrorMessage(err, 'Failed to load file content'));
       } finally {
         setLoading(false);
       }
     };
 
     if (filePath) {
-      loadContent();
+      void loadContent();
     }
   }, [serverId, filePath]);
 
@@ -111,10 +113,9 @@ const FileEditor: React.FC<FileEditorProps> = ({
         variant: 'success',
       });
     } catch (err) {
-      const error = err as Error & { response?: { data?: string } };
       await showAlert({
         title: 'Save Failed',
-        message: error.response?.data || 'Failed to save file.',
+        message: getApiErrorMessage(err, 'Failed to save file.'),
         variant: 'danger',
       });
     } finally {

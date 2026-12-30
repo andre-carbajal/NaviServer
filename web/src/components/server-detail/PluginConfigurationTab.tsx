@@ -10,7 +10,6 @@ import {
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import { v4 as uuidv4 } from 'uuid';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -21,6 +20,7 @@ import type { Server, ServerVersionUpdateResult } from '../../types';
 import type { ConfigurationResult, Schema } from '../../types/plugins';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { isFutureMinecraftVersion } from '../../utils/serverDetail';
+import { generateUuid } from '../../utils/uuid';
 import { SchemaForm } from '../plugins/SchemaForm';
 import { Button } from '../ui/Button';
 import { Select } from '../ui/FormField';
@@ -147,9 +147,7 @@ export function PluginConfigurationTab({
     currentConfigJSON !== savedSnapshot;
 
   const effectiveHiddenKeys = useMemo(
-    () => [
-      ...new Set([...allocatedPortKeys, ...INTERNAL_CONFIGURATION_KEYS]),
-    ],
+    () => [...new Set([...allocatedPortKeys, ...INTERNAL_CONFIGURATION_KEYS])],
     [allocatedPortKeys],
   );
 
@@ -275,7 +273,7 @@ export function PluginConfigurationTab({
         versionUpdateRequestRef.current = {
           serverId: server.id,
           version: selectedVersion,
-          requestId: uuidv4(),
+          requestId: generateUuid(),
         };
       }
       const result = await api.updateServerVersion(server.id, {
@@ -332,7 +330,9 @@ export function PluginConfigurationTab({
             void handleSave();
           }}
         >
-          {hasSplitSections && partitioned?.gameplay && partitioned?.performance ? (
+          {hasSplitSections &&
+          partitioned?.gameplay &&
+          partitioned?.performance ? (
             <div className="tw:grid tw:grid-cols-1 tw:divide-y tw:divide-border tw:xl:grid-cols-2 tw:xl:divide-x tw:xl:divide-y-0">
               <div className="tw:flex tw:flex-col tw:gap-4 tw:p-5">
                 <div className="tw:flex tw:items-center tw:gap-3">
@@ -586,19 +586,15 @@ export function PluginConfigurationTab({
               </div>
               {versionJob && (
                 <div className="tw:w-full tw:text-left">
-                  <div
+                  <progress
                     aria-label="Version update progress"
-                    aria-valuemax={100}
-                    aria-valuemin={0}
-                    aria-valuenow={Math.round(versionJob.progress ?? 0)}
-                    className="tw:h-2 tw:overflow-hidden tw:rounded-full tw:bg-slate-700"
-                    role="progressbar"
-                  >
-                    <div
-                      className="tw:h-full tw:bg-blue-400 tw:transition-[width]"
-                      style={{ width: `${versionJob.progress ?? 0}%` }}
-                    />
-                  </div>
+                    className="tw:h-2 tw:w-full tw:appearance-none tw:overflow-hidden tw:rounded-full tw:bg-slate-700 tw:[&::-webkit-progress-bar]:bg-slate-700 tw:[&::-webkit-progress-value]:bg-blue-400 tw:[&::-moz-progress-bar]:bg-blue-400"
+                    max={100}
+                    value={Math.min(
+                      100,
+                      Math.max(0, Math.round(versionJob.progress ?? 0)),
+                    )}
+                  />
                   <p className="tw:mb-0 tw:mt-1.5 tw:text-sm tw:text-slate-300">
                     {cancelRequested
                       ? 'Cancellation requested; waiting for safe restoration.'

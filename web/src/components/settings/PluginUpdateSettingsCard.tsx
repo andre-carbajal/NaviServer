@@ -50,7 +50,9 @@ export const PluginUpdateSettingsCard: React.FC<
             id="settings-plugin-updates-enabled"
             type="checkbox"
             checked={pluginUpdateSettings.enabled}
-            onChange={(e) => setPluginUpdateField?.('enabled', e.target.checked)}
+            onChange={(e) =>
+              setPluginUpdateField?.('enabled', e.target.checked)
+            }
           />
           <span>{t('settings.pluginUpdatesEnable')}</span>
         </label>

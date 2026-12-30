@@ -1,6 +1,3 @@
-import type { AxiosProgressEvent } from 'axios';
-import axios from 'axios';
-
 import type {
   ActiveSession,
   AddonCategoriesResponse,
@@ -22,10 +19,7 @@ import type {
   LoginResponse,
   Permission,
   PlayitAgent,
-  PlayitAgentClaimPollRequest,
-  PlayitAgentClaimPollResponse,
   PlayitBinaryStatus,
-  PlayitClaimSession,
   PluginUpdateSettings,
   SFTPSettings,
   Schedule,
@@ -44,12 +38,14 @@ import type {
   UpdateSFTPSettingsRequest,
   UploadStatusResponse,
   UploadTarget,
+  User,
   UserSSHKey,
   Webhook,
   WebhookDelivery,
   WebhookInput,
 } from '../types';
 import type { ConsentRequirement, OperationAccepted } from '../types/plugins';
+import { ApiError } from '../utils/apiError';
 import {
   getClientEnv,
   resolveApiBaseUrl,
@@ -59,11 +55,32 @@ import {
 const clientEnv = getClientEnv();
 export const API_BASE_URL = resolveApiBaseUrl(clientEnv, window.location);
 export const WS_BASE_URL = resolveWsBaseUrl(API_BASE_URL, clientEnv);
+const DEFAULT_TIMEOUT_MS = 5000;
 const NETWORK_OUTAGE_GRACE_MS = 8000;
 const UPLOAD_CHUNK_TIMEOUT_MS = 60000;
 const UPLOAD_COMPLETE_TIMEOUT_MS = 30000;
 const ADDON_SYNC_TIMEOUT_MS = 30000;
 const ADDON_DOWNLOAD_TIMEOUT_MS = 300000;
+
+export interface UploadProgressEvent {
+  loaded: number;
+  total?: number;
+}
+
+export interface ApiResponse<T = unknown> {
+  data: T;
+  status: number;
+  statusText: string;
+  headers: Record<string, string>;
+}
+
+export interface ApiRequestConfig {
+  params?: object;
+  headers?: Record<string, string>;
+  timeout?: number;
+  signal?: AbortSignal;
+  responseType?: 'json' | 'text' | 'blob';
+}
 
 let networkOutageStartedAt: number | null = null;
 let networkOutageTimer: number | null = null;
@@ -76,6 +93,15 @@ const clearNetworkOutage = () => {
   networkOutageStartedAt = null;
   networkOutageTimer = null;
   networkErrorAnnounced = false;
+};
+
+const markNetworkRecovered = () => {
+  if (networkOutageStartedAt === null) return;
+  const shouldAnnounceRecovery = networkErrorAnnounced;
+  clearNetworkOutage();
+  if (shouldAnnounceRecovery) {
+    window.dispatchEvent(new CustomEvent('network-recovered'));
+  }
 };
 
 const startNetworkOutage = () => {
@@ -96,33 +122,328 @@ const startNetworkOutage = () => {
   }, NETWORK_OUTAGE_GRACE_MS);
 };
 
-export const apiInstance = axios.create({
-  baseURL: API_BASE_URL,
-  timeout: 5000,
-  withCredentials: true,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
+const buildUrl = (path: string, params?: object): string => {
+  const base = `${API_BASE_URL}${path}`;
+  if (!params) return base;
 
-apiInstance.interceptors.response.use(
-  (response) => {
-    if (networkOutageStartedAt !== null) {
-      const shouldAnnounceRecovery = networkErrorAnnounced;
-      clearNetworkOutage();
-      if (shouldAnnounceRecovery) {
-        window.dispatchEvent(new CustomEvent('network-recovered'));
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null) {
+      search.set(
+        key,
+        typeof value === 'string' ||
+          typeof value === 'number' ||
+          typeof value === 'boolean'
+          ? String(value)
+          : JSON.stringify(value),
+      );
+    }
+  }
+  const query = search.toString();
+  return query ? `${base}?${query}` : base;
+};
+
+const headersToRecord = (headers: Headers): Record<string, string> => {
+  const record: Record<string, string> = {};
+  headers.forEach((value, key) => {
+    record[key.toLowerCase()] = value;
+  });
+  return record;
+};
+
+const parseRawHeaderString = (rawHeaders: string): Record<string, string> => {
+  const record: Record<string, string> = {};
+  for (const line of rawHeaders.trim().split(/[\r\n]+/)) {
+    if (!line) continue;
+    const sep = line.indexOf(':');
+    if (sep <= 0) continue;
+    const key = line.slice(0, sep).trim().toLowerCase();
+    const value = line.slice(sep + 1).trim();
+    record[key] = value;
+  }
+  return record;
+};
+
+const parseTextOrJson = (text: string, contentType: string): unknown => {
+  if (!text) return undefined;
+  const trimmed = text.trim();
+  if (
+    contentType.includes('application/json') ||
+    trimmed.startsWith('{') ||
+    trimmed.startsWith('[')
+  ) {
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      return text;
+    }
+  }
+  return text;
+};
+
+const parseFetchResponseBody = async (
+  response: Response,
+  responseType: 'json' | 'text' | 'blob',
+): Promise<unknown> => {
+  if (responseType === 'blob' && response.ok) {
+    return response.blob();
+  }
+  if (responseType === 'text' && response.ok) {
+    return response.text();
+  }
+  const text = await response.text();
+  const contentType = response.headers.get('content-type') ?? '';
+  return parseTextOrJson(text, contentType);
+};
+
+const createCombinedSignal = (
+  userSignal?: AbortSignal,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): {
+  signal?: AbortSignal;
+  timeoutSignal?: AbortSignal;
+  cleanup: () => void;
+} => {
+  const timeoutSignal =
+    timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined;
+  if (!userSignal) {
+    return { signal: timeoutSignal, timeoutSignal, cleanup: () => {} };
+  }
+  if (!timeoutSignal) {
+    return { signal: userSignal, cleanup: () => {} };
+  }
+  if (typeof AbortSignal.any === 'function') {
+    return {
+      signal: AbortSignal.any([userSignal, timeoutSignal]),
+      timeoutSignal,
+      cleanup: () => {},
+    };
+  }
+  const controller = new AbortController();
+  const abortFromUser = () => controller.abort(userSignal.reason);
+  const abortFromTimeout = () => controller.abort(timeoutSignal.reason);
+  if (userSignal.aborted) {
+    abortFromUser();
+  } else if (timeoutSignal.aborted) {
+    abortFromTimeout();
+  } else {
+    userSignal.addEventListener('abort', abortFromUser, { once: true });
+    timeoutSignal.addEventListener('abort', abortFromTimeout, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    timeoutSignal,
+    cleanup: () => {
+      userSignal.removeEventListener('abort', abortFromUser);
+      timeoutSignal.removeEventListener('abort', abortFromTimeout);
+    },
+  };
+};
+
+const toFetchApiError = (
+  err: unknown,
+  userSignal: AbortSignal | undefined,
+  timeoutSignal: AbortSignal | undefined,
+  timeoutMs: number,
+): ApiError => {
+  if (userSignal?.aborted) {
+    return new ApiError('Request canceled', 'ERR_CANCELED');
+  }
+  if (
+    timeoutSignal?.aborted ||
+    (err instanceof DOMException && err.name === 'TimeoutError')
+  ) {
+    return new ApiError(`timeout of ${timeoutMs}ms exceeded`, 'ECONNABORTED');
+  }
+  if (err instanceof DOMException && err.name === 'AbortError') {
+    return new ApiError('Request canceled', 'ERR_CANCELED');
+  }
+  startNetworkOutage();
+  const message = err instanceof Error ? err.message : 'Network Error';
+  return new ApiError(message || 'Network Error', 'ERR_NETWORK');
+};
+
+async function request<T>(
+  method: string,
+  path: string,
+  data?: unknown,
+  config?: ApiRequestConfig,
+): Promise<ApiResponse<T>> {
+  const timeoutMs = config?.timeout ?? DEFAULT_TIMEOUT_MS;
+  const responseType = config?.responseType ?? 'json';
+  const url = buildUrl(path, config?.params);
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...config?.headers,
+  };
+
+  let body: BodyInit | undefined;
+  if (data !== undefined && data !== null) {
+    if (data instanceof Blob || typeof data === 'string') {
+      body = data;
+    } else {
+      body = JSON.stringify(data);
+    }
+  }
+
+  const { signal, timeoutSignal, cleanup } = createCombinedSignal(
+    config?.signal,
+    timeoutMs,
+  );
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers,
+      body,
+      credentials: 'include',
+      signal,
+    });
+  } catch (err) {
+    throw toFetchApiError(err, config?.signal, timeoutSignal, timeoutMs);
+  } finally {
+    cleanup();
+  }
+
+  markNetworkRecovered();
+  const parsedData = await parseFetchResponseBody(response, responseType);
+  const responseHeaders = headersToRecord(response.headers);
+
+  if (!response.ok) {
+    throw new ApiError(
+      `Request failed with status code ${response.status}`,
+      'ERR_BAD_REQUEST',
+      {
+        data: parsedData,
+        status: response.status,
+        statusText: response.statusText,
+        headers: responseHeaders,
+      },
+    );
+  }
+
+  return {
+    data: parsedData as T,
+    status: response.status,
+    statusText: response.statusText,
+    headers: responseHeaders,
+  };
+}
+
+function uploadWithXhr<T>(
+  path: string,
+  body: Blob,
+  config: {
+    timeout: number;
+    headers: Record<string, string>;
+    onUploadProgress?: (progressEvent: UploadProgressEvent) => void;
+    signal?: AbortSignal;
+  },
+): Promise<ApiResponse<T>> {
+  if (config.signal?.aborted) {
+    return Promise.reject(new ApiError('Request canceled', 'ERR_CANCELED'));
+  }
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', buildUrl(path));
+    xhr.withCredentials = true;
+    xhr.timeout = config.timeout;
+
+    for (const [key, value] of Object.entries(config.headers)) {
+      xhr.setRequestHeader(key, value);
+    }
+
+    const onAbortSignal = () => {
+      xhr.abort();
+    };
+    const cleanup = () => {
+      config.signal?.removeEventListener('abort', onAbortSignal);
+    };
+
+    if (config.signal) {
+      config.signal.addEventListener('abort', onAbortSignal, { once: true });
+    }
+
+    if (config.onUploadProgress && xhr.upload) {
+      xhr.upload.onprogress = (event) => {
+        config.onUploadProgress?.({
+          loaded: event.loaded,
+          total: event.lengthComputable ? event.total : undefined,
+        });
+      };
+    }
+
+    xhr.onload = () => {
+      cleanup();
+      markNetworkRecovered();
+      const responseHeaders = parseRawHeaderString(
+        xhr.getAllResponseHeaders() ?? '',
+      );
+      const contentType = responseHeaders['content-type'] ?? '';
+      const parsedData = parseTextOrJson(xhr.responseText ?? '', contentType);
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve({
+          data: parsedData as T,
+          status: xhr.status,
+          statusText: xhr.statusText,
+          headers: responseHeaders,
+        });
+        return;
       }
-    }
-    return response;
-  },
-  (error) => {
-    if (error.code === 'ERR_NETWORK') {
+
+      reject(
+        new ApiError(
+          `Request failed with status code ${xhr.status}`,
+          'ERR_BAD_REQUEST',
+          {
+            data: parsedData,
+            status: xhr.status,
+            statusText: xhr.statusText,
+            headers: responseHeaders,
+          },
+        ),
+      );
+    };
+
+    xhr.onerror = () => {
+      cleanup();
       startNetworkOutage();
-    }
-    return Promise.reject(error);
-  },
-);
+      reject(new ApiError('Network Error', 'ERR_NETWORK'));
+    };
+
+    xhr.ontimeout = () => {
+      cleanup();
+      reject(
+        new ApiError(`timeout of ${config.timeout}ms exceeded`, 'ECONNABORTED'),
+      );
+    };
+
+    xhr.onabort = () => {
+      cleanup();
+      reject(new ApiError('Request canceled', 'ERR_CANCELED'));
+    };
+
+    xhr.send(body);
+  });
+}
+
+export const apiInstance = {
+  get: <T = unknown>(path: string, config?: ApiRequestConfig) =>
+    request<T>('GET', path, undefined, config),
+  post: <T = unknown>(
+    path: string,
+    data?: unknown,
+    config?: ApiRequestConfig,
+  ) => request<T>('POST', path, data, config),
+  put: <T = unknown>(path: string, data?: unknown, config?: ApiRequestConfig) =>
+    request<T>('PUT', path, data, config),
+  delete: <T = unknown>(path: string, config?: ApiRequestConfig) =>
+    request<T>('DELETE', path, undefined, config),
+};
 
 export const api = {
   getServers: () => apiInstance.get<Server[]>('/servers'),
@@ -136,8 +457,6 @@ export const api = {
   getAllServerStats: () =>
     apiInstance.get<Record<string, ServerStats>>('/servers-stats'),
   getServerIconUrl: (id: string) => `${API_BASE_URL}/servers/${id}/icon`,
-  deleteServerIcon: (id: string) =>
-    apiInstance.delete<{ deleted: boolean }>(`/servers/${id}/icon`),
   updateServerAutoBackup: (
     id: string,
     data: {
@@ -173,10 +492,12 @@ export const api = {
   stopServer: (id: string) => apiInstance.post(`/servers/${id}/stop`),
   restartServer: (id: string) => apiInstance.post(`/servers/${id}/restart`),
   killServer: (id: string) => apiInstance.post(`/servers/${id}/kill`),
-  getPortRange: () => apiInstance.get('/settings/port-range'),
+  getPortRange: () =>
+    apiInstance.get<{ start: number; end: number }>('/settings/port-range'),
   updatePortRange: (data: { start: number; end: number }) =>
     apiInstance.put('/settings/port-range', data),
-  getLogBufferSize: () => apiInstance.get('/settings/log-buffer-size'),
+  getLogBufferSize: () =>
+    apiInstance.get<{ log_buffer_size: number }>('/settings/log-buffer-size'),
   updateLogBufferSize: (data: { log_buffer_size: number }) =>
     apiInstance.put('/settings/log-buffer-size', data),
   getPublicIP: () =>
@@ -211,11 +532,13 @@ export const api = {
   listPlayitAgents: () =>
     apiInstance.get<{ agents: PlayitAgent[] }>('/tunnels/agents'),
   startPlayitAgentClaim: () =>
-    apiInstance.post<PlayitClaimSession>('/tunnels/agents/claim', undefined, {
-      timeout: 30000,
-    }),
-  pollPlayitAgentClaim: (data: PlayitAgentClaimPollRequest) =>
-    apiInstance.post<PlayitAgentClaimPollResponse>(
+    apiInstance.post<{ code: string; claim_url: string; status: string }>(
+      '/tunnels/agents/claim',
+      undefined,
+      { timeout: 30000 },
+    ),
+  pollPlayitAgentClaim: (data: { code: string; name?: string }) =>
+    apiInstance.post<{ status: string; linked: boolean; agent?: PlayitAgent }>(
       '/tunnels/agents/claim/poll',
       data,
       { timeout: 30000 },
@@ -336,8 +659,6 @@ export const api = {
     ),
   getNetworkInterfaces: () =>
     apiInstance.get<{ interfaces: string[] }>('/system/interfaces'),
-  getSystemResources: () =>
-    apiInstance.get<{ totalMemoryMb: number }>('/system/resources'),
   listBackups: (serverId: string) =>
     apiInstance.get<Backup[]>(`/servers/${serverId}/backups`),
   listAllBackups: () => apiInstance.get<Backup[]>('/backups'),
@@ -370,10 +691,10 @@ export const api = {
     end: number,
     totalBytes: number,
     chunk: Blob,
-    onUploadProgress?: (progressEvent: AxiosProgressEvent) => void,
+    onUploadProgress?: (progressEvent: UploadProgressEvent) => void,
     signal?: AbortSignal,
   ) =>
-    apiInstance.put<UploadStatusResponse>(`/uploads/${id}/chunk`, chunk, {
+    uploadWithXhr<UploadStatusResponse>(`/uploads/${id}/chunk`, chunk, {
       timeout: UPLOAD_CHUNK_TIMEOUT_MS,
       signal,
       headers: {
@@ -432,7 +753,7 @@ export const api = {
       params: { path },
     }),
   getFileContent: (serverId: string, path: string) =>
-    apiInstance.get(`/servers/${serverId}/files/content`, {
+    apiInstance.get<string>(`/servers/${serverId}/files/content`, {
       params: { path },
       responseType: 'text',
     }),
@@ -446,7 +767,7 @@ export const api = {
   deleteFile: (serverId: string, path: string) =>
     apiInstance.delete(`/servers/${serverId}/files`, { params: { path } }),
   downloadFile: (serverId: string, path: string, archive = false) =>
-    apiInstance.get(`/servers/${serverId}/files/download`, {
+    apiInstance.get<Blob>(`/servers/${serverId}/files/download`, {
       params: { path, ...(archive ? { archive: 'true' } : {}) },
       responseType: 'blob',
     }),
@@ -615,19 +936,19 @@ export const api = {
     ),
   logout: () => apiInstance.post('/auth/logout'),
   setup: (username: string, password: string) =>
-    apiInstance.post('/auth/setup', { username, password }),
+    apiInstance.post<LoginResponse>('/auth/setup', { username, password }),
   checkSetup: () => apiInstance.get<{ setup_needed: boolean }>('/auth/setup'),
-  getMe: () => apiInstance.get('/auth/me'),
-  listUsers: () => apiInstance.get('/users'),
+  getMe: () => apiInstance.get<User>('/auth/me'),
+  listUsers: () => apiInstance.get<User[]>('/users'),
   createUser: (data: { username: string; password?: string }) =>
-    apiInstance.post('/users', data),
+    apiInstance.post<User>('/users', data),
   deleteUser: (id: string) => apiInstance.delete(`/users/${id}`),
   updatePassword: (id: string, password: string) =>
     apiInstance.put(`/users/${id}/password`, { password }),
   updatePermissions: (perms: Permission[]) =>
     apiInstance.put('/users/permissions', perms),
   getPermissions: (userId: string) =>
-    apiInstance.get(`/users/${userId}/permissions`),
+    apiInstance.get<Permission[]>(`/users/${userId}/permissions`),
   createPublicLink: (serverId: string) =>
     apiInstance.post<{
       token: string;

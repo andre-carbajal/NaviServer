@@ -186,7 +186,7 @@ describe('AddonsPanel install filters', () => {
     vi.mocked(api.searchAddons).mockImplementation((_id, params) => {
       if (params.source === 'curseforge') {
         return Promise.reject({
-          isAxiosError: true,
+          isApiError: true,
           response: {
             status: 424,
             data: { error: 'CurseForge API key is not configured' },

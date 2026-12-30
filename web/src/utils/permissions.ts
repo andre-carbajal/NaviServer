@@ -1,12 +1,12 @@
 import type { Permission, PermissionKey } from '../types';
 
-export interface PermissionDefinition {
+interface PermissionDefinition {
   key: PermissionKey;
   label: string;
   description: string;
 }
 
-export interface PermissionGroup {
+interface PermissionGroup {
   id: string;
   label: string;
   permissions: PermissionDefinition[];
@@ -94,7 +94,7 @@ export const ALL_PERMISSION_KEYS: PermissionKey[] = PERMISSION_GROUPS.flatMap(
 
 export type PermissionPresetId = 'none' | 'viewer' | 'operator' | 'full';
 
-export interface PermissionPreset {
+interface PermissionPreset {
   id: PermissionPresetId;
   label: string;
   permissions: PermissionKey[];

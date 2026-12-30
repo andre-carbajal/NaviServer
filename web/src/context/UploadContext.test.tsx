@@ -310,7 +310,7 @@ describe('UploadContext', () => {
 
   it('pauses on a network error and resumes after recovery', async () => {
     mockApi.createUpload.mockRejectedValueOnce({
-      isAxiosError: true,
+      isApiError: true,
       code: 'ERR_NETWORK',
       message: 'Network Error',
     });
@@ -350,7 +350,7 @@ describe('UploadContext', () => {
     vi.useFakeTimers();
     try {
       mockApi.createUpload.mockRejectedValueOnce({
-        isAxiosError: true,
+        isApiError: true,
         code: 'ERR_NETWORK',
         message: 'Network Error',
       });
@@ -390,7 +390,7 @@ describe('UploadContext', () => {
         mockApi.uploadChunk.mockReset();
         mockApi.uploadChunk
           .mockRejectedValueOnce({
-            isAxiosError: true,
+            isApiError: true,
             code,
             message: 'timeout of 60000ms exceeded',
           })

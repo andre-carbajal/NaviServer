@@ -17,17 +17,8 @@ import {
   type StatSnapshot,
 } from '../../hooks/useServerStatsHistory';
 import type { Server, ServerStats } from '../../types';
+import { formatBytes } from '../../utils/format';
 import { ServerMetricCard } from './ServerMetricCard';
-
-const formatBytes = (bytes: number) => {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return (
-    Number.parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
-  );
-};
 
 const formatDuration = (seconds: number) => {
   if (!seconds || seconds < 0) return '0s';

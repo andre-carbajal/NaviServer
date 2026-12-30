@@ -15,6 +15,11 @@ import { useAuth } from './AuthContext';
 const CREATING_SERVERS_STORAGE_KEY = 'creating_servers:v1';
 const LEGACY_CREATING_SERVERS_STORAGE_KEY = 'creating_servers';
 
+interface ProgressMessagePayload {
+  message?: string;
+  progress?: number;
+}
+
 const readCreatingServers = (): Server[] => {
   const stored =
     localStorage.getItem(CREATING_SERVERS_STORAGE_KEY) ??
@@ -35,6 +40,60 @@ const writeCreatingServers = (servers: Server[]) => {
   localStorage.removeItem(LEGACY_CREATING_SERVERS_STORAGE_KEY);
 };
 
+const updateServerProgressStep = (
+  server: Server,
+  msgData: ProgressMessagePayload,
+): Server => {
+  const newSteps = [...(server.steps ?? [])];
+  const msg = msgData.message ?? '';
+  const progress = msgData.progress ?? 0;
+  const lastStep = newSteps.at(-1);
+
+  if (!lastStep || lastStep.label !== msg) {
+    if (lastStep?.state === 'running') {
+      lastStep.state = 'done';
+      lastStep.progress = undefined;
+    }
+    newSteps.push({
+      label: msg,
+      state: 'running',
+      progress: progress > 0 ? progress : undefined,
+    });
+  } else {
+    lastStep.progress = progress > 0 ? progress : undefined;
+  }
+
+  if (progress === -1) {
+    const latestStep = newSteps.at(-1);
+    if (latestStep) {
+      latestStep.state = 'failed';
+    }
+  }
+
+  return {
+    ...server,
+    progress,
+    progressMessage: msg,
+    steps: newSteps,
+  };
+};
+
+const markServerSocketError = (server: Server): Server => {
+  const newSteps = [...(server.steps ?? [])];
+  const lastStep = newSteps.at(-1);
+  if (lastStep) {
+    lastStep.state = 'failed';
+  } else {
+    newSteps.push({ label: 'Connection Error', state: 'failed' });
+  }
+
+  return {
+    ...server,
+    progressMessage: 'Error connecting to progress stream',
+    steps: newSteps,
+  };
+};
+
 interface ServerContextType {
   servers: Server[];
   loading: boolean;
@@ -44,7 +103,6 @@ interface ServerContextType {
   refresh: () => Promise<void>;
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
 export const ServerContext = createContext<ServerContextType | undefined>(
   undefined,
 );
@@ -114,54 +172,22 @@ export const ServerProvider: React.FC<{ children: ReactNode }> = ({
 
       ws.onmessage = (event) => {
         try {
-          const msgData = JSON.parse(event.data);
+          const msgData = JSON.parse(
+            String(event.data),
+          ) as ProgressMessagePayload;
 
           if (msgData.message === 'Server created successfully') {
             ws.close();
             removeCreatingServer(requestId);
-            fetchServers();
-          } else {
-            setServers((prev) =>
-              prev.map((s) => {
-                if (s.id === requestId) {
-                  const currentSteps = s.steps || [];
-                  const newSteps = [...currentSteps];
-                  const msg = msgData.message;
-                  const progress = msgData.progress;
-                  const lastStep = newSteps.at(-1);
-
-                  if (!lastStep || lastStep.label !== msg) {
-                    if (lastStep?.state === 'running') {
-                      lastStep.state = 'done';
-                      lastStep.progress = undefined;
-                    }
-                    newSteps.push({
-                      label: msg,
-                      state: 'running',
-                      progress: progress > 0 ? progress : undefined,
-                    });
-                  } else if (lastStep) {
-                    lastStep.progress = progress > 0 ? progress : undefined;
-                  }
-
-                  if (progress === -1) {
-                    const latestStep = newSteps.at(-1);
-                    if (latestStep) {
-                      latestStep.state = 'failed';
-                    }
-                  }
-
-                  return {
-                    ...s,
-                    progress: msgData.progress,
-                    progressMessage: msgData.message,
-                    steps: newSteps,
-                  };
-                }
-                return s;
-              }),
-            );
+            void fetchServers();
+            return;
           }
+
+          setServers((prev) =>
+            prev.map((s) =>
+              s.id === requestId ? updateServerProgressStep(s, msgData) : s,
+            ),
+          );
         } catch (e) {
           console.error('Error parsing progress message', e);
         }
@@ -170,25 +196,7 @@ export const ServerProvider: React.FC<{ children: ReactNode }> = ({
       ws.onerror = (e) => {
         console.error('WebSocket error', e);
         setServers((prev) =>
-          prev.map((s) => {
-            if (s.id === requestId) {
-              const currentSteps = s.steps || [];
-              const newSteps = [...currentSteps];
-              const lastStep = newSteps.at(-1);
-              if (lastStep) {
-                lastStep.state = 'failed';
-              } else {
-                newSteps.push({ label: 'Connection Error', state: 'failed' });
-              }
-
-              return {
-                ...s,
-                progressMessage: 'Error connecting to progress stream',
-                steps: newSteps,
-              };
-            }
-            return s;
-          }),
+          prev.map((s) => (s.id === requestId ? markServerSocketError(s) : s)),
         );
       };
 
@@ -276,7 +284,7 @@ export const ServerProvider: React.FC<{ children: ReactNode }> = ({
     const initialFetch = window.setTimeout(() => {
       void fetchServers();
     }, 0);
-    const interval = setInterval(fetchServers, 5000);
+    const interval = setInterval(() => void fetchServers(), 5000);
     return () => {
       window.clearTimeout(initialFetch);
       clearInterval(interval);
@@ -292,14 +300,7 @@ export const ServerProvider: React.FC<{ children: ReactNode }> = ({
       deleteServer,
       refresh: fetchServers,
     }),
-    [
-      servers,
-      loading,
-      startServer,
-      stopServer,
-      deleteServer,
-      fetchServers,
-    ],
+    [servers, loading, startServer, stopServer, deleteServer, fetchServers],
   );
 
   return (

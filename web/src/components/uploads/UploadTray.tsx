@@ -80,19 +80,12 @@ const UploadRow = memo(({ task, index, total, onDismiss }: UploadRowProps) => {
           </div>
           {isActive || task.status === 'pending' ? (
             <div className="tw:mt-1.5 tw:flex tw:items-center tw:gap-2">
-              <div
-                className="tw:h-1 tw:min-w-0 tw:flex-1 tw:overflow-hidden tw:rounded tw:bg-white/10"
-                role="progressbar"
+              <progress
+                className="tw:h-1 tw:min-w-0 tw:flex-1 tw:appearance-none tw:overflow-hidden tw:rounded tw:bg-white/10 tw:[&::-webkit-progress-bar]:bg-white/10 tw:[&::-webkit-progress-value]:bg-primary tw:[&::-moz-progress-bar]:bg-primary"
                 aria-label={`${task.name} upload progress`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={task.progress}
-              >
-                <div
-                  className="tw:h-full tw:rounded tw:bg-primary tw:transition-[width] tw:duration-200"
-                  style={{ width: `${task.progress}%` }}
-                />
-              </div>
+                max={100}
+                value={task.progress}
+              />
               <span className="tw:shrink-0 tw:text-xs tw:text-text-muted">
                 {task.progress}%
               </span>
@@ -176,11 +169,7 @@ const VirtualUploadList = ({ uploads, onDismiss }: VirtualUploadListProps) => {
       className="tw:m-0 tw:max-h-[min(420px,60vh)] tw:list-none tw:overflow-y-auto tw:p-0"
       onScroll={handleScroll}
     >
-      <li
-        aria-hidden="true"
-        role="presentation"
-        style={{ height: startIndex * ROW_HEIGHT_PX }}
-      />
+      <li aria-hidden="true" style={{ height: startIndex * ROW_HEIGHT_PX }} />
       {visibleUploads.map((task, offset) => (
         <UploadRow
           key={task.id}
@@ -192,7 +181,6 @@ const VirtualUploadList = ({ uploads, onDismiss }: VirtualUploadListProps) => {
       ))}
       <li
         aria-hidden="true"
-        role="presentation"
         style={{ height: (uploads.length - endIndex) * ROW_HEIGHT_PX }}
       />
     </ul>

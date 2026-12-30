@@ -84,13 +84,13 @@ export const useConsole = (serverId: string) => {
       nextSocket.onmessage = (event) => {
         if (!isCurrentSocket()) return;
 
-        const data = event.data;
+        const data: unknown = event.data;
         if (typeof data === 'string') {
           if (data.startsWith(CONSOLE_CONTROL_PREFIX)) {
             try {
               const control = JSON.parse(
                 data.slice(CONSOLE_CONTROL_PREFIX.length),
-              );
+              ) as { type?: unknown; message?: unknown };
               if (
                 control.type === 'command_rejected' &&
                 typeof control.message === 'string'

@@ -40,8 +40,7 @@ const ShareModal: React.FC<ShareModalProps> = ({
 
       const publicIP = publicIPRes.data?.public_ip ?? 'localhost';
       const clientEnv = getClientEnv();
-      const port =
-        clientEnv.BUN_PUBLIC_API_PORT || clientEnv.VITE_API_PORT || 23008;
+      const port = clientEnv.BUN_PUBLIC_API_PORT || 23008;
       const protocol = window.location.protocol;
       setPublicBaseUrl(`${protocol}//${publicIP}:${port}`);
     } catch (err) {

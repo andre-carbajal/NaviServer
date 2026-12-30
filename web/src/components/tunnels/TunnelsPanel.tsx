@@ -180,46 +180,50 @@ export const TunnelsPanel: React.FC = () => {
     let cancelled = false;
 
     const schedulePoll = (delayMs: number) => {
-      pollTimeoutRef.current = window.setTimeout(async () => {
-        if (cancelled) return;
-        try {
-          const effectiveName = agentNameRef.current.trim() || 'Playit Agent';
-          const res = await api.pollPlayitAgentClaim({
-            code: claimSession.code,
-            name: effectiveName,
-          });
-          if (cancelled) return;
-
-          const data = res.data;
-          if (data.linked) {
-            setClaimSession(null);
-            setIsLinkModalOpen(false);
-            setStatusNotice({
-              type: 'success',
-              message: t('tunnels.agentLinkedSuccess'),
-            });
-            await fetchAgents();
-            return;
-          }
-
-          if (data.status === 'UserRejected') {
-            setClaimSession(null);
-            setClaimError(t('tunnels.playitClaimRejected'));
-            return;
-          }
-
-          setClaimSession((prev) =>
-            prev ? { ...prev, status: data.status } : prev,
-          );
-          schedulePoll(2000);
-        } catch (err) {
-          if (cancelled) return;
-          setClaimError(
-            getApiErrorMessage(err, 'Failed to poll Playit.gg claim status.'),
-          );
-          schedulePoll(3000);
-        }
+      pollTimeoutRef.current = window.setTimeout(() => {
+        void pollClaim();
       }, delayMs);
+    };
+
+    const pollClaim = async () => {
+      if (cancelled) return;
+      try {
+        const effectiveName = agentNameRef.current.trim() || 'Playit Agent';
+        const res = await api.pollPlayitAgentClaim({
+          code: claimSession.code,
+          name: effectiveName,
+        });
+        if (cancelled) return;
+
+        const data = res.data;
+        if (data.linked) {
+          setClaimSession(null);
+          setIsLinkModalOpen(false);
+          setStatusNotice({
+            type: 'success',
+            message: t('tunnels.agentLinkedSuccess'),
+          });
+          await fetchAgents();
+          return;
+        }
+
+        if (data.status === 'UserRejected') {
+          setClaimSession(null);
+          setClaimError(t('tunnels.playitClaimRejected'));
+          return;
+        }
+
+        setClaimSession((prev) =>
+          prev ? { ...prev, status: data.status } : prev,
+        );
+        schedulePoll(2000);
+      } catch (err) {
+        if (cancelled) return;
+        setClaimError(
+          getApiErrorMessage(err, 'Failed to poll Playit.gg claim status.'),
+        );
+        schedulePoll(3000);
+      }
     };
 
     schedulePoll(1500);

@@ -1,18 +1,15 @@
-import axios from 'axios';
 import { describe, expect, it } from 'bun:test';
 
-import { getApiErrorMessage } from './apiError';
+import { ApiError, getApiErrorMessage } from './apiError';
 
 describe('getApiErrorMessage', () => {
   it('uses a plain text response body', () => {
-    const error = new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST');
-    error.response = {
+    const error = new ApiError('Request failed', 'ERR_BAD_REQUEST', {
       data: 'server must be stopped before deletion\n',
       status: 409,
       statusText: 'Conflict',
-      headers: new axios.AxiosHeaders(),
-      config: { headers: new axios.AxiosHeaders() },
-    };
+      headers: {},
+    });
 
     expect(getApiErrorMessage(error, 'Fallback')).toBe(
       'server must be stopped before deletion',
@@ -20,22 +17,18 @@ describe('getApiErrorMessage', () => {
   });
 
   it('uses message or error fields from JSON responses', () => {
-    const messageError = new axios.AxiosError('Request failed');
-    messageError.response = {
+    const messageError = new ApiError('Request failed', 'ERR_BAD_REQUEST', {
       data: { message: 'Unable to start server' },
       status: 400,
       statusText: 'Bad Request',
-      headers: new axios.AxiosHeaders(),
-      config: { headers: new axios.AxiosHeaders() },
-    };
-    const errorField = new axios.AxiosError('Request failed');
-    errorField.response = {
+      headers: {},
+    });
+    const errorField = new ApiError('Request failed', 'ERR_BAD_REQUEST', {
       data: { error: 'Permission denied' },
       status: 403,
       statusText: 'Forbidden',
-      headers: new axios.AxiosHeaders(),
-      config: { headers: new axios.AxiosHeaders() },
-    };
+      headers: {},
+    });
 
     expect(getApiErrorMessage(messageError, 'Fallback')).toBe(
       'Unable to start server',
