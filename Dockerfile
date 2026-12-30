@@ -54,7 +54,9 @@ RUN --mount=type=cache,id=apt-runtime-${TARGETARCH},target=/var/cache/apt,sharin
     --mount=type=cache,id=apt-lists-runtime-${TARGETARCH},target=/var/lib/apt/lists,sharing=locked \
     rm -f /etc/apt/apt.conf.d/docker-clean && \
     apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates && \
+    ca-certificates \
+    libcurl4 \
+    libssl3 && \
     groupadd --gid "${GID}" naviserver && \
     useradd --uid "${UID}" --gid "${GID}" --create-home --shell /usr/sbin/nologin naviserver && \
     mkdir -p /data /app && chown -R "${UID}:${GID}" /data /app
