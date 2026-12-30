@@ -22,11 +22,13 @@ export function ServerDetailHeader({
   server,
   subtitle,
   icon,
+  headerBadge,
   children,
 }: {
   server: Server;
   subtitle: ReactNode;
   icon: ReactNode;
+  headerBadge?: ReactNode;
   children?: ReactNode;
 }) {
   const [publicIP, setPublicIP] = useState(
@@ -142,6 +144,7 @@ export function ServerDetailHeader({
               >
                 {server.status}
               </span>
+              {headerBadge}
             </div>
             <div className="tw:inline-flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-1.5 tw:text-xs tw:text-text-muted">
               {subtitle}

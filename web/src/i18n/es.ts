@@ -450,6 +450,7 @@ export const es: Record<TranslationKey, string> = {
   'serverTabs.ariaLabel': 'Secciones del servidor',
   'serverTabs.overview': 'Resumen',
   'serverTabs.console': 'Consola',
+  'serverTabs.players': 'Jugadores',
   'serverTabs.files': 'Archivos',
   'serverTabs.schedules': 'Programaciones',
   'serverTabs.webhooks': 'Webhooks',

@@ -14,11 +14,16 @@ import type { Server } from '../types';
 import PluginServerDetail from './PluginServerDetail';
 
 const auth = vi.hoisted(() => ({ role: 'admin' }));
+const sendCommandMock = vi.hoisted(() => vi.fn());
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'admin', role: auth.role } }),
 }));
 vi.mock('../hooks/useConsole', () => ({
-  useConsole: () => ({ isConnected: true, logs: [], sendCommand: vi.fn() }),
+  useConsole: () => ({
+    isConnected: true,
+    logs: [],
+    sendCommand: sendCommandMock,
+  }),
 }));
 vi.mock('../hooks/usePluginContributions', () => ({
   useContributions: () => [
@@ -61,6 +66,9 @@ vi.mock('../services/api', () => ({
     restartServer: vi.fn(),
     killServer: vi.fn(),
     deleteServer: vi.fn(),
+    getFileContent: vi.fn(),
+    saveFileContent: vi.fn(),
+    deleteFile: vi.fn(),
   },
 }));
 vi.mock('../services/plugins', () => ({
@@ -132,6 +140,9 @@ beforeEach(() => {
     data: [],
   } as never);
   vi.mocked(api.deleteServer).mockResolvedValue({} as never);
+  vi.mocked(api.getFileContent).mockRejectedValue(new Error('missing'));
+  vi.mocked(api.saveFileContent).mockResolvedValue({} as never);
+  vi.mocked(api.deleteFile).mockResolvedValue({} as never);
   vi.mocked(api.getServerVersionOptions).mockResolvedValue({
     data: { versions: ['1.26.71', '1.26.70'] },
   } as never);
@@ -628,6 +639,102 @@ describe('plugin server common controls', () => {
     fireEvent.click(confirmButton);
     await waitFor(() =>
       expect(api.deleteServer).toHaveBeenCalledWith('server-1'),
+    );
+  });
+
+  it('shows player count in the header, removes it from Overview, and provides full Players & Whitelist management', async () => {
+    const javaServer: Server = {
+      ...server,
+      pluginId: 'minecraft-java',
+      typeId: 'minecraft-java',
+      capabilities: {
+        console: true,
+        files: true,
+        backups: true,
+        players: true,
+        addons: true,
+      },
+    };
+    vi.mocked(api.getServer).mockResolvedValue({ data: javaServer } as never);
+    vi.mocked(api.getServerStats).mockResolvedValue({
+      data: {
+        cpu: 12,
+        ram: 1024,
+        disk: 2048,
+        onlinePlayers: 1,
+        maxPlayers: 20,
+        uptimeSeconds: 30,
+        players: [{ name: 'Steve', id: 'uuid-steve' }],
+      },
+    } as never);
+    vi.mocked(api.getFileContent).mockImplementation((_id, path) => {
+      if (path === '/ops.json') {
+        return Promise.resolve({
+          data: JSON.stringify([{ name: 'Steve', uuid: 'uuid-steve' }]),
+        } as never);
+      }
+      if (path === '/whitelist.json') {
+        return Promise.resolve({
+          data: JSON.stringify([{ name: 'Alex', uuid: 'uuid-alex' }]),
+        } as never);
+      }
+      if (path === '/banned-players.json') {
+        return Promise.resolve({
+          data: JSON.stringify([{ name: 'Griefer', uuid: 'uuid-griefer' }]),
+        } as never);
+      }
+      if (path === '/banned-ips.json') {
+        return Promise.resolve({ data: '[]' } as never);
+      }
+      if (path === '/server.properties') {
+        return Promise.resolve({ data: 'white-list=true\n' } as never);
+      }
+      return Promise.reject(new Error('not found'));
+    });
+
+    render(
+      <MemoryRouter>
+        <PluginServerDetail initialServer={javaServer} />
+      </MemoryRouter>,
+    );
+
+    const header = await screen.findByRole('banner');
+    expect(header.textContent).toContain('1 / 20');
+    expect(screen.getByLabelText('Players: 1 / 20')).toBeTruthy();
+
+    // Overview no longer renders a dedicated Players metric card
+    expect(screen.queryByRole('heading', { name: 'Players' })).toBeNull();
+    const playersTab = screen.getByRole('button', { name: 'Players' });
+    fireEvent.click(playersTab);
+
+    expect(await screen.findByText('Player Management')).toBeTruthy();
+    expect(await screen.findByText('Steve')).toBeTruthy();
+
+    // Open player actions modal from online player row
+    fireEvent.click(screen.getByRole('button', { name: /Steve/i }));
+    expect(await screen.findByText('Player Actions')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kick Player' }));
+    await waitFor(() =>
+      expect(sendCommandMock).toHaveBeenCalledWith('kick Steve'),
+    );
+
+    // Switch to Whitelist filter and manage whitelist
+    fireEvent.click(await screen.findByRole('button', { name: /Whitelist/i }));
+    expect(await screen.findByText('Enabled')).toBeTruthy();
+    expect(screen.getByText('Alex')).toBeTruthy();
+
+    fireEvent.change(
+      screen.getByPlaceholderText('Player username (e.g. Notch)'),
+      { target: { value: 'Notch' } },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add Player' }));
+    await waitFor(() =>
+      expect(sendCommandMock).toHaveBeenCalledWith('whitelist add Notch'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disable Whitelist' }));
+    await waitFor(() =>
+      expect(sendCommandMock).toHaveBeenCalledWith('whitelist off'),
     );
   });
 });

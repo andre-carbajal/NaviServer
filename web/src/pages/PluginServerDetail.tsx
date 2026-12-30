@@ -15,6 +15,7 @@ import {
   Skull,
   Square,
   Terminal,
+  Users,
   Webhook,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -50,6 +51,7 @@ import { useConsole } from '../hooks/useConsole';
 import { type ConfirmOptions, useModalDialog } from '../hooks/useModalDialog';
 import { useContributions } from '../hooks/usePluginContributions';
 import { useServerLifecycle } from '../hooks/useServerLifecycle';
+import { useServerPlayers } from '../hooks/useServerPlayers';
 import { useServerStats } from '../hooks/useServerStats';
 import { useServerStatsHistory } from '../hooks/useServerStatsHistory';
 import { type TranslateFn, useTranslation } from '../i18n';
@@ -72,6 +74,23 @@ import { getPowerControlState } from '../utils/serverDetail';
 const FileExplorer = lazy(
   () => import('../components/server-detail/FileExplorer'),
 );
+const PlayersPanel = lazy(
+  () => import('../components/server-detail/PlayersPanel'),
+);
+const PlayerActionsModal = lazy(
+  () => import('../components/server-detail/PlayerActionsModal'),
+);
+
+const formatPlayerCountText = (
+  status: Server['status'],
+  isStatsOffline: boolean,
+  stats: ServerStats,
+  unavailableLabel: string,
+) => {
+  if (status !== 'RUNNING') return 'Offline';
+  if (isStatsOffline) return unavailableLabel;
+  return `${stats.onlinePlayers} / ${stats.maxPlayers}`;
+};
 
 const humanizeType = (typeId?: string) =>
   typeId?.replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) ||
@@ -81,6 +100,7 @@ const buildServerNavigation = (
   t: TranslateFn,
   flags: {
     showConsole: boolean;
+    showPlayers: boolean;
     showFiles: boolean;
     showAddons: boolean;
     canManageSchedules: boolean;
@@ -100,6 +120,15 @@ const buildServerNavigation = (
           value: 'console',
           label: t('serverTabs.console'),
           icon: <Terminal size={16} />,
+        },
+      ]
+    : []),
+  ...(flags.showPlayers
+    ? [
+        {
+          value: 'players',
+          label: t('serverTabs.players'),
+          icon: <Users size={16} />,
         },
       ]
     : []),
@@ -161,48 +190,33 @@ const buildServerNavigation = (
 ];
 
 const ServerExtraMetrics = ({
-  server,
   stats,
   isStatsOffline,
+  metrics,
 }: {
-  server: Server;
   stats: ServerStats;
   isStatsOffline: boolean;
-}) => {
-  const caps = server.capabilities;
-  const playersText =
-    server.status !== 'RUNNING'
-      ? 'Offline'
-      : isStatsOffline
-        ? 'Unavailable'
-        : `${stats.onlinePlayers} / ${stats.maxPlayers}`;
-
-  return (
-    <>
-      {caps?.players && (
-        <ServerMetricCard icon={<Puzzle size={16} />} title="Players">
-          {playersText}
+  metrics?: NonNullable<Server['capabilities']>['metrics'];
+}) => (
+  <>
+    {metrics?.map((metric) => {
+      const raw = stats.additional?.[metric.id];
+      const valueText =
+        isStatsOffline || raw === undefined
+          ? 'Unavailable'
+          : `${typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean' ? String(raw) : JSON.stringify(raw)}${metric.unit ? ` ${metric.unit}` : ''}`;
+      return (
+        <ServerMetricCard
+          key={metric.id}
+          icon={<Gauge size={16} />}
+          title={metric.name}
+        >
+          {valueText}
         </ServerMetricCard>
-      )}
-      {caps?.metrics?.map((metric) => {
-        const raw = stats.additional?.[metric.id];
-        const valueText =
-          isStatsOffline || raw === undefined
-            ? 'Unavailable'
-            : `${typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean' ? String(raw) : JSON.stringify(raw)}${metric.unit ? ` ${metric.unit}` : ''}`;
-        return (
-          <ServerMetricCard
-            key={metric.id}
-            icon={<Gauge size={16} />}
-            title={metric.name}
-          >
-            {valueText}
-          </ServerMetricCard>
-        );
-      })}
-    </>
-  );
-};
+      );
+    })}
+  </>
+);
 
 const ServerHeaderActions = ({
   server,
@@ -333,6 +347,7 @@ const ServerTabContent = ({
   caps,
   permissions,
   consoleProps,
+  playersState,
   schema,
   config,
   onConfigChange,
@@ -377,6 +392,7 @@ const ServerTabContent = ({
     onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
     onSubmit: (event: React.FormEvent) => void;
   };
+  playersState: ReturnType<typeof useServerPlayers>;
   schema: Schema | null;
   config: ConfigurationResult | null;
   onConfigChange: (next: ConfigurationResult | null) => void;
@@ -420,6 +436,43 @@ const ServerTabContent = ({
         onKeyDown={consoleProps.onKeyDown}
         onSubmit={consoleProps.onSubmit}
       />
+    );
+  }
+  if (tab === 'players' && caps?.players) {
+    return (
+      <Suspense
+        fallback={
+          <p className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4 tw:text-sm tw:text-text-muted">
+            Loading players…
+          </p>
+        }
+      >
+        <PlayersPanel
+          banned={playersState.lists.filteredBannedItems}
+          bannedCount={playersState.lists.bannedItems.length}
+          canModerate={permissions.canConsoleWrite}
+          filter={playersState.filter}
+          isActionLoading={playersState.isActionLoading}
+          isServerRunning={server.status === 'RUNNING'}
+          maxPlayers={stats.maxPlayers}
+          online={playersState.lists.filteredOnlineItems}
+          onlineCount={playersState.lists.onlineItems.length}
+          onlinePlayers={stats.onlinePlayers}
+          operators={playersState.lists.filteredOperatorItems}
+          operatorCount={playersState.lists.operatorItems.length}
+          whitelist={playersState.lists.filteredWhitelistItems}
+          whitelistCount={playersState.lists.whitelistItems.length}
+          whitelistEnabled={playersState.whitelistEnabled}
+          search={playersState.search}
+          onAddWhitelist={playersState.handleAddWhitelist}
+          onFilterChange={playersState.setFilter}
+          onPardon={playersState.handlePardon}
+          onRemoveWhitelist={playersState.handleRemoveWhitelist}
+          onSearchChange={playersState.setSearch}
+          onSelectPlayer={playersState.openPlayerActions}
+          onToggleWhitelist={playersState.handleToggleWhitelist}
+        />
+      </Suspense>
     );
   }
   if (tab === 'files' && caps?.files && permissions.canFiles) {
@@ -586,7 +639,10 @@ export default function PluginServerDetail({
   const caps = server.capabilities;
 
   useEffect(() => {
-    if (tab === 'addons' && caps && !caps.addons) {
+    if (
+      (tab === 'addons' && caps && !caps.addons) ||
+      (tab === 'players' && caps && !caps.players)
+    ) {
       setTab('overview');
     }
   }, [tab, caps]);
@@ -618,6 +674,17 @@ export default function PluginServerDetail({
     'schedules.manage',
     admin,
   );
+  const playersState = useServerPlayers({
+    server,
+    active: tab === 'players' && Boolean(caps?.players),
+    canReadFiles: Boolean(caps?.files && canFiles),
+    canModerate: canConsoleWrite,
+    isConsoleConnected: consoleState.isConnected,
+    onlinePlayersList: stats.players,
+    sendCommand: consoleState.sendCommand,
+    showAlert,
+    showConfirm,
+  });
   const canEditSettings = hasServerPermission(
     server.permissions,
     'settings.edit',
@@ -740,6 +807,7 @@ export default function PluginServerDetail({
     t,
     {
       showConsole: Boolean(caps?.console && canConsole),
+      showPlayers: Boolean(caps?.players),
       showFiles: Boolean(caps?.files && canFiles),
       showAddons: Boolean(caps?.addons),
       canManageSchedules,
@@ -748,12 +816,34 @@ export default function PluginServerDetail({
     },
     extensions,
   );
+  const playerBadgeText = formatPlayerCountText(
+    server.status,
+    isStatsOffline,
+    stats,
+    t('dashboard.unavailable'),
+  );
 
   return (
     <ServerDetailShell
       header={
         <ServerDetailHeader
           server={server}
+          headerBadge={
+            caps?.players ? (
+              <span
+                className="tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-full tw:border tw:border-border tw:bg-bg-dark/60 tw:px-2.5 tw:py-0.5 tw:font-mono tw:text-xs tw:font-semibold tw:text-text-main"
+                title={t('dashboard.players')}
+                aria-label={`${t('dashboard.players')}: ${playerBadgeText}`}
+              >
+                <Users
+                  size={12}
+                  aria-hidden="true"
+                  className="tw:text-primary"
+                />
+                <span>{playerBadgeText}</span>
+              </span>
+            ) : undefined
+          }
           subtitle={
             <>
               <span className="tw:font-semibold tw:text-text-main">
@@ -841,9 +931,9 @@ export default function PluginServerDetail({
         formatTimeTick={historyState.formatTimeTick}
         extraMetrics={
           <ServerExtraMetrics
-            server={server}
             stats={stats}
             isStatsOffline={isStatsOffline}
+            metrics={caps?.metrics}
           />
         }
         caps={caps}
@@ -865,6 +955,7 @@ export default function PluginServerDetail({
           onKeyDown: handleConsoleKeyDown,
           onSubmit: handleConsoleSubmit,
         }}
+        playersState={playersState}
         schema={schema}
         config={config}
         onConfigChange={setConfig}
@@ -912,6 +1003,18 @@ export default function PluginServerDetail({
           onClose={() => setShareOpen(false)}
           serverId={server.id}
         />
+      )}
+      {playersState.isActionsOpen && (
+        <Suspense fallback={null}>
+          <PlayerActionsModal
+            isOpen={playersState.isActionsOpen}
+            onClose={() => playersState.setIsActionsOpen(false)}
+            selectedPlayer={playersState.selectedPlayer}
+            isLoading={playersState.isActionLoading}
+            onRunConsoleAction={playersState.runConsoleAction}
+            onDeletePlayerData={playersState.handleDeletePlayerData}
+          />
+        </Suspense>
       )}
       {modalDialog}
     </ServerDetailShell>

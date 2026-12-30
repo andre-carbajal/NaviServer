@@ -206,7 +206,7 @@ export interface ServerStatsHistoryResponse {
   samples: ServerStatsSample[];
 }
 
-interface PlayerInfo {
+export interface PlayerInfo {
   name: string;
   id: string;
 }
