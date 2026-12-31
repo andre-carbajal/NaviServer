@@ -458,6 +458,8 @@ export const api = {
   getAllServerStats: () =>
     apiInstance.get<Record<string, ServerStats>>('/servers-stats'),
   getServerIconUrl: (id: string) => `${API_BASE_URL}/servers/${id}/icon`,
+  deleteServerIcon: (id: string) =>
+    apiInstance.delete<{ deleted: boolean }>(`/servers/${id}/icon`),
   updateServerAutoBackup: (
     id: string,
     data: {

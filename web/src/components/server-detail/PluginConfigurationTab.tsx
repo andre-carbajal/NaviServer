@@ -9,9 +9,19 @@ import {
   Shield,
   SlidersHorizontal,
   Trash2,
+  Upload,
 } from 'lucide-react';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ChangeEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+
+import { useOptionalUploads } from '../../context/UploadContext';
 
 import { usePluginJob } from '../../hooks/usePluginJob';
 import { api } from '../../services/api';
@@ -101,6 +111,9 @@ interface PluginConfigurationTabProps {
   admin: boolean;
   canEditSettings: boolean;
   busy: boolean;
+  supportsCustomIcon: boolean;
+  serverIconVersion: number;
+  onServerIconChanged: () => void;
   onRefreshServer: () => Promise<void>;
   onOpenDeleteModal: () => void;
 }
@@ -114,9 +127,13 @@ export function PluginConfigurationTab({
   admin,
   canEditSettings,
   busy,
+  supportsCustomIcon,
+  serverIconVersion,
+  onServerIconChanged,
   onRefreshServer,
   onOpenDeleteModal,
 }: PluginConfigurationTabProps) {
+  const uploadContext = useOptionalUploads();
   const isServerStopped = server.status === 'STOPPED';
   const isRecipe = Boolean(server.recipeId);
   const canApplySettings = canEditSettings && isServerStopped;
@@ -126,6 +143,16 @@ export function PluginConfigurationTab({
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [settingsModalTitle, setSettingsModalTitle] = useState('');
   const [settingsModalMessage, setSettingsModalMessage] = useState('');
+
+  const iconInputRef = useRef<HTMLInputElement>(null);
+  const [selectedIconFile, setSelectedIconFile] = useState<File | null>(null);
+  const [iconPreview, setIconPreview] = useState<string | null>(null);
+  const [iconLoadErrorVersion, setIconLoadErrorVersion] = useState<
+    number | null
+  >(null);
+  const [isUploadingIcon, setIsUploadingIcon] = useState(false);
+  const [isDeletingIcon, setIsDeletingIcon] = useState(false);
+  const previewLoadError = iconLoadErrorVersion === serverIconVersion;
 
   const [versionOptions, setVersionOptions] = useState<string[]>([]);
   const [selectedVersion, setSelectedVersion] = useState('');
@@ -354,6 +381,82 @@ export function PluginConfigurationTab({
     }
   };
 
+  const handleIconSelected = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setSelectedIconFile(file);
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setIconPreview(typeof reader.result === 'string' ? reader.result : null);
+      setIconLoadErrorVersion(null);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleUploadIcon = async () => {
+    if (!selectedIconFile || !uploadContext?.enqueueUpload) return;
+    const file = selectedIconFile;
+    try {
+      setIsUploadingIcon(true);
+      await uploadContext.enqueueUpload(
+        {
+          file,
+          name: file.name,
+          target: { kind: 'server-icon', serverId: server.id },
+          contentType: file.type,
+        },
+        {
+          onComplete: () => {
+            setIsUploadingIcon(false);
+            setSelectedIconFile(null);
+            setIconPreview(null);
+            setIconLoadErrorVersion(null);
+            onServerIconChanged();
+            setSettingsModalTitle('Icon Updated');
+            setSettingsModalMessage('Server icon uploaded successfully.');
+            setIsSettingsModalOpen(true);
+          },
+          onError: (message) => {
+            setIsUploadingIcon(false);
+            setSettingsModalTitle('Icon Upload Failed');
+            setSettingsModalMessage(message);
+            setIsSettingsModalOpen(true);
+          },
+        },
+      );
+    } catch (err) {
+      setIsUploadingIcon(false);
+      setSettingsModalTitle('Icon Upload Failed');
+      setSettingsModalMessage(
+        getApiErrorMessage(err, 'Failed to upload server icon.'),
+      );
+      setIsSettingsModalOpen(true);
+    }
+  };
+
+  const handleDeleteIcon = async () => {
+    try {
+      setIsDeletingIcon(true);
+      await api.deleteServerIcon(server.id);
+      setSelectedIconFile(null);
+      setIconPreview(null);
+      setIconLoadErrorVersion(null);
+      onServerIconChanged();
+      setSettingsModalTitle('Icon Removed');
+      setSettingsModalMessage('Server icon removed successfully.');
+      setIsSettingsModalOpen(true);
+    } catch (err) {
+      setSettingsModalTitle('Icon Remove Failed');
+      setSettingsModalMessage(
+        getApiErrorMessage(err, 'Failed to remove server icon.'),
+      );
+      setIsSettingsModalOpen(true);
+    } finally {
+      setIsDeletingIcon(false);
+    }
+  };
+
   const handleVersionUpdate = async () => {
     if (!selectedVersion) return;
     let acceptedAsyncJob = false;
@@ -547,6 +650,95 @@ export function PluginConfigurationTab({
             </Button>
           </div>
         </form>
+      )}
+
+      {admin && supportsCustomIcon && (
+        <div className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
+          <div className="tw:flex tw:items-center tw:gap-3">
+            <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
+              <Upload size={18} />
+            </div>
+            <div>
+              <h3 className="tw:m-0 tw:text-base tw:font-semibold tw:text-text-main">
+                Server Icon
+              </h3>
+              <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+                Upload a new icon for this server
+              </p>
+            </div>
+          </div>
+
+          <div className="tw:flex tw:flex-wrap tw:items-start tw:gap-3.5 tw:max-[640px]:flex-nowrap tw:max-[640px]:gap-2.5">
+            <div className="tw:flex tw:h-16 tw:w-16 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark/60">
+              {iconPreview ? (
+                <img
+                  src={iconPreview}
+                  alt="Selected server icon"
+                  className="tw:h-full tw:w-full tw:object-contain [image-rendering:pixelated]"
+                />
+              ) : !previewLoadError ? (
+                <img
+                  src={`${api.getServerIconUrl(server.id)}?v=${serverIconVersion}`}
+                  alt="Current server icon"
+                  onError={() => setIconLoadErrorVersion(serverIconVersion)}
+                  className="tw:h-full tw:w-full tw:object-contain [image-rendering:pixelated]"
+                />
+              ) : (
+                <span className="tw:text-xl tw:font-bold tw:text-text-muted">
+                  {server.name.charAt(0).toUpperCase()}
+                </span>
+              )}
+            </div>
+
+            <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-2">
+              <input
+                ref={iconInputRef}
+                type="file"
+                aria-label="Server icon image"
+                accept="image/png,image/jpeg"
+                onChange={handleIconSelected}
+                hidden
+              />
+              <div className="tw:flex tw:flex-wrap tw:justify-start tw:gap-2.5 tw:max-[640px]:flex-col tw:max-[640px]:items-stretch">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    if (iconInputRef.current) {
+                      iconInputRef.current.value = '';
+                      iconInputRef.current.click();
+                    }
+                  }}
+                  disabled={isUploadingIcon || isDeletingIcon}
+                >
+                  Choose Image
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => void handleUploadIcon()}
+                  disabled={
+                    isUploadingIcon || isDeletingIcon || !selectedIconFile
+                  }
+                >
+                  {isUploadingIcon ? 'Uploading...' : 'Upload Icon'}
+                </Button>
+                {!previewLoadError && !iconPreview && (
+                  <Button
+                    type="button"
+                    variant="danger"
+                    onClick={() => void handleDeleteIcon()}
+                    disabled={isUploadingIcon || isDeletingIcon}
+                  >
+                    {isDeletingIcon ? 'Removing...' : 'Remove Icon'}
+                  </Button>
+                )}
+              </div>
+              <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+                Recommended size: 64x64. Supported formats: PNG, JPG.
+              </p>
+            </div>
+          </div>
+        </div>
       )}
 
       {canEditSettings && !isRecipe && (

@@ -160,6 +160,12 @@ func (m *Manager) Create(input CreateInput) (View, error) {
 	if err := validateCreateInput(input); err != nil {
 		return View{}, err
 	}
+	if input.Kind == KindServerIcon && m.serverManager != nil {
+		supported, err := m.serverManager.SupportsCustomIcon(input.ServerID)
+		if err != nil || !supported {
+			return View{}, ErrInvalidTarget
+		}
+	}
 
 	clientKey := input.UserID + "\x00" + input.ClientID
 	m.mu.Lock()

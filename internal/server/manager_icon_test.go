@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/png"
 	"os"
@@ -17,7 +18,58 @@ import (
 	"naviserver/internal/storage"
 )
 
-func TestGetServerIconPathFallsBackToPluginIcon(t *testing.T) {
+func registerIconFixturePlugin(
+	t *testing.T,
+	pm *plugins.Manager,
+	pluginID string,
+	iconRel string,
+	serverType sdk.ServerType,
+) string {
+	t.Helper()
+	pluginDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(pluginDir, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var imgBuf bytes.Buffer
+	if err := png.Encode(&imgBuf, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	iconAbs := filepath.Join(pluginDir, filepath.FromSlash(iconRel))
+	if err := os.WriteFile(iconAbs, imgBuf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	manifest := sdk.Manifest{
+		SchemaVersion:   1,
+		ID:              pluginID,
+		Name:            pluginID,
+		Version:         "1.0.1",
+		NaviServerRange: "*",
+		ProtocolMajor:   1,
+		Platforms:       []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}},
+		EntryPoint:      "plugin",
+		Icon:            iconRel,
+		Types:           []sdk.ServerType{serverType},
+	}
+	b, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pluginDir, "manifest.json"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pluginDir, "plugin"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := pm.RegisterBuiltin(manifest, pluginDir); err != nil {
+		t.Fatal(err)
+	}
+	host, _ := pm.Get(pluginID)
+	t.Cleanup(func() { host.Close() })
+	return iconAbs
+}
+
+func TestGetServerIconPathPolicyByIconFile(t *testing.T) {
 	tempDir := t.TempDir()
 	dbPath := filepath.Join(tempDir, "test.db")
 	serversPath := filepath.Join(tempDir, "servers")
@@ -27,7 +79,7 @@ func TestGetServerIconPathFallsBackToPluginIcon(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 
-	srv := &domain.Server{
+	bedrockSrv := &domain.Server{
 		ID:         "srv-bedrock",
 		Name:       "Bedrock",
 		FolderName: "Bedrock",
@@ -39,83 +91,86 @@ func TestGetServerIconPathFallsBackToPluginIcon(t *testing.T) {
 		Status:     "STOPPED",
 		CreatedAt:  time.Now(),
 	}
-	if err := store.SaveServer(srv); err != nil {
-		t.Fatalf("failed to save server: %v", err)
+	javaSrv := &domain.Server{
+		ID:         "srv-java",
+		Name:       "Java",
+		FolderName: "Java",
+		PluginID:   "minecraft-java",
+		ProviderID: "minecraft-java",
+		TypeID:     "minecraft-java",
+		Version:    "26.4.1",
+		Port:       25565,
+		Status:     "STOPPED",
+		CreatedAt:  time.Now(),
 	}
-	serverDir := filepath.Join(serversPath, srv.FolderName)
-	if err := os.MkdirAll(serverDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	pluginDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(pluginDir, "assets"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	var imgBuf bytes.Buffer
-	if err := png.Encode(&imgBuf, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
-		t.Fatal(err)
-	}
-	defaultIcon := filepath.Join(pluginDir, "assets", "minecraft-bedrock.png")
-	if err := os.WriteFile(defaultIcon, imgBuf.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	manifest := sdk.Manifest{
-		SchemaVersion:   1,
-		ID:              "minecraft-bedrock",
-		Name:            "Minecraft Bedrock",
-		Version:         "1.0.1",
-		NaviServerRange: "*",
-		ProtocolMajor:   1,
-		Platforms:       []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}},
-		EntryPoint:      "plugin",
-		Icon:            "assets/minecraft-bedrock.png",
-		Types:           []sdk.ServerType{{ID: "minecraft-bedrock", Name: "Minecraft Bedrock"}},
-	}
-	if b, err := json.Marshal(manifest); err != nil {
-		t.Fatal(err)
-	} else if err := os.WriteFile(filepath.Join(pluginDir, "manifest.json"), b, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(pluginDir, "plugin"), []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
+	for _, srv := range []*domain.Server{bedrockSrv, javaSrv} {
+		if err := store.SaveServer(srv); err != nil {
+			t.Fatalf("failed to save server %s: %v", srv.ID, err)
+		}
+		if err := os.MkdirAll(filepath.Join(serversPath, srv.FolderName), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	pm, err := plugins.NewManager(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := pm.RegisterBuiltin(manifest, pluginDir); err != nil {
-		t.Fatal(err)
-	}
-	host, _ := pm.Get("minecraft-bedrock")
-	t.Cleanup(func() { host.Close() })
+	bedrockDefaultIcon := registerIconFixturePlugin(
+		t,
+		pm,
+		"minecraft-bedrock",
+		"assets/minecraft-bedrock.png",
+		sdk.ServerType{ID: "minecraft-bedrock", Name: "Minecraft Bedrock"},
+	)
+	_ = registerIconFixturePlugin(
+		t,
+		pm,
+		"minecraft-java",
+		"assets/minecraft-java.png",
+		sdk.ServerType{ID: "minecraft-java", Name: "Minecraft Java", IconFile: "server-icon.png"},
+	)
 
 	manager := NewManager(serversPath, store)
 	manager.Plugins = pm
 
-	got, err := manager.GetServerIconPath(srv.ID)
-	if err != nil {
-		t.Fatalf("expected fallback plugin icon, got err: %v", err)
+	// Bedrock: always uses bundled default icon and rejects custom icon modifications.
+	if err := os.MkdirAll(filepath.Join(serversPath, bedrockSrv.FolderName, ".naviserver"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	wantReal, _ := filepath.EvalSymlinks(defaultIcon)
-	if got != wantReal {
-		t.Fatalf("GetServerIconPath() = %q, want %q", got, wantReal)
+	if err := os.WriteFile(filepath.Join(serversPath, bedrockSrv.FolderName, ".naviserver", "icon.png"), []byte("stale"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gotBedrock, err := manager.GetServerIconPath(bedrockSrv.ID)
+	if err != nil {
+		t.Fatalf("expected Bedrock default plugin icon, got err: %v", err)
+	}
+	wantBedrockReal, _ := filepath.EvalSymlinks(bedrockDefaultIcon)
+	if gotBedrock != wantBedrockReal {
+		t.Fatalf("Bedrock GetServerIconPath() = %q, want %q", gotBedrock, wantBedrockReal)
+	}
+	if err := manager.SaveServerIcon(bedrockSrv.ID, image.NewRGBA(image.Rect(0, 0, 8, 8))); !errors.Is(err, ErrUnsupportedServerIcon) {
+		t.Fatalf("expected ErrUnsupportedServerIcon for Bedrock SaveServerIcon, got %v", err)
+	}
+	if err := manager.DeleteServerIcon(bedrockSrv.ID); !errors.Is(err, ErrUnsupportedServerIcon) {
+		t.Fatalf("expected ErrUnsupportedServerIcon for Bedrock DeleteServerIcon, got %v", err)
 	}
 
-	customDir := filepath.Join(serverDir, ".naviserver")
-	if err := os.MkdirAll(customDir, 0o755); err != nil {
-		t.Fatal(err)
+	// Java: does NOT fall back to plugin default icon; saves/deletes server-icon.png directly.
+	if gotJava, err := manager.GetServerIconPath(javaSrv.ID); err == nil {
+		t.Fatalf("expected Java without server-icon.png to return error, got %q", gotJava)
 	}
-	customIcon := filepath.Join(customDir, "icon.png")
-	if err := os.WriteFile(customIcon, imgBuf.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
+	if err := manager.SaveServerIcon(javaSrv.ID, image.NewRGBA(image.Rect(0, 0, 128, 128))); err != nil {
+		t.Fatalf("Java SaveServerIcon failed: %v", err)
 	}
-	gotCustom, err := manager.GetServerIconPath(srv.ID)
-	if err != nil {
-		t.Fatalf("expected custom icon, got err: %v", err)
+	wantJavaIcon := filepath.Join(serversPath, javaSrv.FolderName, "server-icon.png")
+	if gotJava, err := manager.GetServerIconPath(javaSrv.ID); err != nil || gotJava != wantJavaIcon {
+		t.Fatalf("Java GetServerIconPath() = (%q, %v), want (%q, nil)", gotJava, err, wantJavaIcon)
 	}
-	if gotCustom != customIcon {
-		t.Fatalf("GetServerIconPath() = %q, want custom %q", gotCustom, customIcon)
+	if err := manager.DeleteServerIcon(javaSrv.ID); err != nil {
+		t.Fatalf("Java DeleteServerIcon failed: %v", err)
+	}
+	if gotJava, err := manager.GetServerIconPath(javaSrv.ID); err == nil {
+		t.Fatalf("expected Java icon after delete to be missing, got %q", gotJava)
 	}
 }

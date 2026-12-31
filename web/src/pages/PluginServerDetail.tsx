@@ -355,6 +355,9 @@ const ServerTabContent = ({
   onConfigChange,
   allocatedPortKeys,
   busy,
+  supportsCustomIcon,
+  serverIconVersion,
+  onServerIconChanged,
   onRefreshServer,
   onOpenDeleteModal,
   showConfirm,
@@ -399,6 +402,9 @@ const ServerTabContent = ({
   onConfigChange: (next: ConfigurationResult | null) => void;
   allocatedPortKeys: string[];
   busy: boolean;
+  supportsCustomIcon: boolean;
+  serverIconVersion: number;
+  onServerIconChanged: () => void;
   onRefreshServer: () => Promise<void>;
   onOpenDeleteModal: () => void;
   showConfirm: (options: ConfirmOptions) => Promise<boolean>;
@@ -474,6 +480,9 @@ const ServerTabContent = ({
         admin={permissions.admin}
         canEditSettings={permissions.canEditSettings}
         busy={busy}
+        supportsCustomIcon={supportsCustomIcon}
+        serverIconVersion={serverIconVersion}
+        onServerIconChanged={onServerIconChanged}
         onRefreshServer={onRefreshServer}
         onOpenDeleteModal={onOpenDeleteModal}
       />
@@ -528,6 +537,10 @@ export default function PluginServerDetail({
   const [isDeletingServer, setIsDeletingServer] = useState(false);
   const [config, setConfig] = useState<ConfigurationResult | null>(null);
   const [serverType, setServerType] = useState<ServerType | null>(null);
+  const [serverIconVersion, setServerIconVersion] = useState(() => Date.now());
+  const [failedHeaderIconKey, setFailedHeaderIconKey] = useState<string | null>(
+    null,
+  );
   const powerMenuRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -650,6 +663,9 @@ export default function PluginServerDetail({
   const iconPluginId =
     serverType?.pluginId ?? server.providerId ?? server.pluginId ?? '';
   const iconVersion = serverType?.pluginVersion ?? server.pluginVersion;
+  const supportsCustomIcon = Boolean(serverType?.iconFile);
+  const headerIconKey = `${server.id}:${serverIconVersion}`;
+  const headerIconError = failedHeaderIconKey === headerIconKey;
   const allocatedPortKeys =
     config?.portAllocations
       ?.map((allocation) => allocation.configKey)
@@ -816,13 +832,31 @@ export default function PluginServerDetail({
             </>
           }
           icon={
-            <PluginIcon
-              pluginId={iconPluginId}
-              version={iconVersion}
-              icon={serverType?.icon}
-              name={typeName}
-              className="tw:h-10 tw:w-10"
-            />
+            supportsCustomIcon ? (
+              !headerIconError ? (
+                <img
+                  src={`${api.getServerIconUrl(server.id)}?v=${serverIconVersion}`}
+                  alt="Server Icon"
+                  onError={() => setFailedHeaderIconKey(headerIconKey)}
+                  className="tw:h-full tw:w-full tw:rounded-lg tw:bg-black/20 tw:object-contain [image-rendering:pixelated]"
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="tw:flex tw:h-full tw:w-full tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:text-base tw:font-semibold tw:text-text-muted"
+                >
+                  {server.name.charAt(0).toUpperCase() || '?'}
+                </span>
+              )
+            ) : (
+              <PluginIcon
+                pluginId={iconPluginId}
+                version={iconVersion}
+                icon={serverType?.icon}
+                name={typeName}
+                className="tw:h-10 tw:w-10"
+              />
+            )
           }
         >
           <ServerHeaderActions
@@ -922,6 +956,9 @@ export default function PluginServerDetail({
         onConfigChange={setConfig}
         allocatedPortKeys={allocatedPortKeys}
         busy={busy || isDeletingServer}
+        supportsCustomIcon={supportsCustomIcon}
+        serverIconVersion={serverIconVersion}
+        onServerIconChanged={() => setServerIconVersion(Date.now())}
         onRefreshServer={handleRefreshServer}
         onOpenDeleteModal={() => {
           setDeleteConfirmName('');

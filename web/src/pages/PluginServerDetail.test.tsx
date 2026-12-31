@@ -15,8 +15,13 @@ import PluginServerDetail from './PluginServerDetail';
 
 const auth = vi.hoisted(() => ({ role: 'admin' }));
 const sendCommandMock = vi.hoisted(() => vi.fn());
+const enqueueUploadMock = vi.hoisted(() => vi.fn());
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'admin', role: auth.role } }),
+}));
+vi.mock('../context/UploadContext', () => ({
+  useOptionalUploads: () => ({ enqueueUpload: enqueueUploadMock }),
+  useUploads: () => ({ enqueueUpload: enqueueUploadMock }),
 }));
 vi.mock('../hooks/useConsole', () => ({
   useConsole: () => ({
@@ -59,6 +64,7 @@ vi.mock('../services/api', () => ({
     updateServerVersion: vi.fn(),
     getPublicIP: vi.fn(),
     getServerIconUrl: vi.fn(() => '/icon'),
+    deleteServerIcon: vi.fn(),
     stopServer: vi.fn(),
     startServer: vi.fn(),
     acceptConsent: vi.fn(),
@@ -110,6 +116,9 @@ beforeEach(() => {
   vi.mocked(api.getServer).mockResolvedValue({ data: server } as never);
   vi.mocked(api.getPublicIP).mockResolvedValue({
     data: { public_ip: 'join.example' },
+  } as never);
+  vi.mocked(api.deleteServerIcon).mockResolvedValue({
+    data: { deleted: true },
   } as never);
   vi.mocked(api.getServerStats).mockResolvedValue({
     data: {
@@ -823,5 +832,126 @@ describe('plugin server common controls', () => {
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(pluginsApi.job).toHaveBeenCalledTimes(1);
     expect(api.getServerVersionOptions).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows Server Icon uploader and per-server header icon for Java servers, and hides uploader for Bedrock', async () => {
+    const javaServer: Server = {
+      ...server,
+      pluginId: 'minecraft-java',
+      providerId: 'minecraft-java',
+      typeId: 'minecraft-java',
+      version: '26.4.1',
+      status: 'STOPPED',
+      pluginAvailable: true,
+    };
+    vi.mocked(api.getServer).mockResolvedValue({ data: javaServer } as never);
+    vi.mocked(pluginsApi.types).mockResolvedValue({
+      data: [
+        {
+          pluginId: 'minecraft-java',
+          pluginVersion: '1.1.5',
+          typeId: 'minecraft-java',
+          name: 'Minecraft Java',
+          icon: 'assets/minecraft-java.png',
+          iconFile: 'server-icon.png',
+          configuration: { type: 'object', properties: {} },
+          capabilities: javaServer.capabilities!,
+        },
+      ],
+    } as never);
+    enqueueUploadMock.mockImplementation(
+      async (
+        _input: unknown,
+        callbacks?: { onComplete?: () => void },
+      ): Promise<string> => {
+        callbacks?.onComplete?.();
+        return 'upload-icon-1';
+      },
+    );
+
+    const { container } = render(
+      <MemoryRouter>
+        <PluginServerDetail initialServer={javaServer} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(
+        container.querySelector('header img')?.getAttribute('src'),
+      ).toMatch(/^\/icon\?v=\d+$/),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Configuration' }));
+    expect(await screen.findByText('Server Icon')).toBeTruthy();
+
+    const fileInput = screen.getByLabelText(
+      'Server icon image',
+    ) as HTMLInputElement;
+    const pngFile = new File(['png'], 'server-icon.png', { type: 'image/png' });
+    fireEvent.change(fileInput, { target: { files: [pngFile] } });
+    const uploadBtn = screen.getByRole('button', {
+      name: 'Upload Icon',
+    }) as HTMLButtonElement;
+    await waitFor(() => expect(uploadBtn.disabled).toBe(false));
+    fireEvent.click(uploadBtn);
+
+    await waitFor(() =>
+      expect(enqueueUploadMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          file: pngFile,
+          name: 'server-icon.png',
+          target: { kind: 'server-icon', serverId: 'server-1' },
+        }),
+        expect.any(Object),
+      ),
+    );
+    expect(await screen.findByText('Icon Updated')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Icon' }));
+    await waitFor(() =>
+      expect(api.deleteServerIcon).toHaveBeenCalledWith('server-1'),
+    );
+    expect(await screen.findByText('Icon Removed')).toBeTruthy();
+
+    cleanup();
+    const bedrockServer: Server = {
+      ...javaServer,
+      pluginId: 'minecraft-bedrock',
+      providerId: 'minecraft-bedrock',
+      typeId: 'minecraft-bedrock',
+      version: '1.26.71',
+    };
+    vi.mocked(api.getServer).mockResolvedValue({
+      data: bedrockServer,
+    } as never);
+    vi.mocked(pluginsApi.types).mockResolvedValue({
+      data: [
+        {
+          pluginId: 'minecraft-bedrock',
+          pluginVersion: '1.0.1',
+          typeId: 'minecraft-bedrock',
+          name: 'Minecraft Bedrock',
+          icon: 'assets/minecraft-bedrock.png',
+          configuration: { type: 'object', properties: {} },
+          capabilities: {
+            console: true,
+            files: true,
+            backups: true,
+            players: false,
+            addons: false,
+          },
+        },
+      ],
+    } as never);
+
+    render(
+      <MemoryRouter>
+        <PluginServerDetail initialServer={bedrockServer} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Configuration' }));
+    expect(await screen.findByText('Server Version')).toBeTruthy();
+    expect(screen.queryByText('Server Icon')).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -365,20 +366,51 @@ func (m *Manager) AcceptServerConsent(ctx context.Context, id, userID string) ([
 	return merged, nil
 }
 
-func (m *Manager) serverIconRelPath(srv *domain.Server) string {
-	if m != nil && m.Plugins != nil && srv != nil && srv.PluginID != "" {
-		if host, err := m.Plugins.Get(srv.PluginID); err == nil && host != nil {
-			for _, st := range host.Manifest.Types {
-				if st.ID == srv.TypeID && strings.TrimSpace(st.IconFile) != "" {
-					clean := filepath.Clean(strings.TrimSpace(st.IconFile))
-					if !filepath.IsAbs(clean) && clean != "." && clean != ".." && !strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-						return clean
-					}
+var ErrUnsupportedServerIcon = errors.New("custom server icon is not supported for this server type")
+
+func (m *Manager) customIconRelPath(srv *domain.Server) (string, bool) {
+	if m == nil || srv == nil {
+		return "", false
+	}
+	if m.Plugins == nil || strings.TrimSpace(srv.PluginID) == "" {
+		return filepath.Join(".naviserver", "icon.png"), true
+	}
+	candidates := []string{strings.TrimSpace(srv.PluginID)}
+	if pid := strings.TrimSpace(srv.ProviderID); pid != "" && pid != candidates[0] {
+		candidates = append(candidates, pid)
+	}
+	for _, pluginID := range candidates {
+		host, err := m.Plugins.Get(pluginID)
+		if err != nil || host == nil {
+			continue
+		}
+		for _, st := range host.Manifest.Types {
+			if st.ID == srv.TypeID {
+				raw := strings.TrimSpace(st.IconFile)
+				if raw == "" {
+					return "", false
 				}
+				clean := filepath.Clean(filepath.FromSlash(raw))
+				if filepath.IsAbs(clean) || clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+					return "", false
+				}
+				return clean, true
 			}
 		}
 	}
-	return filepath.Join(".naviserver", "icon.png")
+	return "", false
+}
+
+func (m *Manager) SupportsCustomIcon(id string) (bool, error) {
+	srv, err := m.GetServer(id)
+	if err != nil {
+		return false, err
+	}
+	if srv == nil {
+		return false, fmt.Errorf("server not found")
+	}
+	_, ok := m.customIconRelPath(srv)
+	return ok, nil
 }
 
 func (m *Manager) SaveServerIcon(id string, img image.Image) error {
@@ -388,6 +420,10 @@ func (m *Manager) SaveServerIcon(id string, img image.Image) error {
 	}
 	if srv == nil {
 		return fmt.Errorf("server not found")
+	}
+	relPath, ok := m.customIconRelPath(srv)
+	if !ok {
+		return ErrUnsupportedServerIcon
 	}
 
 	folderName := srv.FolderName
@@ -403,7 +439,7 @@ func (m *Manager) SaveServerIcon(id string, img image.Image) error {
 	dst := image.NewRGBA(image.Rect(0, 0, 64, 64))
 	draw.BiLinear.Scale(dst, dst.Bounds(), img, img.Bounds(), draw.Over, nil)
 
-	iconPath := filepath.Join(serverDir, m.serverIconRelPath(srv))
+	iconPath := filepath.Join(serverDir, relPath)
 	if err := os.MkdirAll(filepath.Dir(iconPath), 0o755); err != nil {
 		return fmt.Errorf("failed to create icon directory: %w", err)
 	}
@@ -479,19 +515,24 @@ func (m *Manager) GetServerIconPath(id string) (string, error) {
 		return "", fmt.Errorf("server not found")
 	}
 
+	relPath, supportsCustom := m.customIconRelPath(srv)
+	if !supportsCustom {
+		if fallback := m.pluginDefaultIconPath(srv); fallback != "" {
+			return fallback, nil
+		}
+		return "", fmt.Errorf("icon not found")
+	}
+
 	folderName := srv.FolderName
 	if folderName == "" {
 		folderName = id
 	}
 
-	iconPath := filepath.Join(m.ServersPath, folderName, m.serverIconRelPath(srv))
+	iconPath := filepath.Join(m.ServersPath, folderName, relPath)
 	if info, err := os.Stat(iconPath); err == nil && !info.IsDir() {
 		return iconPath, nil
 	} else if err != nil && !os.IsNotExist(err) {
 		return "", err
-	}
-	if fallback := m.pluginDefaultIconPath(srv); fallback != "" {
-		return fallback, nil
 	}
 	return "", fmt.Errorf("icon not found")
 }
@@ -504,13 +545,17 @@ func (m *Manager) DeleteServerIcon(id string) error {
 	if srv == nil {
 		return fmt.Errorf("server not found")
 	}
+	relPath, ok := m.customIconRelPath(srv)
+	if !ok {
+		return ErrUnsupportedServerIcon
+	}
 
 	folderName := srv.FolderName
 	if folderName == "" {
 		folderName = id
 	}
 
-	iconPath := filepath.Join(m.ServersPath, folderName, m.serverIconRelPath(srv))
+	iconPath := filepath.Join(m.ServersPath, folderName, relPath)
 	if err := os.Remove(iconPath); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("failed to remove server icon: %w", err)
 	}

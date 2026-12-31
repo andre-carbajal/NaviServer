@@ -826,6 +826,7 @@ func (h *ServerHandler) HandleGetAllServerStats(w http.ResponseWriter, r *http.R
 
 func (h *ServerHandler) HandleGetServerIcon(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
+	w.Header().Set("Cache-Control", "no-cache")
 
 	id := r.PathValue("id")
 	if id == "" {
@@ -869,6 +870,14 @@ func (h *ServerHandler) HandleUploadServerIcon(w http.ResponseWriter, r *http.Re
 	}
 
 	if err := h.Manager.SaveServerIcon(id, img); err != nil {
+		if errors.Is(err, server.ErrUnsupportedServerIcon) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if strings.Contains(strings.ToLower(err.Error()), "not found") {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -884,6 +893,10 @@ func (h *ServerHandler) HandleDeleteServerIcon(w http.ResponseWriter, r *http.Re
 	}
 
 	if err := h.Manager.DeleteServerIcon(id); err != nil {
+		if errors.Is(err, server.ErrUnsupportedServerIcon) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		if strings.Contains(strings.ToLower(err.Error()), "not found") {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return

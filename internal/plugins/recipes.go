@@ -18,6 +18,7 @@ type TypeRegistration struct {
 	TypeID          string               `json:"typeId"`
 	Name            string               `json:"name"`
 	Icon            string               `json:"icon,omitempty"`
+	IconFile        string               `json:"iconFile,omitempty"`
 	Configuration   sdk.Schema           `json:"configuration"`
 	Capabilities    sdk.Capabilities     `json:"capabilities"`
 	PortAllocations []sdk.PortAllocation `json:"portAllocations"`
@@ -76,7 +77,7 @@ func (m *Manager) ServerTypes() ([]TypeRegistration, error) {
 			if icon == "" {
 				icon = record.Manifest.Icon
 			}
-			result = append(result, TypeRegistration{PluginID: record.Manifest.ID, PluginVersion: record.Manifest.Version, TypeID: item.ID, Name: item.Name, Icon: icon, Configuration: item.Configuration, Capabilities: item.Capabilities, PortAllocations: item.PortAllocations})
+			result = append(result, TypeRegistration{PluginID: record.Manifest.ID, PluginVersion: record.Manifest.Version, TypeID: item.ID, Name: item.Name, Icon: icon, IconFile: item.IconFile, Configuration: item.Configuration, Capabilities: item.Capabilities, PortAllocations: item.PortAllocations})
 		}
 	}
 	m.mu.Unlock()

@@ -73,6 +73,7 @@ export interface ServerType {
   typeId: string;
   name: string;
   icon?: string;
+  iconFile?: string;
   configuration: Schema;
   capabilities: Capabilities;
   portAllocations?: PortAllocation[];
