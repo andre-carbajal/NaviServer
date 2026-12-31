@@ -11,11 +11,13 @@ export const ApiDocsCard: React.FC = () => {
 
   return (
     <Card>
-      <h2 className="tw:flex tw:items-center tw:gap-2">
-        <BookOpen size={20} className="tw:text-primary" />
+      <h2 className="tw:m-0 tw:mb-1.5 tw:flex tw:items-center tw:gap-2 tw:text-lg tw:font-semibold">
+        <BookOpen size={20} className="tw:shrink-0 tw:text-primary" />
         {t('settings.apiDocsTitle')}
       </h2>
-      <p>{t('settings.apiDocsDescription')}</p>
+      <p className="tw:m-0 tw:mb-4 tw:text-sm tw:text-text-muted">
+        {t('settings.apiDocsDescription')}
+      </p>
       <div>
         <a
           href={API_BASE_URL ? `${API_BASE_URL}/api/docs` : '/api/docs'}

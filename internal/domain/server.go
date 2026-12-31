@@ -22,9 +22,6 @@ type Server struct {
 	PluginID                string            `json:"pluginId,omitempty"`
 	ProviderID              string            `json:"providerId,omitempty" gorm:"-"`
 	TypeID                  string            `json:"typeId,omitempty"`
-	RecipeID                string            `json:"recipeId,omitempty"`
-	RecipeVersion           string            `json:"recipeVersion,omitempty"`
-	RecipeDigest            string            `json:"recipeDigest,omitempty"`
 	Configuration           json.RawMessage   `json:"-"`
 	PluginAvailable         bool              `json:"pluginAvailable"`
 	ID                      string            `json:"id"`

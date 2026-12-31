@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"naviserver/internal/domain"
-	"naviserver/internal/recipes"
 	"naviserver/internal/webhooks"
 )
 
@@ -38,11 +37,11 @@ func (h *WebhooksHandler) validateWebhookRequest(ctx context.Context, req *webho
 	if req.URL == "" {
 		return "url is required"
 	}
-	var resolver recipes.IPResolver
+	var resolver webhooks.IPResolver
 	if h != nil && h.Webhooks != nil {
 		resolver = h.Webhooks.EffectiveResolver()
 	}
-	if err := recipes.ValidateWebhookURL(ctx, resolver, req.URL); err != nil {
+	if err := webhooks.ValidateWebhookURL(ctx, resolver, req.URL); err != nil {
 		return err.Error()
 	}
 	if !domain.IsValidWebhookFormat(req.Format) {

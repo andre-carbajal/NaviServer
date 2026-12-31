@@ -91,10 +91,6 @@ Follow-up on 2026-10-04, separate from the earlier static baseline:
 
 [Development guide](development.md) and [technical contracts](../02-architecture/contracts.md) provide executable instructions and current wire reference. The extraction records two source-level verification gaps: WebSocket per-server/job permission enforcement is absent in the handler; frames can batch newline-separated payloads while browser progress consumers parse a single JSON object. Neither was fixed or runtime-demonstrated in this documentation task.
 
-## Proposed recipe-based game architecture
-
-See [game platform](game-platform.md) for the 2026-10-12 proposal. This does not replace the current-state baseline or claim implementation.
-
 ## Plugin platform
 
 See [plugin operations](plugins.md) and [implementation evidence](plugin-implementation-evidence.md). Historical evidence is not a fresh verification of the current merged worktree.

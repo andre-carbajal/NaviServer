@@ -75,15 +75,6 @@ loadable/manageable but SHALL NOT create new servers.
 - **AND** new server creation for that type is unavailable with no schema-generated fallback
 - **AND** direct create API requests are rejected before invoking the plugin or provisioning
 
-#### Scenario: Declarative recipe retains schema form
-- **WHEN** an administrator selects a declarative recipe type with no bound provider creation contribution
-- **THEN** NaviServer renders its schema-generated form independently of plugin creation-contribution lookup
-
-#### Scenario: Optional recipe-provider screen remains optional
-- **WHEN** a recipe has an explicitly bound provider creation contribution
-- **THEN** NaviServer may render that declared contribution under the existing provider-binding and authorization checks
-- **AND** a recipe without such a contribution keeps its declarative schema form
-
 ### Requirement: Core-owned creation controls
 
 Creation operations SHALL be admin-authorized. The core SHALL own consent,

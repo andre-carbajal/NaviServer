@@ -5,7 +5,6 @@ import type {
   PluginJob,
   PluginRecord,
   PluginUpdateStatus,
-  RecipeRef,
   ServerType,
 } from '../types/plugins';
 import { apiInstance } from './api';
@@ -50,13 +49,6 @@ export const pluginsApi = {
       revision,
     }),
   types: () => apiInstance.get<ServerType[]>('/server-types'),
-  recipeTerms: (recipe: RecipeRef) =>
-    apiInstance.get<
-      { id: string; title: string; url: string; version: string }[]
-    >(
-      `/recipes/${encodeURIComponent(recipe.id)}/${encodeURIComponent(recipe.version)}/terms`,
-      { params: { digest: recipe.digest } },
-    ),
   contributions: () =>
     apiInstance.get<ContributionGroup[]>('/plugin-contributions'),
   create: (data: {
@@ -66,7 +58,6 @@ export const pluginsApi = {
     version: string;
     configuration: Record<string, unknown>;
     consent?: unknown[];
-    recipe?: RecipeRef;
     requestId: string;
   }) =>
     apiInstance.post<{ id: string; status: 'running' }>(
@@ -98,7 +89,6 @@ export const pluginsApi = {
     serverId: string | undefined,
     method: string,
     params: unknown,
-    recipe?: RecipeRef,
   ) =>
     apiInstance.post(`/plugins/${encodeURIComponent(pluginId)}/operations`, {
       pluginVersion,
@@ -107,7 +97,6 @@ export const pluginsApi = {
       serverId,
       method,
       params,
-      recipe,
     }),
   asset: (id: string, version: string, path: string) =>
     apiInstance.get<string>(

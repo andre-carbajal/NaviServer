@@ -22,7 +22,6 @@ import {
 } from 'react';
 
 import { useOptionalUploads } from '../../context/UploadContext';
-
 import { usePluginJob } from '../../hooks/usePluginJob';
 import { api } from '../../services/api';
 import { pluginsApi } from '../../services/plugins';
@@ -135,7 +134,6 @@ export function PluginConfigurationTab({
 }: PluginConfigurationTabProps) {
   const uploadContext = useOptionalUploads();
   const isServerStopped = server.status === 'STOPPED';
-  const isRecipe = Boolean(server.recipeId);
   const canApplySettings = canEditSettings && isServerStopped;
 
   const [savedSnapshot, setSavedSnapshot] = useState<string>('');
@@ -229,7 +227,6 @@ export function PluginConfigurationTab({
     async (targetVersion?: string) => {
       if (
         !canEditSettings ||
-        isRecipe ||
         typeof api.getServerVersionOptions !== 'function'
       ) {
         return;
@@ -301,7 +298,7 @@ export function PluginConfigurationTab({
         setHasLoadedVersions(true);
       }
     },
-    [canEditSettings, isRecipe, server.id, server.version],
+    [canEditSettings, server.id, server.version],
   );
 
   useEffect(() => {
@@ -313,9 +310,8 @@ export function PluginConfigurationTab({
   const loadVersionOptionsRef = useRef(loadVersionOptions);
   loadVersionOptionsRef.current = loadVersionOptions;
 
-  const { job: versionJob, pollError: versionPollError } = usePluginJob(
-    versionUpdateJobId,
-  );
+  const { job: versionJob, pollError: versionPollError } =
+    usePluginJob(versionUpdateJobId);
 
   useEffect(() => {
     if (!versionJob || versionJob.state === 'running') return;
@@ -632,7 +628,7 @@ export function PluginConfigurationTab({
             </>
           )}
 
-          <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-border tw:bg-bg-dark/40 tw:px-5 tw:py-3.5">
+          <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-border tw:bg-[var(--bg-elevated)]/40 tw:px-5 tw:py-3.5">
             <div className="tw:text-xs tw:text-text-muted">
               {!isServerStopped ? (
                 <span className="tw:font-medium tw:text-[var(--badge-amber-text)]">
@@ -749,7 +745,7 @@ export function PluginConfigurationTab({
         </div>
       )}
 
-      {canEditSettings && !isRecipe && (
+      {canEditSettings && (
         <div className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
           <div className="tw:flex tw:items-center tw:gap-3">
             <div className="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-primary/25 tw:bg-primary/10 tw:text-primary">
@@ -941,14 +937,14 @@ export function PluginConfigurationTab({
         <div className="tw:flex tw:flex-col tw:gap-4">
           {isUpdatingVersion && (
             <div className="tw:flex tw:flex-col tw:items-center tw:gap-4 tw:text-center">
-              <div className="tw:grid tw:h-14 tw:w-14 tw:place-items-center tw:rounded-[18px] tw:border tw:border-white/12 tw:bg-blue-600/18 tw:text-blue-300">
+              <div className="tw:grid tw:h-14 tw:w-14 tw:place-items-center tw:rounded-[18px] tw:border tw:border-primary/25 tw:bg-primary/15 tw:text-primary">
                 <LoaderCircle size={28} className="tw:animate-spin" />
               </div>
               <div>
-                <strong className="tw:block tw:text-base tw:text-slate-50">
+                <strong className="tw:block tw:text-base tw:text-text-main">
                   Updating to {selectedVersion}
                 </strong>
-                <p className="tw:mb-0 tw:mt-1.5 tw:text-slate-300">
+                <p className="tw:mb-0 tw:mt-1.5 tw:text-sm tw:text-text-muted">
                   Creating a backup and updating the server.
                 </p>
               </div>
@@ -956,14 +952,14 @@ export function PluginConfigurationTab({
                 <div className="tw:w-full tw:text-left">
                   <progress
                     aria-label="Version update progress"
-                    className="tw:h-2 tw:w-full tw:appearance-none tw:overflow-hidden tw:rounded-full tw:bg-slate-700 tw:[&::-webkit-progress-bar]:bg-slate-700 tw:[&::-webkit-progress-value]:bg-blue-400 tw:[&::-moz-progress-bar]:bg-blue-400"
+                    className="tw:h-2 tw:w-full tw:appearance-none tw:overflow-hidden tw:rounded-full tw:bg-[var(--bg-elevated)] tw:[&::-webkit-progress-bar]:bg-[var(--bg-elevated)] tw:[&::-webkit-progress-value]:bg-primary tw:[&::-moz-progress-bar]:bg-primary"
                     max={100}
                     value={Math.min(
                       100,
                       Math.max(0, Math.round(versionJob.progress ?? 0)),
                     )}
                   />
-                  <p className="tw:mb-0 tw:mt-1.5 tw:text-sm tw:text-slate-300">
+                  <p className="tw:mb-0 tw:mt-1.5 tw:text-sm tw:text-text-muted">
                     {cancelRequested
                       ? 'Cancellation requested; waiting for safe restoration.'
                       : versionPollError ||
@@ -974,17 +970,17 @@ export function PluginConfigurationTab({
               )}
               {versionUpdateError && (
                 <p
-                  className="tw:m-0 tw:text-left tw:text-sm tw:text-red-300"
+                  className="tw:m-0 tw:text-left tw:text-sm tw:text-[var(--badge-red-text)]"
                   role="alert"
                 >
                   {versionUpdateError}
                 </p>
               )}
               <div className="tw:grid tw:w-full tw:gap-2">
-                <span className="tw:relative tw:rounded-xl tw:border tw:border-slate-400/18 tw:bg-slate-900/42 tw:px-3 tw:py-2.5 tw:pl-[34px] tw:text-left tw:text-blue-100 tw:before:absolute tw:before:left-3 tw:before:top-1/2 tw:before:h-2 tw:before:w-2 tw:before:-translate-y-1/2 tw:before:rounded-full tw:before:bg-blue-400 tw:before:shadow-[0_0_0_4px_rgba(96,165,250,0.16)]">
+                <span className="tw:relative tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-3 tw:py-2.5 tw:pl-[34px] tw:text-left tw:text-sm tw:text-text-main tw:before:absolute tw:before:left-3 tw:before:top-1/2 tw:before:h-2 tw:before:w-2 tw:before:-translate-y-1/2 tw:before:rounded-full tw:before:bg-primary tw:before:shadow-[0_0_0_4px_rgba(79,70,229,0.16)]">
                   Backup server files
                 </span>
-                <span className="tw:relative tw:rounded-xl tw:border tw:border-slate-400/18 tw:bg-slate-900/42 tw:px-3 tw:py-2.5 tw:pl-[34px] tw:text-left tw:text-blue-100 tw:before:absolute tw:before:left-3 tw:before:top-1/2 tw:before:h-2 tw:before:w-2 tw:before:-translate-y-1/2 tw:before:rounded-full tw:before:bg-blue-400 tw:before:shadow-[0_0_0_4px_rgba(96,165,250,0.16)]">
+                <span className="tw:relative tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-3 tw:py-2.5 tw:pl-[34px] tw:text-left tw:text-sm tw:text-text-main tw:before:absolute tw:before:left-3 tw:before:top-1/2 tw:before:h-2 tw:before:w-2 tw:before:-translate-y-1/2 tw:before:rounded-full tw:before:bg-primary tw:before:shadow-[0_0_0_4px_rgba(79,70,229,0.16)]">
                   Install new server version
                 </span>
               </div>
@@ -1008,23 +1004,23 @@ export function PluginConfigurationTab({
           )}
           {!isUpdatingVersion && versionUpdateResult && (
             <div className="tw:flex tw:flex-col tw:gap-4">
-              <div className="tw:flex tw:items-start tw:gap-3 tw:rounded-2xl tw:border tw:border-green-500/25 tw:bg-green-500/12 tw:p-3.5 tw:text-green-300">
-                <Shield size={22} />
+              <div className="tw:flex tw:items-start tw:gap-3 tw:rounded-2xl tw:border tw:border-emerald-500/25 tw:bg-emerald-500/10 tw:p-3.5 tw:text-[var(--badge-emerald-text)]">
+                <Shield size={22} className="tw:shrink-0" />
                 <div>
-                  <strong className="tw:block tw:text-slate-50">
+                  <strong className="tw:block tw:text-text-main">
                     Server updated to {versionUpdateResult.version}
                   </strong>
-                  <span className="tw:mt-[3px] tw:block tw:text-slate-300">
+                  <span className="tw:mt-[3px] tw:block tw:text-sm tw:text-text-muted">
                     Backup created before applying changes.
                   </span>
                 </div>
               </div>
               {versionUpdateResult.backupName && (
-                <div className="tw:grid tw:gap-1.5 tw:rounded-[14px] tw:border tw:border-slate-400/16 tw:bg-slate-900/38 tw:p-3">
-                  <span className="tw:text-[0.76rem] tw:font-bold tw:tracking-[0.08em] tw:text-slate-400 tw:uppercase">
+                <div className="tw:grid tw:gap-1.5 tw:rounded-[14px] tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:p-3">
+                  <span className="tw:text-[0.76rem] tw:font-bold tw:tracking-[0.08em] tw:text-text-muted tw:uppercase">
                     Backup
                   </span>
-                  <code className="tw:break-words tw:text-sky-100">
+                  <code className="tw:break-words tw:text-sm tw:text-text-main">
                     {versionUpdateResult.backupName}
                   </code>
                 </div>

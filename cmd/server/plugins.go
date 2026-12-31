@@ -11,7 +11,6 @@ import (
 	"naviserver/internal/logging"
 	"naviserver/internal/operations"
 	"naviserver/internal/plugins"
-	gamerecipes "naviserver/internal/recipes"
 	"naviserver/internal/runner"
 	"naviserver/internal/server"
 	"naviserver/internal/storage"
@@ -35,11 +34,6 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 	if err = platform.UseInventoryStore(store); err != nil {
 		return nil, err
 	}
-	recipeStore, err := gamerecipes.NewStore(filepath.Join(root, "recipes"))
-	if err != nil {
-		return nil, err
-	}
-	platform.SetRecipeStore(recipeStore)
 	manager.Jobs, err = operations.NewPersistent(ctx, store)
 	if err != nil {
 		return nil, fmt.Errorf("load operation journal: %w", err)
@@ -125,9 +119,6 @@ func configurePlugins(ctx context.Context, root string, manager *server.Manager,
 		return nil, err
 	}
 	manager.Plugins = platform
-	if err := manager.RecoverRecipeProvisioning(); err != nil {
-		return nil, fmt.Errorf("recover recipe provisioning: %w", err)
-	}
 	manager.AcquireStopped = supervisor.AcquireStopped
 	manager.PluginContext = supervisor.Context
 	supervisor.Plugins = platform
@@ -446,17 +437,6 @@ func pluginCoreService(pluginID string, platform *plugins.Manager, store *storag
 	}
 }
 
-func pluginOwnsServer(pluginID string, platform *plugins.Manager, srv *domain.Server) bool {
-	if srv == nil || pluginID == "" {
-		return false
-	}
-	if srv.PluginID == pluginID {
-		return true
-	}
-	if srv.PluginID == gamerecipes.ProviderID && platform != nil {
-		ref := gamerecipes.Ref{ID: srv.RecipeID, Version: srv.RecipeVersion, Digest: srv.RecipeDigest}
-		provider, err := platform.ResolveRecipeProvider(ref)
-		return err == nil && provider != nil && provider.Record.Manifest.ID == pluginID
-	}
-	return false
+func pluginOwnsServer(pluginID string, _ *plugins.Manager, srv *domain.Server) bool {
+	return srv != nil && pluginID != "" && srv.PluginID == pluginID
 }

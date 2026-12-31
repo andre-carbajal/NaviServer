@@ -3,32 +3,10 @@ package cmd
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"naviserver/pkg/sdk"
 )
-
-func TestCLIRecipeValidateOffline(t *testing.T) {
-	outputFormat = "json"
-	tmpDir := t.TempDir()
-
-	// Test recipe validate against existing valid fixture.
-	validFixture := filepath.Join("..", "..", "recipes", "testdata", "minimal-v1.json")
-	if err := handleRecipeValidate(validFixture); err != nil {
-		t.Fatalf("handleRecipeValidate failed on valid fixture: %v", err)
-	}
-
-	// Test recipe validate against invalid JSON.
-	badFile := filepath.Join(tmpDir, "bad.json")
-	if err := os.WriteFile(badFile, []byte(`{"invalid":true}`), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := handleRecipeValidate(badFile); err == nil {
-		t.Fatal("expected validation error for invalid recipe file")
-	}
-}
 
 func TestCLIV3ParityHandlers(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

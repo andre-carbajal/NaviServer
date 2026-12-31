@@ -124,7 +124,7 @@ export function ServerDetailHeader({
         <div className="tw:flex tw:min-w-0 tw:flex-1 tw:items-center tw:gap-3 tw:max-[480px]:!gap-2">
           <Link
             to="/"
-            className="tw:flex tw:h-10 tw:w-10 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-border tw:bg-white/[0.02] tw:text-text-muted tw:no-underline tw:hover:bg-white/[0.06] tw:hover:text-text-main"
+            className="tw:flex tw:h-10 tw:w-10 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:text-text-muted tw:no-underline tw:hover:bg-[var(--bg-elevated-hover)] tw:hover:text-text-main"
             title="Back to dashboard"
             aria-label="Back to dashboard"
           >
@@ -181,7 +181,7 @@ export function ServerDetailHeader({
                 <button
                   type="button"
                   aria-label={`Copy ${primaryEndpoint.label} address`}
-                  className="tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-xs tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-text-main tw:transition-colors tw:duration-150 hover:tw:text-primary"
+                  className="tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-xs tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-text-main tw:transition-colors tw:duration-150 tw:hover:text-primary"
                   onClick={() => copy(primaryEndpoint.address)}
                   title="Click to copy server connection address"
                 >
@@ -193,7 +193,7 @@ export function ServerDetailHeader({
                 variant="secondary"
                 title={`Copy ${primaryEndpoint.label} address`}
                 aria-label={`Copy ${primaryEndpoint.label} address`}
-                className="tw:!h-8 tw:!w-8 tw:!min-h-[32px] tw:!min-w-[32px] tw:shrink-0 tw:p-0"
+                className="tw:!h-8 tw:!w-8 tw:!min-h-[32px] tw:!min-w-[32px] tw:shrink-0 tw:p-0!"
               />
             </div>
           )}
@@ -215,7 +215,7 @@ export function ServerDetailHeader({
                 <button
                   type="button"
                   aria-label="Copy Playit.gg tunnel address"
-                  className="tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-xs tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-[var(--badge-emerald-text)] tw:transition-opacity hover:tw:opacity-85"
+                  className="tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-xs tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-[var(--badge-emerald-text)] tw:transition-opacity tw:hover:opacity-85"
                   onClick={() => copy(activeTunnelAddress)}
                   title="Click to copy Playit.gg address"
                 >
@@ -230,14 +230,14 @@ export function ServerDetailHeader({
                 variant="secondary"
                 title="Copy Playit.gg tunnel address"
                 aria-label="Copy Playit.gg tunnel address"
-                className="tw:!h-8 tw:!w-8 tw:!min-h-[32px] tw:!min-w-[32px] tw:shrink-0 tw:p-0"
+                className="tw:!h-8 tw:!w-8 tw:!min-h-[32px] tw:!min-w-[32px] tw:shrink-0 tw:p-0!"
               />
             </div>
           )}
           {hasPendingRunningTunnel && (
             <Link
               to="/tunnels"
-              className="tw:inline-flex tw:h-8 tw:items-center tw:gap-1.5 tw:rounded-lg tw:border tw:border-indigo-500/35 tw:bg-indigo-500/10 tw:px-2.5 tw:text-xs tw:font-medium tw:text-indigo-300 tw:no-underline hover:tw:bg-indigo-500/20"
+              className="tw:inline-flex tw:h-8 tw:items-center tw:gap-1.5 tw:rounded-lg tw:border tw:border-indigo-500/35 tw:bg-indigo-500/10 tw:px-2.5 tw:text-xs tw:font-medium tw:text-primary tw:no-underline tw:hover:bg-indigo-500/20"
             >
               <Globe size={12} aria-hidden="true" />
               <span>Playit.gg active</span>

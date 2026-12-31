@@ -11,6 +11,7 @@ import {
 
 import React, { useEffect, useRef, useState } from 'react';
 
+import { useTheme } from '../../context/ThemeContext';
 import {
   type ChartRange,
   RANGE_TO_MS,
@@ -60,6 +61,11 @@ export const ServerPerformanceTab: React.FC<ServerPerformanceTabProps> = ({
   formatTimeTick,
   extraMetrics,
 }) => {
+  const { resolvedTheme } = useTheme();
+  const chartGridStroke =
+    resolvedTheme === 'light'
+      ? 'rgba(15, 23, 42, 0.12)'
+      : 'rgba(255, 255, 255, 0.08)';
   const chartShellRef = useRef<HTMLDivElement>(null);
   const [chartSize, setChartSize] = useState({ width: 0, height: 0 });
 
@@ -162,16 +168,16 @@ export const ServerPerformanceTab: React.FC<ServerPerformanceTabProps> = ({
 
       <div className="tw:col-span-full tw:flex tw:min-w-0 tw:flex-col tw:gap-3 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-3.5">
         <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2.5">
-          <h2 className="tw:m-0 tw:whitespace-nowrap tw:text-[1.2rem] tw:leading-[1.2]">
+          <h2 className="tw:m-0 tw:whitespace-nowrap tw:text-lg tw:font-semibold tw:leading-[1.2]">
             Performance Graph
           </h2>
           {!performanceEmptyState && (
-            <div className="tw:inline-flex tw:flex-wrap tw:gap-1 tw:rounded-full tw:border tw:border-border tw:bg-white/3 tw:p-1">
+            <div className="tw:inline-flex tw:flex-wrap tw:gap-1 tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:p-1">
               {(Object.keys(RANGE_TO_MS) as ChartRange[]).map((range) => (
                 <button
                   key={range}
                   type="button"
-                  className={`tw:inline-flex tw:min-h-[32px] tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-full tw:border-0 tw:bg-transparent tw:px-2.5 tw:py-1 tw:text-xs tw:font-medium tw:text-text-muted ${chartRange === range ? 'tw:bg-primary/20 tw:text-white' : ''}`}
+                  className={`tw:inline-flex tw:min-h-[32px] tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-full tw:border-0 tw:bg-transparent tw:px-2.5 tw:py-1 tw:text-xs tw:font-medium tw:transition-colors ${chartRange === range ? 'tw:bg-primary tw:text-white' : 'tw:text-text-muted tw:hover:text-text-main'}`}
                   onClick={() => onChartRangeChange(range)}
                 >
                   {range}
@@ -201,7 +207,7 @@ export const ServerPerformanceTab: React.FC<ServerPerformanceTabProps> = ({
           ) : (
             <>
               <section className="tw:flex tw:min-w-0 tw:flex-col tw:gap-2">
-                <h3 className="tw:m-0 tw:text-[0.95rem] tw:text-text-muted">
+                <h3 className="tw:m-0 tw:text-sm tw:font-semibold tw:text-text-muted">
                   CPU Usage
                 </h3>
                 <div className="server-v2-chart-shell tw:relative tw:h-[280px] tw:min-h-[250px] tw:min-w-0 tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark">
@@ -224,7 +230,7 @@ export const ServerPerformanceTab: React.FC<ServerPerformanceTabProps> = ({
                       >
                         <CartesianGrid
                           strokeDasharray="3 3"
-                          stroke="rgba(255,255,255,0.08)"
+                          stroke={chartGridStroke}
                         />
                         <XAxis
                           dataKey="ts"
@@ -251,9 +257,10 @@ export const ServerPerformanceTab: React.FC<ServerPerformanceTabProps> = ({
                             'CPU',
                           ]}
                           contentStyle={{
-                            background: '#1e1e1e',
+                            background: 'var(--bg-card)',
                             border: '1px solid var(--border-color)',
                             borderRadius: '8px',
+                            color: 'var(--text-main)',
                           }}
                           labelStyle={{ color: 'var(--text-main)' }}
                         />
@@ -271,7 +278,7 @@ export const ServerPerformanceTab: React.FC<ServerPerformanceTabProps> = ({
                   ) : null}
 
                   {chartOverlayMessage && (
-                    <div className="tw:absolute tw:inset-0 tw:flex tw:h-full tw:items-center tw:justify-center tw:bg-[rgba(26,26,26,0.4)] tw:text-text-muted tw:pointer-events-none">
+                    <div className="tw:absolute tw:inset-0 tw:flex tw:h-full tw:items-center tw:justify-center tw:bg-bg-dark/60 tw:text-text-muted tw:pointer-events-none">
                       {chartOverlayMessage}
                     </div>
                   )}
@@ -279,7 +286,7 @@ export const ServerPerformanceTab: React.FC<ServerPerformanceTabProps> = ({
               </section>
 
               <section className="tw:flex tw:min-w-0 tw:flex-col tw:gap-2">
-                <h3 className="tw:m-0 tw:text-[0.95rem] tw:text-text-muted">
+                <h3 className="tw:m-0 tw:text-sm tw:font-semibold tw:text-text-muted">
                   RAM Usage
                 </h3>
                 <div className="server-v2-chart-shell tw:relative tw:h-[280px] tw:min-h-[250px] tw:min-w-0 tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark">
@@ -302,7 +309,7 @@ export const ServerPerformanceTab: React.FC<ServerPerformanceTabProps> = ({
                       >
                         <CartesianGrid
                           strokeDasharray="3 3"
-                          stroke="rgba(255,255,255,0.08)"
+                          stroke={chartGridStroke}
                         />
                         <XAxis
                           dataKey="ts"
@@ -331,9 +338,10 @@ export const ServerPerformanceTab: React.FC<ServerPerformanceTabProps> = ({
                             'RAM',
                           ]}
                           contentStyle={{
-                            background: '#1e1e1e',
+                            background: 'var(--bg-card)',
                             border: '1px solid var(--border-color)',
                             borderRadius: '8px',
+                            color: 'var(--text-main)',
                           }}
                           labelStyle={{ color: 'var(--text-main)' }}
                         />
@@ -351,7 +359,7 @@ export const ServerPerformanceTab: React.FC<ServerPerformanceTabProps> = ({
                   ) : null}
 
                   {chartOverlayMessage && (
-                    <div className="tw:absolute tw:inset-0 tw:flex tw:h-full tw:items-center tw:justify-center tw:bg-[rgba(26,26,26,0.4)] tw:text-text-muted tw:pointer-events-none">
+                    <div className="tw:absolute tw:inset-0 tw:flex tw:h-full tw:items-center tw:justify-center tw:bg-bg-dark/60 tw:text-text-muted tw:pointer-events-none">
                       {chartOverlayMessage}
                     </div>
                   )}

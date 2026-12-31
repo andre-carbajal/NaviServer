@@ -56,7 +56,7 @@ Every row is an accepted owner constraint or a quality consequence explicitly ti
 |---|---|---|
 | HU-011 | As an administrator, I want to install a compatible release from a GitHub URL so I can add a game type without rebuilding NaviServer. | RF-012, RF-013 |
 | HU-012 | As an administrator, I want guarded manual/automatic updates and removal so plugin maintenance does not disrupt associated servers. | RF-014, RF-015 |
-| HU-013 | As an administrator, I want to create a game server through its supported plugin screen or a declarative recipe so the instance uses the right configuration flow. | RF-016, RF-017, RF-018, RF-028 |
+| HU-013 | As an administrator, I want to create a game server through its supported plugin screen so the instance uses the right configuration flow. | RF-016, RF-017, RF-018, RF-028 |
 | HU-014 | As an administrator, I want plugin-declared settings so non-Java games do not inherit irrelevant Java configuration. | RF-017 |
 | HU-015 | As a permitted operator, I want common console/files/resources and declared extra metrics so I can manage different games consistently. | RF-019, RF-020, RF-027 |
 | HU-016 | As a permitted operator, I want reusable backups with game-specific preparation and file selection so archives contain the appropriate data. | RF-021 |
@@ -96,8 +96,8 @@ Scoped operators retain their existing permissions; this diagram does not grant 
 ### CU-008 — Install a plugin and provision/start a new game
 
 - **Actor/trigger:** administrator submits a GitHub repository URL, selects an eligible release, then creates a server.
-- **Preconditions:** administrative authorization; compatible host/package; trust decision and any provider interaction resolved; executable plugin type has a matching creation contribution, or the selected game is a declarative recipe.
-- **Flow:** resolve and stage package → validate manifest/compatibility → activate compatible plugin → show its packaged creation screen (or the recipe's declarative schema/explicitly bound provider flow) → validate the draft against the declared schema → install → persist server association → obtain execution plan → core launches and supervises game.
+- **Preconditions:** administrative authorization; compatible host/package; trust decision and any provider interaction resolved; executable plugin type has a matching creation contribution.
+- **Flow:** resolve and stage package → validate manifest/compatibility → activate compatible plugin → show its packaged creation screen → validate the draft against the declared schema → install → persist server association → obtain execution plan → core launches and supervises game.
 - **Alternatives:** consent pending blocks dependent work; unsupported host or incomplete package cannot activate; a legacy plugin without a matching screen can still manage existing servers but cannot create new servers of that type; failed provisioning cleans only operation-owned staging data and leaves existing servers untouched.
 - **Outcome/requirements:** registered plugin and server with core-owned game lifecycle; RF-012, RF-013, RF-016–RF-018, RF-028. Criteria remain in their linked scenarios.
 

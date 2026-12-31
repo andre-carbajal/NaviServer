@@ -311,8 +311,8 @@ export const WebhooksPanel: React.FC<WebhooksPanelProps> = ({ serverId }) => {
       <div
         className={
           serverId
-            ? 'tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4'
-            : 'tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4'
+            ? 'tw:flex tw:flex-col tw:gap-3 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4 tw:sm:flex-row tw:sm:items-center tw:sm:justify-between'
+            : 'tw:flex tw:flex-col tw:gap-3 tw:sm:flex-row tw:sm:items-center tw:sm:justify-between'
         }
       >
         <div className="tw:min-w-0 tw:flex-1">
@@ -330,9 +330,10 @@ export const WebhooksPanel: React.FC<WebhooksPanelProps> = ({ serverId }) => {
               : t('webhooks.globalDescription')}
           </p>
         </div>
-        <div className="tw:flex tw:shrink-0 tw:items-center tw:gap-2">
+        <div className="tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2">
           <Button
             variant="secondary"
+            className="tw:min-w-[39px] tw:px-2.5"
             onClick={() => void fetchWebhooks()}
             aria-label={t('webhooks.refreshAriaLabel')}
           >
@@ -350,8 +351,8 @@ export const WebhooksPanel: React.FC<WebhooksPanelProps> = ({ serverId }) => {
           role={statusNotice.type === 'error' ? 'alert' : 'status'}
           className={`tw:rounded-xl tw:border tw:px-4 tw:py-3 tw:text-sm ${
             statusNotice.type === 'error'
-              ? 'tw:border-red-500/30 tw:bg-red-500/10 tw:text-red-300'
-              : 'tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:text-emerald-300'
+              ? 'tw:border-red-500/30 tw:bg-red-500/10 tw:text-[var(--badge-red-text)]'
+              : 'tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:text-[var(--badge-emerald-text)]'
           }`}
         >
           {statusNotice.message}
@@ -361,7 +362,7 @@ export const WebhooksPanel: React.FC<WebhooksPanelProps> = ({ serverId }) => {
       {error && (
         <div
           role="alert"
-          className="tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:p-4 tw:text-sm tw:text-red-300"
+          className="tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:p-4 tw:text-sm tw:text-[var(--badge-red-text)]"
         >
           {error}
         </div>
@@ -419,7 +420,7 @@ export const WebhooksPanel: React.FC<WebhooksPanelProps> = ({ serverId }) => {
                 </div>
 
                 <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                  <label className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-2.5 tw:py-1.5 tw:text-xs tw:text-text-main">
+                  <label className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-1.5 tw:text-xs tw:text-text-main">
                     <input
                       type="checkbox"
                       checked={webhook.enabled}
@@ -435,7 +436,7 @@ export const WebhooksPanel: React.FC<WebhooksPanelProps> = ({ serverId }) => {
                   </label>
                   <Button
                     variant="secondary"
-                    className="tw:px-3 tw:py-1.5 tw:text-xs"
+                    className="tw:min-h-[32px] tw:px-3 tw:py-1.5 tw:text-xs"
                     disabled={testingId === webhook.id}
                     onClick={() => void handleSendTest(webhook)}
                   >
@@ -446,7 +447,7 @@ export const WebhooksPanel: React.FC<WebhooksPanelProps> = ({ serverId }) => {
                   </Button>
                   <Button
                     variant="secondary"
-                    className="tw:px-3 tw:py-1.5 tw:text-xs"
+                    className="tw:min-h-[32px] tw:px-3 tw:py-1.5 tw:text-xs"
                     onClick={() => openDeliveriesModal(webhook)}
                   >
                     <History size={14} />
@@ -454,7 +455,7 @@ export const WebhooksPanel: React.FC<WebhooksPanelProps> = ({ serverId }) => {
                   </Button>
                   <Button
                     variant="secondary"
-                    className="tw:px-2.5 tw:py-1.5 tw:text-xs"
+                    className="tw:min-h-[32px] tw:min-w-[32px] tw:px-2.5 tw:py-1.5 tw:text-xs"
                     aria-label={`Edit ${webhook.name}`}
                     onClick={() => openEditModal(webhook)}
                   >
@@ -462,7 +463,7 @@ export const WebhooksPanel: React.FC<WebhooksPanelProps> = ({ serverId }) => {
                   </Button>
                   <Button
                     variant="danger"
-                    className="tw:px-2.5 tw:py-1.5 tw:text-xs"
+                    className="tw:min-h-[32px] tw:min-w-[32px] tw:px-2.5 tw:py-1.5 tw:text-xs"
                     aria-label={`Delete ${webhook.name}`}
                     onClick={() => setWebhookToDelete(webhook)}
                   >
@@ -609,7 +610,7 @@ export const WebhooksPanel: React.FC<WebhooksPanelProps> = ({ serverId }) => {
               </div>
             </div>
 
-            <div className="tw:grid tw:grid-cols-1 tw:gap-2 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/60 tw:p-3 tw:sm:grid-cols-2">
+            <div className="tw:grid tw:grid-cols-1 tw:gap-2 tw:rounded-lg tw:border tw:border-border tw:bg-[var(--bg-elevated)]/60 tw:p-3 tw:sm:grid-cols-2">
               {WEBHOOK_EVENTS.map((ev) => (
                 <label
                   key={ev.id}

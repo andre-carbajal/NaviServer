@@ -79,4 +79,4 @@ Adopt option 3 across five cohesive security pillars for Fase 1:
 
 - NaviServer adopts multi-node or distributed daemon deployments requiring shared rate-limit state or external identity federation (OIDC/LDAP).
 - Audit log volume requires automated retention pruning, archival export, or SIEM/webhook streaming (planned for Fase 3).
-- Secret-at-rest encryption (vault/KMS) is introduced for TOTP secrets, S3 credentials, and recipe/plugin secrets.
+- Secret-at-rest encryption (vault/KMS) is introduced for TOTP secrets, S3 credentials, and plugin secrets.

@@ -98,11 +98,11 @@ When modifying user SSH keys, the embedded SFTP server, or pluggable tunnel prov
 
 ### OpenAPI 3.1, metrics history, CLI/SDK, i18n, and theme test expectations (Fase 5)
 
-When modifying the OpenAPI 3.1 specification, metrics history ring-buffer, Go SDK/CLI parity commands, i18n, or theme switching, verify all of the following test suites pass (`go vet ./...` and `go test -count=1 -race ./internal/recipes/... ./internal/runner/... ./internal/api/... ./pkg/sdk/... ./internal/cli/cmd/...`):
+When modifying the OpenAPI 3.1 specification, metrics history ring-buffer, Go SDK/CLI parity commands, i18n, or theme switching, verify all of the following test suites pass (`go vet ./...` and `go test -count=1 -race ./internal/runner/... ./internal/api/... ./pkg/sdk/... ./internal/cli/cmd/...`):
 
 - **OpenAPI 3.1 contract (`internal/api/openapi_test.go`)**: verify `api/openapi.yaml` parses as valid YAML, declares `openapi: "3.1.0"`, covers key Fase 1–5 paths, and is served cleanly at `GET /api/openapi.yaml` (`application/yaml; charset=utf-8`) alongside the self-contained HTML page at `GET /api/docs` (`text/html; charset=utf-8`).
 - **Metrics history ring-buffer (`internal/runner`, `internal/api/handlers`)**: verify thread-safe recording up to the 120-sample capacity per server (FIFO eviction), cleanup when a server is deleted, and RBAC enforcement (`admin`, `console.read`, or `power.control`) on `GET /servers/{id}/stats/history` returning `{ "samples": ServerStatsSample[] }`.
-- **Go SDK & CLI parity (`pkg/sdk`, `internal/cli/cmd`)**: verify SDK methods and `naviserver-cli` subcommands for `audit list`, `schedule list|run|delete`, `webhook list|test|delete`, `tunnel list|start|stop`, and offline `recipe validate`.
+- **Go SDK & CLI parity (`pkg/sdk`, `internal/cli/cmd`)**: verify SDK methods and `naviserver-cli` subcommands for `audit list`, `schedule list|run|delete`, `webhook list|test|delete`, and `tunnel list|start|stop`.
 - **Frontend Fase 5 flows (`web/`)**: run `cd web && bun test && bun run build && bun lint` to verify `bun test` coverage for `I18nProvider` (`en` <-> `es` switching, `naviserver_locale` persistence, English default), `ThemeContext` (`dark`/`light`/`system`, `naviserver_theme` persistence, `document.documentElement` `data-theme` updates, and plugin iframe theme sync via `pluginScreenTheme.ts`), and `useServerStats` history preload.
 
 For packaged local output, [`build.sh`](../../build.sh) builds web/server/CLI and places the frontend in `dist/web_dist`. **It deletes `dist` first** and may create native packages; do not use it to diagnose one frontend change. A standalone `bun run build` runs `bun check` and [`build.ts`](../../web/build.ts) (`Bun.build`) to write `web/dist`, whereas the daemon locates `web_dist` next to the executable, in macOS Resources, or relative to the working directory. `go run` does not automatically serve `web/dist`; use `bun run dev` during development.
@@ -122,7 +122,7 @@ For packaged local output, [`build.sh`](../../build.sh) builds web/server/CLI an
 | Pluggable tunnel providers | `internal/tunnel`, `internal/storage/tunnels.go`, `internal/api/handlers/tunnels.go` | Provider CLI args, URL parsing, secret redaction, lifecycle, and RBAC tests |
 | OpenAPI 3.1 specification | `api/openapi.yaml`, `api/embed.go` | OpenAPI YAML/3.1.0 contract tests |
 | Browser UI (i18n, themes, views) | `web/src/i18n`, `web/src/context/ThemeContext.tsx`, `web/src/theme.css`, `web/src/pages`, components, hooks, services | Component/context `bun:test` suites, theme iframe sync, build, lint, and browser flow |
-| CLI | `cmd/cli`, `internal/cli/cmd`, `pkg/sdk` | Non-interactive SDK/API client and offline recipe validation tests |
+| CLI | `cmd/cli`, `internal/cli/cmd`, `pkg/sdk` | Non-interactive SDK/API client tests |
 
 To add a loader, implement [`ServerLoader`](../../internal/loader/contract.go), update the factories and available-loader list in [`factory.go`](../../internal/loader/factory.go), and review runner selection in [`strategy/factory.go`](../../internal/runner/strategy/factory.go), Java resolution and UI loader handling. Preserve metadata/progress contracts and test invalid/provider-failure paths. For a new add-on provider, inspect existing Modrinth/CurseForge adapters and the dispatch in `internal/addons`; update API/UI source choices and preview/install/dependency behavior together. Neither extension is a plugin deployment system.
 

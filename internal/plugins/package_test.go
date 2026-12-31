@@ -171,31 +171,6 @@ func TestPackageExtractionAllowsNestedUIResources(t *testing.T) {
 	}
 }
 
-func TestPackageExtractionAllowsProviderOnlyManifest(t *testing.T) {
-	manifest := sdk.Manifest{
-		SchemaVersion: sdk.SchemaVersion, ProtocolMajor: sdk.ProtocolMajor,
-		ID: "recipe-tools", Name: "Recipe Tools", Version: "1.2.0",
-		NaviServerRange: "*", EntryPoint: "plugin",
-		Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}},
-		ProviderBindings: []sdk.TypeBinding{{
-			TypeID: "recipe.example.dedicated", RecipeVersionRange: ">=2.0.0 <3.0.0",
-			Capabilities: sdk.Capabilities{Players: true},
-		}},
-	}
-
-	got, err := extractPackage(packageFixtureManifest(t, manifest, ""), t.TempDir())
-	if err != nil {
-		t.Fatalf("valid provider-only package rejected at extraction: %v", err)
-	}
-	if len(got.Types) != 0 || len(got.ProviderBindings) != 1 || got.ProviderBindings[0].TypeID != "recipe.example.dedicated" {
-		t.Fatalf("provider-only manifest changed during extraction: %+v", got)
-	}
-	manifest.ProviderBindings = nil
-	if _, err = extractPackage(packageFixtureManifest(t, manifest, ""), t.TempDir()); err == nil {
-		t.Fatal("package without owned types or provider bindings accepted")
-	}
-}
-
 func TestPackageExtractionRejectsUnsupportedHostAndDeclaredExpansion(t *testing.T) {
 	manifest := sdk.Manifest{SchemaVersion: 1, ProtocolMajor: 1, ID: "test", Name: "Test", Version: "1.0.0", NaviServerRange: "*", EntryPoint: "plugin", Platforms: []sdk.Platform{{OS: "unsupported-os", Arch: runtime.GOARCH}}, Types: []sdk.ServerType{{ID: "test", Name: "Test", Configuration: sdk.Schema{Type: "object"}}}}
 	if _, err := extractPackage(packageFixtureManifest(t, manifest, ""), t.TempDir()); err == nil || !strings.Contains(err.Error(), "support") {
@@ -350,12 +325,6 @@ func TestStableVersionOrder(t *testing.T) {
 		if _, e := repositoryPath(u); e == nil {
 			t.Fatalf("accepted %s", u)
 		}
-	}
-}
-
-func TestRecipeVersionOrderHandlesLargeComponents(t *testing.T) {
-	if compareRecipeVersions("999999999999999999999999.0.0", "2.0.0") <= 0 || compareRecipeVersions("1.1000000000000000000000000.0", "1.9.0") <= 0 {
-		t.Fatal("recipe versions with large numeric components were ordered incorrectly")
 	}
 }
 

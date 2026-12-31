@@ -33,4 +33,4 @@ Trace: [canonical requirement register](../../../../docs/01-functional/plugins.m
 
 ## Implementation and acceptance boundary
 
-The owner-approved implementation decisions and their alternatives are recorded in [design.md](design.md); local implementation on `feature/game-recipes-platform` is authorized. Contract acceptance and fixture/browser verification are distinct from real packaged-plugin/daemon and game-runtime acceptance, which remain open where the evidence says so. No sync, archive, commit, push, deployment, public release or global installation is authorized by this change.
+The owner-approved implementation decisions and their alternatives are recorded in [design.md](design.md). Contract acceptance and fixture/browser verification are distinct from real packaged-plugin/daemon and game-runtime acceptance, which remain open where the evidence says so. No sync, archive, commit, push, deployment, public release or global installation is authorized by this change.

@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"naviserver/internal/domain"
-	gamerecipes "naviserver/internal/recipes"
 )
 
 type AddonsHandler struct {
@@ -337,22 +336,13 @@ func (h *AddonsHandler) callAddonPlugin(r *http.Request, id, method string, extr
 		return nil, true, fmt.Errorf("server has no plugin association")
 	}
 	pluginID := srv.PluginID
-	recipeServer := srv.PluginID == gamerecipes.ProviderID
-	if recipeServer {
-		if srv.ProviderID == "" || srv.Capabilities == nil || !srv.Capabilities.Addons {
-			return nil, true, fmt.Errorf("server type does not support addons")
-		}
-		pluginID = srv.ProviderID
-		providerRelease := h.Manager.Plugins.Acquire(pluginID)
-		defer providerRelease()
-	}
 	release := func() {}
 	if mutation {
 		release, err = h.Supervisor.AcquireStopped(id)
 		if err != nil {
 			return nil, true, err
 		}
-	} else if !recipeServer {
+	} else {
 		release = h.Manager.Plugins.Acquire(pluginID)
 	}
 	defer release()
@@ -363,15 +353,12 @@ func (h *AddonsHandler) callAddonPlugin(r *http.Request, id, method string, extr
 	if srv == nil {
 		return nil, true, fmt.Errorf("server not found")
 	}
-	if recipeServer && srv.ProviderID != pluginID {
-		return nil, true, fmt.Errorf("recipe provider binding changed")
-	}
 	host, err := h.Manager.Plugins.Get(pluginID)
 	if err != nil {
 		return nil, true, fmt.Errorf("server plugin unavailable: %w", err)
 	}
 	supported := srv.Capabilities != nil && srv.Capabilities.Addons
-	if !recipeServer && !supported {
+	if !supported {
 		for _, t := range host.Manifest.Types {
 			if t.ID == srv.TypeID && t.Capabilities.Addons && srv.Capabilities == nil {
 				supported = true

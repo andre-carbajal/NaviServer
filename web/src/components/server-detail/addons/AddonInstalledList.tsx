@@ -30,9 +30,19 @@ export const AddonInstalledList: React.FC<AddonInstalledListProps> = ({
 }) => {
   return (
     <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-[14px]">
-      <h3>Installed {title}</h3>
-      {loading && <p>Loading...</p>}
-      {!loading && items.length === 0 && <p>No {title.toLowerCase()} found.</p>}
+      <h3 className="tw:m-0 tw:text-base tw:font-semibold">
+        Installed {title}
+      </h3>
+      {loading && (
+        <p className="tw:mt-2 tw:mb-0 tw:text-sm tw:text-text-muted">
+          Loading...
+        </p>
+      )}
+      {!loading && items.length === 0 && (
+        <p className="tw:mt-2 tw:mb-0 tw:text-sm tw:text-text-muted">
+          No {title.toLowerCase()} found.
+        </p>
+      )}
       {!loading && items.length > 0 && (
         <ul className="tw:mt-2.5 tw:flex tw:list-none tw:flex-col tw:gap-2.5 tw:p-0">
           {items.map((addon) => {
@@ -51,7 +61,7 @@ export const AddonInstalledList: React.FC<AddonInstalledListProps> = ({
                       className="tw:h-7 tw:w-7 tw:shrink-0 tw:rounded-md tw:object-cover"
                     />
                   ) : (
-                    <div className="tw:h-7 tw:w-7 tw:shrink-0 tw:rounded-md tw:bg-white/8" />
+                    <div className="tw:h-7 tw:w-7 tw:shrink-0 tw:rounded-md tw:bg-[var(--bg-elevated)]" />
                   )}
                   <div className="tw:min-w-0 tw:flex-1 tw:break-words">
                     <strong className="tw:block tw:break-words">

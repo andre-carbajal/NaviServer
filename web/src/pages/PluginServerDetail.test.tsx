@@ -701,7 +701,9 @@ describe('plugin server common controls', () => {
       version: '26.4.1',
       metadata: { loader: 'calcite', buildVersion: 'v1.0.2' },
     };
-    vi.mocked(api.getServer).mockResolvedValue({ data: calciteServer } as never);
+    vi.mocked(api.getServer).mockResolvedValue({
+      data: calciteServer,
+    } as never);
     render(
       <MemoryRouter>
         <PluginServerDetail initialServer={calciteServer} />
@@ -722,7 +724,9 @@ describe('plugin server common controls', () => {
       version: '26.4.1',
       metadata: { loader: 'calcite', buildVersion: 'v1.0.1' },
     };
-    vi.mocked(api.getServer).mockResolvedValue({ data: calciteServer } as never);
+    vi.mocked(api.getServer).mockResolvedValue({
+      data: calciteServer,
+    } as never);
     vi.mocked(api.getServerVersionOptions).mockResolvedValueOnce({
       data: {
         versions: ['26.4.1', '26.3'],
@@ -739,7 +743,9 @@ describe('plugin server common controls', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Configuration' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Configuration' }),
+    );
     expect(await screen.findByRole('option', { name: 'v1.0.2' })).toBeTruthy();
     expect(screen.queryByRole('option', { name: 'v1.0.1' })).toBeNull();
     expect(screen.queryByRole('option', { name: 'v1.0.0' })).toBeNull();
@@ -761,9 +767,13 @@ describe('plugin server common controls', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Configuration' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Configuration' }),
+    );
     expect(
-      await screen.findByRole('option', { name: 'No future versions available' }),
+      await screen.findByRole('option', {
+        name: 'No future versions available',
+      }),
     ).toBeTruthy();
     expect(screen.queryByLabelText('Build Version')).toBeNull();
     expect(
@@ -786,9 +796,12 @@ describe('plugin server common controls', () => {
       version: '1.26.71',
     };
     let currentServer = bedrockServer;
-    vi.mocked(api.getServer).mockImplementation(async () => ({
-      data: currentServer,
-    }) as never);
+    vi.mocked(api.getServer).mockImplementation(
+      async () =>
+        ({
+          data: currentServer,
+        }) as never,
+    );
     vi.mocked(api.getServerVersionOptions).mockResolvedValue({
       data: { versions: ['1.26.71', '1.26.70'] },
     } as never);
@@ -818,15 +831,17 @@ describe('plugin server common controls', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Configuration' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Configuration' }),
+    );
     expect(await screen.findByRole('option', { name: '1.26.71' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Update Version/i }));
+    expect(await screen.findByText(/Server updated to 1\.26\.71/)).toBeTruthy();
     expect(
-      await screen.findByText(/Server updated to 1\.26\.71/),
-    ).toBeTruthy();
-    expect(
-      await screen.findByRole('option', { name: 'No future versions available' }),
+      await screen.findByRole('option', {
+        name: 'No future versions available',
+      }),
     ).toBeTruthy();
 
     await new Promise((resolve) => setTimeout(resolve, 60));
@@ -880,7 +895,9 @@ describe('plugin server common controls', () => {
         container.querySelector('header img')?.getAttribute('src'),
       ).toMatch(/^\/icon\?v=\d+$/),
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Configuration' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Configuration' }),
+    );
     expect(await screen.findByText('Server Icon')).toBeTruthy();
 
     const fileInput = screen.getByLabelText(
@@ -951,7 +968,9 @@ describe('plugin server common controls', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Configuration' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Configuration' }),
+    );
     expect(await screen.findByText('Server Version')).toBeTruthy();
     expect(screen.queryByText('Server Icon')).toBeNull();
   });

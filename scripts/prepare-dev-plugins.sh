@@ -47,10 +47,13 @@ find_explicit_plugin_dir() {
   return 1
 }
 
-for game in java bedrock; do
-  id="minecraft-$game"
-  if [[ "$game" == bedrock && ( ( "$host_os" != linux && "$host_os" != windows ) || "$host_arch" != amd64 ) ]]; then
+for id in minecraft-java minecraft-bedrock terraria hytale; do
+  if [[ "$id" == minecraft-bedrock && ( ( "$host_os" != linux && "$host_os" != windows ) || "$host_arch" != amd64 ) ]]; then
     printf 'Skipped Bedrock adapter: current build host is not linux/amd64 or windows/amd64.\n'
+    continue
+  fi
+  if [[ "$id" == terraria && ( ( "$host_os" != linux && "$host_os" != windows && "$host_os" != darwin ) || "$host_arch" != amd64 ) ]]; then
+    printf 'Skipped Terraria adapter: current build host is not linux/amd64, windows/amd64, or darwin/amd64.\n'
     continue
   fi
 
@@ -77,6 +80,9 @@ for game in java bedrock; do
       source_dir="$sibling_dir"
       build_pkg="./cmd/$id"
       source_label="sibling ($sibling_dir)"
+    elif [[ "$id" == terraria || "$id" == hytale ]]; then
+      printf 'Skipped optional %s adapter: %s/cmd/%s not present.\n' "$id" "$sibling_dir" "$id"
+      continue
     else
       printf 'No source found for %s: expected %s/cmd/%s.\n' "$id" "$sibling_dir" "$id" >&2
       printf 'Set NAVISERVER_DEV_PLUGIN_DIRS, clone ../plugin-%s, or run with NAVISERVER_FETCH_OFFICIAL_PLUGINS=1.\n' "$id" >&2
@@ -91,5 +97,5 @@ for game in java bedrock; do
   "$out/$entry" --write-ui "$out"
   "$out/$entry" --write-assets "$out"
   "$out/$entry" --manifest > "$out/manifest.json"
-  printf 'Prepared %s adapter [%s]: %s\n' "$game" "$source_label" "$out"
+  printf 'Prepared %s adapter [%s]: %s\n' "$id" "$source_label" "$out"
 done

@@ -18,6 +18,7 @@ import { PlatformBadges } from '../components/plugins/PlatformBadges';
 import { PluginIcon } from '../components/plugins/PluginIcon';
 import { SchemaForm } from '../components/plugins/SchemaForm';
 import { Button } from '../components/ui/Button';
+import { INPUT_CLASS } from '../components/ui/FormField';
 import { useAuth } from '../context/AuthContext';
 import { useOptionalUploads } from '../context/UploadContext';
 import { useTranslation } from '../i18n';
@@ -31,8 +32,37 @@ import type {
 } from '../types/plugins';
 import { getApiErrorMessage } from '../utils/apiError';
 
-const input =
-  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary';
+const input = INPUT_CLASS;
+
+function useIsNarrowMobile(): boolean {
+  const [narrow, setNarrow] = useState(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function'
+    ) {
+      return false;
+    }
+    return window.matchMedia('(max-width: 480px)').matches;
+  });
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function'
+    ) {
+      return;
+    }
+    const mq = window.matchMedia('(max-width: 480px)');
+    const onChange = (event: MediaQueryListEvent) => {
+      setNarrow(event.matches);
+    };
+    setNarrow(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  return narrow;
+}
 
 type PluginFilter = 'all' | 'installed' | 'available' | 'updates';
 
@@ -83,6 +113,7 @@ function notifyPluginUpdatesChanged() {
 export default function Plugins() {
   const { user } = useAuth();
   const { t } = useTranslation();
+  const isNarrowMobile = useIsNarrowMobile();
   const [records, setRecords] = useState<PluginRecord[]>([]);
   const [officialPlugins, setOfficialPlugins] = useState<OfficialPlugin[]>([]);
   const [updateStatuses, setUpdateStatuses] = useState<
@@ -158,8 +189,7 @@ export default function Plugins() {
     try {
       const response = await call(true);
       const payload = response?.data as
-        | { id?: string; status?: string }
-        | undefined;
+        { id?: string; status?: string } | undefined;
       if (payload?.id && payload.status === 'running') {
         trackJob({
           id: payload.id,
@@ -336,8 +366,8 @@ export default function Plugins() {
       >
         <div className="tw:flex tw:flex-col tw:gap-1">
           <div className="tw:flex tw:items-center tw:gap-2">
-            <PackagePlus size={18} className="tw:text-primary" />
-            <h2 className="tw:m-0 tw:text-base tw:font-semibold">
+            <PackagePlus size={18} className="tw:shrink-0 tw:text-primary" />
+            <h2 className="tw:m-0 tw:text-lg tw:font-semibold">
               {t('plugins.installTitle')}
             </h2>
           </div>
@@ -377,8 +407,8 @@ export default function Plugins() {
       <div className="tw:flex tw:flex-col tw:gap-4">
         <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
           <div className="tw:flex tw:items-center tw:gap-2">
-            <Layers size={18} className="tw:text-primary" />
-            <h2 className="tw:m-0 tw:text-base tw:font-semibold">
+            <Layers size={18} className="tw:shrink-0 tw:text-primary" />
+            <h2 className="tw:m-0 tw:text-lg tw:font-semibold">
               {t('plugins.listTitle')}
             </h2>
           </div>
@@ -409,7 +439,11 @@ export default function Plugins() {
               className={`${input} tw:pl-9`}
               type="search"
               aria-label={t('plugins.searchPlaceholder')}
-              placeholder={t('plugins.searchPlaceholder')}
+              placeholder={
+                isNarrowMobile
+                  ? t('plugins.searchPlaceholderShort')
+                  : t('plugins.searchPlaceholder')
+              }
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
             />
@@ -437,7 +471,7 @@ export default function Plugins() {
                   className={`tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-1.5 tw:rounded-lg tw:border tw:px-3 tw:py-1.5 tw:text-xs tw:font-semibold tw:transition-colors ${
                     active
                       ? 'tw:border-primary tw:bg-primary tw:text-white'
-                      : 'tw:border-border tw:bg-bg-dark/40 tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
+                      : 'tw:border-border tw:bg-[var(--bg-elevated)] tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
                   }`}
                 >
                   <span>{label}</span>
@@ -561,12 +595,12 @@ function AvailablePluginCard({
           </div>
           <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-1.5">
             <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-              <h3 className="tw:m-0 tw:text-lg tw:font-semibold">
+              <h3 className="tw:m-0 tw:text-base tw:font-semibold">
                 {plugin.name}
               </h3>
               {plugin.required && (
                 <span
-                  className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-border tw:bg-bg-dark tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold tw:text-text-muted"
+                  className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold tw:text-text-muted"
                   title={t('plugins.requiredHint')}
                 >
                   <Lock size={12} aria-hidden="true" />
@@ -585,7 +619,7 @@ function AvailablePluginCard({
                 {plugin.description}
               </p>
             )}
-            <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+            <p className="tw:m-0 tw:break-all tw:text-xs tw:text-text-muted">
               {plugin.repository}
             </p>
             <PlatformBadges platforms={plugin.platforms} />
@@ -664,18 +698,17 @@ function InstalledPluginCard({
     <article className="tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
       <div className="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-4">
         <div className="tw:flex tw:min-w-0 tw:items-start tw:gap-3.5">
-          <div className="tw:flex tw:h-11 tw:w-11 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:p-1.5">
-            <PluginIcon
-              key={`${record.manifest.id}/${record.manifest.version}/${record.manifest.icon}`}
-              pluginId={record.manifest.id}
-              version={record.manifest.version}
-              icon={record.manifest.icon}
-              name={record.manifest.name}
-            />
-          </div>
+          <PluginIcon
+            key={`${record.manifest.id}/${record.manifest.version}/${record.manifest.icon}`}
+            pluginId={record.manifest.id}
+            version={record.manifest.version}
+            icon={record.manifest.icon}
+            name={record.manifest.name}
+            className="tw:h-11 tw:w-11 tw:rounded-xl tw:bg-[var(--bg-elevated)] tw:p-1.5"
+          />
           <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-1.5">
             <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-              <h3 className="tw:m-0 tw:text-lg tw:font-semibold">
+              <h3 className="tw:m-0 tw:text-base tw:font-semibold">
                 {record.manifest.name}
               </h3>
               <span className="tw:rounded-md tw:bg-primary/15 tw:px-2 tw:py-0.5 tw:font-mono tw:text-xs tw:font-semibold tw:text-primary">
@@ -687,7 +720,7 @@ function InstalledPluginCard({
               </span>
               {record.required && (
                 <span
-                  className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-border tw:bg-bg-dark tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold tw:text-text-muted"
+                  className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-semibold tw:text-text-muted"
                   title={t('plugins.requiredHint')}
                 >
                   <Lock size={12} aria-hidden="true" />
@@ -706,7 +739,7 @@ function InstalledPluginCard({
               {updateStatus?.checkedAt &&
                 !updateStatus.updateAvailable &&
                 !updateStatus.error && (
-                  <span className="tw:rounded-full tw:border tw:border-border tw:bg-bg-dark/60 tw:px-2.5 tw:py-0.5 tw:text-xs tw:text-text-muted">
+                  <span className="tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-0.5 tw:text-xs tw:text-text-muted">
                     {t('plugins.upToDate')}
                   </span>
                 )}
@@ -716,7 +749,7 @@ function InstalledPluginCard({
                 {description}
               </p>
             )}
-            <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+            <p className="tw:m-0 tw:break-all tw:text-xs tw:text-text-muted">
               {record.source || t('plugins.bundled')}
             </p>
             <PlatformBadges platforms={platforms} />
@@ -811,7 +844,7 @@ function InstalledPluginCard({
         </form>
       )}
 
-      <div className="tw:flex tw:flex-col tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark/40 tw:p-4">
+      <div className="tw:flex tw:flex-col tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)]/40 tw:p-4">
         <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
           <input
             className={`${input} tw:max-w-sm tw:min-w-[200px] tw:flex-1`}

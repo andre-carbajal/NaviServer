@@ -407,6 +407,7 @@ export const en = {
   'plugins.listTitle': 'Plugins',
   'plugins.searchPlaceholder':
     'Filter plugins by name, description, or repository...',
+  'plugins.searchPlaceholderShort': 'Search plugins...',
   'plugins.filterAll': 'All',
   'plugins.filterInstalled': 'Installed',
   'plugins.filterAvailable': 'Available',

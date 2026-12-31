@@ -138,14 +138,6 @@ naviserver-cli tunnel stop <tunnel-id>
 
 Lists configured Playit.gg tunnels with runtime status and `public_address`, or starts/stops a tunnel subprocess.
 
-## Recipe validation command (offline)
-
-```bash
-naviserver-cli recipe validate <file.json>
-```
-
-- `recipe validate <file.json>` validates a Game Recipe v1/v2 JSON file locally against NaviServer's strict schema rules without needing a running daemon.
-
 ## Connecting with OpenSSH `sftp` (Embedded SFTP Server)
 
 When the embedded SFTP server is enabled (default port `2022`), connect to a specific server using `<username>.<serverId>` as the SFTP username:

@@ -19,7 +19,6 @@ import (
 
 	"naviserver/internal/domain"
 	"naviserver/internal/logging"
-	"naviserver/internal/recipes"
 )
 
 type Store interface {
@@ -37,7 +36,7 @@ type Event struct {
 type Dispatcher struct {
 	store       Store
 	httpClient  *http.Client
-	resolver    recipes.IPResolver
+	resolver    IPResolver
 	maxRetries  int
 	backoffBase time.Duration
 	workers     int
@@ -59,7 +58,7 @@ func NewDispatcher(store Store) *Dispatcher {
 		workers:     4,
 		queue:       make(chan Event, 256),
 	}
-	d.httpClient = d.buildHTTPClient(recipes.NewSafeTransport(d.resolver, true))
+	d.httpClient = d.buildHTTPClient(NewSafeTransport(d.resolver, true))
 	return d
 }
 
@@ -71,24 +70,24 @@ func (d *Dispatcher) buildHTTPClient(transport http.RoundTripper) *http.Client {
 			if len(via) > 5 {
 				return errors.New("too many webhook redirects")
 			}
-			return recipes.ValidateWebhookURL(req.Context(), d.EffectiveResolver(), req.URL.String())
+			return ValidateWebhookURL(req.Context(), d.EffectiveResolver(), req.URL.String())
 		},
 	}
 }
 
-func (d *Dispatcher) EffectiveResolver() recipes.IPResolver {
+func (d *Dispatcher) EffectiveResolver() IPResolver {
 	if d == nil || d.resolver == nil {
 		return net.DefaultResolver
 	}
 	return d.resolver
 }
 
-func (d *Dispatcher) SetResolverAndTransport(resolver recipes.IPResolver, transport http.RoundTripper) {
+func (d *Dispatcher) SetResolverAndTransport(resolver IPResolver, transport http.RoundTripper) {
 	if resolver != nil {
 		d.resolver = resolver
 	}
 	if transport == nil {
-		transport = recipes.NewSafeTransport(d.EffectiveResolver(), true)
+		transport = NewSafeTransport(d.EffectiveResolver(), true)
 	}
 	d.httpClient = d.buildHTTPClient(transport)
 }
@@ -325,7 +324,7 @@ func (d *Dispatcher) deliver(ctx context.Context, webhook *domain.Webhook, ev Ev
 		return delivery
 	}
 
-	if err := recipes.ValidateWebhookURL(ctx, d.EffectiveResolver(), webhook.URL); err != nil {
+	if err := ValidateWebhookURL(ctx, d.EffectiveResolver(), webhook.URL); err != nil {
 		delivery := &domain.WebhookDelivery{
 			WebhookID:    webhook.ID,
 			Event:        ev.Type,

@@ -1,9 +1,5 @@
 export type PasswordRuleId =
-  | 'minLength'
-  | 'uppercase'
-  | 'lowercase'
-  | 'number'
-  | 'special';
+  'minLength' | 'uppercase' | 'lowercase' | 'number' | 'special';
 
 export interface PasswordRuleEvaluation {
   id: PasswordRuleId;

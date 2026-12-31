@@ -27,5 +27,34 @@
       { "os": "linux", "arch": "amd64" },
       { "os": "windows", "arch": "amd64" }
     ]
+  },
+  {
+    "id": "terraria",
+    "name": "Terraria",
+    "description": "Official Terraria Dedicated Server plugin supporting PC and Mobile editions.",
+    "repository": "https://github.com/andre-carbajal/plugin-terraria",
+    "seed": false,
+    "required": false,
+    "platforms": [
+      { "os": "linux", "arch": "amd64" },
+      { "os": "windows", "arch": "amd64" },
+      { "os": "darwin", "arch": "amd64" }
+    ]
+  },
+  {
+    "id": "hytale",
+    "name": "Hytale",
+    "description": "Official Hytale Dedicated Server plugin for Linux, macOS, and Windows with built-in OAuth2 downloader and Java 25.",
+    "repository": "https://github.com/andre-carbajal/plugin-hytale",
+    "seed": false,
+    "required": false,
+    "platforms": [
+      { "os": "linux", "arch": "amd64" },
+      { "os": "linux", "arch": "arm64" },
+      { "os": "darwin", "arch": "amd64" },
+      { "os": "darwin", "arch": "arm64" },
+      { "os": "windows", "arch": "amd64" },
+      { "os": "windows", "arch": "arm64" }
+    ]
   }
 ]

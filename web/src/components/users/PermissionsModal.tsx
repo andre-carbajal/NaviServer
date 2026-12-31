@@ -12,6 +12,7 @@ import {
   resolveServerPermissions,
 } from '../../utils/permissions';
 import { Button } from '../ui/Button';
+import { CHECKBOX_CLASS } from '../ui/FormField';
 import { Modal } from '../ui/Modal';
 
 interface Props {
@@ -164,7 +165,7 @@ const PermissionsModal: React.FC<Props> = ({ user, onClose }) => {
       {error && (
         <div
           role="alert"
-          className="tw:mb-5 tw:flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-xl tw:border tw:border-red-600/20 tw:bg-red-600/10 tw:p-3.5 tw:text-center tw:text-[0.9rem] tw:text-red-400"
+          className="tw:mb-5 tw:flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-xl tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:p-3.5 tw:text-center tw:text-[0.9rem] tw:text-[var(--badge-red-text)]"
         >
           {error}
         </div>
@@ -175,7 +176,7 @@ const PermissionsModal: React.FC<Props> = ({ user, onClose }) => {
           Loading permissions...
         </div>
       ) : servers.length === 0 ? (
-        <div className="tw:rounded-xl tw:border tw:border-border tw:bg-black/20 tw:p-6 tw:text-center tw:text-text-muted">
+        <div className="tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:p-6 tw:text-center tw:text-text-muted">
           No servers available to configure permissions for.
         </div>
       ) : (
@@ -189,14 +190,14 @@ const PermissionsModal: React.FC<Props> = ({ user, onClose }) => {
             return (
               <div
                 key={server.id}
-                className="tw:rounded-xl tw:border tw:border-border tw:bg-black/20"
+                className="tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)]/60"
               >
                 <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:p-3.5">
                   <button
                     type="button"
                     onClick={() => toggleExpanded(server.id)}
                     aria-expanded={isExpanded}
-                    className="tw:flex tw:cursor-pointer tw:items-center tw:gap-2 tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:text-text-main"
+                    className="tw:flex tw:cursor-pointer tw:items-center tw:gap-2 tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:text-sm tw:text-text-main"
                   >
                     {isExpanded ? (
                       <ChevronDown size={16} className="tw:text-text-muted" />
@@ -204,7 +205,7 @@ const PermissionsModal: React.FC<Props> = ({ user, onClose }) => {
                       <ChevronRight size={16} className="tw:text-text-muted" />
                     )}
                     <span className="tw:font-semibold">{server.name}</span>
-                    <span className="tw:rounded-md tw:bg-white/6 tw:px-2 tw:py-0.5 tw:text-xs tw:text-text-muted">
+                    <span className="tw:rounded-md tw:bg-[var(--bg-elevated)] tw:px-2 tw:py-0.5 tw:text-xs tw:text-text-muted">
                       {selected.length} / 11
                     </span>
                   </button>
@@ -224,8 +225,8 @@ const PermissionsModal: React.FC<Props> = ({ user, onClose }) => {
                           aria-pressed={isActive}
                           className={`tw:cursor-pointer tw:rounded-md tw:border tw:px-2.5 tw:py-1 tw:text-xs tw:font-medium tw:transition-colors ${
                             isActive
-                              ? 'tw:border-primary tw:bg-primary/20 tw:text-white'
-                              : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:border-white/25 tw:hover:text-white'
+                              ? 'tw:border-primary tw:bg-primary/15 tw:text-primary'
+                              : 'tw:border-border tw:bg-[var(--bg-input)] tw:text-text-muted tw:hover:border-primary/40 tw:hover:text-text-main'
                           }`}
                         >
                           {preset.label}
@@ -240,7 +241,7 @@ const PermissionsModal: React.FC<Props> = ({ user, onClose }) => {
                     {PERMISSION_GROUPS.map((group) => (
                       <div
                         key={group.id}
-                        className="tw:rounded-lg tw:border tw:border-border/80 tw:bg-bg-card/60 tw:p-3"
+                        className="tw:rounded-lg tw:border tw:border-border/80 tw:bg-bg-card tw:p-3"
                       >
                         <div className="tw:mb-2.5 tw:flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
                           <Shield size={13} className="tw:text-primary" />
@@ -256,7 +257,7 @@ const PermissionsModal: React.FC<Props> = ({ user, onClose }) => {
                               >
                                 <input
                                   type="checkbox"
-                                  className="tw:mt-0.5 tw:grid tw:h-4 tw:w-4 tw:shrink-0 tw:cursor-pointer tw:appearance-none tw:place-content-center tw:rounded tw:border tw:border-white/25 tw:bg-bg-dark tw:p-0 tw:before:block tw:before:h-[0.65em] tw:before:w-[0.65em] tw:before:scale-0 tw:before:origin-center tw:before:content-['✓'] tw:before:text-[10px] tw:before:font-bold tw:before:text-white tw:checked:border-primary tw:checked:bg-primary tw:checked:before:scale-100"
+                                  className={`tw:mt-0.5 ${CHECKBOX_CLASS}`}
                                   aria-label={`${server.name} ${perm.key}`}
                                   checked={checked}
                                   onChange={(e) =>

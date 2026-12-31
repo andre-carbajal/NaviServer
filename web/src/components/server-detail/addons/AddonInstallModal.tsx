@@ -131,18 +131,18 @@ export const AddonInstallModal: React.FC<AddonInstallModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={`Install ${title}`}
-      contentClassName="tw:max-w-[980px] tw:max-h-[88vh]"
+      contentClassName="tw:max-w-[980px] tw:max-h-[min(88dvh,calc(100dvh-2rem))]"
     >
-      <div className="tw:flex tw:h-[min(68vh,620px)] tw:min-h-0 tw:flex-col tw:gap-3.5">
+      <div className="tw:flex tw:h-[min(68dvh,620px)] tw:min-h-[240px] tw:flex-col tw:gap-3.5 tw:[@media(max-height:500px)]:h-auto tw:[@media(max-height:500px)]:min-h-0">
         <div className="tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2.5">
-          <label className="tw:relative tw:flex tw:min-w-[200px] tw:flex-1 tw:items-center">
+          <label className="tw:relative tw:flex tw:min-w-[min(200px,100%)] tw:flex-1 tw:items-center">
             <Search
               size={16}
               className="tw:pointer-events-none tw:absolute tw:left-3 tw:text-text-muted"
             />
             <input
               type="text"
-              className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:py-2.5 tw:pl-9 tw:pr-3 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:focus:border-primary tw:placeholder:text-text-muted"
+              className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:py-2 tw:pl-9 tw:pr-3 tw:text-sm tw:leading-[1.5] tw:text-text-main tw:outline-none tw:transition-colors tw:focus:border-primary tw:placeholder:text-text-muted"
               value={searchQuery}
               onChange={(e) => onSearchQueryChange(e.target.value)}
               onKeyDown={(e) => {
@@ -154,13 +154,13 @@ export const AddonInstallModal: React.FC<AddonInstallModalProps> = ({
               placeholder={`Search ${title.toLowerCase()}...`}
             />
           </label>
-          <div className="tw:relative tw:flex tw:w-[175px] tw:items-center">
+          <div className="tw:relative tw:flex tw:min-w-[140px] tw:flex-1 tw:items-center tw:sm:w-[175px] tw:sm:flex-none">
             <span className="tw:pointer-events-none tw:absolute tw:left-3 tw:flex tw:items-center">
               <PlatformIcon source={searchSource} />
             </span>
             <select
               aria-label="Platform"
-              className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:py-2.5 tw:pl-9 tw:pr-3 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:focus:border-primary"
+              className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:py-2 tw:pl-9 tw:pr-3 tw:text-sm tw:leading-[1.5] tw:text-text-main tw:outline-none tw:transition-colors tw:focus:border-primary"
               value={searchSource}
               onChange={(e) =>
                 onSearchSourceChange(
@@ -175,7 +175,7 @@ export const AddonInstallModal: React.FC<AddonInstallModalProps> = ({
           <Button
             type="button"
             variant="secondary"
-            className="tw:px-3 tw:py-2.5 tw:text-xs tw:md:hidden"
+            className="tw:min-h-[39px] tw:shrink-0 tw:px-3 tw:py-2 tw:text-xs tw:md:hidden"
             onClick={onToggleFiltersMobile}
           >
             <SlidersHorizontal size={14} />
@@ -206,7 +206,7 @@ export const AddonInstallModal: React.FC<AddonInstallModalProps> = ({
                   <button
                     type="button"
                     onClick={onClearFilters}
-                    className="tw:cursor-pointer tw:border-0 tw:bg-transparent tw:p-0 tw:text-xs tw:font-medium tw:text-primary hover:tw:underline"
+                    className="tw:cursor-pointer tw:border-0 tw:bg-transparent tw:p-0 tw:text-xs tw:font-medium tw:text-primary tw:hover:underline"
                   >
                     {t('addons.filters.clear')}
                   </button>
@@ -278,7 +278,7 @@ export const AddonInstallModal: React.FC<AddonInstallModalProps> = ({
                     <span>{t('addons.filters.loadingCategories')}</span>
                   </div>
                 ) : categoriesError ? (
-                  <p className="tw:m-0 tw:text-xs tw:text-amber-300">
+                  <p className="tw:m-0 tw:text-xs tw:text-[var(--badge-amber-text)]">
                     {categoriesError}
                   </p>
                 ) : availableCategories.length === 0 ? (
@@ -333,23 +333,23 @@ export const AddonInstallModal: React.FC<AddonInstallModalProps> = ({
             {searchError ? (
               <div
                 role="alert"
-                className="tw:flex tw:items-start tw:gap-2.5 tw:rounded-xl tw:border tw:border-red-500/35 tw:bg-red-500/10 tw:p-4 tw:text-sm tw:text-red-200"
+                className="tw:flex tw:items-start tw:gap-2.5 tw:rounded-xl tw:border tw:border-red-500/35 tw:bg-red-500/10 tw:p-4 tw:text-sm tw:text-[var(--badge-red-text)]"
               >
                 <AlertCircle
                   size={18}
-                  className="tw:mt-0.5 tw:shrink-0 tw:text-red-400"
+                  className="tw:mt-0.5 tw:shrink-0 tw:text-[var(--badge-red-text)]"
                 />
                 <div className="tw:min-w-0 tw:flex-1">
-                  <p className="tw:m-0 tw:font-medium tw:text-red-100">
+                  <p className="tw:m-0 tw:font-medium tw:text-[var(--badge-red-text)]">
                     {searchError}
                   </p>
                   {isCurseForgeKeyError && (
-                    <p className="tw:m-0 tw:mt-1.5 tw:text-xs tw:text-red-200/90">
+                    <p className="tw:m-0 tw:mt-1.5 tw:text-xs tw:text-text-muted">
                       Configure your CurseForge API key in{' '}
                       <Link
                         to="/plugins"
                         onClick={onClose}
-                        className="tw:font-semibold tw:text-primary tw:underline hover:tw:text-primary-hover"
+                        className="tw:font-semibold tw:text-primary tw:underline tw:hover:text-primary-hover"
                       >
                         Plugins
                       </Link>
@@ -380,7 +380,7 @@ export const AddonInstallModal: React.FC<AddonInstallModalProps> = ({
                         <label className="tw:grid tw:w-full tw:grid-cols-[auto_28px_1fr] tw:items-center tw:gap-2.5">
                           <input
                             type="checkbox"
-                            className="tw:grid tw:h-5 tw:w-5 tw:shrink-0 tw:cursor-pointer tw:appearance-none tw:place-content-center tw:rounded tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:p-0 tw:before:flex tw:before:h-[0.65em] tw:before:w-[0.65em] tw:before:items-center tw:before:justify-center tw:before:leading-none tw:before:scale-0 tw:before:origin-center tw:before:content-['✓'] tw:before:text-xs tw:before:font-bold tw:before:text-white tw:checked:border-blue-500 tw:checked:bg-blue-500 tw:checked:before:scale-100 tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
+                            className={CHECKBOX_CLASS}
                             disabled={isInstalled}
                             checked={Boolean(selectedInstalls[resultKey])}
                             onChange={(e) => {
@@ -401,7 +401,7 @@ export const AddonInstallModal: React.FC<AddonInstallModalProps> = ({
                               className="tw:h-7 tw:w-7 tw:rounded-md tw:object-cover"
                             />
                           ) : (
-                            <div className="tw:h-7 tw:w-7 tw:rounded-md tw:bg-white/8" />
+                            <div className="tw:h-7 tw:w-7 tw:rounded-md tw:bg-[var(--bg-elevated)]" />
                           )}
                           <div className="tw:min-w-0 tw:[&_strong]:block tw:[&_small]:block">
                             <strong>{result.projectName}</strong>

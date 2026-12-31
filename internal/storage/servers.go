@@ -16,9 +16,6 @@ type Server struct {
 	ConfigurationRevision uint64 `gorm:"not null;default:0"`
 	PluginID              string `gorm:"index"`
 	TypeID                string
-	RecipeID              string `gorm:"index"`
-	RecipeVersion         string
-	RecipeDigest          string
 	Configuration         string
 	ID                    string `gorm:"primaryKey"`
 	Name                  string
@@ -75,9 +72,6 @@ func (s *GormStore) SaveServer(srv *domain.Server) error {
 		ConfigurationRevision:   srv.ConfigurationRevision,
 		PluginID:                srv.PluginID,
 		TypeID:                  srv.TypeID,
-		RecipeID:                srv.RecipeID,
-		RecipeVersion:           srv.RecipeVersion,
-		RecipeDigest:            srv.RecipeDigest,
 		Configuration:           string(srv.Configuration),
 		Name:                    srv.Name,
 		FolderName:              srv.FolderName,
@@ -175,9 +169,6 @@ func toDomainServer(gs Server) domain.Server {
 		ConfigurationRevision:   gs.ConfigurationRevision,
 		PluginID:                gs.PluginID,
 		TypeID:                  gs.TypeID,
-		RecipeID:                gs.RecipeID,
-		RecipeVersion:           gs.RecipeVersion,
-		RecipeDigest:            gs.RecipeDigest,
 		Configuration:           json.RawMessage(gs.Configuration),
 		Name:                    gs.Name,
 		FolderName:              gs.FolderName,

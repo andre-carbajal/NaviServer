@@ -35,9 +35,9 @@ export const SftpSettingsCard: React.FC<SftpSettingsCardProps> = ({
 
   return (
     <Card>
-      <div className="tw:mb-2 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
-        <h2 className="tw:m-0 tw:flex tw:items-center tw:gap-2">
-          <Terminal size={20} className="tw:text-primary" />
+      <div className="tw:mb-1.5 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+        <h2 className="tw:m-0 tw:flex tw:items-center tw:gap-2 tw:text-lg tw:font-semibold">
+          <Terminal size={20} className="tw:shrink-0 tw:text-primary" />
           {t('settings.sftpTitle')}
         </h2>
         <span
@@ -52,7 +52,9 @@ export const SftpSettingsCard: React.FC<SftpSettingsCardProps> = ({
             : t('settings.sftpStopped')}
         </span>
       </div>
-      <p>{t('settings.sftpDescription')}</p>
+      <p className="tw:m-0 tw:mb-4 tw:text-sm tw:text-text-muted">
+        {t('settings.sftpDescription')}
+      </p>
 
       <div className="tw:mb-4">
         <label className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:text-sm tw:text-text-main">
@@ -110,7 +112,7 @@ export const SftpSettingsCard: React.FC<SftpSettingsCardProps> = ({
       </div>
 
       {sftpSettings.host_fingerprint && (
-        <div className="tw:mb-4 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/70 tw:p-3">
+        <div className="tw:mb-4 tw:rounded-lg tw:border tw:border-border tw:bg-[var(--bg-elevated)]/60 tw:p-3">
           <div className="tw:mb-1.5 tw:text-xs tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
             {t('settings.sftpHostFingerprint')}
           </div>

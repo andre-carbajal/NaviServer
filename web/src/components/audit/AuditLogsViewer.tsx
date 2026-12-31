@@ -7,6 +7,7 @@ import { api } from '../../services/api';
 import type { AuditLog, AuditLogListResponse } from '../../types';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { Button } from '../ui/Button';
+import { INPUT_CLASS } from '../ui/FormField';
 
 interface AuditLogsViewerProps {
   serverId?: string;
@@ -124,7 +125,7 @@ export const AuditLogsViewer: React.FC<AuditLogsViewerProps> = ({
         onSubmit={handleApplyFilters}
         className="tw:flex tw:flex-wrap tw:items-end tw:gap-3 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-4"
       >
-        <div className="tw:min-w-[180px] tw:flex-1">
+        <div className="tw:min-w-[min(180px,100%)] tw:flex-1">
           <label
             htmlFor={`audit-action-${serverId || 'global'}`}
             className="tw:mb-1 tw:block tw:text-xs tw:text-text-muted"
@@ -137,13 +138,13 @@ export const AuditLogsViewer: React.FC<AuditLogsViewerProps> = ({
             placeholder={t('auditLogs.actionPlaceholder')}
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
-            className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:text-sm tw:text-text-main tw:outline-none tw:focus:border-primary"
+            className={INPUT_CLASS}
           />
         </div>
 
         {!serverId && (
           <>
-            <div className="tw:min-w-[160px] tw:flex-1">
+            <div className="tw:min-w-[min(160px,100%)] tw:flex-1">
               <label
                 htmlFor="audit-actor-global"
                 className="tw:mb-1 tw:block tw:text-xs tw:text-text-muted"
@@ -156,11 +157,11 @@ export const AuditLogsViewer: React.FC<AuditLogsViewerProps> = ({
                 placeholder={t('auditLogs.actorPlaceholder')}
                 value={actorFilter}
                 onChange={(e) => setActorFilter(e.target.value)}
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:text-sm tw:text-text-main tw:outline-none tw:focus:border-primary"
+                className={INPUT_CLASS}
               />
             </div>
 
-            <div className="tw:min-w-[160px] tw:flex-1">
+            <div className="tw:min-w-[min(160px,100%)] tw:flex-1">
               <label
                 htmlFor="audit-server-global"
                 className="tw:mb-1 tw:block tw:text-xs tw:text-text-muted"
@@ -173,13 +174,13 @@ export const AuditLogsViewer: React.FC<AuditLogsViewerProps> = ({
                 placeholder={t('auditLogs.serverIdPlaceholder')}
                 value={serverFilter}
                 onChange={(e) => setServerFilter(e.target.value)}
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:text-sm tw:text-text-main tw:outline-none tw:focus:border-primary"
+                className={INPUT_CLASS}
               />
             </div>
           </>
         )}
 
-        <div className="tw:flex tw:items-center tw:gap-2">
+        <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
           <Button type="submit">
             <Search size={15} />
             {t('auditLogs.filter')}
@@ -194,6 +195,7 @@ export const AuditLogsViewer: React.FC<AuditLogsViewerProps> = ({
           <Button
             type="button"
             variant="secondary"
+            className="tw:min-w-[39px] tw:px-2.5"
             onClick={() => void fetchLogs()}
             title={t('auditLogs.refreshAriaLabel')}
             aria-label={t('auditLogs.refreshAriaLabel')}
@@ -249,8 +251,13 @@ export const AuditLogsViewer: React.FC<AuditLogsViewerProps> = ({
                       <td className="tw:whitespace-nowrap tw:text-xs tw:text-text-muted">
                         {formatTimestamp(entry.timestamp)}
                       </td>
-                      <td className="tw:max-w-[120px] tw:truncate tw:font-medium">
-                        {actorLabel}
+                      <td className="tw:font-medium">
+                        <div
+                          className="tw:max-w-[120px] tw:truncate"
+                          title={actorLabel}
+                        >
+                          {actorLabel}
+                        </div>
                       </td>
                       <td className="tw:whitespace-nowrap">
                         <code className="tw:rounded tw:bg-primary/15 tw:px-1.5 tw:py-0.5 tw:font-mono tw:text-xs tw:text-primary">
@@ -259,20 +266,24 @@ export const AuditLogsViewer: React.FC<AuditLogsViewerProps> = ({
                       </td>
                       {!serverId && (
                         <td
-                          className="tw:max-w-[160px] tw:truncate tw:font-mono tw:text-xs tw:text-text-muted"
+                          className="tw:font-mono tw:text-xs tw:text-text-muted"
                           title={resourceLabel}
                         >
-                          {resourceLabel}
+                          <div className="tw:max-w-[150px] tw:truncate">
+                            {resourceLabel}
+                          </div>
                         </td>
                       )}
                       <td className="tw:whitespace-nowrap tw:font-mono tw:text-xs tw:text-text-muted">
                         {entry.actor_ip || '-'}
                       </td>
                       <td
-                        className="tw:max-w-[200px] tw:truncate tw:break-all tw:text-xs tw:text-text-muted"
+                        className="tw:text-xs tw:text-text-muted"
                         title={metadataText}
                       >
-                        {metadataText}
+                        <div className="tw:max-w-[200px] tw:truncate">
+                          {metadataText}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -282,7 +293,7 @@ export const AuditLogsViewer: React.FC<AuditLogsViewerProps> = ({
           </div>
         )}
 
-        <div className="tw:mt-4 tw:flex tw:items-center tw:justify-between tw:border-t tw:border-border tw:pt-3 tw:text-xs tw:text-text-muted">
+        <div className="tw:mt-4 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-t tw:border-border tw:pt-3 tw:text-xs tw:text-text-muted">
           <span>
             {t('auditLogs.showing', {
               count: logs.length,
@@ -293,7 +304,7 @@ export const AuditLogsViewer: React.FC<AuditLogsViewerProps> = ({
             })}
             {total !== null ? t('auditLogs.ofTotal', { total }) : ''}
           </span>
-          <div className="tw:flex tw:items-center tw:gap-2">
+          <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
             <Button
               type="button"
               variant="secondary"

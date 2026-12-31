@@ -29,7 +29,7 @@ func TestPluginManagementRoutesRequireAdmin(t *testing.T) {
 	}
 	api := NewAPIServer(manager, nil, store, ws.NewHubManager(10), nil, nil, &config.Config{JWTSecret: "test-secret"})
 	handler := api.CreateHTTPServer(":0").Handler
-	routes := []string{"GET /plugins", "GET /plugins/official", "GET /plugins/updates", "POST /plugins/updates/check", "POST /plugins", "DELETE /plugins/example", "POST /plugins/example/update", "PUT /plugins/example/policy", "GET /plugins/example/configuration", "PUT /plugins/example/configuration", "GET /plugins/github-credentials", "PUT /plugins/github-credentials", "DELETE /plugins/github-credentials", "GET /settings/plugin-updates", "PUT /settings/plugin-updates", "GET /recipes", "POST /recipes", "GET /recipes/example/1.0.0/terms?digest=bad"}
+	routes := []string{"GET /plugins", "GET /plugins/official", "GET /plugins/updates", "POST /plugins/updates/check", "POST /plugins", "DELETE /plugins/example", "POST /plugins/example/update", "PUT /plugins/example/policy", "GET /plugins/example/configuration", "PUT /plugins/example/configuration", "GET /plugins/github-credentials", "PUT /plugins/github-credentials", "DELETE /plugins/github-credentials", "GET /settings/plugin-updates", "PUT /settings/plugin-updates"}
 	for _, route := range routes {
 		parts := strings.SplitN(route, " ", 2)
 		for _, role := range []string{"", "user"} {
@@ -63,7 +63,7 @@ func TestPluginManagementRoutesRequireAdmin(t *testing.T) {
 	}
 }
 
-func TestRecipeSurfacesRejectPublicLinkAndNonAdminAccess(t *testing.T) {
+func TestPluginSurfacesRejectPublicLinkAndNonAdminAccess(t *testing.T) {
 	store, err := storage.NewGormStore(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)

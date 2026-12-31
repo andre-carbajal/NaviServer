@@ -63,7 +63,6 @@ func TestOpenAPISpecValidAndCoversAllPhases(t *testing.T) {
 		"/servers/{id}/addons",
 		"/public-links",
 		"/plugins",
-		"/recipes",
 	}
 
 	for _, p := range requiredPaths {

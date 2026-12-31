@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"naviserver/internal/logging"
-	gamerecipes "naviserver/internal/recipes"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -82,7 +81,6 @@ type Manager struct {
 	state               inventory
 	hosts               map[string]*Host
 	activationBlocked   map[string]bool
-	recipeStore         *gamerecipes.Store
 	leases              map[string]*sync.Mutex
 	required            map[string]bool
 	updateChecks        map[string]PluginUpdateStatus

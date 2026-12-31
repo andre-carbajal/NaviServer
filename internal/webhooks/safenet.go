@@ -1,13 +1,9 @@
-package recipes
+package webhooks
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"crypto/tls"
-	"encoding/hex"
 	"errors"
-	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -16,94 +12,8 @@ import (
 	"time"
 )
 
-const MaxArtifactBytes int64 = 512 << 20
-
 type IPResolver interface {
 	LookupIPAddr(context.Context, string) ([]net.IPAddr, error)
-}
-
-type Fetcher struct {
-	Resolver  IPResolver
-	Transport http.RoundTripper
-	Progress  func(downloaded, total int64)
-}
-
-func (f Fetcher) Fetch(ctx context.Context, artifact Artifact) ([]byte, error) {
-	if err := validateArtifact(artifact); err != nil {
-		return nil, err
-	}
-	resolver := f.Resolver
-	if resolver == nil {
-		resolver = net.DefaultResolver
-	}
-	u, _ := url.Parse(artifact.URL)
-	if _, err := resolvePublic(ctx, resolver, u); err != nil {
-		return nil, errors.New("artifact destination is not publicly reachable")
-	}
-	transport := f.Transport
-	if transport == nil {
-		transport = NewSafeTransport(resolver, false)
-	}
-	client := &http.Client{
-		Transport: transport,
-		Timeout:   5 * time.Minute,
-		CheckRedirect: func(request *http.Request, via []*http.Request) error {
-			if len(via) > 5 {
-				return errors.New("too many artifact redirects")
-			}
-			if _, err := resolvePublic(request.Context(), resolver, request.URL); err != nil {
-				return errors.New("artifact redirect destination is forbidden")
-			}
-			return nil
-		},
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, artifact.URL, nil)
-	if err != nil {
-		return nil, errors.New("invalid artifact URL")
-	}
-	request.Header.Set("User-Agent", "NaviServer-recipe-engine")
-	response, err := client.Do(request)
-	if err != nil {
-		return nil, errors.New("artifact download failed")
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK || response.ContentLength > MaxArtifactBytes {
-		return nil, errors.New("artifact response was rejected")
-	}
-	progress := &progressReader{reader: response.Body, total: response.ContentLength, callback: f.Progress, next: 4 << 20}
-	data, err := io.ReadAll(io.LimitReader(progress, MaxArtifactBytes+1))
-	if err != nil || int64(len(data)) > MaxArtifactBytes {
-		return nil, errors.New("artifact exceeds the download limit")
-	}
-	actual := sha256.Sum256(data)
-	expected, err := hex.DecodeString(artifact.SHA256)
-	if err != nil {
-		return nil, errors.New("invalid artifact digest")
-	}
-	if subtle.ConstantTimeCompare(actual[:], expected) != 1 {
-		return nil, errors.New("artifact checksum mismatch")
-	}
-	return data, nil
-}
-
-type progressReader struct {
-	reader   io.Reader
-	callback func(downloaded, total int64)
-	total    int64
-	read     int64
-	next     int64
-}
-
-func (r *progressReader) Read(buffer []byte) (int, error) {
-	n, err := r.reader.Read(buffer)
-	if n > 0 {
-		r.read += int64(n)
-	}
-	if r.callback != nil && (r.read >= r.next || err == io.EOF) {
-		r.callback(r.read, r.total)
-		r.next = r.read + (4 << 20)
-	}
-	return n, err
 }
 
 // NewSafeTransport returns an HTTP transport that refuses connections to
@@ -143,16 +53,6 @@ func NewSafeTransport(resolver IPResolver, allowIPLiteral bool) *http.Transport 
 	}
 }
 
-func resolvePublic(ctx context.Context, resolver IPResolver, u *url.URL) ([]net.IPAddr, error) {
-	if u == nil || u.Scheme != "https" || u.User != nil || u.Fragment != "" || u.Hostname() == "" {
-		return nil, errors.New("only HTTPS destinations are allowed")
-	}
-	if u.Port() != "" && u.Port() != "443" {
-		return nil, errors.New("nonstandard artifact ports are not allowed")
-	}
-	return ResolvePublicHost(ctx, resolver, u.Hostname(), false)
-}
-
 // ValidateWebhookURL checks that rawURL is an http/https URL whose target host
 // resolves solely to public IP addresses (blocking loopback, private, and link-local ranges).
 func ValidateWebhookURL(ctx context.Context, resolver IPResolver, rawURL string) error {
@@ -181,7 +81,7 @@ func ResolvePublicHost(ctx context.Context, resolver IPResolver, host string, al
 	}
 	if ip := net.ParseIP(host); ip != nil {
 		if !allowIPLiteral {
-			return nil, errors.New("invalid artifact hostname")
+			return nil, errors.New("invalid destination hostname")
 		}
 		if !IsPublicAddress(ip) {
 			return nil, errors.New("destination resolves to a non-public address")

@@ -10,7 +10,7 @@ Third-party integrations need game downloads, runtime setup and host file/comman
 
 ## Considered options
 
-1. Restricted declarative recipes: easier to constrain but insufficient for arbitrary integrations/screens.
+1. Restricted declarative manifests: easier to constrain but insufficient for arbitrary integrations/screens.
 2. Sandboxed code with permission negotiation: stronger isolation and substantial platform-specific work, not selected.
 3. Trusted code running with daemon permissions: accepted trust model.
 

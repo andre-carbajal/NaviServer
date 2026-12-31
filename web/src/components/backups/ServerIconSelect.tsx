@@ -29,7 +29,7 @@ const ServerIconImage: React.FC<{ server: Server }> = ({ server }) => {
   }
 
   return (
-    <div className="tw:inline-flex tw:h-6 tw:w-6 tw:items-center tw:justify-center tw:rounded-md tw:bg-white/10 tw:text-xs tw:font-semibold tw:text-text-muted [image-rendering:pixelated]">
+    <div className="tw:inline-flex tw:h-6 tw:w-6 tw:items-center tw:justify-center tw:rounded-md tw:bg-[var(--bg-elevated)] tw:text-xs tw:font-semibold tw:text-text-muted [image-rendering:pixelated]">
       {server.name.charAt(0).toUpperCase()}
     </div>
   );
@@ -73,7 +73,7 @@ const ServerIconSelect: React.FC<ServerIconSelectProps> = ({
       <div ref={rootRef} className="tw:relative">
         <button
           type="button"
-          className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:border-border tw:bg-bg-card tw:p-2.5 tw:text-text-main tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
+          className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2 tw:text-sm tw:leading-[1.5] tw:text-text-main tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
           onClick={() => {
             if (canOpen) {
               setOpen((prev) => !prev);
@@ -102,13 +102,13 @@ const ServerIconSelect: React.FC<ServerIconSelectProps> = ({
             {allowNone && (
               <button
                 type="button"
-                className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:border-0 tw:border-b tw:border-border tw:bg-transparent tw:px-2.5 tw:py-[9px] tw:text-left tw:text-text-main tw:last:border-b-0 tw:hover:bg-white/6"
+                className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:border-0 tw:border-b tw:border-border tw:bg-transparent tw:px-2.5 tw:py-[9px] tw:text-left tw:text-sm tw:text-text-main tw:last:border-b-0 tw:hover:bg-[var(--bg-elevated)]"
                 onClick={() => {
                   onChange('');
                   setOpen(false);
                 }}
               >
-                <div className="tw:inline-flex tw:h-6 tw:w-6 tw:items-center tw:justify-center tw:rounded-md tw:bg-white/10 tw:text-xs tw:font-semibold tw:text-text-muted [image-rendering:pixelated]">
+                <div className="tw:inline-flex tw:h-6 tw:w-6 tw:items-center tw:justify-center tw:rounded-md tw:bg-[var(--bg-elevated)] tw:text-xs tw:font-semibold tw:text-text-muted [image-rendering:pixelated]">
                   -
                 </div>
                 <span>{noneLabel}</span>
@@ -118,7 +118,7 @@ const ServerIconSelect: React.FC<ServerIconSelectProps> = ({
               <button
                 type="button"
                 key={server.id}
-                className={`tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:border-0 tw:border-b tw:border-border tw:bg-transparent tw:px-2.5 tw:py-[9px] tw:text-left tw:text-text-main tw:last:border-b-0 tw:hover:bg-white/6 ${value === server.id ? 'tw:bg-white/6' : ''}`}
+                className={`tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2.5 tw:border-0 tw:border-b tw:border-border tw:bg-transparent tw:px-2.5 tw:py-[9px] tw:text-left tw:text-sm tw:text-text-main tw:last:border-b-0 tw:hover:bg-[var(--bg-elevated)] ${value === server.id ? 'tw:bg-[var(--bg-elevated)]' : ''}`}
                 onClick={() => {
                   onChange(server.id);
                   setOpen(false);

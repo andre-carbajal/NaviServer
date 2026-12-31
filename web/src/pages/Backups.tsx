@@ -27,6 +27,7 @@ import type { RestoreData } from '../components/backups/RestoreBackupModal';
 import RestoreBackupModal from '../components/backups/RestoreBackupModal';
 import UploadBackupModal from '../components/backups/UploadBackupModal';
 import { Button } from '../components/ui/Button';
+import { INPUT_CLASS } from '../components/ui/FormField';
 import { useAuth } from '../context/AuthContext';
 import { useUploads } from '../context/UploadContext';
 import { useModalDialog } from '../hooks/useModalDialog';
@@ -530,9 +531,9 @@ const Backups: React.FC = () => {
       onDrop={handleDrop}
     >
       {modalDialog}
-      <div className="tw:mb-5 tw:flex tw:items-center tw:justify-between tw:gap-3 tw:max-[640px]:items-stretch">
+      <div className="tw:mb-5 tw:flex tw:flex-col tw:gap-3 tw:sm:flex-row tw:sm:items-center tw:sm:justify-between">
         <h1 className="tw:m-0">{t('backups.title')}</h1>
-        <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2.5 tw:max-[640px]:w-full tw:max-[640px]:flex-nowrap">
+        <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2.5 tw:max-[640px]:w-full">
           <Button
             className="tw:max-[640px]:min-w-0 tw:max-[640px]:flex-1 tw:max-[640px]:justify-center tw:max-[640px]:px-2"
             onClick={handleUploadClick}
@@ -576,12 +577,12 @@ const Backups: React.FC = () => {
 
       <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
         <div className="tw:mb-4 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
-          <div className="tw:flex tw:items-center tw:gap-2.5">
-            <Archive size={18} className="tw:text-primary" />
-            <h2 className="tw:m-0 tw:text-base tw:font-semibold">
+          <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2.5">
+            <Archive size={18} className="tw:shrink-0 tw:text-primary" />
+            <h2 className="tw:m-0 tw:text-lg tw:font-semibold">
               {t('backups.title')}
             </h2>
-            <span className="tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-medium tw:text-text-muted">
+            <span className="tw:shrink-0 tw:whitespace-nowrap tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-medium tw:text-text-muted">
               {backups.length} · {totalBackupSizeMb} MB
             </span>
           </div>
@@ -597,7 +598,7 @@ const Backups: React.FC = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('backups.searchPlaceholder')}
                 aria-label="Search backups"
-                className="tw:box-border tw:min-h-[40px] tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:py-2 tw:pr-3 tw:pl-8 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary"
+                className={`${INPUT_CLASS} tw:pl-8`}
               />
             </div>
           )}
@@ -626,17 +627,20 @@ const Backups: React.FC = () => {
             {visibleCreatingBackups.map((backup) => (
               <tr key={backup.requestId}>
                 <td data-label="Name">
-                  <div className="tw:flex tw:items-center tw:gap-2">
-                    <Loader2 className="tw:animate-spin" size={16} />
-                    <div>
-                      <div>{backup.name}</div>
+                  <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-2">
+                    <Loader2
+                      className="tw:shrink-0 tw:animate-spin"
+                      size={16}
+                    />
+                    <div className="tw:min-w-0">
+                      <div className="tw:break-all">{backup.name}</div>
                       <div className="tw:text-[0.8em] tw:text-text-muted">
                         {backup.progressMessage}
                       </div>
                     </div>
                   </div>
                   {backup.progress !== undefined && (
-                    <div className="tw:mt-1.5 tw:h-1 tw:w-full tw:overflow-hidden tw:rounded tw:bg-white/10">
+                    <div className="tw:mt-1.5 tw:h-1 tw:w-full tw:overflow-hidden tw:rounded tw:bg-[var(--bg-elevated)]">
                       <div
                         className="tw:h-full tw:rounded tw:bg-primary tw:transition-[width] tw:duration-300"
                         style={{ width: `${backup.progress}%` }}
@@ -664,12 +668,12 @@ const Backups: React.FC = () => {
             {filteredBackups.map((backup) => (
               <tr key={backup.name}>
                 <td data-label="Name">
-                  <div className="tw:flex tw:items-center tw:gap-2">
+                  <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-2">
                     <FileArchive
                       size={16}
                       className="tw:shrink-0 tw:text-primary"
                     />
-                    <span className="tw:font-mono tw:text-[0.85rem] tw:text-text-main">
+                    <span className="tw:min-w-0 tw:break-all tw:font-mono tw:text-[0.85rem] tw:text-text-main">
                       {backup.name}
                     </span>
                   </div>

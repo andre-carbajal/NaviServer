@@ -23,19 +23,6 @@ func (c *Client) CreatePluginServer(req map[string]any) (*OperationAccepted, err
 	return &operation, err
 }
 
-func (c *Client) GetRecipeTerms(ref RecipeRef) ([]ConsentRequirement, error) {
-	path := fmt.Sprintf("/recipes/%s/%s/terms?digest=%s", url.PathEscape(ref.ID), url.PathEscape(ref.Version), url.QueryEscape(ref.Digest))
-	var terms []ConsentRequirement
-	err := c.get(path, &terms)
-	return terms, err
-}
-
-func (c *Client) CreateRecipeServer(request RecipeProvisionRequest) (*OperationAccepted, error) {
-	var operation OperationAccepted
-	err := c.post("/plugin-servers", request, &operation)
-	return &operation, err
-}
-
 func (c *Client) GetPluginJob(id string) (*PluginJob, error) {
 	var job PluginJob
 	err := c.get(fmt.Sprintf("/plugin-jobs/%s", url.PathEscape(id)), &job)

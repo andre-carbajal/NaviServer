@@ -3,11 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTheme } from '../../context/ThemeContext';
 import { useTranslation } from '../../i18n';
 import { pluginsApi } from '../../services/plugins';
-import type {
-  CreationDraft,
-  RecipeRef,
-  UIContribution,
-} from '../../types/plugins';
+import type { CreationDraft, UIContribution } from '../../types/plugins';
 import { inlinePluginScreenAssets } from '../../utils/pluginScreenAssets';
 import { generateUuid } from '../../utils/uuid';
 import { Button } from '../ui/Button';
@@ -18,7 +14,6 @@ export function PluginScreen({
   version,
   contribution,
   serverId,
-  recipe,
   onDraft,
   disabled = false,
 }: {
@@ -26,7 +21,6 @@ export function PluginScreen({
   version: string;
   contribution: UIContribution;
   serverId?: string;
-  recipe?: RecipeRef;
   onDraft?: (draft: CreationDraft, valid: boolean) => void;
   disabled?: boolean;
 }) {
@@ -46,9 +40,6 @@ export function PluginScreen({
     contribution.id,
     contribution.path,
     resourcesKey,
-    recipe?.id,
-    recipe?.version,
-    recipe?.digest,
     retryCount,
   ]);
   const [loadedHtml, setLoadedHtml] = useState<{
@@ -82,11 +73,14 @@ export function PluginScreen({
   }, [locale]);
   const draftCallback = useRef(onDraft);
   const disabledRef = useRef(disabled);
+  const lastResizeRef = useRef<{ height: number; at: number } | null>(null);
   useEffect(() => {
     draftCallback.current = onDraft;
+  }, [onDraft]);
+  useEffect(() => {
     disabledRef.current = disabled;
     port.current?.postMessage({ type: 'naviserver:busy', busy: disabled });
-  }, [onDraft, disabled]);
+  }, [disabled]);
   const fail = useCallback(
     (message: string) => {
       setError(message);
@@ -160,11 +154,24 @@ export function PluginScreen({
         max,
         Math.max(min, Math.ceil(payload.height) + 2),
       );
-      setMeasuredHeight((previous) =>
-        previous?.key === assetKey && previous.height === clamped
-          ? previous
-          : { key: assetKey, height: clamped },
-      );
+      const now = Date.now();
+      setMeasuredHeight((previous) => {
+        if (previous?.key === assetKey) {
+          if (previous.height === clamped) return previous;
+          // Dampen rapid <=4px shrink-bounce cycles caused by parent scrollbar or subpixel rounding.
+          const last = lastResizeRef.current;
+          if (
+            last &&
+            now - last.at < 250 &&
+            Math.abs(previous.height - clamped) <= 4 &&
+            clamped < previous.height
+          ) {
+            return previous;
+          }
+        }
+        lastResizeRef.current = { height: clamped, at: now };
+        return { key: assetKey, height: clamped };
+      });
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -175,15 +182,7 @@ export function PluginScreen({
       port.current = null;
       if (readyTimer.current !== null) window.clearTimeout(readyTimer.current);
     },
-    [
-      pluginId,
-      version,
-      contribution.id,
-      serverId,
-      recipe?.id,
-      recipe?.version,
-      recipe?.digest,
-    ],
+    [pluginId, version, contribution.id, serverId],
   );
   function connect() {
     port.current?.close();
@@ -271,7 +270,6 @@ export function PluginScreen({
           serverId,
           message.method,
           message.params,
-          recipe,
         );
         if (port.current === active)
           active.postMessage({ id: message.id, result: response.data });
@@ -290,7 +288,6 @@ export function PluginScreen({
         pluginId,
         version,
         serverId,
-        recipe,
         contributionId: contribution.id,
         locale: localeRef.current,
       },
@@ -313,7 +310,7 @@ export function PluginScreen({
       {error && (
         <div
           role="alert"
-          className="tw:grid tw:gap-3 tw:rounded-xl tw:border tw:border-danger/40 tw:bg-danger/10 tw:p-4 tw:text-sm tw:text-red-200"
+          className="tw:grid tw:gap-3 tw:rounded-xl tw:border tw:border-danger/40 tw:bg-danger/10 tw:p-4 tw:text-sm tw:text-[var(--badge-red-text)]"
         >
           <p className="tw:m-0">
             {error}{' '}
@@ -344,7 +341,7 @@ export function PluginScreen({
           key={assetKey}
           ref={frame}
           title={contribution.titles?.[locale] || contribution.title}
-          srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'"><style id="naviserver-native-theme">${getPluginScreenTheme(initialTheme)}</style><script>(function(){var t=${JSON.stringify(resizeToken)},o=0;function a(m){if(m==='light'||m==='dark'){document.documentElement.setAttribute('data-theme',m);document.documentElement.style.colorScheme=m;}}a(${JSON.stringify(initialTheme)});window.addEventListener('message',function(e){var d=e&&e.data;if(d&&d.type==='naviserver:theme'&&d.token===t)a(d.theme);});function s(){var b=document.body;if(!b)return;if(!o&&typeof ResizeObserver==='function'){o=1;new ResizeObserver(s).observe(b);}var h=Math.ceil(b.getBoundingClientRect().height);if(h>0)parent.postMessage({type:'naviserver:resize',token:t,height:h},'*');}window.addEventListener('DOMContentLoaded',s);window.addEventListener('load',s);s();})();</script>${html}`}
+          srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'"><style id="naviserver-native-theme">${getPluginScreenTheme(initialTheme)}</style><script>(function(){var t=${JSON.stringify(resizeToken)},o=0,r=0,lh=0;function a(m){if(m==='light'||m==='dark'){document.documentElement.setAttribute('data-theme',m);document.documentElement.style.colorScheme=m;}}a(${JSON.stringify(initialTheme)});window.addEventListener('message',function(e){var d=e&&e.data;if(d&&d.type==='naviserver:theme'&&d.token===t)a(d.theme);});function m(){r=0;var b=document.body;if(!b)return;var h=Math.ceil(b.getBoundingClientRect().height);if(h>0&&h!==lh){lh=h;parent.postMessage({type:'naviserver:resize',token:t,height:h},'*');}}function s(){var b=document.body;if(!b)return;if(!o&&typeof ResizeObserver==='function'){o=1;new ResizeObserver(s).observe(b);}if(typeof requestAnimationFrame==='function'){if(!r)r=requestAnimationFrame(m);}else{m();}}window.addEventListener('DOMContentLoaded',s);window.addEventListener('load',s);s();})();</script>${html}`}
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"
           className={`tw:w-full tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark ${contribution.scope !== 'create' && frameHeight === null ? 'tw:min-h-[500px]' : ''}`.trim()}

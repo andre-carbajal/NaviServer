@@ -9,9 +9,6 @@ export interface Server {
   pluginId?: string;
   providerId?: string;
   typeId?: string;
-  recipeId?: string;
-  recipeVersion?: string;
-  recipeDigest?: string;
   configurationRevision?: number;
   endpoints?: ServerEndpoint[];
   pluginAvailable?: boolean;

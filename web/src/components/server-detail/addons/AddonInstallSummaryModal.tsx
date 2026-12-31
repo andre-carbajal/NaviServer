@@ -2,6 +2,7 @@ import React from 'react';
 
 import type { AddonInstallDependency, AddonSearchResult } from '../../../types';
 import { Button } from '../../ui/Button';
+import { INPUT_CLASS } from '../../ui/FormField';
 import { Modal } from '../../ui/Modal';
 
 interface AddonInstallSummaryModalProps {
@@ -49,7 +50,7 @@ export const AddonInstallSummaryModal: React.FC<
       isOpen={isOpen}
       onClose={onClose}
       title={`Install Summary (${selectedInstallCount})`}
-      contentClassName="tw:max-w-[760px] tw:max-h-[78vh]"
+      contentClassName="tw:max-w-[760px] tw:max-h-[min(78dvh,calc(100dvh-2rem))]"
     >
       {loadingSummaryVersions && (
         <p className="tw:col-span-full tw:m-0 tw:text-[0.85rem] tw:text-text-muted">
@@ -69,7 +70,7 @@ export const AddonInstallSummaryModal: React.FC<
                     className="tw:h-7 tw:w-7 tw:rounded-md tw:object-cover"
                   />
                 ) : (
-                  <div className="tw:h-7 tw:w-7 tw:rounded-md tw:bg-white/8" />
+                  <div className="tw:h-7 tw:w-7 tw:rounded-md tw:bg-[var(--bg-elevated)]" />
                 )}
                 <div>
                   <strong>{result.projectName}</strong>
@@ -80,7 +81,7 @@ export const AddonInstallSummaryModal: React.FC<
               </div>
               <select
                 aria-label="Select version"
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:px-4 tw:py-3 tw:text-[0.95rem] tw:text-gray-200 tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:focus:border-bg-dark tw:focus:shadow-[0_0_0_3px_rgba(59,130,246,0.1)] tw:placeholder:text-gray-400 tw:max-[769px]:px-3 tw:max-[769px]:py-2.5 tw:max-[769px]:text-base"
+                className={INPUT_CLASS}
                 value={selectedVersionByKey[key] || ''}
                 onChange={(e) => onSelectVersion(key, e.target.value)}
               >
@@ -115,7 +116,9 @@ export const AddonInstallSummaryModal: React.FC<
               </p>
             )}
           {installDependencyError && (
-            <p className="tw:m-0 tw:text-red-200">{installDependencyError}</p>
+            <p className="tw:m-0 tw:text-[var(--badge-red-text)]">
+              {installDependencyError}
+            </p>
           )}
           {!installDependencyError &&
             !loadingSummaryVersions &&
@@ -131,7 +134,7 @@ export const AddonInstallSummaryModal: React.FC<
               {previewDependencies.map((dependency) => (
                 <li
                   key={`${dependency.source}:${dependency.projectId}`}
-                  className="tw:flex tw:items-center tw:gap-2.5 tw:rounded-lg tw:border tw:border-border tw:bg-white/2 tw:px-2.5 tw:py-2 tw:[&_div]:min-w-0 tw:[&_small]:block tw:[&_small]:text-text-muted tw:[&_small]:[overflow-wrap:anywhere]"
+                  className="tw:flex tw:items-center tw:gap-2.5 tw:rounded-lg tw:border tw:border-border tw:bg-[var(--bg-elevated)]/60 tw:px-2.5 tw:py-2 tw:[&_div]:min-w-0 tw:[&_small]:block tw:[&_small]:text-text-muted tw:[&_small]:[overflow-wrap:anywhere]"
                 >
                   {dependency.iconUrl ? (
                     <img
@@ -140,7 +143,7 @@ export const AddonInstallSummaryModal: React.FC<
                       className="tw:h-7 tw:w-7 tw:rounded-md tw:object-cover"
                     />
                   ) : (
-                    <div className="tw:h-7 tw:w-7 tw:rounded-md tw:bg-white/8" />
+                    <div className="tw:h-7 tw:w-7 tw:rounded-md tw:bg-[var(--bg-elevated)]" />
                   )}
                   <div>
                     <strong>{dependency.name || dependency.projectId}</strong>

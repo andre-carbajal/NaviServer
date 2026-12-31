@@ -17,8 +17,12 @@ export const SystemInfoCard: React.FC<SystemInfoCardProps> = ({
 
   return (
     <Card>
-      <h2>{t('settings.systemTitle')}</h2>
-      <p>{t('settings.systemDescription')}</p>
+      <h2 className="tw:m-0 tw:mb-1.5 tw:text-lg tw:font-semibold">
+        {t('settings.systemTitle')}
+      </h2>
+      <p className="tw:m-0 tw:mb-4 tw:text-sm tw:text-text-muted">
+        {t('settings.systemDescription')}
+      </p>
       <div>
         <Button variant="danger" onClick={onRestart} disabled={isRestarting}>
           {isRestarting

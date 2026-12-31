@@ -363,24 +363,24 @@ func TestIdempotentStartReusesSamePayloadAndRejectsMutation(t *testing.T) {
 		<-finish
 		return "same result", nil
 	}
-	first, err := r.StartIdempotent("provision", "game-recipes", "admin", "request-1", "hash-1", run)
+	first, err := r.StartIdempotent("provision", "minecraft-java", "admin", "request-1", "hash-1", run)
 	if err != nil {
 		t.Fatal(err)
 	}
 	<-started
-	second, err := r.StartIdempotent("provision", "game-recipes", "admin", "request-1", "hash-1", func(context.Context, string) (any, error) {
+	second, err := r.StartIdempotent("provision", "minecraft-java", "admin", "request-1", "hash-1", func(context.Context, string) (any, error) {
 		t.Fatal("duplicate request was executed")
 		return nil, nil
 	})
 	if err != nil || second.ID != first.ID {
 		t.Fatalf("same request did not reuse its operation: %#v, %v", second, err)
 	}
-	if _, err := r.StartIdempotent("provision", "game-recipes", "admin", "request-1", "different-hash", run); !errors.Is(err, ErrIdempotencyConflict) {
+	if _, err := r.StartIdempotent("provision", "minecraft-java", "admin", "request-1", "different-hash", run); !errors.Is(err, ErrIdempotencyConflict) {
 		t.Fatalf("modified payload did not conflict: %v", err)
 	}
 	close(finish)
 	awaitJob(t, r, first.ID, "succeeded")
-	third, err := r.StartIdempotent("provision", "game-recipes", "admin", "request-1", "hash-1", run)
+	third, err := r.StartIdempotent("provision", "minecraft-java", "admin", "request-1", "hash-1", run)
 	if err != nil || third.ID != first.ID || calls != 1 {
 		t.Fatalf("terminal retry repeated provisioning: calls=%d job=%#v err=%v", calls, third, err)
 	}
@@ -406,7 +406,7 @@ func TestConcurrentIdempotentRequestsStartOnlyOneOperation(t *testing.T) {
 	for range requests {
 		group.Go(func() {
 			<-gate
-			job, err := r.StartIdempotent("provision", "game-recipes", "owner", "same-request", "same-fingerprint", func(ctx context.Context, id string) (any, error) {
+			job, err := r.StartIdempotent("provision", "minecraft-java", "owner", "same-request", "same-fingerprint", func(ctx context.Context, id string) (any, error) {
 				calls.Add(1)
 				started <- id
 				<-release

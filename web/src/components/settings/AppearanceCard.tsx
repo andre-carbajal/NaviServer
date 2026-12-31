@@ -23,8 +23,12 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
 
   return (
     <Card>
-      <h2>{t('settings.appearanceTitle')}</h2>
-      <p>{t('settings.appearanceDescription')}</p>
+      <h2 className="tw:m-0 tw:mb-1.5 tw:text-lg tw:font-semibold">
+        {t('settings.appearanceTitle')}
+      </h2>
+      <p className="tw:m-0 tw:mb-4 tw:text-sm tw:text-text-muted">
+        {t('settings.appearanceDescription')}
+      </p>
 
       <div className="tw:flex tw:flex-wrap tw:items-start tw:justify-start tw:gap-x-10 tw:gap-y-5">
         <div>
@@ -51,7 +55,7 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
                 className={`tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:px-3.5 tw:py-2 tw:text-sm tw:font-medium tw:transition-colors ${
                   locale === option.code
                     ? 'tw:border-primary tw:bg-primary/15 tw:text-text-main'
-                    : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-text-main'
+                    : 'tw:border-border tw:bg-[var(--bg-elevated)] tw:text-text-muted tw:hover:text-text-main'
                 }`}
               >
                 <span className="tw:font-semibold tw:uppercase">
@@ -91,7 +95,7 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
                 className={`tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:px-3.5 tw:py-2 tw:text-sm tw:font-medium tw:transition-colors ${
                   theme === value
                     ? 'tw:border-primary tw:bg-primary/15 tw:text-text-main'
-                    : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-text-main'
+                    : 'tw:border-border tw:bg-[var(--bg-elevated)] tw:text-text-muted tw:hover:text-text-main'
                 }`}
               >
                 <Icon size={15} />

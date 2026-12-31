@@ -48,8 +48,12 @@ export const BackupStorageCard: React.FC<BackupStorageCardProps> = ({
 
   return (
     <Card>
-      <h2>{t('settings.backupStorageTitle')}</h2>
-      <p>{t('settings.backupStorageDescription')}</p>
+      <h2 className="tw:m-0 tw:mb-1.5 tw:text-lg tw:font-semibold">
+        {t('settings.backupStorageTitle')}
+      </h2>
+      <p className="tw:m-0 tw:mb-4 tw:text-sm tw:text-text-muted">
+        {t('settings.backupStorageDescription')}
+      </p>
 
       <div className="tw:mb-4 tw:flex tw:flex-wrap tw:gap-2.5">
         <button
@@ -59,7 +63,7 @@ export const BackupStorageCard: React.FC<BackupStorageCardProps> = ({
           className={`tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:px-4 tw:py-2.5 tw:text-sm tw:font-medium tw:transition-colors ${
             backupStorage.provider === 'local'
               ? 'tw:border-primary tw:bg-primary/15 tw:text-text-main'
-              : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-text-main'
+              : 'tw:border-border tw:bg-[var(--bg-elevated)] tw:text-text-muted tw:hover:text-text-main'
           }`}
         >
           <HardDrive size={16} />
@@ -72,7 +76,7 @@ export const BackupStorageCard: React.FC<BackupStorageCardProps> = ({
           className={`tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:px-4 tw:py-2.5 tw:text-sm tw:font-medium tw:transition-colors ${
             backupStorage.provider === 's3'
               ? 'tw:border-primary tw:bg-primary/15 tw:text-text-main'
-              : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-text-main'
+              : 'tw:border-border tw:bg-[var(--bg-elevated)] tw:text-text-muted tw:hover:text-text-main'
           }`}
         >
           <Cloud size={16} />

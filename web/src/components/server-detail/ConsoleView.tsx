@@ -106,7 +106,7 @@ const ConsoleView: React.FC<ConsoleViewProps> = ({ logs, emptyMessage }) => {
   }, [logs, terminalReady]);
 
   return (
-    <div className="tw:relative tw:h-full tw:min-h-[300px] tw:w-full tw:min-w-0 tw:overflow-hidden tw:rounded-lg tw:bg-[#1e1e1e] tw:p-2.5 tw:max-[1025px]:h-[50vh] tw:max-[1025px]:min-h-[400px]">
+    <div className="tw:relative tw:h-full tw:min-h-[240px] tw:w-full tw:min-w-0 tw:overflow-hidden tw:rounded-lg tw:bg-[#1e1e1e] tw:p-2.5 tw:max-[1025px]:h-[min(55dvh,420px)] tw:max-[1025px]:min-h-[220px]">
       <div
         ref={terminalRef}
         className="console-view-terminal tw:h-full tw:max-w-full tw:min-w-0 tw:overflow-hidden"

@@ -58,8 +58,12 @@ export const NetworkSettingsCards: React.FC<NetworkSettingsCardsProps> = ({
   return (
     <>
       <Card>
-        <h2>{t('settings.portPoolTitle')}</h2>
-        <p>{t('settings.portPoolDescription')}</p>
+        <h2 className="tw:m-0 tw:mb-1.5 tw:text-lg tw:font-semibold">
+          {t('settings.portPoolTitle')}
+        </h2>
+        <p className="tw:m-0 tw:mb-4 tw:text-sm tw:text-text-muted">
+          {t('settings.portPoolDescription')}
+        </p>
 
         <div className="tw:mb-[15px] tw:grid tw:grid-cols-1 tw:gap-4 tw:sm:grid-cols-2">
           <div>
@@ -133,11 +137,15 @@ export const NetworkSettingsCards: React.FC<NetworkSettingsCardsProps> = ({
       </Card>
 
       <Card>
-        <h2>{t('settings.publicAddressTitle')}</h2>
-        <p>{t('settings.publicAddressDescription')}</p>
+        <h2 className="tw:m-0 tw:mb-1.5 tw:text-lg tw:font-semibold">
+          {t('settings.publicAddressTitle')}
+        </h2>
+        <p className="tw:m-0 tw:mb-4 tw:text-sm tw:text-text-muted">
+          {t('settings.publicAddressDescription')}
+        </p>
 
         {publicIPWarning && (
-          <div className="tw:mb-4 tw:rounded-md tw:bg-yellow-500/15 tw:px-3.5 tw:py-2.5 tw:text-[0.9rem] tw:text-yellow-500">
+          <div className="tw:mb-4 tw:rounded-md tw:bg-amber-500/15 tw:px-3.5 tw:py-2.5 tw:text-[0.9rem] tw:text-[var(--badge-amber-text)]">
             ⚠️ {publicIPWarning}
           </div>
         )}
@@ -182,8 +190,12 @@ export const NetworkSettingsCards: React.FC<NetworkSettingsCardsProps> = ({
       </Card>
 
       <Card>
-        <h2>{t('settings.consoleLogBufferTitle')}</h2>
-        <p>{t('settings.consoleLogBufferDescription')}</p>
+        <h2 className="tw:m-0 tw:mb-1.5 tw:text-lg tw:font-semibold">
+          {t('settings.consoleLogBufferTitle')}
+        </h2>
+        <p className="tw:m-0 tw:mb-4 tw:text-sm tw:text-text-muted">
+          {t('settings.consoleLogBufferDescription')}
+        </p>
         <div className="tw:mb-[15px]">
           <label
             htmlFor="settings-log-buffer-size"

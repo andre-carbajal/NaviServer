@@ -43,7 +43,6 @@ func TestFullApplicationSnapshotRestoresPreMigrationDatabaseAndDataRoots(t *test
 		"config/.naviserver_cli_token":   "cli-token-fixture",
 		"plugins/inventory.fixture":      "plugin inventory fixture",
 		"plugins/minecraft-java/plugin":  "packaged plugin fixture",
-		"recipes/fixture.json":           `{"id":"fixture","version":1}`,
 		"servers/legacy/world/level.dat": "legacy world bytes",
 		"servers/legacy/server.jar":      "runtime jar fixture",
 		"backups/legacy.zip":             "required backup fixture",

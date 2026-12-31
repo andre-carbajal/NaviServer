@@ -29,7 +29,7 @@ export default function ServerDetail() {
     return (
       <p
         role="alert"
-        className="tw:m-0 tw:rounded-xl tw:border tw:border-danger/40 tw:bg-danger/10 tw:p-4 tw:text-sm tw:text-red-200"
+        className="tw:m-0 tw:rounded-xl tw:border tw:border-danger/40 tw:bg-danger/10 tw:p-4 tw:text-sm tw:text-[var(--badge-red-text)]"
       >
         {error}
       </p>

@@ -22,7 +22,6 @@ import (
 	"naviserver/internal/domain"
 	"naviserver/internal/operations"
 	"naviserver/internal/plugins"
-	"naviserver/internal/recipes"
 	"naviserver/internal/storage"
 )
 
@@ -38,7 +37,6 @@ type Manager struct {
 	RuntimesPath      string
 	ServersPath       string
 	Store             *storage.GormStore
-	RecipeFetcher     recipes.Fetcher
 	capabilityCacheMu sync.Mutex
 	capabilityCache   map[string]cachedServerCapabilities
 }

@@ -1,7 +1,20 @@
-import { ArrowLeft, Check, Circle, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  Circle,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../i18n';
@@ -52,7 +65,7 @@ const PasswordField: React.FC<PasswordFieldProps> = ({
     <div>
       <label
         htmlFor={id}
-        className="tw:mb-2 tw:block tw:text-[0.9rem] tw:font-medium tw:text-slate-400 tw:max-[480px]:text-xs"
+        className="tw:mb-1.5 tw:block tw:text-sm tw:font-medium tw:text-text-muted tw:max-[480px]:text-xs"
       >
         {label}
       </label>
@@ -61,7 +74,7 @@ const PasswordField: React.FC<PasswordFieldProps> = ({
           id={id}
           type={visible ? 'text' : 'password'}
           autoComplete={autoComplete}
-          className="tw:box-border tw:w-full tw:rounded-xl tw:border tw:border-white/10 tw:bg-black/30 tw:px-4 tw:py-3 tw:pr-11 tw:text-base tw:text-white tw:outline-none tw:transition-all tw:duration-200 tw:focus:border-primary tw:focus:bg-black/50 tw:focus:ring-4 tw:focus:ring-primary/15 tw:max-[480px]:px-3.5 tw:max-[480px]:py-2.5 tw:max-[480px]:pr-11"
+          className="tw:box-border tw:w-full tw:rounded-xl tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-4 tw:py-2.5 tw:pr-11 tw:text-base tw:text-text-main tw:outline-none tw:transition-all tw:duration-200 tw:focus:border-primary tw:focus:ring-4 tw:focus:ring-primary/15 tw:max-[480px]:px-3.5"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           required
@@ -70,7 +83,7 @@ const PasswordField: React.FC<PasswordFieldProps> = ({
           type="button"
           aria-label={visible ? hideLabel : showLabel}
           onClick={() => setVisible((prev) => !prev)}
-          className="tw:absolute tw:right-2.5 tw:top-1/2 tw:flex tw:h-8 tw:w-8 tw:-translate-y-1/2 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border-0 tw:bg-transparent tw:p-0 tw:text-slate-400 tw:transition-colors hover:tw:bg-white/10 hover:tw:text-white"
+          className="tw:absolute tw:right-2.5 tw:top-1/2 tw:flex tw:h-8 tw:w-8 tw:-translate-y-1/2 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border-0 tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-colors tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
         >
           {visible ? <EyeOff size={18} /> : <Eye size={18} />}
         </button>
@@ -249,18 +262,18 @@ const Login: React.FC = () => {
   }
 
   return (
-    <div className="tw:relative tw:z-[9999] tw:box-border tw:flex tw:min-h-screen tw:w-full tw:items-center tw:justify-center tw:bg-bg-dark tw:p-5">
-      <div className="tw:w-full tw:max-w-[440px] tw:rounded-3xl tw:border tw:border-white/8 tw:bg-[rgba(30,30,35,0.6)] tw:p-8 tw:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.5)] tw:backdrop-blur-2xl tw:animate-[fadeIn_0.6s_ease-out] tw:max-[480px]:max-w-[calc(100%-20px)] tw:max-[480px]:rounded-xl tw:max-[480px]:p-6">
+    <div className="tw:relative tw:z-[9999] tw:box-border tw:flex tw:min-h-dvh tw:w-full tw:items-center tw:justify-center tw:bg-bg-dark tw:p-5 tw:max-[480px]:p-4">
+      <div className="tw:w-full tw:max-w-[440px] tw:rounded-3xl tw:border tw:border-border tw:bg-bg-card tw:p-8 tw:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.28)] tw:backdrop-blur-2xl tw:animate-[fadeIn_0.6s_ease-out] tw:max-[480px]:rounded-2xl tw:max-[480px]:p-6">
         {challengeToken ? (
           <>
             <div className="tw:mb-6 tw:flex tw:flex-col tw:items-center tw:text-center">
               <div className="tw:mb-3 tw:flex tw:h-12 tw:w-12 tw:items-center tw:justify-center tw:rounded-2xl tw:border tw:border-primary/30 tw:bg-primary/15 tw:text-primary">
                 <ShieldCheck size={24} />
               </div>
-              <h2 className="tw:m-0 tw:bg-gradient-to-r tw:from-white tw:to-indigo-300 tw:bg-clip-text tw:text-[1.75rem] tw:font-bold tw:tracking-[-0.025em] tw:text-transparent tw:max-[480px]:text-xl">
+              <h2 className="tw:m-0 tw:text-2xl tw:font-bold tw:tracking-[-0.025em] tw:text-text-main tw:max-[480px]:text-xl">
                 {t('login.twoFactorTitle')}
               </h2>
-              <p className="tw:mb-0 tw:mt-2 tw:text-sm tw:text-slate-400">
+              <p className="tw:mb-0 tw:mt-2 tw:text-sm tw:text-text-muted">
                 {t('login.twoFactorSubtitle')}
               </p>
             </div>
@@ -268,7 +281,7 @@ const Login: React.FC = () => {
             {error && (
               <div
                 role="alert"
-                className="tw:mb-6 tw:flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-xl tw:border tw:border-red-500/20 tw:bg-red-500/10 tw:p-4 tw:text-center tw:text-[0.9rem] tw:text-red-400"
+                className="tw:mb-6 tw:flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-xl tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:p-4 tw:text-center tw:text-[0.9rem] tw:text-[var(--badge-red-text)]"
               >
                 {error}
               </div>
@@ -278,7 +291,7 @@ const Login: React.FC = () => {
               <div className="tw:mb-6 tw:max-[480px]:mb-4">
                 <label
                   htmlFor="login-2fa-code"
-                  className="tw:mb-2 tw:block tw:text-[0.9rem] tw:font-medium tw:text-slate-400 tw:max-[480px]:text-xs"
+                  className="tw:mb-1.5 tw:block tw:text-sm tw:font-medium tw:text-text-muted tw:max-[480px]:text-xs"
                 >
                   {t('login.twoFactorCodeLabel')}
                 </label>
@@ -287,7 +300,7 @@ const Login: React.FC = () => {
                   type="text"
                   autoComplete="one-time-code"
                   placeholder="123456 or ABCD-EFGH"
-                  className="tw:box-border tw:w-full tw:rounded-xl tw:border tw:border-white/10 tw:bg-black/30 tw:px-4 tw:py-3 tw:font-mono tw:text-base tw:tracking-widest tw:text-white tw:outline-none tw:transition-all tw:duration-200 tw:focus:border-primary tw:focus:bg-black/50 tw:focus:ring-4 tw:focus:ring-primary/15 tw:max-[480px]:px-3.5 tw:max-[480px]:py-2.5"
+                  className="tw:box-border tw:w-full tw:rounded-xl tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-4 tw:py-2.5 tw:font-mono tw:text-base tw:tracking-widest tw:text-text-main tw:outline-none tw:transition-all tw:duration-200 tw:placeholder:text-text-muted tw:focus:border-primary tw:focus:ring-4 tw:focus:ring-primary/15 tw:max-[480px]:px-3.5"
                   value={twoFactorCode}
                   onChange={(e) => setTwoFactorCode(e.target.value)}
                   autoFocus
@@ -296,7 +309,7 @@ const Login: React.FC = () => {
               </div>
               <button
                 type="submit"
-                className="tw:mt-2 tw:w-full tw:cursor-pointer tw:rounded-xl tw:border-0 tw:bg-gradient-to-r tw:from-primary tw:to-indigo-600 tw:px-4 tw:py-3.5 tw:text-base tw:font-semibold tw:text-white tw:transition-all tw:duration-300 tw:hover:-translate-y-0.5 tw:hover:shadow-[0_8px_20px_rgba(79,70,229,0.4)] tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
+                className="tw:mt-2 tw:w-full tw:cursor-pointer tw:rounded-xl tw:border-0 tw:bg-gradient-to-r tw:from-primary tw:to-indigo-600 tw:px-4 tw:py-3 tw:text-base tw:font-semibold tw:text-white tw:transition-all tw:duration-300 tw:hover:-translate-y-0.5 tw:hover:shadow-[0_8px_20px_rgba(79,70,229,0.4)] tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
                 disabled={submitting || !twoFactorCode.trim()}
               >
                 {submitting ? t('login.verifying') : t('login.verify')}
@@ -306,7 +319,7 @@ const Login: React.FC = () => {
             <div className="tw:mt-5 tw:text-center">
               <button
                 type="button"
-                className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-1.5 tw:border-0 tw:bg-transparent tw:p-2 tw:text-[0.9rem] tw:text-slate-400 tw:transition-colors tw:hover:text-white"
+                className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-1.5 tw:border-0 tw:bg-transparent tw:p-2 tw:text-[0.9rem] tw:text-text-muted tw:transition-colors tw:hover:text-text-main"
                 onClick={handleCancel2FA}
               >
                 <ArrowLeft size={16} />
@@ -316,13 +329,13 @@ const Login: React.FC = () => {
           </>
         ) : (
           <>
-            <h2 className="tw:mb-8 tw:mt-0 tw:bg-gradient-to-r tw:from-white tw:to-indigo-300 tw:bg-clip-text tw:text-center tw:text-[2rem] tw:font-bold tw:tracking-[-0.025em] tw:text-transparent tw:max-[480px]:mb-5 tw:max-[480px]:text-xl">
+            <h2 className="tw:mb-8 tw:mt-0 tw:text-center tw:text-2xl tw:font-bold tw:tracking-[-0.025em] tw:text-text-main tw:max-[480px]:mb-5 tw:max-[480px]:text-xl">
               {isSetup ? t('login.firstTimeSetup') : t('login.title')}
             </h2>
             {error && (
               <div
                 role="alert"
-                className="tw:mb-6 tw:flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-xl tw:border tw:border-red-500/20 tw:bg-red-500/10 tw:p-4 tw:text-center tw:text-[0.9rem] tw:text-red-400"
+                className="tw:mb-6 tw:flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-xl tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:p-4 tw:text-center tw:text-[0.9rem] tw:text-[var(--badge-red-text)]"
               >
                 {error}
               </div>
@@ -331,20 +344,20 @@ const Login: React.FC = () => {
               <div className="tw:mb-6 tw:max-[480px]:mb-4">
                 <label
                   htmlFor="login-username"
-                  className="tw:mb-2 tw:block tw:text-[0.9rem] tw:font-medium tw:text-slate-400 tw:max-[480px]:text-xs"
+                  className="tw:mb-1.5 tw:block tw:text-sm tw:font-medium tw:text-text-muted tw:max-[480px]:text-xs"
                 >
                   {t('login.username')}
                 </label>
                 <input
                   id="login-username"
                   type="text"
-                  className="tw:box-border tw:w-full tw:rounded-xl tw:border tw:border-white/10 tw:bg-black/30 tw:px-4 tw:py-3 tw:text-base tw:text-white tw:outline-none tw:transition-all tw:duration-200 tw:focus:border-primary tw:focus:bg-black/50 tw:focus:ring-4 tw:focus:ring-primary/15 tw:max-[480px]:px-3.5 tw:max-[480px]:py-2.5"
+                  className="tw:box-border tw:w-full tw:rounded-xl tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-4 tw:py-2.5 tw:text-base tw:text-text-main tw:outline-none tw:transition-all tw:duration-200 tw:focus:border-primary tw:focus:ring-4 tw:focus:ring-primary/15 tw:max-[480px]:px-3.5"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   required
                 />
                 {usernameError && (
-                  <div className="tw:mt-1 tw:flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-xl tw:border tw:border-red-500/20 tw:bg-red-500/10 tw:p-4 tw:text-center tw:text-[0.9rem] tw:text-red-400">
+                  <div className="tw:mt-1 tw:flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-xl tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:p-4 tw:text-center tw:text-[0.9rem] tw:text-[var(--badge-red-text)]">
                     {usernameError}
                   </div>
                 )}
@@ -361,17 +374,17 @@ const Login: React.FC = () => {
                 />
                 {isSetup && password.length > 0 && (
                   <div
-                    className="tw:mt-3 tw:rounded-xl tw:border tw:border-white/10 tw:bg-black/25 tw:p-3.5"
+                    className="tw:mt-3 tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:p-3.5"
                     aria-label={t('login.passwordRequirementsTitle')}
                   >
-                    <p className="tw:mb-2 tw:mt-0 tw:text-xs tw:font-semibold tw:tracking-wide tw:text-slate-300">
+                    <p className="tw:mb-2 tw:mt-0 tw:text-xs tw:font-semibold tw:tracking-wide tw:text-text-main">
                       {t('login.passwordRequirementsTitle')}
                     </p>
                     <ul className="tw:m-0 tw:grid tw:list-none tw:gap-1.5 tw:p-0">
                       {passwordRules.map((rule) => (
                         <li
                           key={rule.id}
-                          className={`tw:flex tw:items-center tw:gap-2 tw:text-xs ${rule.met ? 'tw:text-emerald-400' : 'tw:text-slate-400'}`}
+                          className={`tw:flex tw:items-center tw:gap-2 tw:text-xs ${rule.met ? 'tw:text-[var(--badge-emerald-text)]' : 'tw:text-text-muted'}`}
                         >
                           {rule.met ? (
                             <Check
@@ -407,7 +420,7 @@ const Login: React.FC = () => {
                   {confirmPasswordError && (
                     <div
                       role="alert"
-                      className="tw:mt-2 tw:rounded-xl tw:border tw:border-red-500/20 tw:bg-red-500/10 tw:px-3.5 tw:py-2.5 tw:text-xs tw:text-red-400"
+                      className="tw:mt-2 tw:rounded-xl tw:border tw:border-red-500/25 tw:bg-red-500/10 tw:px-3.5 tw:py-2.5 tw:text-xs tw:text-[var(--badge-red-text)]"
                     >
                       {confirmPasswordError}
                     </div>
@@ -416,7 +429,7 @@ const Login: React.FC = () => {
               )}
               <button
                 type="submit"
-                className="tw:mt-2 tw:w-full tw:cursor-pointer tw:rounded-xl tw:border-0 tw:bg-gradient-to-r tw:from-primary tw:to-indigo-600 tw:px-4 tw:py-3.5 tw:text-base tw:font-semibold tw:text-white tw:transition-all tw:duration-300 tw:hover:-translate-y-0.5 tw:hover:shadow-[0_8px_20px_rgba(79,70,229,0.4)] tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
+                className="tw:mt-2 tw:w-full tw:cursor-pointer tw:rounded-xl tw:border-0 tw:bg-gradient-to-r tw:from-primary tw:to-indigo-600 tw:px-4 tw:py-3 tw:text-base tw:font-semibold tw:text-white tw:transition-all tw:duration-300 tw:hover:-translate-y-0.5 tw:hover:shadow-[0_8px_20px_rgba(79,70,229,0.4)] tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
                 disabled={
                   submitting ||
                   !!usernameError ||
@@ -435,7 +448,7 @@ const Login: React.FC = () => {
               <div className="tw:mt-6 tw:text-center">
                 <button
                   type="button"
-                  className="tw:cursor-pointer tw:border-0 tw:bg-transparent tw:p-2 tw:text-[0.9rem] tw:text-slate-500 tw:transition-colors tw:hover:text-primary tw:max-[480px]:text-xs"
+                  className="tw:cursor-pointer tw:border-0 tw:bg-transparent tw:p-2 tw:text-[0.9rem] tw:text-text-muted tw:transition-colors tw:hover:text-primary tw:max-[480px]:text-xs"
                   onClick={() => setIsSetup(!isSetup)}
                 >
                   {isSetup

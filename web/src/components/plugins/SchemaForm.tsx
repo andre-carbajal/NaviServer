@@ -1,12 +1,12 @@
 import { CircleHelp, Trash2 } from 'lucide-react';
 
 import type { Schema } from '../../types/plugins';
+import { INPUT_CLASS } from '../ui/FormField';
 
-const inputClass =
-  'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2.5 tw:text-[0.95rem] tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary tw:disabled:cursor-not-allowed tw:disabled:opacity-60';
+const inputClass = INPUT_CLASS;
 
 const toggleCardClass =
-  'tw:flex tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/40 tw:px-3 tw:py-2.5 tw:text-sm tw:text-text-main tw:transition-colors tw:hover:border-primary/40 tw:has-[:disabled]:cursor-not-allowed tw:has-[:disabled]:opacity-60';
+  'tw:flex tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-lg tw:border tw:border-border tw:bg-[var(--bg-elevated)]/60 tw:px-3 tw:py-2.5 tw:text-sm tw:text-text-main tw:transition-colors tw:hover:border-primary/40 tw:has-[:disabled]:cursor-not-allowed tw:has-[:disabled]:opacity-60';
 
 const ACRONYMS: Record<string, string> = {
   ip: 'IP',
@@ -273,7 +273,7 @@ export function SchemaForm({
         return (
           <fieldset
             key={key}
-            className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark/40 tw:p-4"
+            className="tw:m-0 tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)]/40 tw:p-4"
           >
             <legend className="tw:px-1.5 tw:text-sm tw:font-semibold tw:text-text-main">
               {label}

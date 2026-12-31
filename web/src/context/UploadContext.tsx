@@ -11,8 +11,8 @@ import type { ReactNode } from 'react';
 
 import { type UploadProgressEvent, WS_BASE_URL, api } from '../services/api';
 import { pluginsApi } from '../services/plugins';
-import type { PluginJob } from '../types/plugins';
 import type { UploadStatusResponse, UploadTarget } from '../types';
+import type { PluginJob } from '../types/plugins';
 import { getApiErrorMessage, isApiError } from '../utils/apiError';
 import { generateUuid } from '../utils/uuid';
 import { useAuth } from './AuthContext';

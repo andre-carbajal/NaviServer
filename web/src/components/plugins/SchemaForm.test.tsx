@@ -131,7 +131,9 @@ describe('plugin declarative configuration', () => {
     );
 
     const select = screen.getByLabelText('Java Version') as HTMLSelectElement;
-    expect(screen.getByRole('option', { name: 'Automatic (Java 25)' })).toBeTruthy();
+    expect(
+      screen.getByRole('option', { name: 'Automatic (Java 25)' }),
+    ).toBeTruthy();
     expect(screen.queryByRole('option', { name: 'Select…' })).toBeNull();
     fireEvent.change(select, { target: { value: '21' } });
     expect(onChange).toHaveBeenCalledWith({ javaVersion: 21 });

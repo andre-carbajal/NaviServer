@@ -21,44 +21,6 @@ import (
 	"time"
 )
 
-func TestRecipeRevisionUpdateIsDeniedBeforeCreatingBackup(t *testing.T) {
-	tempDir := t.TempDir()
-	store, err := storage.NewGormStore(filepath.Join(tempDir, "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	serversPath := filepath.Join(tempDir, "servers")
-	backupsPath := filepath.Join(tempDir, "backups")
-	manager := server.NewManager(serversPath, store)
-	backupManager := backup.NewManager(serversPath, backupsPath, store)
-	handler := &ServerHandler{BaseHandler: &BaseHandler{Manager: manager, Store: store, BackupManager: backupManager}}
-
-	record := &domain.Server{ID: "recipe-server", Name: "Pinned recipe", FolderName: "recipe-server", PluginID: "game-recipes", TypeID: "recipe.example", RecipeID: "example", RecipeVersion: "1.0.0", RecipeDigest: "digest", Version: "1.0.0", Status: "STOPPED", CreatedAt: time.Now()}
-	if err := store.SaveServer(record); err != nil {
-		t.Fatal(err)
-	}
-	raw, _ := json.Marshal(map[string]string{"version": "2.0.0"})
-	req := httptest.NewRequest(http.MethodPost, "/servers/recipe-server/version-update", bytes.NewReader(raw))
-	req.SetPathValue("id", record.ID)
-	response := httptest.NewRecorder()
-	handler.HandleUpdateServerVersion(response, req)
-	if response.Code != http.StatusConflict {
-		t.Fatalf("recipe version update should be rejected: %d %s", response.Code, response.Body.String())
-	}
-	if _, err := handler.Manager.ApplyServerVersionUpdate(record.ID, "2.0.0"); err == nil {
-		t.Fatal("direct recipe update bypassed the immutable-pin guard")
-	}
-	backups, err := os.ReadDir(backupsPath)
-	if err != nil && !os.IsNotExist(err) || err == nil && len(backups) != 0 {
-		t.Fatalf("unsupported recipe update created a backup: %#v %v", backups, err)
-	}
-	loaded, err := store.GetServerByID(record.ID)
-	if err != nil || loaded.RecipeVersion != "1.0.0" || loaded.RecipeDigest != "digest" {
-		t.Fatalf("recipe pin changed after rejected update: %#v %v", loaded, err)
-	}
-}
-
 func newPluginVersionUpdateHandler(t *testing.T, mode string) (*ServerHandler, *storage.GormStore, string, *operations.Registry) {
 	t.Helper()
 	if runtime.GOOS == "windows" {

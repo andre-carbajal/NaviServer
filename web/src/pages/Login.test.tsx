@@ -185,9 +185,7 @@ describe('Initial admin setup flow', () => {
     );
 
     const usernameInput = await screen.findByLabelText('Username');
-    const passwordInput = screen.getByLabelText(
-      'Password',
-    ) as HTMLInputElement;
+    const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
     const confirmInput = screen.getByLabelText(
       'Confirm Password',
     ) as HTMLInputElement;

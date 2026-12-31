@@ -58,11 +58,7 @@ export interface UIContribution {
   resources?: string[];
   typeId?: string;
   placement?:
-    | 'after:overview'
-    | 'after:console'
-    | 'after:files'
-    | 'after:addons'
-    | 'end';
+    'after:overview' | 'after:console' | 'after:files' | 'after:addons' | 'end';
   icon?: string;
   requiresCapabilities?: string[];
 }
@@ -77,12 +73,6 @@ export interface ServerType {
   configuration: Schema;
   capabilities: Capabilities;
   portAllocations?: PortAllocation[];
-  recipe?: RecipeRef;
-}
-export interface RecipeRef {
-  id: string;
-  version: string;
-  digest: string;
 }
 export interface PluginRecord {
   manifest: {

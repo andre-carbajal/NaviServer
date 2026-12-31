@@ -46,7 +46,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     -ldflags "-s -w -X 'naviserver/internal/updater.CurrentVersion=${NAVISERVER_VERSION}'" \
     -o /out/naviserver-server ./cmd/server
 
-FROM ubuntu:22.04 AS runtime
+FROM ubuntu:24.04 AS runtime
 ARG TARGETARCH
 ARG UID=10001
 ARG GID=10001

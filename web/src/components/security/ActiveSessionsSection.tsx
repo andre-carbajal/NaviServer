@@ -75,8 +75,11 @@ export const ActiveSessionsSection: React.FC<ActiveSessionsSectionProps> = ({
     <>
       <Card as="section" aria-labelledby="security-sessions-heading">
         <div className="tw:mb-3 tw:flex tw:items-center tw:gap-2.5">
-          <Laptop size={20} className="tw:text-primary" />
-          <h2 id="security-sessions-heading" className="tw:m-0 tw:text-lg">
+          <Laptop size={20} className="tw:shrink-0 tw:text-primary" />
+          <h2
+            id="security-sessions-heading"
+            className="tw:m-0 tw:text-lg tw:font-semibold"
+          >
             {t('security.activeSessionsTitle')}
           </h2>
         </div>
@@ -157,7 +160,7 @@ export const ActiveSessionsSection: React.FC<ActiveSessionsSectionProps> = ({
             {sessions.map((session) => (
               <div
                 key={session.id}
-                className="tw:flex tw:flex-col tw:gap-2.5 tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark/40 tw:p-3.5"
+                className="tw:flex tw:flex-col tw:gap-2.5 tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)]/40 tw:p-3.5"
               >
                 <div className="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-2">
                   <span className="tw:min-w-0 tw:flex-1 tw:break-words tw:text-sm tw:font-medium tw:text-text-main">

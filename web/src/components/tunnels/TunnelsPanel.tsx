@@ -471,16 +471,16 @@ export const TunnelsPanel: React.FC = () => {
             {t('tunnels.description')}
           </p>
         </div>
-        <div className="tw:flex tw:shrink-0 tw:items-center tw:gap-2">
+        <div className="tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2">
           <Button
             variant="secondary"
-            className="tw:min-h-[38px] tw:min-w-[38px]"
+            className="tw:min-w-[39px] tw:px-2.5"
             onClick={() => void fetchAgents()}
             aria-label={t('tunnels.refreshAriaLabel')}
           >
             <RefreshCw size={15} />
           </Button>
-          <Button className="tw:min-h-[38px]" onClick={openLinkModal}>
+          <Button onClick={openLinkModal}>
             <Plus size={16} />
             {t('tunnels.linkAgent')}
           </Button>
@@ -492,8 +492,8 @@ export const TunnelsPanel: React.FC = () => {
           role={statusNotice.type === 'error' ? 'alert' : 'status'}
           className={`tw:rounded-xl tw:border tw:px-4 tw:py-3 tw:text-sm ${
             statusNotice.type === 'error'
-              ? 'tw:border-red-500/30 tw:bg-red-500/10 tw:text-red-300'
-              : 'tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:text-emerald-300'
+              ? 'tw:border-red-500/30 tw:bg-red-500/10 tw:text-[var(--badge-red-text)]'
+              : 'tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:text-[var(--badge-emerald-text)]'
           }`}
         >
           {statusNotice.message}
@@ -540,7 +540,7 @@ export const TunnelsPanel: React.FC = () => {
       {error && (
         <div
           role="alert"
-          className="tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:p-4 tw:text-sm tw:text-red-300"
+          className="tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:p-4 tw:text-sm tw:text-[var(--badge-red-text)]"
         >
           {error}
         </div>
@@ -641,7 +641,7 @@ export const TunnelsPanel: React.FC = () => {
                       return (
                         <div
                           key={tunnel.id}
-                          className="tw:flex tw:flex-col tw:gap-2 tw:rounded-lg tw:border tw:border-border/70 tw:bg-bg-dark/40 tw:p-3"
+                          className="tw:flex tw:flex-col tw:gap-2 tw:rounded-lg tw:border tw:border-border/70 tw:bg-[var(--bg-elevated)]/40 tw:p-3"
                         >
                           <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
                             <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-x-4 tw:gap-y-1 tw:text-xs tw:text-text-muted">
@@ -790,7 +790,7 @@ export const TunnelsPanel: React.FC = () => {
             </div>
 
             {playitStatus && !playitStatus.installed && (
-              <p className="tw:m-0 tw:text-xs tw:text-amber-300">
+              <p className="tw:m-0 tw:text-xs tw:text-[var(--badge-amber-text)]">
                 {t('tunnels.playitBinaryMissing')}
               </p>
             )}
@@ -805,12 +805,12 @@ export const TunnelsPanel: React.FC = () => {
             )}
 
             {claimSession ? (
-              <div className="tw:flex tw:flex-col tw:gap-2 tw:rounded-md tw:border tw:border-indigo-500/25 tw:bg-bg-dark/60 tw:p-3">
+              <div className="tw:flex tw:flex-col tw:gap-2 tw:rounded-md tw:border tw:border-indigo-500/25 tw:bg-[var(--bg-elevated)]/60 tw:p-3">
                 <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
                   <div className="tw:flex tw:items-center tw:gap-2 tw:text-xs">
                     <Loader2
                       size={14}
-                      className="tw:animate-spin tw:text-indigo-400"
+                      className="tw:animate-spin tw:text-primary"
                     />
                     <span className="tw:font-medium tw:text-text-main">
                       {claimSession.status === 'WaitingForUser'
@@ -839,7 +839,7 @@ export const TunnelsPanel: React.FC = () => {
                     href={claimSession.claim_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="tw:inline-flex tw:items-center tw:gap-1 tw:font-medium tw:text-indigo-400 tw:underline hover:tw:text-indigo-300"
+                    className="tw:inline-flex tw:items-center tw:gap-1 tw:font-medium tw:text-primary tw:underline tw:hover:text-primary-hover"
                   >
                     {t('tunnels.playitClaimOpenBrowser')}
                     <ExternalLink size={12} />
@@ -982,7 +982,7 @@ export const TunnelsPanel: React.FC = () => {
           {addTunnelError && (
             <div
               role="alert"
-              className="tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 px-3 py-2 tw:text-xs tw:text-[var(--badge-red-text)]"
+              className="tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:px-3 tw:py-2 tw:text-xs tw:text-[var(--badge-red-text)]"
             >
               {addTunnelError}
             </div>

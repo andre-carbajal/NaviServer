@@ -6,7 +6,14 @@ import {
   Server as ServerIcon,
 } from 'lucide-react';
 
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 
 import ServerListItem from '../components/dashboard/ServerListItem';
 import { Button } from '../components/ui/Button';
@@ -25,6 +32,8 @@ const Dashboard: React.FC = () => {
   const { t } = useTranslation();
   const { servers, loading, startServer, stopServer } = useServers();
   const [createOpen, setCreateOpen] = useState(false);
+  const closeCreateModal = useCallback(() => setCreateOpen(false), []);
+  const handleCreateQueued = useCallback(() => setCreateOpen(false), []);
   const [allStats, setAllStats] = useState<Record<string, ServerStats>>({});
 
   useEffect(() => {
@@ -67,7 +76,7 @@ const Dashboard: React.FC = () => {
     <div className="tw:flex tw:flex-col">
       <Modal
         isOpen={createOpen}
-        onClose={() => setCreateOpen(false)}
+        onClose={closeCreateModal}
         title={t('dashboard.createNewServer')}
         contentClassName="tw:max-w-[600px]!"
       >
@@ -79,14 +88,11 @@ const Dashboard: React.FC = () => {
               </p>
             }
           >
-            <CreatePluginServer
-              embedded
-              onQueued={() => setCreateOpen(false)}
-            />
+            <CreatePluginServer embedded onQueued={handleCreateQueued} />
           </Suspense>
         )}
       </Modal>
-      <div className="tw:mb-5 tw:flex tw:items-center tw:justify-between tw:gap-3">
+      <div className="tw:mb-5 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
         <h1 className="tw:m-0">{t('dashboard.title')}</h1>
         <Button
           className="tw:shrink-0"
@@ -139,14 +145,16 @@ const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      <h2 className="tw:mb-5 tw:text-[1.5rem] tw:font-semibold">
+      <h2 className="tw:m-0 tw:mb-4 tw:text-lg tw:font-semibold">
         {t('dashboard.serverList')}
       </h2>
 
       {servers.length === 0 && !loading ? (
         <div className="tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5">
-          <ServerIcon size={48} />
-          <p>{t('dashboard.empty')}</p>
+          <ServerIcon size={48} className="tw:text-text-muted" />
+          <p className="tw:m-0 tw:mt-2 tw:text-sm tw:text-text-muted">
+            {t('dashboard.empty')}
+          </p>
         </div>
       ) : (
         <div className="tw:flex tw:flex-col tw:gap-3">

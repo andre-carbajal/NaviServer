@@ -12,7 +12,6 @@ import (
 	"naviserver/internal/logging"
 	"naviserver/internal/operations"
 	"naviserver/internal/plugins"
-	gamerecipes "naviserver/internal/recipes"
 	"naviserver/internal/server"
 	"naviserver/internal/storage"
 	"net/http"
@@ -217,55 +216,6 @@ func (h *PluginHandler) Types(w http.ResponseWriter, r *http.Request) {
 	h.writeJSON(w, http.StatusOK, result)
 }
 
-// Recipes imports and lists administrator-reviewed local recipe documents.
-func (h *PluginHandler) Recipes(w http.ResponseWriter, r *http.Request) {
-	if h.Manager == nil || h.Manager.Plugins == nil {
-		h.writeError(w, http.StatusServiceUnavailable, "recipe registry unavailable")
-		return
-	}
-	if r.Method == http.MethodGet {
-		revisions, err := h.Manager.Plugins.RecipeRevisions()
-		if err != nil {
-			h.writeError(w, http.StatusServiceUnavailable, err.Error())
-			return
-		}
-		h.writeJSON(w, http.StatusOK, revisions)
-		return
-	}
-	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, gamerecipes.MaxDocument+1))
-	if err != nil || len(raw) > gamerecipes.MaxDocument {
-		h.writeError(w, http.StatusRequestEntityTooLarge, "recipe document too large or unreadable")
-		return
-	}
-	revision, err := h.Manager.Plugins.ImportRecipe(raw)
-	if err != nil {
-		status := http.StatusBadRequest
-		if strings.Contains(err.Error(), "immutable") || strings.Contains(err.Error(), "already owned") {
-			status = http.StatusConflict
-		}
-		h.writeError(w, status, err.Error())
-		return
-	}
-	h.writeJSON(w, http.StatusCreated, revision)
-}
-
-func (h *PluginHandler) RecipeTerms(w http.ResponseWriter, r *http.Request) {
-	if h.Manager == nil || h.Manager.Plugins == nil {
-		h.writeError(w, http.StatusServiceUnavailable, "recipe registry unavailable")
-		return
-	}
-	ref := gamerecipes.Ref{ID: r.PathValue("id"), Version: r.PathValue("version"), Digest: r.URL.Query().Get("digest")}
-	revision, err := h.Manager.Plugins.ResolveRecipe(ref)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	h.writeJSON(w, http.StatusOK, revision.Document.Terms)
-}
 func (h *PluginHandler) Contributions(w http.ResponseWriter, r *http.Request) {
 	result := []map[string]any{}
 	if h.Manager.Plugins != nil {
@@ -299,34 +249,28 @@ func (h *PluginHandler) Provision(w http.ResponseWriter, r *http.Request) {
 		request.Consent[i].UserID = claims["id"]
 		request.Consent[i].AcceptedAt = time.Now().UTC().Format(time.RFC3339)
 	}
-	if request.PluginID != gamerecipes.ProviderID {
-		if h.Manager == nil || h.Manager.Plugins == nil {
-			h.writeError(w, http.StatusServiceUnavailable, "plugin registry unavailable")
-			return
+	if h.Manager == nil || h.Manager.Plugins == nil {
+		h.writeError(w, http.StatusServiceUnavailable, "plugin registry unavailable")
+		return
+	}
+	host, err := h.Manager.Plugins.Get(request.PluginID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	creationAvailable := false
+	for _, contribution := range host.Manifest.UI {
+		if contribution.Scope == "create" && contribution.TypeID == request.TypeID {
+			creationAvailable = true
+			break
 		}
-		host, err := h.Manager.Plugins.Get(request.PluginID)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		creationAvailable := false
-		for _, contribution := range host.Manifest.UI {
-			if contribution.Scope == "create" && contribution.TypeID == request.TypeID {
-				creationAvailable = true
-				break
-			}
-		}
-		if !creationAvailable {
-			h.writeError(w, http.StatusBadRequest, "server type is not available for plugin-based creation")
-			return
-		}
+	}
+	if !creationAvailable {
+		h.writeError(w, http.StatusBadRequest, "server type is not available for plugin-based creation")
+		return
 	}
 	if h.Manager.Jobs == nil {
 		h.writeError(w, http.StatusServiceUnavailable, "operation registry unavailable")
-		return
-	}
-	if request.PluginID == gamerecipes.ProviderID && strings.TrimSpace(request.RequestID) == "" {
-		h.writeError(w, http.StatusBadRequest, "recipe provisioning requires a requestId for safe retries")
 		return
 	}
 	run := func(ctx context.Context, id string) (any, error) {
@@ -377,10 +321,9 @@ func provisionFingerprint(request server.ProvisionRequest) (string, error) {
 		PluginID      string           `json:"pluginId"`
 		TypeID        string           `json:"typeId"`
 		Version       string           `json:"version"`
-		Configuration map[string]any   `json:"configuration"`
-		Consent       []receipt        `json:"consent"`
-		Recipe        *gamerecipes.Ref `json:"recipe,omitempty"`
-	}{request.Name, request.PluginID, request.TypeID, request.Version, request.Configuration, receipts, request.Recipe})
+		Configuration map[string]any `json:"configuration"`
+		Consent       []receipt      `json:"consent"`
+	}{request.Name, request.PluginID, request.TypeID, request.Version, request.Configuration, receipts})
 	if err != nil {
 		return "", err
 	}
@@ -495,8 +438,8 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusNotFound, "server not found")
 		return
 	}
-	if record.PluginID == gamerecipes.ProviderID {
-		h.writeError(w, http.StatusConflict, "recipe configuration is immutable after creation")
+	if record.PluginID == "" {
+		h.writeError(w, http.StatusConflict, "server has no plugin association")
 		return
 	}
 	host, err := h.Manager.Plugins.Get(record.PluginID)
@@ -705,9 +648,8 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		ContributionID, ServerID, Method string
-		PluginVersion                    string           `json:"pluginVersion"`
-		ResourcePath                     string           `json:"resourcePath"`
-		Recipe                           *gamerecipes.Ref `json:"recipe,omitempty"`
+		PluginVersion                    string `json:"pluginVersion"`
+		ResourcePath                     string `json:"resourcePath"`
 		Params                           json.RawMessage
 	}
 	if json.NewDecoder(r.Body).Decode(&body) != nil {
@@ -762,21 +704,6 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 			h.writeError(w, http.StatusForbidden, "Forbidden")
 			return
 		}
-		if strings.HasPrefix(contribution.TypeID, "recipe.") {
-			if body.Recipe == nil {
-				h.writeError(w, http.StatusForbidden, "recipe revision pin required")
-				return
-			}
-			provider, providerErr := h.Manager.Plugins.ResolveRecipeProvider(*body.Recipe)
-			serverType, typeErr := h.Manager.Plugins.ResolveType(gamerecipes.ProviderID, contribution.TypeID, body.Recipe)
-			if providerErr != nil || provider == nil || provider.Record.Manifest.ID != host.Manifest.ID || typeErr != nil || !contributionHasCapabilities(*contribution, serverType.Capabilities) {
-				h.writeError(w, http.StatusForbidden, "incompatible recipe provider contribution")
-				return
-			}
-		} else if body.Recipe != nil {
-			h.writeError(w, http.StatusBadRequest, "unexpected recipe revision pin")
-			return
-		}
 	} else if operation.Scope == "global" {
 		if claims["role"] != "admin" || contribution.Scope != "global" {
 			h.writeError(w, http.StatusForbidden, "Forbidden")
@@ -788,25 +715,14 @@ func (h *PluginHandler) Operations(w http.ResponseWriter, r *http.Request) {
 			h.writeError(w, http.StatusForbidden, "Forbidden")
 			return
 		}
+		if record.PluginID != host.Manifest.ID {
+			h.writeError(w, http.StatusForbidden, "Forbidden")
+			return
+		}
 		var capabilities sdk.Capabilities
-		if record.PluginID == gamerecipes.ProviderID {
-			ref := gamerecipes.Ref{ID: record.RecipeID, Version: record.RecipeVersion, Digest: record.RecipeDigest}
-			provider, providerErr := h.Manager.Plugins.ResolveRecipeProvider(ref)
-			serverType, typeErr := h.Manager.Plugins.ResolveType(gamerecipes.ProviderID, record.TypeID, &ref)
-			if body.Recipe == nil || *body.Recipe != ref || contribution.TypeID != record.TypeID || providerErr != nil || provider == nil || provider.Record.Manifest.ID != host.Manifest.ID || typeErr != nil {
-				h.writeError(w, http.StatusForbidden, "incompatible or stale recipe provider contribution")
-				return
-			}
-			capabilities = serverType.Capabilities
-		} else {
-			if record.PluginID != host.Manifest.ID || body.Recipe != nil {
-				h.writeError(w, http.StatusForbidden, "Forbidden")
-				return
-			}
-			for _, item := range host.Manifest.Types {
-				if item.ID == record.TypeID {
-					capabilities = item.Capabilities
-				}
+		for _, item := range host.Manifest.Types {
+			if item.ID == record.TypeID {
+				capabilities = item.Capabilities
 			}
 		}
 		if !contributionHasCapabilities(*contribution, capabilities) {

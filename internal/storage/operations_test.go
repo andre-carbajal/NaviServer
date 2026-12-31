@@ -22,7 +22,7 @@ func TestOperationJournalMarksInterruptedAndReusesIdempotencyAfterRestart(t *tes
 		t.Fatal(err)
 	}
 	started, exited := make(chan struct{}), make(chan struct{})
-	job, err := first.StartIdempotent("provision", "game-recipes", "owner", "request-1", "fingerprint-1", func(ctx context.Context, _ string) (any, error) {
+	job, err := first.StartIdempotent("provision", "minecraft-java", "owner", "request-1", "fingerprint-1", func(ctx context.Context, _ string) (any, error) {
 		close(started)
 		defer close(exited)
 		<-ctx.Done()
@@ -40,14 +40,14 @@ func TestOperationJournalMarksInterruptedAndReusesIdempotencyAfterRestart(t *tes
 	if !ok || recovered.State != "interrupted" || recovered.ErrorCode != "daemon_restarted" {
 		t.Fatalf("running job was not recovered as interrupted: %#v", recovered)
 	}
-	reused, err := restarted.StartIdempotent("provision", "game-recipes", "owner", "request-1", "fingerprint-1", func(context.Context, string) (any, error) {
+	reused, err := restarted.StartIdempotent("provision", "minecraft-java", "owner", "request-1", "fingerprint-1", func(context.Context, string) (any, error) {
 		t.Fatal("restart replayed an interrupted provisioning operation")
 		return nil, nil
 	})
 	if err != nil || reused.ID != job.ID || reused.State != "interrupted" {
 		t.Fatalf("same idempotency request did not return the interrupted job: %#v %v", reused, err)
 	}
-	if _, err := restarted.StartIdempotent("provision", "game-recipes", "owner", "request-1", "different", func(context.Context, string) (any, error) { return nil, nil }); !errors.Is(err, operations.ErrIdempotencyConflict) {
+	if _, err := restarted.StartIdempotent("provision", "minecraft-java", "owner", "request-1", "different", func(context.Context, string) (any, error) { return nil, nil }); !errors.Is(err, operations.ErrIdempotencyConflict) {
 		t.Fatalf("changed request reused persisted idempotency key: %v", err)
 	}
 	first.Close()

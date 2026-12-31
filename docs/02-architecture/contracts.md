@@ -292,7 +292,7 @@ This extraction lists JSON-tagged request fields, query keys and multipart form 
   - `GET /servers/{id}/tunnels` -> `200` `{ "tunnels": TunnelView[] }`.
   - Raw `secret` is **never** returned in `GET` responses (`has_secret: bool` only). All tunnel CRUD and start/stop actions emit `ActivityLog` entries.
 
-### Fase 5 OpenAPI 3.1, metrics history, and assisted Egg-to-recipe converter
+### Fase 5 OpenAPI 3.1 and metrics history
 
 - **OpenAPI 3.1 Specification & Interactive Docs**:
   - `GET /api/openapi.yaml` (public) -> `200` (`Content-Type: application/yaml; charset=utf-8`), serving the embedded `api/openapi.yaml` (`openapi: "3.1.0"`) documenting all v3 HTTP modules.

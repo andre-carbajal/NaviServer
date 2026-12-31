@@ -11,6 +11,7 @@ import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { CopyButton } from '../ui/CopyButton';
+import { INPUT_CLASS } from '../ui/FormField';
 
 export interface TwoFactorSectionProps {
   status: TwoFactorStatus | null;
@@ -135,13 +136,19 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({
   return (
     <Card as="section" aria-labelledby="security-2fa-heading">
       <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
-        <div className="tw:flex tw:items-center tw:gap-2.5">
+        <div className="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-2.5">
           {status?.enabled ? (
-            <ShieldCheck size={20} className="tw:text-emerald-400" />
+            <ShieldCheck
+              size={20}
+              className="tw:shrink-0 tw:text-[var(--badge-emerald-text)]"
+            />
           ) : (
-            <ShieldOff size={20} className="tw:text-text-muted" />
+            <ShieldOff size={20} className="tw:shrink-0 tw:text-text-muted" />
           )}
-          <h2 id="security-2fa-heading" className="tw:m-0 tw:text-lg">
+          <h2
+            id="security-2fa-heading"
+            className="tw:m-0 tw:text-lg tw:font-semibold"
+          >
             {t('security.twoFactorTitle')}
           </h2>
           <span
@@ -209,7 +216,7 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({
                   {t('security.stepAddSecret')}
                 </div>
                 <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                  <code className="tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:font-mono tw:text-sm tw:text-text-main">
+                  <code className="tw:break-all tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:font-mono tw:text-sm tw:text-text-main">
                     {setupData.secret}
                   </code>
                   <CopyButton text={setupData.secret}>
@@ -223,7 +230,7 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({
                   {t('security.otpauthUri')}
                 </div>
                 <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                  <code className="tw:max-w-full tw:overflow-x-auto tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:font-mono tw:text-xs tw:text-text-muted">
+                  <code className="tw:max-w-full tw:overflow-x-auto tw:break-all tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:font-mono tw:text-xs tw:text-text-muted">
                     {setupData.otpauth_url}
                   </code>
                   <CopyButton text={setupData.otpauth_url}>
@@ -280,8 +287,8 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({
           className="tw:mt-4 tw:rounded-xl tw:border tw:border-amber-500/35 tw:bg-amber-500/10 tw:p-4"
         >
           <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
-            <div className="tw:flex tw:items-center tw:gap-2 tw:font-semibold tw:text-amber-200">
-              <AlertTriangle size={18} />
+            <div className="tw:flex tw:items-center tw:gap-2 tw:font-semibold tw:text-[var(--badge-amber-text)]">
+              <AlertTriangle size={18} className="tw:shrink-0" />
               Save Your Recovery Codes
             </div>
             <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
@@ -304,7 +311,7 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({
               </Button>
             </div>
           </div>
-          <p className="tw:mt-1.5 tw:text-xs tw:text-amber-100/80">
+          <p className="tw:mt-1.5 tw:text-xs tw:text-text-main">
             Each recovery code can only be used once. Store them in a safe place
             — they will not be shown again.
           </p>
@@ -312,7 +319,7 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({
             {recoveryCodes.map((code) => (
               <code
                 key={code}
-                className="tw:rounded-md tw:border tw:border-amber-500/25 tw:bg-black/30 tw:px-2.5 tw:py-1.5 tw:text-center tw:font-mono tw:text-sm tw:text-white"
+                className="tw:rounded-md tw:border tw:border-amber-500/25 tw:bg-[var(--bg-input)] tw:px-2.5 tw:py-1.5 tw:text-center tw:font-mono tw:text-sm tw:text-text-main"
               >
                 {code}
               </code>
@@ -324,7 +331,7 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({
       {showDisableForm && (
         <form
           onSubmit={handleDisable2FA}
-          className="tw:mt-4 tw:flex tw:flex-col tw:gap-3 tw:rounded-xl tw:border tw:border-red-500/25 tw:bg-black/25 tw:p-4"
+          className="tw:mt-4 tw:flex tw:flex-col tw:gap-3 tw:rounded-xl tw:border tw:border-red-500/25 tw:bg-[var(--bg-elevated)] tw:p-4"
         >
           <div className="tw:grid tw:grid-cols-2 tw:gap-3 tw:max-[640px]:grid-cols-1">
             <div>
@@ -339,7 +346,7 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({
                 type="password"
                 value={disablePassword}
                 onChange={(e) => setDisablePassword(e.target.value)}
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-white tw:outline-none tw:focus:border-primary"
+                className={INPUT_CLASS}
                 required
               />
             </div>
@@ -355,7 +362,7 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({
                 type="text"
                 value={disableCode}
                 onChange={(e) => setDisableCode(e.target.value)}
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:font-mono tw:text-sm tw:text-white tw:outline-none tw:focus:border-primary"
+                className={`${INPUT_CLASS} tw:font-mono`}
                 required
               />
             </div>

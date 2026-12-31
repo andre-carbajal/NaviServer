@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	"naviserver/internal/domain"
 	"naviserver/internal/plugins"
-	gamerecipes "naviserver/internal/recipes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,7 +23,6 @@ type ProvisionRequest struct {
 	PluginID      string               `json:"pluginId"`
 	TypeID        string               `json:"typeId"`
 	Version       string               `json:"version"`
-	Recipe        *gamerecipes.Ref     `json:"recipe,omitempty"`
 	Configuration map[string]any       `json:"configuration"`
 	Consent       []sdk.ConsentReceipt `json:"consent"`
 	// InternalImportPath is reserved for trusted internal import operations; the HTTP creation API rejects importPath.
@@ -37,9 +35,6 @@ func (m *Manager) Provision(ctx context.Context, request ProvisionRequest) (reco
 	}
 	if m.Plugins == nil {
 		return nil, fmt.Errorf("plugin platform unavailable")
-	}
-	if request.PluginID == gamerecipes.ProviderID {
-		return m.provisionRecipe(ctx, request)
 	}
 	release := m.Plugins.Acquire(request.PluginID)
 	defer release()
@@ -249,19 +244,6 @@ func preserveAllocatedConfiguration(typ sdk.ServerType, allocated, returned map[
 
 func (m *Manager) decorate(record *domain.Server) {
 	if m.Plugins == nil || record.PluginID == "" {
-		return
-	}
-	if record.PluginID == gamerecipes.ProviderID {
-		ref := gamerecipes.Ref{ID: record.RecipeID, Version: record.RecipeVersion, Digest: record.RecipeDigest}
-		serverType, err := m.Plugins.ResolveType(record.PluginID, record.TypeID, &ref)
-		if err == nil {
-			record.PluginAvailable = true
-			capabilities := serverType.Capabilities
-			record.Capabilities = &capabilities
-		}
-		if provider, providerErr := m.Plugins.ResolveRecipeProvider(ref); providerErr == nil && provider != nil {
-			record.ProviderID = provider.Record.Manifest.ID
-		}
 		return
 	}
 	host, err := m.Plugins.Get(record.PluginID)

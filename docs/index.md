@@ -39,17 +39,6 @@ Code describes current implementation; existing product docs describe stated int
 
 Follow-up config and frontend API-URL tests passed on 2026-10-04; see [check scope](04-quality-operations/index.md#documentation-pass-checks). The initial baseline remains a static review, and no full runtime validation is claimed. The non-interactive CLI remains available alongside the browser UI.
 
-## Proposed game architecture (2026-10-12)
-
-- [Context and source dispositions](00-context/game-platform.md)
-- [Requirements, stories and traceability](01-functional/game-platform.md)
-- [Detailed design and proposed ADR](02-architecture/game-platform.md)
-- [Recipe authoring and compatibility guide](02-architecture/recipe-authoring.md)
-- [Verification, migration and operations](04-quality-operations/game-platform.md)
-- [OpenSpec changes and dependency gates](../openspec/README.md) — sole implementation checklist.
-
-This work is on `feature/game-recipes-platform`, based on `main` at `58eaf9b5ed0a`. It integrates `feat/plugin-platform` so the game architecture reuses existing contracts instead of duplicating them. At the initial checkpoint, the branch was committed and pushed to the private working repository [NaviServer-private](https://github.com/andre-carbajal/NaviServer-private/tree/feature/game-recipes-platform). On 2026-11-01, the owner separately authorized publishing the consolidated final state on branch `v3` of the public NaviServer repository; public `main` remains unchanged.
-
 ## Plugin platform references
 
 - [Plugin context and scope](00-context/plugins.md)

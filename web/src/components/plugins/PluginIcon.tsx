@@ -46,7 +46,7 @@ export function PluginIcon({
   return (
     <span
       aria-hidden="true"
-      className={`tw:flex tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:font-semibold tw:text-text-muted ${className}`}
+      className={`tw:flex tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-lg tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:font-semibold tw:text-text-muted ${className}`}
     >
       {url && !broken ? (
         <img

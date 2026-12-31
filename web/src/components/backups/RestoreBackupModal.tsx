@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 
 import type { Server } from '../../types';
 import { Button } from '../ui/Button';
+import { INPUT_CLASS } from '../ui/FormField';
 import { Modal } from '../ui/Modal';
 import ServerIconSelect from './ServerIconSelect';
 
@@ -196,7 +197,7 @@ const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
               <input
                 id="restore-new-server-name"
                 type="text"
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary"
+                className={INPUT_CLASS}
                 value={newServerName}
                 onChange={(e) => setNewServerName(e.target.value)}
                 required
@@ -213,7 +214,7 @@ const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
                 <input
                   id="restore-new-server-loader"
                   type="text"
-                  className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:focus:border-primary"
+                  className={INPUT_CLASS}
                   value={newServerLoader}
                   onChange={(e) => setNewServerLoader(e.target.value)}
                   placeholder="vanilla"
@@ -229,7 +230,7 @@ const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
                 <input
                   id="restore-new-server-version"
                   type="text"
-                  className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:focus:border-primary"
+                  className={INPUT_CLASS}
                   value={newServerVersion}
                   onChange={(e) => setNewServerVersion(e.target.value)}
                   placeholder="1.21.4"
@@ -246,7 +247,7 @@ const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
               <input
                 id="restore-new-server-ram"
                 type="number"
-                className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary"
+                className={INPUT_CLASS}
                 value={newServerRam}
                 onChange={(e) => setNewServerRam(Number(e.target.value))}
                 min="1024"

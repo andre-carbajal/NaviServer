@@ -28,8 +28,8 @@ export const ConsolePanel = ({
   onKeyDown,
   onSubmit,
 }: ConsolePanelProps) => (
-  <div className="tw:flex tw:h-full tw:min-w-0 tw:flex-col tw:gap-2.5 tw:overflow-x-hidden tw:max-[1024px]:h-auto">
-    <h2 className="tw:m-0">Console</h2>
+  <div className="tw:flex tw:h-full tw:min-w-0 tw:flex-col tw:gap-2.5 tw:overflow-x-hidden tw:max-[1025px]:h-auto">
+    <h2 className="tw:m-0 tw:text-lg tw:font-semibold">Console</h2>
     <ConsoleView
       emptyMessage={
         serverStatus === 'STOPPED'
@@ -41,13 +41,16 @@ export const ConsolePanel = ({
       logs={logs}
     />
     {commandError && (
-      <p role="alert" className="tw:m-0 tw:text-sm tw:text-red-300">
+      <p
+        role="alert"
+        className="tw:m-0 tw:text-sm tw:text-[var(--badge-red-text)]"
+      >
         {commandError}
       </p>
     )}
     <form
       onSubmit={onSubmit}
-      className="tw:grid tw:min-w-0 tw:grid-cols-[minmax(0,1fr)_auto] tw:gap-2 tw:max-[1024px]:w-full tw:max-[1024px]:grid-cols-[minmax(0,1fr)_minmax(72px,auto)]"
+      className="tw:grid tw:min-w-0 tw:grid-cols-[minmax(0,1fr)_auto] tw:gap-2 tw:max-[1025px]:w-full tw:max-[1025px]:grid-cols-[minmax(0,1fr)_minmax(72px,auto)]"
     >
       <input
         type="text"
@@ -71,7 +74,7 @@ export const ConsolePanel = ({
           serverStatus !== 'RUNNING' ||
           !command.trim()
         }
-        className="tw:shrink-0 tw:max-[1024px]:min-w-[72px] tw:max-[1024px]:px-2.5"
+        className="tw:shrink-0 tw:max-[1025px]:min-w-[72px] tw:max-[1025px]:px-2.5"
       >
         Send
       </Button>

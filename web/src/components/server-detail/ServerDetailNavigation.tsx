@@ -27,7 +27,7 @@ export function ServerDetailNavigation({
           key={item.value}
           type="button"
           aria-current={active === item.value ? 'page' : undefined}
-          className={`tw:flex tw:min-h-[40px] tw:w-full tw:min-w-0 tw:cursor-pointer tw:items-center tw:gap-2 tw:overflow-hidden tw:rounded-[10px] tw:border tw:border-transparent tw:bg-transparent tw:px-3 tw:py-2 tw:text-left tw:text-text-muted tw:[&_svg]:shrink-0 tw:max-[640px]:px-2.5 tw:max-[640px]:text-[0.9rem] ${active === item.value ? 'tw:!border-primary tw:!bg-[rgba(100,108,255,0.12)] tw:!text-white' : ''}`}
+          className={`tw:flex tw:min-h-[40px] tw:w-full tw:min-w-0 tw:cursor-pointer tw:items-center tw:gap-2 tw:overflow-hidden tw:rounded-[10px] tw:border tw:border-transparent tw:bg-transparent tw:px-3 tw:py-2 tw:text-left tw:text-sm tw:font-medium tw:text-text-muted tw:transition-colors tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main tw:[&_svg]:shrink-0 tw:max-[640px]:px-2.5 ${active === item.value ? 'tw:!border-primary tw:!bg-primary/15 tw:!text-text-main tw:font-semibold' : ''}`}
           onClick={() => onSelect(item.value)}
         >
           {item.icon}

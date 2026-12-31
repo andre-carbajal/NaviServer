@@ -82,8 +82,11 @@ export const SshKeysSection: React.FC<SshKeysSectionProps> = ({
       <Card as="section" aria-labelledby="security-ssh-keys-heading">
         <div className="tw:mb-3 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
           <div className="tw:flex tw:items-center tw:gap-2.5">
-            <Terminal size={20} className="tw:text-primary" />
-            <h2 id="security-ssh-keys-heading" className="tw:m-0 tw:text-lg">
+            <Terminal size={20} className="tw:shrink-0 tw:text-primary" />
+            <h2
+              id="security-ssh-keys-heading"
+              className="tw:m-0 tw:text-lg tw:font-semibold"
+            >
               {t('security.sshKeysTitle')}
             </h2>
           </div>

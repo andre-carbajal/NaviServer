@@ -40,8 +40,6 @@ tags:
     description: Activity and security audit trail
   - name: Plugins
     description: Game plugin registry, jobs, and server provisioning
-  - name: Recipes
-    description: Data-only game recipes and assisted Egg importer
   - name: System
     description: System resources, settings, and loader metadata
 components:
@@ -93,9 +91,6 @@ components:
         status: { type: string }
         pluginId: { type: string }
         typeId: { type: string }
-        recipeId: { type: string }
-        recipeVersion: { type: string }
-        recipeDigest: { type: string }
         created_at: { type: string, format: date-time }
     ServerStats:
       type: object
@@ -237,20 +232,6 @@ components:
         resource_id: { type: string }
         server_id: { type: string }
         metadata: { type: object }
-    GameRecipe:
-      type: object
-      properties:
-        schemaVersion: { type: integer, enum: [1, 2] }
-        id: { type: string }
-        name: { type: string }
-        version: { type: string }
-        platforms: { type: array, items: { type: object } }
-        capabilities: { type: object }
-        configuration: { type: object }
-        terms: { type: array, items: { type: object } }
-        artifact: { type: object }
-        files: { type: array, items: { type: object } }
-        execution: { type: object }
 security:
   - BearerAuth: []
   - CookieAuth: []
@@ -1667,7 +1648,7 @@ paths:
   /server-types:
     get:
       tags: [Plugins]
-      summary: List available plugin and recipe server types
+      summary: List available plugin server types
       responses:
         "200": { description: Server types }
   /plugin-contributions:
@@ -1679,7 +1660,7 @@ paths:
   /plugin-servers:
     post:
       tags: [Plugins]
-      summary: Provision a plugin or recipe-backed server (admin)
+      summary: Provision a plugin-backed server (admin)
       responses:
         "202": { description: Provisioning job started }
   /plugin-jobs/{id}:
@@ -1724,36 +1705,6 @@ paths:
           schema: { type: string }
       responses:
         "200": { description: Configuration updated }
-  /recipes:
-    get:
-      tags: [Recipes]
-      summary: List imported game recipes (admin)
-      responses:
-        "200": { description: Imported recipe revisions }
-    post:
-      tags: [Recipes]
-      summary: Import a validated game recipe JSON document (admin)
-      responses:
-        "201": { description: Recipe imported }
-  /recipes/{id}/{version}/terms:
-    get:
-      tags: [Recipes]
-      summary: Get pinned terms for a recipe revision (admin)
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-        - name: version
-          in: path
-          required: true
-          schema: { type: string }
-        - name: digest
-          in: query
-          required: true
-          schema: { type: string }
-      responses:
-        "200": { description: Recipe terms }
   /settings/port-range:
     get:
       tags: [System]

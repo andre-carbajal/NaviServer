@@ -200,7 +200,7 @@ const ServerEndpointBadges: React.FC<{
               type="button"
               onClick={() => onCopy(tunnelAddress)}
               aria-label="Copy Playit.gg tunnel address"
-              className="tw:h-full tw:min-w-0 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-[0.74rem] tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-[var(--badge-emerald-text)] tw:transition-opacity hover:tw:opacity-85"
+              className="tw:h-full tw:min-w-0 tw:cursor-pointer tw:appearance-none tw:overflow-hidden tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-mono tw:text-[0.74rem] tw:leading-none tw:text-ellipsis tw:whitespace-nowrap tw:text-[var(--badge-emerald-text)] tw:transition-opacity tw:hover:opacity-85"
               title={t('dashboard.clickToCopy')}
             >
               {tunnelAddress}
@@ -262,51 +262,53 @@ const ServerStatsSummary: React.FC<{
   );
 
   return (
-    <div className="tw:grid tw:w-full tw:grid-cols-2 tw:items-center tw:gap-y-2 tw:border-t tw:border-border tw:pt-2 tw:sm:col-span-2 tw:sm:row-start-2 tw:sm:grid-cols-4 tw:min-[1120px]:flex tw:min-[1120px]:w-auto tw:min-[1120px]:shrink-0 tw:min-[1120px]:items-center tw:min-[1120px]:gap-0 tw:min-[1120px]:border-0 tw:min-[1120px]:pt-0">
-      <div className="tw:flex tw:min-w-0 tw:flex-col tw:items-center tw:gap-0.5 tw:border-r tw:border-border tw:px-2.5 tw:min-[1120px]:min-w-[66px]">
-        <div className="tw:flex tw:items-center tw:gap-1 tw:text-[0.65rem] tw:font-medium tw:tracking-[0.03em] tw:text-text-muted tw:uppercase">
-          <Cpu size={13} aria-hidden="true" className="tw:shrink-0" />
-          <span>{t('dashboard.cpu')}</span>
-        </div>
-        <div className="tw:whitespace-nowrap tw:text-center tw:font-mono tw:text-xs tw:font-semibold tw:text-text-main">
-          {cpuValue}
-        </div>
-      </div>
-
-      <div className="tw:flex tw:min-w-0 tw:flex-col tw:items-center tw:gap-0.5 tw:px-2.5 tw:sm:border-r tw:sm:border-border tw:min-[1120px]:min-w-[96px]">
-        <div className="tw:flex tw:items-center tw:gap-1 tw:text-[0.65rem] tw:font-medium tw:tracking-[0.03em] tw:text-text-muted tw:uppercase">
-          <MemoryStick size={13} aria-hidden="true" className="tw:shrink-0" />
-          <span>{t('dashboard.memory')}</span>
-        </div>
-        <div className="tw:whitespace-nowrap tw:text-center tw:font-mono tw:text-xs tw:font-semibold tw:text-text-main">
-          {ramValue}
-        </div>
-      </div>
-
-      <div className="tw:flex tw:min-w-0 tw:flex-col tw:items-center tw:gap-0.5 tw:border-r tw:border-border tw:px-2.5 tw:min-[1120px]:min-w-[82px]">
-        <div className="tw:flex tw:items-center tw:gap-1 tw:text-[0.65rem] tw:font-medium tw:tracking-[0.03em] tw:text-text-muted tw:uppercase">
-          <HardDrive size={13} aria-hidden="true" className="tw:shrink-0" />
-          <span>{t('dashboard.disk')}</span>
-        </div>
-        <div className="tw:whitespace-nowrap tw:text-center tw:font-mono tw:text-xs tw:font-semibold tw:text-text-main">
-          {diskValue}
-        </div>
-      </div>
-
-      {server.capabilities?.players === true && (
-        <div className="tw:flex tw:min-w-0 tw:flex-col tw:items-center tw:gap-0.5 tw:px-2.5 tw:min-[1120px]:min-w-[66px]">
+    <div className="tw:flex tw:w-full tw:flex-col tw:gap-1.5 tw:sm:col-span-2 tw:sm:row-start-2 tw:min-[1120px]:w-auto tw:min-[1120px]:shrink-0">
+      <div className="tw:grid tw:w-full tw:grid-cols-2 tw:items-center tw:gap-y-2 tw:border-t tw:border-border tw:pt-2 tw:sm:grid-cols-4 tw:min-[1120px]:flex tw:min-[1120px]:w-auto tw:min-[1120px]:items-center tw:min-[1120px]:gap-0 tw:min-[1120px]:border-0 tw:min-[1120px]:pt-0">
+        <div className="tw:flex tw:min-w-0 tw:flex-col tw:items-center tw:gap-0.5 tw:border-r tw:border-border tw:px-2.5 tw:min-[1120px]:min-w-[66px]">
           <div className="tw:flex tw:items-center tw:gap-1 tw:text-[0.65rem] tw:font-medium tw:tracking-[0.03em] tw:text-text-muted tw:uppercase">
-            <Users size={13} aria-hidden="true" className="tw:shrink-0" />
-            <span>{t('dashboard.players')}</span>
+            <Cpu size={13} aria-hidden="true" className="tw:shrink-0" />
+            <span>{t('dashboard.cpu')}</span>
           </div>
           <div className="tw:whitespace-nowrap tw:text-center tw:font-mono tw:text-xs tw:font-semibold tw:text-text-main">
-            {playersValue}
+            {cpuValue}
           </div>
         </div>
-      )}
+
+        <div className="tw:flex tw:min-w-0 tw:flex-col tw:items-center tw:gap-0.5 tw:px-2.5 tw:sm:border-r tw:sm:border-border tw:min-[1120px]:min-w-[96px]">
+          <div className="tw:flex tw:items-center tw:gap-1 tw:text-[0.65rem] tw:font-medium tw:tracking-[0.03em] tw:text-text-muted tw:uppercase">
+            <MemoryStick size={13} aria-hidden="true" className="tw:shrink-0" />
+            <span>{t('dashboard.memory')}</span>
+          </div>
+          <div className="tw:whitespace-nowrap tw:text-center tw:font-mono tw:text-xs tw:font-semibold tw:text-text-main">
+            {ramValue}
+          </div>
+        </div>
+
+        <div className="tw:flex tw:min-w-0 tw:flex-col tw:items-center tw:gap-0.5 tw:border-r tw:border-border tw:px-2.5 tw:min-[1120px]:min-w-[82px]">
+          <div className="tw:flex tw:items-center tw:gap-1 tw:text-[0.65rem] tw:font-medium tw:tracking-[0.03em] tw:text-text-muted tw:uppercase">
+            <HardDrive size={13} aria-hidden="true" className="tw:shrink-0" />
+            <span>{t('dashboard.disk')}</span>
+          </div>
+          <div className="tw:whitespace-nowrap tw:text-center tw:font-mono tw:text-xs tw:font-semibold tw:text-text-main">
+            {diskValue}
+          </div>
+        </div>
+
+        {server.capabilities?.players === true && (
+          <div className="tw:flex tw:min-w-0 tw:flex-col tw:items-center tw:gap-0.5 tw:px-2.5 tw:min-[1120px]:min-w-[66px]">
+            <div className="tw:flex tw:items-center tw:gap-1 tw:text-[0.65rem] tw:font-medium tw:tracking-[0.03em] tw:text-text-muted tw:uppercase">
+              <Users size={13} aria-hidden="true" className="tw:shrink-0" />
+              <span>{t('dashboard.players')}</span>
+            </div>
+            <div className="tw:whitespace-nowrap tw:text-center tw:font-mono tw:text-xs tw:font-semibold tw:text-text-main">
+              {playersValue}
+            </div>
+          </div>
+        )}
+      </div>
 
       {server.capabilities?.metrics?.length ? (
-        <div className="tw:col-span-full tw:flex tw:flex-wrap tw:gap-x-3 tw:gap-y-1 tw:border-t tw:border-border tw:pt-1.5 tw:text-xs">
+        <div className="tw:flex tw:flex-wrap tw:gap-x-3 tw:gap-y-1 tw:border-t tw:border-border tw:pt-1.5 tw:text-xs tw:text-text-muted">
           {server.capabilities.metrics.map((metric) => {
             const rawMetric = stats?.additional?.[metric.id];
             const metricUnit = metric.unit ? ` ${metric.unit}` : '';

@@ -95,7 +95,11 @@ export const isFutureSubVersion = (
 ): boolean => {
   const leftRaw = candidate.trim().replace(/^v/i, '');
   const rightRaw = current.trim().replace(/^v/i, '');
-  if (!leftRaw || !rightRaw || leftRaw.toLowerCase() === rightRaw.toLowerCase()) {
+  if (
+    !leftRaw ||
+    !rightRaw ||
+    leftRaw.toLowerCase() === rightRaw.toLowerCase()
+  ) {
     return false;
   }
 
@@ -118,5 +122,7 @@ export const isFutureSubVersion = (
 
   const candidateIndex = orderedCatalog.indexOf(candidate);
   const currentIndex = orderedCatalog.indexOf(current);
-  return candidateIndex >= 0 && currentIndex >= 0 && candidateIndex < currentIndex;
+  return (
+    candidateIndex >= 0 && currentIndex >= 0 && candidateIndex < currentIndex
+  );
 };

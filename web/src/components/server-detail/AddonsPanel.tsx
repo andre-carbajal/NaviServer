@@ -819,8 +819,8 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
   return (
     <div className="tw:grid tw:min-w-0 tw:gap-4">
       <div className="tw:box-border tw:min-w-0 tw:rounded-[14px] tw:border tw:border-border tw:bg-bg-card tw:p-[14px]">
-        <div className="tw:mb-4 tw:flex tw:items-center tw:gap-3 tw:[&_h3]:m-0 tw:[&_h3]:text-[1.1rem] tw:[&_p]:mt-0.5 tw:[&_p]:mb-0 tw:[&_p]:text-[0.9rem] tw:[&_p]:text-text-muted">
-          <div className="tw:flex tw:h-10 tw:w-10 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-border tw:bg-white/4">
+        <div className="tw:mb-4 tw:flex tw:items-center tw:gap-3 tw:[&_h3]:m-0 tw:[&_h3]:text-base tw:[&_h3]:font-semibold tw:[&_p]:mt-0.5 tw:[&_p]:mb-0 tw:[&_p]:text-sm tw:[&_p]:text-text-muted">
+          <div className="tw:flex tw:h-10 tw:w-10 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)]">
             <Upload size={18} />
           </div>
           <div>
@@ -857,7 +857,6 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
           <label className="tw:flex tw:items-center tw:gap-2 tw:text-[0.9rem] tw:text-text-muted">
             <input
               type="checkbox"
-              className="tw:grid tw:h-5 tw:w-5 tw:shrink-0 tw:cursor-pointer tw:appearance-none tw:place-content-center tw:rounded tw:border tw:border-[rgb(32,36,43)] tw:bg-bg-dark tw:p-0 tw:before:flex tw:before:h-[0.65em] tw:before:w-[0.65em] tw:before:items-center tw:before:justify-center tw:before:leading-none tw:before:scale-0 tw:before:origin-center tw:before:content-['✓'] tw:before:text-xs tw:before:font-bold tw:before:text-white tw:checked:border-blue-500 tw:checked:bg-blue-500 tw:checked:before:scale-100 tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
               checked={includeDependencies}
               onChange={(e) => setIncludeDependencies(e.target.checked)}
             />{' '}
@@ -883,7 +882,11 @@ const AddonsPanel: React.FC<AddonsPanelProps> = ({
           </Button>
         </div>
 
-        {error && <p className="tw:mt-2 tw:text-red-400">{error}</p>}
+        {error && (
+          <p className="tw:mt-2 tw:mb-0 tw:text-sm tw:text-[var(--badge-red-text)]">
+            {error}
+          </p>
+        )}
       </div>
 
       <AddonInstallModal

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestServerDTOAcceptsLegacyAndAdditiveRecipeFields(t *testing.T) {
+func TestServerDTOAcceptsLegacyAndPluginFields(t *testing.T) {
 	var legacy Server
 	if err := json.Unmarshal([]byte(`{"id":"legacy","name":"World","version":"1.20","loader":"paper","port":25565,"ram":4096,"status":"STOPPED","created_at":"2026-01-01T00:00:00Z"}`), &legacy); err != nil {
 		t.Fatal(err)
@@ -16,16 +16,16 @@ func TestServerDTOAcceptsLegacyAndAdditiveRecipeFields(t *testing.T) {
 	if legacy.ID != "legacy" || legacy.Port != 25565 || legacy.PluginID != "" {
 		t.Fatalf("legacy response changed: %#v", legacy)
 	}
-	var recipe Server
-	if err := json.Unmarshal([]byte(`{"id":"recipe","name":"World","version":"2.0","loader":"","port":25565,"ram":2048,"status":"STOPPED","created_at":"2026-01-01T00:00:00Z","pluginId":"game-recipes","providerId":"recipe-tools","typeId":"recipe.example","recipeId":"example","recipeVersion":"2.0.0","recipeDigest":"abc","configurationRevision":3,"endpoints":[{"name":"game","protocol":"udp","port":19132}]}`), &recipe); err != nil {
+	var pluginServer Server
+	if err := json.Unmarshal([]byte(`{"id":"plugin-server","name":"World","version":"2.0","loader":"","port":25565,"ram":2048,"status":"STOPPED","created_at":"2026-01-01T00:00:00Z","pluginId":"minecraft-java","typeId":"minecraft-java","configurationRevision":3,"endpoints":[{"name":"game","protocol":"tcp","port":25565}]}`), &pluginServer); err != nil {
 		t.Fatal(err)
 	}
-	if recipe.TypeID != "recipe.example" || recipe.RecipeDigest != "abc" || recipe.ConfigurationRevision != 3 || len(recipe.Endpoints) != 1 || recipe.Endpoints[0].Protocol != "udp" {
-		t.Fatalf("recipe fields did not map to the SDK DTO: %#v", recipe)
+	if pluginServer.TypeID != "minecraft-java" || pluginServer.ConfigurationRevision != 3 || len(pluginServer.Endpoints) != 1 || pluginServer.Endpoints[0].Protocol != "tcp" {
+		t.Fatalf("plugin server fields did not map to the SDK DTO: %#v", pluginServer)
 	}
-	encoded, err := json.Marshal(recipe)
+	encoded, err := json.Marshal(pluginServer)
 	if err != nil || !json.Valid(encoded) {
-		t.Fatalf("recipe DTO did not round-trip: %s %v", encoded, err)
+		t.Fatalf("server DTO did not round-trip: %s %v", encoded, err)
 	}
 	if strings.Contains(string(encoded), `"configuration"`) || strings.Contains(string(encoded), `"consent"`) {
 		t.Fatalf("private instance configuration or consent leaked in server DTO: %s", encoded)
@@ -40,7 +40,7 @@ func TestPluginJobSDKMapsGetAndCancel(t *testing.T) {
 		switch r.Method {
 		case http.MethodGet:
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"id":"job 1","kind":"provision","pluginId":"game-recipes","state":"succeeded","progress":100,"message":"Operation completed","result":{"id":"server-1"}}`))
+			_, _ = w.Write([]byte(`{"id":"job 1","kind":"provision","pluginId":"minecraft-java","state":"succeeded","progress":100,"message":"Operation completed","result":{"id":"server-1"}}`))
 		case http.MethodDelete:
 			w.WriteHeader(http.StatusAccepted)
 		default:

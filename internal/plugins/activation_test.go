@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,7 +20,6 @@ import (
 	"time"
 
 	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
-	"naviserver/internal/recipes"
 )
 
 func activationPackage(t *testing.T, version, pidFile, dataFile string, fail bool) []byte {
@@ -158,92 +156,6 @@ func installActivation(t *testing.T, m *Manager, version string) {
 	t.Helper()
 	if _, err := m.Install(context.Background(), activationRepository, version); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestProviderOnlyPackageActivatesAndBindsToRecipe(t *testing.T) {
-	root := t.TempDir()
-	store, err := recipes.NewStore(filepath.Join(root, "recipes"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	revision, err := store.Import(providerRecipeFixture(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	manifest := sdk.Manifest{
-		SchemaVersion: sdk.SchemaVersion, ProtocolMajor: sdk.ProtocolMajor,
-		ID: "recipe-tools", Name: "Recipe Tools", Version: "1.2.0",
-		NaviServerRange: "*", EntryPoint: "plugin",
-		Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}},
-		ProviderBindings: []sdk.TypeBinding{{
-			TypeID: revision.Document.TypeID(), RecipeVersionRange: ">=2.0.0 <3.0.0",
-			Capabilities: sdk.Capabilities{Players: true},
-		}},
-		UI: []sdk.UIContribution{{
-			ID: "players", Title: "Players", Scope: "server",
-			TypeID: revision.Document.TypeID(), Path: "players.html",
-			RequiresCapabilities: []string{"players"},
-		}},
-	}
-	dataFile := filepath.Join(root, "world")
-	if err = os.WriteFile(dataFile, []byte("untouched"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	pidFile := filepath.Join(root, "pid")
-	payload := activationPackageManifest(t, manifest, pidFile, dataFile, false)
-	digest := sha256.Sum256(payload)
-	assetName := "recipe-tools_1.2.0_" + runtime.GOOS + "_" + runtime.GOARCH + ".zip"
-	var address string
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.HasPrefix(r.URL.Path, "/repos/owner/repository/releases/tags/"):
-			_ = json.NewEncoder(w).Encode(release{Tag: "1.2.0", Assets: []releaseAsset{{Name: assetName, URL: address + "/package"}, {Name: assetName + ".sha256", URL: address + "/checksum"}}})
-		case r.URL.Path == "/package":
-			_, _ = w.Write(payload)
-		case r.URL.Path == "/checksum":
-			_, _ = fmt.Fprintf(w, "%x", digest)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	address = provider.URL
-	t.Cleanup(provider.Close)
-	manager, err := NewManager(filepath.Join(root, "plugins"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	manager.APIBase = provider.URL
-	manager.Client = provider.Client()
-	manager.SetRecipeStore(store)
-	t.Cleanup(func() {
-		manager.mu.Lock()
-		host := manager.hosts[manifest.ID]
-		manager.mu.Unlock()
-		if host != nil {
-			_ = host.Close()
-		}
-	})
-
-	installed, err := manager.Install(context.Background(), activationRepository, "1.2.0")
-	if err != nil {
-		t.Fatalf("install provider-only package: %v", err)
-	}
-	if len(installed.Manifest.Types) != 0 || len(installed.Manifest.ProviderBindings) != 1 || len(installed.Manifest.UI) != 1 {
-		t.Fatalf("provider-only manifest changed on install: %+v", installed.Manifest)
-	}
-	providerBinding, err := manager.ResolveRecipeProvider(revision.Ref())
-	if err != nil || providerBinding == nil || providerBinding.Record.Manifest.ID != manifest.ID {
-		t.Fatalf("installed provider did not bind to its recipe: %+v, %v", providerBinding, err)
-	}
-	ref := revision.Ref()
-	serverType, err := manager.ResolveType(recipes.ProviderID, revision.Document.TypeID(), &ref)
-	if err != nil || !serverType.Capabilities.Players {
-		t.Fatalf("installed recipe provider capability not exposed: %+v, %v", serverType, err)
-	}
-	world, err := os.ReadFile(dataFile)
-	if err != nil || string(world) != "untouched" {
-		t.Fatalf("provider package activation touched unrelated game data: %q, %v", world, err)
 	}
 }
 

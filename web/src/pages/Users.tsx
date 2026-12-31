@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import ConfirmationModal from '../components/ConfirmationModal';
 import { Button } from '../components/ui/Button';
+import { INPUT_CLASS } from '../components/ui/FormField';
 import ChangePasswordModal from '../components/users/ChangePasswordModal';
 import CreateUserModal from '../components/users/CreateUserModal';
 import PermissionsModal from '../components/users/PermissionsModal';
@@ -130,7 +131,7 @@ const UsersPage: React.FC = () => {
 
       {!loading && users.length > 0 && (
         <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
-          <div className="tw:relative tw:min-w-[220px] tw:flex-1 tw:sm:max-w-xs">
+          <div className="tw:relative tw:min-w-[min(220px,100%)] tw:flex-1 tw:sm:max-w-xs">
             <Search
               size={15}
               aria-hidden="true"
@@ -142,11 +143,11 @@ const UsersPage: React.FC = () => {
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('users.searchPlaceholder')}
               aria-label={t('users.searchPlaceholder')}
-              className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-[var(--border-input)] tw:bg-[var(--bg-input)] tw:py-2 tw:pr-3 tw:pl-9 tw:text-sm tw:text-text-main tw:outline-none tw:transition-colors tw:placeholder:text-text-muted tw:focus:border-primary"
+              className={`${INPUT_CLASS} tw:pl-9`}
             />
           </div>
 
-          <div className="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-lg tw:border tw:border-border tw:bg-bg-card tw:p-1">
+          <div className="tw:inline-flex tw:max-w-full tw:flex-wrap tw:items-center tw:gap-1 tw:rounded-lg tw:border tw:border-border tw:bg-bg-card tw:p-1">
             {(
               [
                 {
@@ -293,7 +294,7 @@ const UsersPage: React.FC = () => {
                     className={`tw:inline-flex tw:h-8 tw:w-8 tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-border tw:bg-transparent tw:p-0 tw:text-text-muted tw:transition-colors ${
                       isSelf
                         ? 'tw:cursor-not-allowed tw:opacity-40'
-                        : 'tw:cursor-pointer tw:hover:border-red-500/35 tw:hover:bg-red-500/10 tw:hover:text-red-500'
+                        : 'tw:cursor-pointer tw:hover:border-red-500/35 tw:hover:bg-red-500/10 tw:hover:text-[var(--badge-red-text)]'
                     }`}
                     title={t('common.delete')}
                     aria-label={`${t('common.delete')} ${user.username}`}

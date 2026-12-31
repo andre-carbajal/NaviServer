@@ -56,7 +56,7 @@ const UploadBackupModal: React.FC<UploadBackupModalProps> = ({
           </label>
           <label
             htmlFor="backup-upload-file"
-            className="tw:mb-2.5 tw:block tw:cursor-pointer tw:rounded-xl tw:border-2 tw:border-dashed tw:border-border tw:bg-bg-dark/40 tw:p-5 tw:text-center tw:transition-colors tw:hover:border-primary/60"
+            className="tw:mb-2.5 tw:block tw:cursor-pointer tw:rounded-xl tw:border-2 tw:border-dashed tw:border-border tw:bg-[var(--bg-elevated)]/40 tw:p-5 tw:text-center tw:transition-colors tw:hover:border-primary/60"
           >
             {selectedFile ? (
               <div className="tw:flex tw:items-center tw:justify-center tw:gap-2.5">

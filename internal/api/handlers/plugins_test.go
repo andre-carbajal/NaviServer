@@ -11,7 +11,6 @@ import (
 	"naviserver/internal/domain"
 	"naviserver/internal/operations"
 	"naviserver/internal/plugins"
-	gamerecipes "naviserver/internal/recipes"
 	"naviserver/internal/runner"
 	"naviserver/internal/server"
 	"naviserver/internal/storage"
@@ -232,102 +231,6 @@ func TestPluginOperationFailsClosedWhenProviderIsUnavailable(t *testing.T) {
 	}
 }
 
-func TestRecipeProviderOperationsRequireCurrentContributionAndRecipePin(t *testing.T) {
-	h, _ := pluginHandlerFixture(t)
-	recipeStore, err := gamerecipes.NewStore(filepath.Join(t.TempDir(), "recipes"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	h.Manager.Plugins.SetRecipeStore(recipeStore)
-	raw, err := os.ReadFile(filepath.Join("..", "..", "recipes", "testdata", "provider-v2.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	revision, err := recipeStore.Import(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	python, err := exec.LookPath("python3")
-	if err != nil || runtime.GOOS == "windows" {
-		t.Skip("Python executable fixture unavailable")
-	}
-	manifest := sdk.Manifest{
-		SchemaVersion: 1, ID: "recipe-tools", Name: "Recipe Tools", Version: "1.2.0",
-		NaviServerRange: "*", ProtocolMajor: 1, Platforms: []sdk.Platform{{OS: runtime.GOOS, Arch: runtime.GOARCH}}, EntryPoint: "provider",
-		ProviderBindings: []sdk.TypeBinding{{TypeID: revision.Document.TypeID(), RecipeVersionRange: ">=2.0.0 <3.0.0", Capabilities: sdk.Capabilities{Players: true, Addons: true}}},
-		Operations:       []sdk.OperationDescriptor{{Method: "extension.read", Scope: "server", Permission: "console"}},
-		UI:               []sdk.UIContribution{{ID: "recipe-screen", Title: "Recipe", Scope: "server", TypeID: revision.Document.TypeID(), Path: "ui/recipe.html", RequiresCapabilities: []string{"players"}, Operations: []string{"extension.read"}}},
-	}
-	dir := t.TempDir()
-	if err = os.MkdirAll(filepath.Join(dir, "ui"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(filepath.Join(dir, "ui", "recipe.html"), []byte("<p>Recipe</p>"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	manifestJSON, _ := json.Marshal(manifest)
-	quotedManifest, _ := json.Marshal(string(manifestJSON))
-	script := "#!" + python + "\n" + `import json,sys
-manifest=json.loads(` + string(quotedManifest) + `)
-while True:
-    line=sys.stdin.buffer.readline()
-    if not line: break
-    n=int(line.decode().split(":",1)[1]);sys.stdin.buffer.readline()
-    req=json.loads(sys.stdin.buffer.read(n))
-    result=manifest if req["method"]=="handshake" else req.get("params")
-    out=json.dumps({"jsonrpc":"2.0","id":req["id"],"result":result}).encode()
-    sys.stdout.buffer.write(("Content-Length: %d\r\n\r\n"%len(out)).encode()+out);sys.stdout.buffer.flush()
-`
-	if err = os.WriteFile(filepath.Join(dir, "provider"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err = h.Manager.Plugins.RegisterBuiltin(manifest, dir); err != nil {
-		t.Fatal(err)
-	}
-	host, err := h.Manager.Plugins.Get(manifest.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = host.Close() })
-	serverRecord := &domain.Server{ID: "recipe-owned", Name: "Recipe", FolderName: "recipe-owned", PluginID: gamerecipes.ProviderID, TypeID: revision.Document.TypeID(), RecipeID: revision.Document.ID, RecipeVersion: revision.Document.Version, RecipeDigest: revision.Digest, Configuration: json.RawMessage(`{}`), Status: "STOPPED", CreatedAt: time.Now()}
-	if err = h.Store.SaveServer(serverRecord); err != nil {
-		t.Fatal(err)
-	}
-	if err = h.Store.SetPermissions([]domain.Permission{{UserID: "user", ServerID: serverRecord.ID, CanViewConsole: true}}); err != nil {
-		t.Fatal(err)
-	}
-	makeRequest := func(pluginVersion, resourcePath string, ref gamerecipes.Ref) *httptest.ResponseRecorder {
-		body, _ := json.Marshal(map[string]any{
-			"pluginVersion": pluginVersion, "resourcePath": resourcePath, "contributionId": "recipe-screen",
-			"serverId": serverRecord.ID, "method": "extension.read", "params": map[string]any{}, "recipe": ref,
-		})
-		r := pluginRequest("POST", "/plugins/recipe-tools/operations", string(body), "user")
-		r.SetPathValue("id", "recipe-tools")
-		response := httptest.NewRecorder()
-		h.Operations(response, r)
-		return response
-	}
-	if response := makeRequest(manifest.Version, "ui/recipe.html", revision.Ref()); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"serverId":"recipe-owned"`) {
-		t.Fatalf("compatible recipe provider call failed: %d %s", response.Code, response.Body.String())
-	}
-	addonHandler := &AddonsHandler{BaseHandler: h.BaseHandler}
-	addonResult, handled, addonErr := addonHandler.callAddonPlugin(httptest.NewRequest(http.MethodGet, "/", nil), serverRecord.ID, "addons.search", map[string]any{"query": "example"}, false)
-	var addonContext map[string]any
-	if addonErr != nil || !handled || json.Unmarshal(addonResult, &addonContext) != nil || addonContext["serverId"] != serverRecord.ID || addonContext["query"] != "example" {
-		t.Fatalf("recipe-bound addon capability did not use its provider: handled=%v err=%v result=%s", handled, addonErr, addonResult)
-	}
-	if response := makeRequest("1.1.0", "ui/recipe.html", revision.Ref()); response.Code != http.StatusConflict {
-		t.Fatalf("stale plugin version returned %d: %s", response.Code, response.Body.String())
-	}
-	if response := makeRequest(manifest.Version, "ui/old.html", revision.Ref()); response.Code != http.StatusConflict {
-		t.Fatalf("stale contribution resource returned %d: %s", response.Code, response.Body.String())
-	}
-	wrongPin := revision.Ref()
-	wrongPin.Digest = strings.Repeat("0", 64)
-	if response := makeRequest(manifest.Version, "ui/recipe.html", wrongPin); response.Code != http.StatusForbidden {
-		t.Fatalf("wrong immutable recipe pin returned %d: %s", response.Code, response.Body.String())
-	}
-}
 func TestPluginAssetsExcludeExecutableAndUndeclaredSecrets(t *testing.T) {
 	h, _ := pluginHandlerFixture(t)
 	for _, tt := range []struct {

@@ -54,13 +54,13 @@ const AutomaticBackupSettings: React.FC<AutomaticBackupSettingsProps> = ({
         aria-expanded={isExpanded}
         className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:justify-between tw:gap-3 tw:border-0 tw:bg-transparent tw:px-5 tw:py-4 tw:text-left tw:text-text-main tw:transition-colors tw:hover:bg-[var(--bg-elevated)]/40"
       >
-        <div className="tw:flex tw:items-center tw:gap-2.5">
-          <Clock size={18} className="tw:text-primary" />
-          <h2 className="tw:m-0 tw:text-base tw:font-semibold">
+        <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2.5">
+          <Clock size={18} className="tw:shrink-0 tw:text-primary" />
+          <h2 className="tw:m-0 tw:text-lg tw:font-semibold">
             {t('backups.autoTitle')}
           </h2>
           {canConfigure && servers.length > 0 && (
-            <span className="tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-medium tw:text-text-muted">
+            <span className="tw:shrink-0 tw:whitespace-nowrap tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-0.5 tw:text-xs tw:font-medium tw:text-text-muted">
               {enabledCount}/{servers.length}{' '}
               {t('common.enabled').toLowerCase()}
             </span>
@@ -87,7 +87,7 @@ const AutomaticBackupSettings: React.FC<AutomaticBackupSettingsProps> = ({
                 return (
                   <div
                     key={server.id}
-                    className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-bg-dark/40 tw:px-4 tw:py-3"
+                    className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)]/40 tw:px-4 tw:py-3"
                   >
                     <div className="tw:flex tw:min-w-[180px] tw:flex-1 tw:items-center tw:gap-3">
                       <img

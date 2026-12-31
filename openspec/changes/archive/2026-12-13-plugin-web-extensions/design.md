@@ -6,7 +6,7 @@ Requires [kernel](../2026-12-13-plugin-kernel-contract/design.md) and [managemen
 
 ## Goals / Non-Goals
 
-**Goals:** plugin-owned creation screens for executable plugin types, declarative recipe forms, typed settings; capability-driven common UI; management of plugin inventory/policy; optional global pages and server tabs that ship with plugin packages; plugin metrics/integrations.
+**Goals:** plugin-owned creation screens for executable plugin types, typed settings; capability-driven common UI; management of plugin inventory/policy; optional global pages and server tabs that ship with plugin packages; plugin metrics/integrations.
 
 **Non-goals:** redesign the entire interface, change existing permissions, load unversioned remote scripts, or implement every external author screen.
 
@@ -28,9 +28,9 @@ Plugin management views call admin-only install/inventory/update/remove/policy A
 
 - The authenticated parent fetches only manifest-allowlisted assets through `GET /plugin-assets/{id}/{version}/{path...}`. Global navigation uses `/extensions/{pluginId}/{contributionId}`; server contributions render as tabs inside the existing server-detail page. Asset URLs and contribution identity include plugin ID and version. Relative HTML/CSS references are resolved against their packaged file, checked against the contribution's resource list, fetched by the parent and materialized as data URLs; nested CSS imports and `url()` assets follow the same check. HTTP(S), absolute, unlisted and cyclic resource references are never fetched. A screen is bounded to 128 unique resources and 32 MiB of resource bytes; excess fails closed with the contained screen error.
 - HTML is rendered as opaque `srcdoc` with `sandbox="allow-scripts"` (never `allow-same-origin`), `referrerPolicy="no-referrer"`, and restrictive CSP: `default-src 'none'`; `data:` is enabled only for scripts, styles, images, fonts and media; no connections, forms, nested frames, objects or base URL. The iframe receives no cookie, bearer token, CLI token or direct network access.
-- The parent transfers one `MessageChannel` port per mounted contribution and sends protocol-major-1 identity/context. Calls go through `POST /plugins/{id}/operations`; the core rechecks plugin version, contribution ID/resource, declared method, scope, type/provider/recipe identity, required capabilities and caller permission. The UI hiding a link is never authorization.
+- The parent transfers one `MessageChannel` port per mounted contribution and sends protocol-major-1 identity/context. Calls go through `POST /plugins/{id}/operations`; the core rechecks plugin version, contribution ID/resource, declared method, scope, type/provider identity, required capabilities and caller permission. The UI hiding a link is never authorization.
 - Creation contributions use the same iframe/bridge mechanism but are administrator-only, bound to the selected manifest type and carry no existing server identity, filesystem path or consent. The core retains final validation, terms acceptance and provisioning jobs.
-- Every executable plugin type requires a matching create contribution before it can create new servers. The schema remains backend validation, not a form fallback; legacy packages without a screen remain loadable/manageable but cannot create. Recipe creation retains its declarative schema flow and any existing explicitly bound optional provider contribution; no provider screen becomes mandatory for recipes.
+- Every executable plugin type requires a matching create contribution before it can create new servers. The schema remains backend validation, not a form fallback; legacy packages without a screen remain loadable/manageable but cannot create.
 - All packaged screens receive NaviServer theme CSS before plugin HTML/styles. Plugin CSS may override the low-specificity visual defaults; iframe sandbox, CSP and bridge boundaries are unchanged.
 - Replacement/unmount closes the old port and keys downloaded HTML to the complete plugin/version/contribution/resource identity. Asset and provider failures produce a contained extension error while common server controls remain available; the bridge-ready acknowledgement is bounded to 10 seconds.
 
@@ -67,7 +67,7 @@ The owner accepted the detailed implementation plan: JSON-RPC 2.0 over Content-L
 
 **Superseding backup rule:** ALL types require STOPPED and no live process. Reject active manual requests, defer scheduled requests, never stop/restart a game for backup. Includes/excludes are relative, exclusions win, symlinks are not followed, and an instance lifecycle lease prevents start during backup/restore. Hooks operate on stopped files only. Earlier live save/pause/restart examples are superseded.
 
-Bedrock runtime validation uses an isolated Ubuntu x86_64 container; no Fedora-native claim. Declarative consent is required before actual provider downloads; the owner explicitly accepted the provider terms for the temporary BDS test. The first client attempt failed, but after correcting the allowlist entry the owner confirmed joining, playing and making a block change on the replacement empty world on 2026-10-26. After an explicitly authorized API stop/start returned the instance to `RUNNING` with world files retained, the owner confirmed reconnecting and that the world changes persisted. This is owner-reported recipe-path client/persistence acceptance only; no independent client log or changed-block screenshot was captured, and it does not establish acceptance of the distinct Bedrock plugin package. No remote publication or automatic archival is authorized.
+Bedrock runtime validation uses an isolated Ubuntu x86_64 container; no Fedora-native claim. Declarative consent is required before actual provider downloads; the owner explicitly accepted the provider terms for the temporary BDS test. No remote publication or automatic archival is authorized.
 
 ## Observed implementation reconciliation
 
@@ -85,9 +85,7 @@ The Dashboard modal retains installed-type selection. Every executable plugin
 type requires one matching `create` contribution to create new servers; a legacy
 package without it may still load and manage existing associations but cannot
 create for that type. The type schema remains the backend validation contract,
-not a UI alternative. Recipe creation retains its declarative schema flow and
-existing explicitly bound optional provider contribution; no provider UI
-becomes mandatory for recipes. Missing type/screen lookup leaves plugin creation
+not a UI alternative. Missing type/screen lookup leaves plugin creation
 unavailable; a failed declared screen must be retried rather than replaced with
 schema fields. Option
 queries use admin-only creation scope with core-bound type identity; the form

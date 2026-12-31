@@ -69,15 +69,15 @@ const formatDateTime = (value?: string | null): string => {
 const getStatusBadgeClasses = (status: ScheduleStatus | ScheduleRunStatus) => {
   switch (status) {
     case 'success':
-      return 'tw:bg-emerald-500/15 tw:text-emerald-300 tw:border-emerald-500/30';
+      return 'tw:bg-emerald-500/15 tw:text-[var(--badge-emerald-text)] tw:border-emerald-500/30';
     case 'failed':
-      return 'tw:bg-red-500/15 tw:text-red-300 tw:border-red-500/30';
+      return 'tw:bg-red-500/15 tw:text-[var(--badge-red-text)] tw:border-red-500/30';
     case 'running':
-      return 'tw:bg-blue-500/15 tw:text-blue-300 tw:border-blue-500/30';
+      return 'tw:bg-blue-500/15 tw:text-primary tw:border-primary/30';
     case 'skipped':
-      return 'tw:bg-amber-500/15 tw:text-amber-300 tw:border-amber-500/30';
+      return 'tw:bg-amber-500/15 tw:text-[var(--badge-amber-text)] tw:border-amber-500/30';
     default:
-      return 'tw:bg-white/10 tw:text-text-muted tw:border-white/15';
+      return 'tw:bg-[var(--bg-elevated)] tw:text-text-muted tw:border-border';
   }
 };
 
@@ -419,6 +419,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
         <div className="tw:flex tw:items-center tw:gap-2">
           <Button
             variant="secondary"
+            className="tw:min-w-[39px]"
             onClick={() => void fetchSchedules()}
             aria-label="Refresh schedules"
           >
@@ -436,8 +437,8 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
           role={statusNotice.type === 'error' ? 'alert' : 'status'}
           className={`tw:rounded-xl tw:border tw:px-4 tw:py-3 tw:text-sm ${
             statusNotice.type === 'error'
-              ? 'tw:border-red-500/30 tw:bg-red-500/10 tw:text-red-300'
-              : 'tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:text-emerald-300'
+              ? 'tw:border-red-500/30 tw:bg-red-500/10 tw:text-[var(--badge-red-text)]'
+              : 'tw:border-emerald-500/30 tw:bg-emerald-500/10 tw:text-[var(--badge-emerald-text)]'
           }`}
         >
           {statusNotice.message}
@@ -447,7 +448,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
       {error && (
         <div
           role="alert"
-          className="tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:p-4 tw:text-sm tw:text-red-300"
+          className="tw:rounded-xl tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:p-4 tw:text-sm tw:text-[var(--badge-red-text)]"
         >
           {error}
         </div>
@@ -473,7 +474,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
               <div className="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-3">
                 <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-1.5">
                   <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                    <span className="tw:text-base tw:font-semibold tw:text-white">
+                    <span className="tw:text-base tw:font-semibold tw:text-text-main">
                       {schedule.name}
                     </span>
                     <code className="tw:rounded tw:bg-primary/15 tw:px-2 tw:py-0.5 tw:font-mono tw:text-xs tw:text-primary">
@@ -485,7 +486,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
                       {schedule.last_status}
                     </span>
                     {schedule.only_when_online && (
-                      <span className="tw:rounded-full tw:border tw:border-white/15 tw:bg-white/5 tw:px-2 tw:py-0.5 tw:text-xs tw:text-text-muted">
+                      <span className="tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2 tw:py-0.5 tw:text-xs tw:text-text-muted">
                         Online only
                       </span>
                     )}
@@ -502,7 +503,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
                 </div>
 
                 <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                  <label className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-2.5 tw:py-1.5 tw:text-xs tw:text-text-main">
+                  <label className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-lg tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2.5 tw:py-1.5 tw:text-xs tw:text-text-main">
                     <input
                       type="checkbox"
                       checked={schedule.enabled}
@@ -514,7 +515,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
                   </label>
                   <Button
                     variant="secondary"
-                    className="tw:px-3 tw:py-1.5 tw:text-xs"
+                    className="tw:min-h-[32px] tw:px-3 tw:py-1.5 tw:text-xs"
                     disabled={runningScheduleId === schedule.id}
                     onClick={() => void handleRunNow(schedule)}
                   >
@@ -525,7 +526,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
                   </Button>
                   <Button
                     variant="secondary"
-                    className="tw:px-3 tw:py-1.5 tw:text-xs"
+                    className="tw:min-h-[32px] tw:px-3 tw:py-1.5 tw:text-xs"
                     onClick={() => openHistoryModal(schedule)}
                   >
                     <History size={14} />
@@ -533,7 +534,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
                   </Button>
                   <Button
                     variant="secondary"
-                    className="tw:px-2.5 tw:py-1.5 tw:text-xs"
+                    className="tw:min-h-[32px] tw:min-w-[32px] tw:px-2.5 tw:py-1.5 tw:text-xs"
                     aria-label={`Edit ${schedule.name}`}
                     onClick={() => openEditModal(schedule)}
                   >
@@ -541,7 +542,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
                   </Button>
                   <Button
                     variant="danger"
-                    className="tw:px-2.5 tw:py-1.5 tw:text-xs"
+                    className="tw:min-h-[32px] tw:min-w-[32px] tw:px-2.5 tw:py-1.5 tw:text-xs"
                     aria-label={`Delete ${schedule.name}`}
                     onClick={() => setScheduleToDelete(schedule)}
                   >
@@ -567,7 +568,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
           {formError && (
             <div
               role="alert"
-              className="tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:px-3 tw:py-2 tw:text-sm tw:text-red-300"
+              className="tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:px-3 tw:py-2 tw:text-sm tw:text-[var(--badge-red-text)]"
             >
               {formError}
             </div>
@@ -603,8 +604,8 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
                   onClick={() => handleSelectPreset(preset)}
                   className={`tw:cursor-pointer tw:rounded-lg tw:border tw:px-3 tw:py-1.5 tw:text-xs tw:font-medium tw:transition-colors ${
                     presetId === preset.id
-                      ? 'tw:border-primary tw:bg-primary/20 tw:text-white'
-                      : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-white'
+                      ? 'tw:border-primary tw:bg-primary/15 tw:text-primary'
+                      : 'tw:border-border tw:bg-[var(--bg-elevated)] tw:text-text-muted tw:hover:text-text-main'
                   }`}
                 >
                   {preset.label}
@@ -649,7 +650,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
 
           <div className="tw:flex tw:flex-col tw:gap-2.5">
             <div className="tw:flex tw:items-center tw:justify-between">
-              <span className="tw:text-sm tw:font-semibold tw:text-white">
+              <span className="tw:text-sm tw:font-semibold tw:text-text-main">
                 Task Chain ({tasks.length})
               </span>
               <Button
@@ -666,7 +667,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
             {tasks.map((task, idx) => (
               <div
                 key={`task-${idx}`}
-                className="tw:flex tw:flex-col tw:gap-2.5 tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark/60 tw:p-3"
+                className="tw:flex tw:flex-col tw:gap-2.5 tw:rounded-lg tw:border tw:border-border tw:bg-[var(--bg-elevated)]/60 tw:p-3"
               >
                 <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
                   <span className="tw:font-mono tw:text-xs tw:font-semibold tw:text-primary">
@@ -678,7 +679,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
                       disabled={idx === 0}
                       onClick={() => handleMoveTask(idx, -1)}
                       aria-label={`Move task ${idx + 1} up`}
-                      className="tw:flex tw:h-7 tw:w-7 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border tw:border-border tw:bg-bg-dark tw:text-text-muted tw:disabled:cursor-not-allowed tw:disabled:opacity-40 tw:hover:text-white"
+                      className="tw:flex tw:h-7 tw:w-7 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border tw:border-border tw:bg-[var(--bg-input)] tw:text-text-muted tw:disabled:cursor-not-allowed tw:disabled:opacity-40 tw:hover:text-text-main"
                     >
                       <ArrowUp size={14} />
                     </button>
@@ -687,7 +688,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
                       disabled={idx === tasks.length - 1}
                       onClick={() => handleMoveTask(idx, 1)}
                       aria-label={`Move task ${idx + 1} down`}
-                      className="tw:flex tw:h-7 tw:w-7 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border tw:border-border tw:bg-bg-dark tw:text-text-muted tw:disabled:cursor-not-allowed tw:disabled:opacity-40 tw:hover:text-white"
+                      className="tw:flex tw:h-7 tw:w-7 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border tw:border-border tw:bg-[var(--bg-input)] tw:text-text-muted tw:disabled:cursor-not-allowed tw:disabled:opacity-40 tw:hover:text-text-main"
                     >
                       <ArrowDown size={14} />
                     </button>
@@ -696,7 +697,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
                       disabled={tasks.length <= 1}
                       onClick={() => handleRemoveTask(idx)}
                       aria-label={`Remove task ${idx + 1}`}
-                      className="tw:flex tw:h-7 tw:w-7 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border tw:border-border tw:bg-bg-dark tw:text-text-muted tw:disabled:cursor-not-allowed tw:disabled:opacity-40 tw:hover:text-danger"
+                      className="tw:flex tw:h-7 tw:w-7 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border tw:border-border tw:bg-[var(--bg-input)] tw:text-text-muted tw:disabled:cursor-not-allowed tw:disabled:opacity-40 tw:hover:text-danger"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -851,7 +852,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
           {runsError && (
             <div
               role="alert"
-              className="tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:px-3 tw:py-2 tw:text-sm tw:text-red-300"
+              className="tw:rounded-lg tw:border tw:border-red-500/30 tw:bg-red-500/10 tw:px-3 tw:py-2 tw:text-sm tw:text-[var(--badge-red-text)]"
             >
               {runsError}
             </div>
@@ -900,7 +901,7 @@ export const SchedulesPanel: React.FC<SchedulesPanelProps> = ({ serverId }) => {
                           : '-'}
                       </td>
                       <td className="tw:text-xs">{run.tasks_executed}</td>
-                      <td className="tw:max-w-[200px] tw:truncate tw:text-xs tw:text-red-300">
+                      <td className="tw:max-w-[200px] tw:truncate tw:text-xs tw:text-[var(--badge-red-text)]">
                         {run.error_message || '-'}
                       </td>
                     </tr>

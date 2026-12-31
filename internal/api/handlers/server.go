@@ -534,10 +534,6 @@ func (h *ServerHandler) runPluginServerVersionUpdate(ctx context.Context, reques
 
 func (h *ServerHandler) writeVersionUpdateError(w http.ResponseWriter, err error) {
 	msg := strings.ToLower(err.Error())
-	if strings.Contains(msg, "recipe version update") {
-		http.Error(w, err.Error(), http.StatusConflict)
-		return
-	}
 	if strings.Contains(msg, "not found") {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return

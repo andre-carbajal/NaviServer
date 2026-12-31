@@ -8,7 +8,7 @@ This document specifies **NaviServer v3 Fase 1 (Security, Granular RBAC, 2FA/TOT
 - **Fase 2** items below describe implemented v3 automation, off-host backup, and webhook capabilities backed by [ADR-006](../02-architecture/adr/006-scheduler-webhooks-and-backup-adapters.md), [plugin architecture](../02-architecture/plugins.md), and [technical contracts](../02-architecture/contracts.md).
 - **Fase 3** (per-game Podman/Docker container execution) was **permanently removed** by owner decision; NaviServer v3 executes all game servers directly on the host.
 - **Fase 4** items below describe implemented v3 remote-access and file-transfer capabilities backed by [ADR-007](../02-architecture/adr/007-embedded-sftp-and-tunnel-providers.md) and [technical contracts](../02-architecture/contracts.md).
-- **Fase 5** items below describe implemented v3 API documentation, observability, CLI/SDK parity, localization, and theming capabilities backed by [technical contracts](../02-architecture/contracts.md) and [recipe authoring](../02-architecture/recipe-authoring.md).
+- **Fase 5** items below describe implemented v3 API documentation, observability, CLI/SDK parity, localization, and theming capabilities backed by [technical contracts](../02-architecture/contracts.md).
 
 ---
 
@@ -231,7 +231,7 @@ NaviServer dispatches asynchronous outbound webhook notifications for operationa
 
 ### 1. OpenAPI 3.1 Specification & Interactive Reference
 
-- NaviServer embeds a machine-readable **OpenAPI 3.1.0** specification (`api/openapi.yaml`) covering all v3 HTTP modules (Health, Auth/2FA/Sessions/API Keys/SSH Keys, Users/RBAC, Servers & Power/Stats/Stats History, Files & Uploads, Backups & S3 Storage, Addons, Schedules, Webhooks, SFTP, Tunnels, Public Links, Audit Logs, Plugins, Recipes).
+- NaviServer embeds a machine-readable **OpenAPI 3.1.0** specification (`api/openapi.yaml`) covering all v3 HTTP modules (Health, Auth/2FA/Sessions/API Keys/SSH Keys, Users/RBAC, Servers & Power/Stats/Stats History, Files & Uploads, Backups & S3 Storage, Addons, Schedules, Webhooks, SFTP, Tunnels, Public Links, Audit Logs, Plugins).
 - Exposed directly by the daemon at:
   - `GET /api/openapi.yaml` (`200`, `Content-Type: application/yaml; charset=utf-8`)
   - `GET /api/docs` (`200`, `Content-Type: text/html; charset=utf-8`, self-contained HTML OpenAPI reference page loading `/api/openapi.yaml`)
@@ -250,7 +250,6 @@ NaviServer dispatches asynchronous outbound webhook notifications for operationa
   - `schedule list <server-id>`, `schedule run <server-id> <schedule-id>`, `schedule delete <server-id> <schedule-id>`
   - `webhook list [--server <id>]`, `webhook test <webhook-id>`, `webhook delete <webhook-id>`
   - `tunnel list`, `tunnel start <tunnel-id>`, `tunnel stop <tunnel-id>`
-  - `recipe validate <file.json>` (offline schema validation)
 
 ### 4. Web UI Internationalization (`en`/`es`) & Theme Switcher (`dark`/`light`/`system`)
 
@@ -263,7 +262,7 @@ NaviServer dispatches asynchronous outbound webhook notifications for operationa
 |---|---|---|---|
 | RF-213 | Embed and serve a valid OpenAPI 3.1.0 specification at `GET /api/openapi.yaml` and a self-contained HTML reference at `GET /api/docs`. | Implemented (v3 Fase 5) | Go `openapi_test.go` YAML/3.1.0/path coverage & HTTP endpoint tests |
 | RF-214 | Maintain a thread-safe 120-sample metrics history ring-buffer per server exposed at `GET /servers/{id}/stats/history` (`admin`, `console.read`, or `power.control`) and preloaded in the Web UI. | Implemented (v3 Fase 5) | Go ring-buffer & RBAC handler tests; Vitest `useServerStats` preload tests |
-| RF-216 | Provide `pkg/sdk` and `naviserver-cli` parity for `audit`, `schedule`, `webhook`, `tunnel`, and offline `recipe validate` commands. | Implemented (v3 Fase 5) | Go SDK & CLI command tests |
+| RF-216 | Provide `pkg/sdk` and `naviserver-cli` parity for `audit`, `schedule`, `webhook`, and `tunnel` commands. | Implemented (v3 Fase 5) | Go SDK & CLI command tests |
 | RF-217 | Provide `en`/`es` Web UI internationalization (`naviserver_locale`) and `dark`/`light`/`system` theme switching (`naviserver_theme`) synchronized to `data-theme` and sandboxed plugin iframes. | Implemented (v3 Fase 5) | Vitest `I18nProvider`, `ThemeContext`, and plugin iframe theme sync tests |
 
 ---

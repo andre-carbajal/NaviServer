@@ -14,9 +14,6 @@ type Server struct {
 	ProviderID            string                  `json:"providerId,omitempty"`
 	TypeID                string                  `json:"typeId,omitempty"`
 	PluginAvailable       bool                    `json:"pluginAvailable,omitempty"`
-	RecipeID              string                  `json:"recipeId,omitempty"`
-	RecipeVersion         string                  `json:"recipeVersion,omitempty"`
-	RecipeDigest          string                  `json:"recipeDigest,omitempty"`
 	ID                    string                  `json:"id"`
 	Name                  string                  `json:"name"`
 	Version               string                  `json:"version"`
@@ -56,12 +53,6 @@ type PortRange struct {
 	End   int `json:"end"`
 }
 
-type RecipeRef struct {
-	ID      string `json:"id"`
-	Version string `json:"version"`
-	Digest  string `json:"digest"`
-}
-
 type ConsentRequirement struct {
 	ID      string `json:"id"`
 	Title   string `json:"title"`
@@ -72,16 +63,6 @@ type ConsentRequirement struct {
 type ConsentReceipt struct {
 	ID      string `json:"id"`
 	Version string `json:"version"`
-}
-
-type RecipeProvisionRequest struct {
-	RequestID     string           `json:"requestId"`
-	Name          string           `json:"name"`
-	PluginID      string           `json:"pluginId"`
-	TypeID        string           `json:"typeId"`
-	Configuration map[string]any   `json:"configuration"`
-	Consent       []ConsentReceipt `json:"consent"`
-	Recipe        RecipeRef        `json:"recipe"`
 }
 
 type OperationAccepted struct {

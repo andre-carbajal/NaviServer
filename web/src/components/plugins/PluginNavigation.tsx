@@ -14,17 +14,17 @@ export function PluginNavigation({ onNavigate }: { onNavigate: () => void }) {
           .map((ui) => (
             <NavLink
               className={({ isActive }) =>
-                `tw:flex tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-4 tw:py-3 tw:no-underline tw:transition-all tw:duration-200 ${
+                `tw:flex tw:min-h-[38px] tw:items-center tw:justify-start tw:gap-2.5 tw:rounded-lg tw:px-3 tw:py-2 tw:text-sm tw:leading-snug tw:no-underline tw:transition-all tw:duration-200 tw:[&_svg]:shrink-0 ${
                   isActive
                     ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
-                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-white'
+                    : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
                 }`
               }
               key={`${group.pluginId}/${ui.id}`}
               to={`/extensions/${encodeURIComponent(group.pluginId)}/${encodeURIComponent(ui.id)}`}
               onClick={onNavigate}
             >
-              <Puzzle size={20} />
+              <Puzzle size={18} />
               <span>{ui.title}</span>
             </NavLink>
           )),

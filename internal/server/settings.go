@@ -10,7 +10,6 @@ import (
 
 	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 	"naviserver/internal/domain"
-	gamerecipes "naviserver/internal/recipes"
 	"naviserver/internal/version"
 )
 
@@ -197,9 +196,6 @@ func (m *Manager) GetVersionOptionsFor(id, selectedVersion string) (VersionOptio
 	if srv == nil {
 		return VersionOptionsDetails{}, fmt.Errorf("server not found")
 	}
-	if srv.PluginID == gamerecipes.ProviderID {
-		return VersionOptionsDetails{}, fmt.Errorf("recipe version options are not supported")
-	}
 	if m.Plugins == nil || srv.PluginID == "" {
 		return VersionOptionsDetails{}, fmt.Errorf("server plugin is not configured")
 	}
@@ -295,9 +291,6 @@ func (m *Manager) ValidateServerVersionTarget(id string, target VersionUpdateTar
 	if srv == nil {
 		return nil, VersionUpdateTarget{}, fmt.Errorf("server not found")
 	}
-	if srv.PluginID == gamerecipes.ProviderID {
-		return nil, VersionUpdateTarget{}, fmt.Errorf("recipe version update is not supported; the instance pin is immutable")
-	}
 	if srv.Status != "STOPPED" {
 		return nil, VersionUpdateTarget{}, fmt.Errorf("server must be stopped to update version")
 	}
@@ -377,9 +370,6 @@ func (m *Manager) ApplyServerVersionUpdateTarget(ctx context.Context, id string,
 	}
 	if srv == nil {
 		return "", fmt.Errorf("server not found")
-	}
-	if srv.PluginID == gamerecipes.ProviderID {
-		return "", fmt.Errorf("recipe version update is not supported; the instance pin is immutable")
 	}
 	if m.Plugins == nil || srv.PluginID == "" {
 		return "", fmt.Errorf("server plugin is not configured")

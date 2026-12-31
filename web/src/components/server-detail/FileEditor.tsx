@@ -3,6 +3,7 @@ import { ArrowLeft, FileCode, Loader2, Save } from 'lucide-react';
 
 import React, { Suspense, useEffect, useState } from 'react';
 
+import { useTheme } from '../../context/ThemeContext';
 import { useModalDialog } from '../../hooks/useModalDialog';
 import { api } from '../../services/api';
 import { getApiErrorMessage } from '../../utils/apiError';
@@ -77,6 +78,7 @@ const FileEditor: React.FC<FileEditorProps> = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { showAlert, modalDialog } = useModalDialog();
+  const { resolvedTheme } = useTheme();
 
   useEffect(() => {
     const loadContent = async () => {
@@ -129,7 +131,7 @@ const FileEditor: React.FC<FileEditorProps> = ({
   const renderEditorContent = () => {
     if (loading) {
       return (
-        <div className="tw:flex tw:h-full tw:items-center tw:justify-center tw:text-gray-500">
+        <div className="tw:flex tw:h-full tw:items-center tw:justify-center tw:text-text-muted">
           <Loader2 className="tw:animate-spin" size={32} />
         </div>
       );
@@ -137,14 +139,14 @@ const FileEditor: React.FC<FileEditorProps> = ({
 
     if (error) {
       return (
-        <div className="tw:flex tw:h-full tw:items-center tw:justify-center tw:bg-red-900/10 tw:p-8 tw:text-center tw:text-red-400">
+        <div className="tw:flex tw:h-full tw:items-center tw:justify-center tw:bg-red-500/10 tw:p-8 tw:text-center tw:text-[var(--badge-red-text)]">
           <div>
             <p className="tw:mb-2 tw:font-semibold">Error Loading File</p>
             <p className="tw:text-sm tw:opacity-80">{error}</p>
             <button
               type="button"
               onClick={onClose}
-              className="tw:mt-4 tw:cursor-pointer tw:border-0 tw:bg-transparent tw:text-indigo-400 tw:underline"
+              className="tw:mt-4 tw:cursor-pointer tw:border-0 tw:bg-transparent tw:text-primary tw:underline"
             >
               Go back
             </button>
@@ -166,7 +168,7 @@ const FileEditor: React.FC<FileEditorProps> = ({
           defaultLanguage={getLanguage(filePath)}
           language={getLanguage(filePath)}
           value={content}
-          theme="vs-dark"
+          theme={resolvedTheme === 'light' ? 'vs' : 'vs-dark'}
           onChange={(value) => setContent(value || '')}
           onMount={handleEditorMount}
           options={{
@@ -183,30 +185,32 @@ const FileEditor: React.FC<FileEditorProps> = ({
   };
 
   return (
-    <div className="tw:flex tw:h-[600px] tw:flex-col tw:rounded-lg tw:border tw:border-border tw:bg-[#1e1e1e] tw:shadow-sm tw:max-[769px]:h-[400px] tw:max-[481px]:h-[300px]">
+    <div className="tw:flex tw:h-[600px] tw:min-h-[280px] tw:flex-col tw:rounded-lg tw:border tw:border-border tw:bg-bg-card tw:shadow-sm tw:max-[769px]:h-[min(65dvh,480px)] tw:max-[481px]:h-[min(65dvh,440px)]">
       {modalDialog}
-      <div className="tw:flex tw:items-center tw:justify-between tw:border-b tw:border-border tw:p-4">
-        <div className="tw:flex tw:items-center tw:gap-2">
+      <div className="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-border tw:p-3 tw:sm:p-4">
+        <div className="tw:flex tw:min-w-0 tw:flex-1 tw:items-center tw:gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="tw:flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-2 tw:text-gray-400 tw:transition-all tw:duration-200 tw:hover:bg-[#2d2d2d] tw:hover:text-white tw:disabled:cursor-not-allowed tw:disabled:bg-transparent tw:disabled:opacity-50 tw:disabled:text-gray-400"
+            className="tw:flex tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border-0 tw:bg-transparent tw:p-2 tw:text-text-muted tw:transition-all tw:duration-200 tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main tw:disabled:cursor-not-allowed tw:disabled:bg-transparent tw:disabled:opacity-50 tw:disabled:text-text-muted"
             title="Back to files"
           >
             <ArrowLeft size={20} />
           </button>
-          <div className="tw:flex tw:items-center tw:gap-2">
-            <FileCode size={20} className="tw:text-indigo-400" />
-            <span className="tw:font-medium tw:text-white">{fileName}</span>
-            <span className="tw:hidden tw:font-mono tw:text-xs tw:text-gray-500 tw:sm:inline">
+          <div className="tw:flex tw:min-w-0 tw:flex-1 tw:items-center tw:gap-2">
+            <FileCode size={20} className="tw:shrink-0 tw:text-primary" />
+            <span className="tw:min-w-0 tw:truncate tw:font-medium tw:text-text-main">
+              {fileName}
+            </span>
+            <span className="tw:hidden tw:truncate tw:font-mono tw:text-xs tw:text-text-muted tw:sm:inline">
               {filePath}
             </span>
           </div>
         </div>
-        <div className="tw:flex tw:items-center tw:gap-4">
+        <div className="tw:flex tw:shrink-0 tw:items-center tw:gap-3 tw:sm:gap-4">
           {hasChanges && (
-            <span className="tw:flex tw:items-center tw:gap-1.5 tw:text-xs tw:text-amber-300">
-              <div className="tw:h-2 tw:w-2 tw:rounded-full tw:bg-amber-300"></div>
+            <span className="tw:flex tw:items-center tw:gap-1.5 tw:text-xs tw:text-[var(--badge-amber-text)]">
+              <div className="tw:h-2 tw:w-2 tw:rounded-full tw:bg-amber-500"></div>
               <span className="tw:hidden tw:sm:inline">Unsaved Changes</span>
             </span>
           )}
@@ -233,7 +237,7 @@ const FileEditor: React.FC<FileEditorProps> = ({
         {renderEditorContent()}
       </div>
 
-      <div className="tw:flex tw:justify-between tw:border-t tw:border-border tw:bg-[#252525] tw:p-2 tw:text-xs tw:text-gray-500">
+      <div className="tw:flex tw:justify-between tw:border-t tw:border-border tw:bg-[var(--bg-elevated)] tw:p-2 tw:text-xs tw:text-text-muted">
         <span>Space: 2</span>
         <span>UTF-8</span>
         <span>{getLanguage(filePath).toUpperCase()}</span>

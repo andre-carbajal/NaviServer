@@ -153,7 +153,6 @@ describe('creation message bridge', () => {
   async function setup(
     scope: 'create' | 'global' = 'create',
     disabled = false,
-    recipe?: { id: string; version: string; digest: string },
   ) {
     const ports: {
       onmessage: ((event: { data: unknown }) => Promise<void>) | null;
@@ -183,7 +182,6 @@ describe('creation message bridge', () => {
       },
       onDraft,
       disabled,
-      recipe,
     };
     const view = render(<PluginScreen {...props} />);
     const iframe = await screen.findByTitle('Creation');
@@ -225,7 +223,6 @@ describe('creation message bridge', () => {
       contributionId: 'creation',
       locale: 'en',
       serverId: undefined,
-      recipe: undefined,
     });
     vi.useFakeTimers();
     await send({ type: 'naviserver:ready' });
@@ -323,35 +320,11 @@ describe('creation message bridge', () => {
       undefined,
       'versions.list',
       { pluginId: 'evil' },
-      undefined,
     );
     expect(port.postMessage).toHaveBeenCalledWith({
       id: 'two',
       result: ['1.0'],
     });
-  });
-  it('sends provider version and pinned recipe identity with each bridge call', async () => {
-    const recipe = {
-      id: 'example.dedicated',
-      version: '2.0.0',
-      digest: 'b'.repeat(64),
-    };
-    const { send, init } = await setup('create', false, recipe);
-    expect(init.mock.calls[0][0]).toEqual(
-      expect.objectContaining({ version: '1.0.0', recipe }),
-    );
-    vi.mocked(pluginsApi.operation).mockResolvedValue({ data: [] } as never);
-    await send({ id: 'request', method: 'versions.list', params: {} });
-    expect(pluginsApi.operation).toHaveBeenCalledWith(
-      'test',
-      '1.0.0',
-      'creation',
-      'create.html',
-      undefined,
-      'versions.list',
-      {},
-      recipe,
-    );
   });
 });
 

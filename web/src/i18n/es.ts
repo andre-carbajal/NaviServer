@@ -419,6 +419,7 @@ export const es: Record<TranslationKey, string> = {
   'plugins.listTitle': 'Plugins',
   'plugins.searchPlaceholder':
     'Filtrar plugins por nombre, descripción o repositorio...',
+  'plugins.searchPlaceholderShort': 'Buscar plugins...',
   'plugins.filterAll': 'Todos',
   'plugins.filterInstalled': 'Instalados',
   'plugins.filterAvailable': 'Disponibles',

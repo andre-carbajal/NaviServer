@@ -12,6 +12,7 @@ import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { CopyButton } from '../ui/CopyButton';
+import { INPUT_CLASS } from '../ui/FormField';
 import { formatSecurityDateTime } from './formatDateTime';
 
 const API_KEY_SCOPE_OPTIONS = [
@@ -118,8 +119,11 @@ export const ApiKeysSection: React.FC<ApiKeysSectionProps> = ({
       <Card as="section" aria-labelledby="security-api-keys-heading">
         <div className="tw:mb-3 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
           <div className="tw:flex tw:items-center tw:gap-2.5">
-            <KeyRound size={20} className="tw:text-primary" />
-            <h2 id="security-api-keys-heading" className="tw:m-0 tw:text-lg">
+            <KeyRound size={20} className="tw:shrink-0 tw:text-primary" />
+            <h2
+              id="security-api-keys-heading"
+              className="tw:m-0 tw:text-lg tw:font-semibold"
+            >
               {t('security.apiKeysTitle')}
             </h2>
           </div>
@@ -148,7 +152,7 @@ export const ApiKeysSection: React.FC<ApiKeysSectionProps> = ({
             className="tw:mb-4 tw:rounded-xl tw:border tw:border-emerald-500/35 tw:bg-emerald-500/10 tw:p-4"
           >
             <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
-              <strong className="tw:text-sm tw:text-emerald-200">
+              <strong className="tw:text-sm tw:text-[var(--badge-emerald-text)]">
                 New API Key Created — Copy It Now
               </strong>
               <Button
@@ -159,11 +163,11 @@ export const ApiKeysSection: React.FC<ApiKeysSectionProps> = ({
                 Dismiss
               </Button>
             </div>
-            <p className="tw:mt-1 tw:text-xs tw:text-emerald-100/80">
+            <p className="tw:mt-1 tw:text-xs tw:text-text-main">
               For your security, this key will only be displayed once.
             </p>
             <div className="tw:mt-2.5 tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-              <code className="tw:max-w-full tw:overflow-x-auto tw:rounded-md tw:border tw:border-emerald-500/30 tw:bg-black/35 tw:px-3 tw:py-2 tw:font-mono tw:text-sm tw:text-white">
+              <code className="tw:max-w-full tw:overflow-x-auto tw:break-all tw:rounded-md tw:border tw:border-emerald-500/30 tw:bg-[var(--bg-input)] tw:px-3 tw:py-2 tw:font-mono tw:text-sm tw:text-text-main">
                 {createdPlaintextKey}
               </code>
               <CopyButton text={createdPlaintextKey}>Copy Key</CopyButton>
@@ -174,7 +178,7 @@ export const ApiKeysSection: React.FC<ApiKeysSectionProps> = ({
         {showCreateKeyForm && (
           <form
             onSubmit={handleCreateApiKey}
-            className="tw:mb-4 tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-black/25 tw:p-4"
+            className="tw:mb-4 tw:flex tw:flex-col tw:gap-4 tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:p-4"
           >
             <div className="tw:grid tw:grid-cols-2 tw:gap-3 tw:max-[640px]:grid-cols-1">
               <div>
@@ -190,7 +194,7 @@ export const ApiKeysSection: React.FC<ApiKeysSectionProps> = ({
                   placeholder="CI Deployments"
                   value={newKeyName}
                   onChange={(e) => setNewKeyName(e.target.value)}
-                  className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-white tw:outline-none tw:focus:border-primary"
+                  className={INPUT_CLASS}
                   required
                 />
               </div>
@@ -205,7 +209,7 @@ export const ApiKeysSection: React.FC<ApiKeysSectionProps> = ({
                   id="api-key-expiration"
                   value={newKeyExpiresDays}
                   onChange={(e) => setNewKeyExpiresDays(e.target.value)}
-                  className="tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-border tw:bg-bg-dark tw:px-3.5 tw:py-2.5 tw:text-sm tw:text-white tw:outline-none tw:focus:border-primary"
+                  className={INPUT_CLASS}
                 >
                   {EXPIRATION_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -231,8 +235,8 @@ export const ApiKeysSection: React.FC<ApiKeysSectionProps> = ({
                       aria-pressed={selected}
                       className={`tw:cursor-pointer tw:rounded-md tw:border tw:px-2.5 tw:py-1 tw:font-mono tw:text-xs tw:transition-colors ${
                         selected
-                          ? 'tw:border-primary tw:bg-primary/20 tw:text-white'
-                          : 'tw:border-border tw:bg-bg-dark tw:text-text-muted tw:hover:text-white'
+                          ? 'tw:border-primary tw:bg-primary/15 tw:text-primary'
+                          : 'tw:border-border tw:bg-[var(--bg-input)] tw:text-text-muted tw:hover:text-text-main'
                       }`}
                     >
                       {opt.label}

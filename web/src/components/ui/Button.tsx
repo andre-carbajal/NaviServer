@@ -5,7 +5,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const baseClasses =
-  'tw:whitespace-nowrap tw:inline-flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:border tw:border-transparent tw:px-4 tw:py-2 tw:text-[0.9rem] tw:leading-[1.5] tw:font-semibold tw:cursor-pointer tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:disabled:pointer-events-none tw:disabled:cursor-not-allowed tw:disabled:opacity-60';
+  'tw:max-w-full tw:whitespace-normal tw:text-center tw:sm:whitespace-nowrap tw:inline-flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:border tw:border-transparent tw:px-4 tw:py-2 tw:text-[0.9rem] tw:leading-[1.5] tw:font-semibold tw:cursor-pointer tw:outline-none tw:transition-all tw:duration-200 tw:ease-[ease] tw:disabled:pointer-events-none tw:disabled:cursor-not-allowed tw:disabled:opacity-60';
 
 const variantClasses = {
   primary:
@@ -22,10 +22,14 @@ export const Button: React.FC<ButtonProps> = ({
   className = '',
   ...props
 }) => {
+  const hasCustomHeight = className
+    .split(/\s+/)
+    .some((token) => /^(?:tw:)?!?(?:h-|min-h-|py-)/.test(token));
+
   return (
     <button
       type="button"
-      className={`${baseClasses} ${variantClasses[variant]} ${className}`.trim()}
+      className={`${baseClasses} ${hasCustomHeight ? '' : 'tw:min-h-[39px]'} ${variantClasses[variant]} ${className}`.trim()}
       {...props}
     >
       {children}

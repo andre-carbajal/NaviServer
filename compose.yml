@@ -17,10 +17,11 @@ services:
       - "${NAVISERVER_HTTP_PORT:-23008}:23008"
       # Embedded SFTP server (disabled by default; enable via NAVISERVER_SFTP_ENABLED=true):
       # - "${NAVISERVER_SFTP_PORT:-2022}:2022"
-      # Minecraft server ports (default allocation range: 25565-25600).
+      # Game server ports (default allocation range: 25565-25600).
       # Publishing the entire range creates many proxy rules on Docker hosts;
-      # prefer publishing only the individual TCP (Java) / UDP (Bedrock) ports you use.
-      - "25565-25600:25565-25600"
+      # prefer publishing only the individual TCP (Java/Terraria) / UDP (Bedrock/Hytale) ports you use.
+      - "25565-25600:25565-25600/tcp"
+      - "25565-25600:25565-25600/udp"
       # - "25565:25565/tcp"             # Example Minecraft Java server
       # - "19132:19132/udp"             # Example Minecraft Bedrock server (installable via UI)
     environment:

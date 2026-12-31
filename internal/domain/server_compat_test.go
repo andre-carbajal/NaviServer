@@ -3,10 +3,7 @@ package domain
 import (
 	_ "embed"
 	"encoding/json"
-	"strings"
 	"testing"
-
-	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
 )
 
 //go:embed testdata/legacy-server-v1.json
@@ -37,30 +34,5 @@ func TestLegacyServerFixtureStillDecodesAndRoundTrips(t *testing.T) {
 		if _, ok := decoded[retired]; ok {
 			t.Errorf("retired legacy field %q should not be serialized at top level", retired)
 		}
-	}
-}
-
-func TestRecipeServerJSONAddsPinAndEndpointsWithoutPrivateConfiguration(t *testing.T) {
-	server := Server{
-		ID: "recipe-server", Name: "World", PluginID: "game-recipes", ProviderID: "recipe-tools", TypeID: "recipe.example",
-		RecipeID: "example", RecipeVersion: "2.0.0", RecipeDigest: "sha256", ConfigurationRevision: 4,
-		Configuration: json.RawMessage(`{"password":"private"}`), Consent: json.RawMessage(`[{"id":"terms"}]`),
-		Endpoints: []sdk.Endpoint{{Name: "game", Protocol: "udp", Port: 19132}},
-	}
-	encoded, err := json.Marshal(server)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var response map[string]any
-	if err := json.Unmarshal(encoded, &response); err != nil {
-		t.Fatal(err)
-	}
-	for _, key := range []string{"pluginId", "providerId", "typeId", "recipeId", "recipeVersion", "recipeDigest", "configurationRevision", "endpoints"} {
-		if _, ok := response[key]; !ok {
-			t.Errorf("recipe DTO omitted %q: %s", key, encoded)
-		}
-	}
-	if strings.Contains(string(encoded), "private") || strings.Contains(string(encoded), "consent") {
-		t.Fatalf("server JSON leaked private config or consent: %s", encoded)
 	}
 }

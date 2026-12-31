@@ -36,13 +36,15 @@ export const PluginUpdateSettingsCard: React.FC<
 
   return (
     <Card>
-      <div className="tw:mb-2 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
-        <h2 className="tw:m-0 tw:flex tw:items-center tw:gap-2">
-          <RefreshCw size={20} className="tw:text-primary" />
+      <div className="tw:mb-1.5 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+        <h2 className="tw:m-0 tw:flex tw:items-center tw:gap-2 tw:text-lg tw:font-semibold">
+          <RefreshCw size={20} className="tw:shrink-0 tw:text-primary" />
           {t('settings.pluginUpdatesTitle')}
         </h2>
       </div>
-      <p>{t('settings.pluginUpdatesDescription')}</p>
+      <p className="tw:m-0 tw:mb-4 tw:text-sm tw:text-text-muted">
+        {t('settings.pluginUpdatesDescription')}
+      </p>
 
       <div className="tw:mb-4">
         <label className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:text-sm tw:text-text-main">

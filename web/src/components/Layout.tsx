@@ -35,7 +35,7 @@ const Layout: React.FC = () => {
 
   const closeMobileMenu = () => setIsMobileMenuOpen(false);
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `tw:flex tw:min-h-[40px] tw:items-center tw:justify-start tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2.5 tw:text-[0.9rem] tw:no-underline tw:transition-all tw:duration-200 ${
+    `tw:flex tw:min-h-[38px] tw:items-center tw:justify-start tw:gap-2.5 tw:rounded-lg tw:px-3 tw:py-2 tw:text-sm tw:leading-snug tw:no-underline tw:transition-all tw:duration-200 tw:[&_svg]:shrink-0 ${
       isActive
         ? 'tw:bg-primary tw:text-white tw:hover:bg-primary-hover'
         : 'tw:text-text-muted tw:hover:bg-primary/10 tw:hover:text-text-main'
@@ -172,10 +172,10 @@ const Layout: React.FC = () => {
           </button>
         </div>
         <nav
-          className="tw:box-border tw:flex tw:w-full tw:flex-1 tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:p-2.5 tw:min-[769px]:px-2.5 tw:min-[769px]:py-3"
+          className="tw:box-border tw:flex tw:w-full tw:flex-1 tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:p-2.5 tw:min-[769px]:px-2.5 tw:min-[769px]:py-2.5"
           aria-label={t('nav.primaryAriaLabel')}
         >
-          <div className="tw:px-3 tw:pt-0.5 tw:pb-1 tw:text-[10px] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+          <div className="tw:px-3 tw:pt-0.5 tw:pb-0.5 tw:text-[10px] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
             {t('nav.sectionOperations')}
           </div>
           <NavLink to="/" onClick={closeMobileMenu} className={navLinkClass}>
@@ -193,7 +193,7 @@ const Layout: React.FC = () => {
 
           {user?.role === 'admin' && (
             <>
-              <div className="tw:mt-2.5 tw:px-3 tw:pb-1 tw:text-[10px] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+              <div className="tw:mt-2 tw:px-3 tw:pb-0.5 tw:text-[10px] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
                 {t('nav.sectionPlatform')}
               </div>
               <NavLink
@@ -235,7 +235,7 @@ const Layout: React.FC = () => {
               </NavLink>
               <PluginNavigation onNavigate={closeMobileMenu} />
 
-              <div className="tw:mt-2.5 tw:px-3 tw:pb-1 tw:text-[10px] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+              <div className="tw:mt-2 tw:px-3 tw:pb-0.5 tw:text-[10px] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
                 {t('nav.sectionAdmin')}
               </div>
               <NavLink
@@ -269,7 +269,7 @@ const Layout: React.FC = () => {
             <PluginNavigation onNavigate={closeMobileMenu} />
           )}
 
-          <div className="tw:mt-2.5 tw:px-3 tw:pb-1 tw:text-[10px] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
+          <div className="tw:mt-2 tw:px-3 tw:pb-0.5 tw:text-[10px] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
             {t('nav.sectionAccount')}
           </div>
           <NavLink
@@ -284,11 +284,11 @@ const Layout: React.FC = () => {
         <div className="tw:mt-auto tw:shrink-0 tw:border-t tw:border-border tw:bg-bg-dark/60 tw:p-3">
           <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-2.5 tw:text-text-muted">
             <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-1">
-              <div className="tw:flex tw:items-center tw:gap-2">
+              <div className="tw:flex tw:min-w-0 tw:items-center tw:gap-2">
                 <span className="tw:min-w-0 tw:overflow-hidden tw:text-[0.875rem] tw:font-medium tw:text-ellipsis tw:whitespace-nowrap tw:text-text-main">
                   {user?.username}
                 </span>
-                <span className="tw:rounded-sm tw:bg-primary/15 tw:px-1.5 tw:py-0.5 tw:text-[0.68rem] tw:font-semibold tw:text-primary tw:uppercase">
+                <span className="tw:shrink-0 tw:rounded-sm tw:bg-primary/15 tw:px-1.5 tw:py-0.5 tw:text-[0.68rem] tw:font-semibold tw:text-primary tw:uppercase">
                   {user?.role}
                 </span>
               </div>
@@ -322,7 +322,9 @@ const Layout: React.FC = () => {
       </aside>
       <main className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:overflow-hidden">
         <div className="tw:min-w-0 tw:flex-1 tw:overflow-y-auto tw:p-4 tw:min-[769px]:p-[30px] tw:max-[481px]:p-3">
-          <Outlet />
+          <div className="tw:mx-auto tw:w-full tw:max-w-[1440px]">
+            <Outlet />
+          </div>
         </div>
       </main>
     </div>

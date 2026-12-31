@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	sdk "github.com/andre-carbajal/naviserver-plugin-sdk"
-	"math"
 	"naviserver/internal/domain"
-	gamerecipes "naviserver/internal/recipes"
 	"net"
 	"os"
 	"os/exec"
@@ -99,30 +97,22 @@ func (s *Supervisor) pluginCommand(srv *domain.Server, directory string) (plugin
 	var plan sdk.ExecutionPlan
 	var runPreparation func() error
 	readinessTimeoutSeconds := 0
-	if srv.PluginID == gamerecipes.ProviderID {
-		var err error
-		plan, readinessTimeoutSeconds, err = s.recipePlan(srv, directory)
-		if err != nil {
-			return pluginExecution{}, err
-		}
-	} else {
-		host, err := s.Plugins.Get(srv.PluginID)
-		if err != nil {
-			return pluginExecution{}, err
-		}
-		if err = host.Call(context.Background(), "execution.plan", s.Context(srv), &plan); err != nil {
-			return pluginExecution{}, err
-		}
-		if len(plan.Preparation) > 0 {
-			runPreparation = func() error {
-				for _, action := range plan.Preparation {
-					var result any
-					if err := host.CallOperation(context.Background(), action.Method, action.Params, &result); err != nil {
-						return err
-					}
+	host, err := s.Plugins.Get(srv.PluginID)
+	if err != nil {
+		return pluginExecution{}, err
+	}
+	if err = host.Call(context.Background(), "execution.plan", s.Context(srv), &plan); err != nil {
+		return pluginExecution{}, err
+	}
+	if len(plan.Preparation) > 0 {
+		runPreparation = func() error {
+			for _, action := range plan.Preparation {
+				var result any
+				if err := host.CallOperation(context.Background(), action.Method, action.Params, &result); err != nil {
+					return err
 				}
-				return nil
 			}
+			return nil
 		}
 	}
 	if plan.Executable == "" {
@@ -224,78 +214,17 @@ func sameEndpoints(left, right []sdk.Endpoint) bool {
 	return true
 }
 
-func (s *Supervisor) recipePlan(srv *domain.Server, directory string) (sdk.ExecutionPlan, int, error) {
-	ref := gamerecipes.Ref{ID: srv.RecipeID, Version: srv.RecipeVersion, Digest: srv.RecipeDigest}
-	revision, err := s.Plugins.ResolveRecipe(ref)
-	if err != nil {
-		return sdk.ExecutionPlan{}, 0, fmt.Errorf("resolve pinned recipe: %w", err)
-	}
-	if revision.Document.TypeID() != srv.TypeID {
-		return sdk.ExecutionPlan{}, 0, fmt.Errorf("recipe pin does not own server type %q", srv.TypeID)
-	}
-	var consent []sdk.ConsentReceipt
-	if err := json.Unmarshal(srv.Consent, &consent); err != nil || len(consent) == 0 {
-		return sdk.ExecutionPlan{}, 0, fmt.Errorf("recipe terms consent is unavailable")
-	}
-	if err := gamerecipes.ValidateConsent(revision.Document.Terms, consent, consent[0].UserID); err != nil {
-		return sdk.ExecutionPlan{}, 0, fmt.Errorf("recipe terms consent is invalid: %w", err)
-	}
-	var configuration map[string]any
-	if err := json.Unmarshal(srv.Configuration, &configuration); err != nil {
-		return sdk.ExecutionPlan{}, 0, fmt.Errorf("invalid recipe configuration: %w", err)
-	}
-	return revision.Document.BuildPlan(directory, configuration)
-}
-
 func (s *Supervisor) pluginMetrics(record *domain.Server, stats *domain.ServerStats) {
 	if s.Plugins == nil || record == nil || stats == nil {
 		return
 	}
-	pluginID := record.PluginID
-	recipeProvider := record.PluginID == gamerecipes.ProviderID
-	var capabilities *sdk.Capabilities
-	if recipeProvider {
-		ref := gamerecipes.Ref{ID: record.RecipeID, Version: record.RecipeVersion, Digest: record.RecipeDigest}
-		provider, err := s.Plugins.ResolveRecipeProvider(ref)
-		if err != nil || provider == nil {
-			return
-		}
-		serverType, err := s.Plugins.ResolveType(gamerecipes.ProviderID, record.TypeID, &ref)
-		if err != nil || (!serverType.Capabilities.Players && len(serverType.Capabilities.Metrics) == 0) {
-			return
-		}
-		pluginID = provider.Record.Manifest.ID
-		capabilities = &serverType.Capabilities
-	}
-	if recipeProvider {
-		release := s.Plugins.Acquire(pluginID)
-		defer release()
-	}
-	host, err := s.Plugins.Get(pluginID)
-	if err != nil || (!recipeProvider && !host.Available()) {
+	host, err := s.Plugins.Get(record.PluginID)
+	if err != nil || !host.Available() {
 		return
 	}
 	var metrics sdk.Metrics
 	if err = host.Call(context.Background(), "metrics", s.Context(record), &metrics); err != nil {
 		return
-	}
-	if capabilities != nil {
-		if !capabilities.Players {
-			metrics.Players = nil
-		}
-		declared := make(map[string]bool, len(capabilities.Metrics))
-		metricTypes := make(map[string]string, len(capabilities.Metrics))
-		for _, metric := range capabilities.Metrics {
-			declared[metric.ID] = true
-			metricTypes[metric.ID] = metric.Type
-		}
-		filtered := make(map[string]any)
-		for id, value := range metrics.Additional {
-			if declared[id] && validRecipeMetricValue(metricTypes[id], value) {
-				filtered[id] = value
-			}
-		}
-		metrics.Additional = filtered
 	}
 	stats.Additional = metrics.Additional
 	stats.PlayerObservation = metrics.Players
@@ -305,19 +234,6 @@ func (s *Supervisor) pluginMetrics(record *domain.Server, stats *domain.ServerSt
 		for _, player := range metrics.Players.Players {
 			stats.Players = append(stats.Players, domain.Player{Name: player.Name, ID: player.ID})
 		}
-	}
-}
-
-func validRecipeMetricValue(kind string, value any) bool {
-	switch item := value.(type) {
-	case float64:
-		return kind == "number" || (kind == "integer" && math.Trunc(item) == item)
-	case string:
-		return kind == "string"
-	case bool:
-		return kind == "boolean"
-	default:
-		return false
 	}
 }
 

@@ -68,6 +68,37 @@ func TestOfficialPluginsManifestAndHelpers(t *testing.T) {
 		t.Fatal("minecraft-bedrock should not report compatibility on darwin/arm64 or linux/arm64")
 	}
 
+	terrariaPlugin, ok := OfficialPluginByID("terraria")
+	if !ok {
+		t.Fatal("terraria missing from official catalog")
+	}
+	if terrariaPlugin.Seed || terrariaPlugin.Required || terrariaPlugin.SeedVersion != "" {
+		t.Fatalf("unexpected terraria metadata: %+v", terrariaPlugin)
+	}
+	if terrariaPlugin.Repository != "https://github.com/andre-carbajal/plugin-terraria" {
+		t.Fatalf("unexpected terraria repository: %q", terrariaPlugin.Repository)
+	}
+	if !terrariaPlugin.IsPlatformCompatible("linux", "amd64") || !terrariaPlugin.IsPlatformCompatible("windows", "amd64") || !terrariaPlugin.IsPlatformCompatible("darwin", "amd64") {
+		t.Fatal("terraria should support linux/amd64, windows/amd64, and darwin/amd64")
+	}
+
+	hytalePlugin, ok := OfficialPluginByID("hytale")
+	if !ok {
+		t.Fatal("hytale missing from official catalog")
+	}
+	if hytalePlugin.Seed || hytalePlugin.Required || hytalePlugin.SeedVersion != "" {
+		t.Fatalf("unexpected hytale metadata: %+v", hytalePlugin)
+	}
+	if hytalePlugin.Repository != "https://github.com/andre-carbajal/plugin-hytale" {
+		t.Fatalf("unexpected hytale repository: %q", hytalePlugin.Repository)
+	}
+	if !hytalePlugin.IsPlatformCompatible("linux", "amd64") || !hytalePlugin.IsPlatformCompatible("linux", "arm64") || !hytalePlugin.IsPlatformCompatible("darwin", "amd64") || !hytalePlugin.IsPlatformCompatible("darwin", "arm64") || !hytalePlugin.IsPlatformCompatible("windows", "amd64") || !hytalePlugin.IsPlatformCompatible("windows", "arm64") {
+		t.Fatal("hytale should support linux/darwin/windows x amd64/arm64")
+	}
+	if hytalePlugin.IsPlatformCompatible("freebsd", "amd64") || hytalePlugin.IsPlatformCompatible("linux", "386") {
+		t.Fatal("hytale should not report compatibility on unsupported os/arch")
+	}
+
 	if _, ok := OfficialPluginByID("nonexistent-plugin"); ok {
 		t.Fatal("unexpected match for unknown official plugin")
 	}

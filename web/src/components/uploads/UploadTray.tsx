@@ -54,19 +54,19 @@ const UploadRow = memo(({ task, index, total, onDismiss }: UploadRowProps) => {
 
   return (
     <li
-      className="tw:box-border tw:h-[61px] tw:border-t tw:border-white/10 tw:px-3 tw:py-2"
+      className="tw:box-border tw:h-[61px] tw:border-t tw:border-border tw:px-3 tw:py-2"
       aria-posinset={index + 1}
       aria-setsize={total}
     >
       <div className="tw:flex tw:items-start tw:gap-2">
         {task.status === 'completed' ? (
           <CheckCircle2
-            className="tw:mt-0.5 tw:shrink-0 tw:text-emerald-400"
+            className="tw:mt-0.5 tw:shrink-0 tw:text-[var(--badge-emerald-text)]"
             size={16}
           />
         ) : task.status === 'error' || task.status === 'cancelled' ? (
           <AlertCircle
-            className="tw:mt-0.5 tw:shrink-0 tw:text-red-400"
+            className="tw:mt-0.5 tw:shrink-0 tw:text-[var(--badge-red-text)]"
             size={16}
           />
         ) : (
@@ -85,7 +85,7 @@ const UploadRow = memo(({ task, index, total, onDismiss }: UploadRowProps) => {
           {isActive || task.status === 'pending' ? (
             <div className="tw:mt-1.5 tw:flex tw:items-center tw:gap-2">
               <progress
-                className="tw:h-1 tw:min-w-0 tw:flex-1 tw:appearance-none tw:overflow-hidden tw:rounded tw:bg-white/10 tw:[&::-webkit-progress-bar]:bg-white/10 tw:[&::-webkit-progress-value]:bg-primary tw:[&::-moz-progress-bar]:bg-primary"
+                className="tw:h-1 tw:min-w-0 tw:flex-1 tw:appearance-none tw:overflow-hidden tw:rounded tw:bg-[var(--bg-elevated)] tw:[&::-webkit-progress-bar]:bg-[var(--bg-elevated)] tw:[&::-webkit-progress-value]:bg-primary tw:[&::-moz-progress-bar]:bg-primary"
                 aria-label={`${task.name} upload progress`}
                 max={100}
                 value={task.progress}
@@ -99,7 +99,7 @@ const UploadRow = memo(({ task, index, total, onDismiss }: UploadRowProps) => {
         {isTerminal ? (
           <button
             type="button"
-            className="tw:flex tw:h-7 tw:w-7 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:text-text-muted tw:hover:bg-white/10 tw:hover:text-white"
+            className="tw:flex tw:h-7 tw:w-7 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:text-text-muted tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
             aria-label={`Dismiss ${task.name}`}
             onClick={() => onDismiss(task.id)}
           >
@@ -225,16 +225,16 @@ const JobRow = memo(
     const isTerminal = !isRunning;
 
     return (
-      <li className="tw:box-border tw:min-h-[61px] tw:border-t tw:border-white/10 tw:px-3 tw:py-2">
+      <li className="tw:box-border tw:min-h-[61px] tw:border-t tw:border-border tw:px-3 tw:py-2">
         <div className="tw:flex tw:items-start tw:gap-2">
           {task.status === 'completed' ? (
             <CheckCircle2
-              className="tw:mt-0.5 tw:shrink-0 tw:text-emerald-400"
+              className="tw:mt-0.5 tw:shrink-0 tw:text-[var(--badge-emerald-text)]"
               size={16}
             />
           ) : task.status === 'error' || task.status === 'cancelled' ? (
             <AlertCircle
-              className="tw:mt-0.5 tw:shrink-0 tw:text-red-400"
+              className="tw:mt-0.5 tw:shrink-0 tw:text-[var(--badge-red-text)]"
               size={16}
             />
           ) : (
@@ -263,7 +263,7 @@ const JobRow = memo(
             {isRunning ? (
               <div className="tw:mt-1.5 tw:flex tw:items-center tw:gap-2">
                 <progress
-                  className="tw:h-1 tw:min-w-0 tw:flex-1 tw:appearance-none tw:overflow-hidden tw:rounded tw:bg-white/10 tw:[&::-webkit-progress-bar]:bg-white/10 tw:[&::-webkit-progress-value]:bg-primary tw:[&::-moz-progress-bar]:bg-primary"
+                  className="tw:h-1 tw:min-w-0 tw:flex-1 tw:appearance-none tw:overflow-hidden tw:rounded tw:bg-[var(--bg-elevated)] tw:[&::-webkit-progress-bar]:bg-[var(--bg-elevated)] tw:[&::-webkit-progress-value]:bg-primary tw:[&::-moz-progress-bar]:bg-primary"
                   aria-label={`${task.name} progress`}
                   max={100}
                   value={task.progress}
@@ -277,7 +277,7 @@ const JobRow = memo(
           {isRunning && task.cancellable && onCancel ? (
             <button
               type="button"
-              className="tw:flex tw:h-7 tw:w-7 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:text-text-muted tw:hover:bg-white/10 tw:hover:text-white"
+              className="tw:flex tw:h-7 tw:w-7 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:text-text-muted tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
               aria-label={`Cancel ${task.name}`}
               title={`Cancel ${task.name}`}
               disabled={task.cancelRequested}
@@ -289,7 +289,7 @@ const JobRow = memo(
           {isTerminal && onDismiss ? (
             <button
               type="button"
-              className="tw:flex tw:h-7 tw:w-7 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:text-text-muted tw:hover:bg-white/10 tw:hover:text-white"
+              className="tw:flex tw:h-7 tw:w-7 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:text-text-muted tw:hover:bg-[var(--bg-elevated)] tw:hover:text-text-main"
               aria-label={`Dismiss ${task.name}`}
               onClick={() => onDismiss(task.id)}
             >
@@ -432,13 +432,13 @@ const UploadTray = () => {
 
   return (
     <section
-      className="tw:fixed tw:right-5 tw:bottom-5 tw:z-[1200] tw:w-[min(380px,calc(100vw-24px))] tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:shadow-[0_18px_45px_rgba(0,0,0,0.35)] tw:max-[640px]:right-3 tw:max-[640px]:bottom-3"
+      className="tw:fixed tw:right-5 tw:bottom-5 tw:z-[900] tw:w-[min(380px,calc(100vw-24px))] tw:overflow-hidden tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:shadow-[0_18px_45px_rgba(0,0,0,0.35)] tw:max-[640px]:right-3 tw:max-[640px]:bottom-3"
       aria-label="Upload status"
     >
-      <div className="tw:flex tw:items-center tw:border-b tw:border-white/10">
+      <div className="tw:flex tw:items-center tw:border-b tw:border-border">
         <button
           type="button"
-          className="tw:flex tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:items-center tw:gap-2.5 tw:border-0 tw:bg-transparent tw:px-3.5 tw:py-3 tw:text-left tw:text-text-main tw:hover:bg-white/[0.04]"
+          className="tw:flex tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:items-center tw:gap-2.5 tw:border-0 tw:bg-transparent tw:px-3.5 tw:py-3 tw:text-left tw:text-text-main tw:hover:bg-[var(--bg-elevated)]"
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
         >
@@ -464,7 +464,7 @@ const UploadTray = () => {
         {activeCount > 0 && (
           <button
             type="button"
-            className="tw:mr-2 tw:flex tw:h-8 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:gap-1 tw:rounded-md tw:border tw:border-danger/40 tw:bg-danger/10 tw:px-2 tw:text-xs tw:font-medium tw:text-danger tw:hover:bg-danger/20 tw:hover:text-white"
+            className="tw:mr-2 tw:flex tw:h-8 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:gap-1 tw:rounded-md tw:border tw:border-danger/40 tw:bg-danger/10 tw:px-2 tw:text-xs tw:font-medium tw:text-[var(--badge-red-text)] tw:hover:bg-danger/20"
             aria-label="Cancel all uploads"
             title="Cancel all uploads"
             onClick={() => void cancelAllUploads()}
@@ -475,7 +475,7 @@ const UploadTray = () => {
         )}
       </div>
       {!expanded && (
-        <div className="tw:h-1 tw:bg-white/10">
+        <div className="tw:h-1 tw:bg-[var(--bg-elevated)]">
           <div
             className="tw:h-full tw:bg-primary tw:transition-[width] tw:duration-200"
             style={{ width: `${combinedProgress}%` }}

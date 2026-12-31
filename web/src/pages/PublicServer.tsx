@@ -37,7 +37,7 @@ const STATUS_BADGE_CLASSES: Record<string, string> = {
 };
 
 const getStatusBadgeClass = (status: string): string =>
-  STATUS_BADGE_CLASSES[status] ?? 'tw:bg-white/10';
+  STATUS_BADGE_CLASSES[status] ?? 'tw:bg-slate-600';
 
 const PublicServerActionButton: React.FC<{
   status: string;
@@ -137,8 +137,8 @@ const PublicServer: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="tw:relative tw:z-[9999] tw:box-border tw:flex tw:min-h-screen tw:w-full tw:items-center tw:justify-center tw:bg-bg-dark tw:p-5">
-        <div className="tw:flex tw:items-center tw:justify-center tw:gap-2 tw:text-white">
+      <div className="tw:relative tw:z-[9999] tw:box-border tw:flex tw:min-h-dvh tw:w-full tw:items-center tw:justify-center tw:bg-bg-dark tw:p-5">
+        <div className="tw:flex tw:items-center tw:justify-center tw:gap-2 tw:text-text-main">
           <Loader2 className="tw:animate-spin" size={32} /> Loading...
         </div>
       </div>
@@ -147,10 +147,10 @@ const PublicServer: React.FC = () => {
 
   if (error && !info) {
     return (
-      <div className="tw:relative tw:z-[9999] tw:box-border tw:flex tw:min-h-screen tw:w-full tw:items-center tw:justify-center tw:bg-bg-dark tw:p-5">
-        <div className="tw:w-[90%] tw:max-w-[400px] tw:rounded-3xl tw:border tw:border-white/8 tw:bg-[rgba(30,30,35,0.6)] tw:p-8 tw:text-center tw:text-red-500 tw:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.5)] tw:backdrop-blur-2xl tw:max-[480px]:rounded-xl tw:max-[480px]:p-6">
+      <div className="tw:relative tw:z-[9999] tw:box-border tw:flex tw:min-h-dvh tw:w-full tw:items-center tw:justify-center tw:bg-bg-dark tw:p-5">
+        <div className="tw:w-full tw:max-w-[400px] tw:rounded-3xl tw:border tw:border-border tw:bg-bg-card tw:p-8 tw:text-center tw:text-[var(--badge-red-text)] tw:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.28)] tw:backdrop-blur-2xl tw:max-[480px]:rounded-2xl tw:max-[480px]:p-6">
           <AlertCircle size={48} className="tw:mx-auto tw:mb-4" />
-          <p>{error}</p>
+          <p className="tw:m-0">{error}</p>
         </div>
       </div>
     );
@@ -162,10 +162,10 @@ const PublicServer: React.FC = () => {
     info.status === 'RUNNING' && info.capabilities?.players === true;
 
   return (
-    <div className="tw:relative tw:z-[9999] tw:box-border tw:flex tw:min-h-screen tw:w-full tw:items-center tw:justify-center tw:bg-bg-dark tw:p-5">
-      <div className="tw:w-[90%] tw:max-w-[400px] tw:rounded-3xl tw:border tw:border-white/8 tw:bg-[rgba(30,30,35,0.6)] tw:p-8 tw:text-center tw:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.5)] tw:backdrop-blur-2xl tw:max-[480px]:rounded-xl tw:max-[480px]:p-6">
+    <div className="tw:relative tw:z-[9999] tw:box-border tw:flex tw:min-h-dvh tw:w-full tw:flex-col tw:items-center tw:justify-center tw:gap-4 tw:bg-bg-dark tw:p-5 tw:max-[480px]:p-4">
+      <div className="tw:w-full tw:max-w-[400px] tw:rounded-3xl tw:border tw:border-border tw:bg-bg-card tw:p-8 tw:text-center tw:text-text-main tw:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.28)] tw:backdrop-blur-2xl tw:max-[480px]:rounded-2xl tw:max-[480px]:p-6">
         <div className="tw:mb-6 tw:flex tw:flex-col tw:items-center">
-          <div className="tw:mb-4 tw:h-24 tw:w-24 tw:overflow-hidden tw:rounded-2xl tw:border tw:border-white/10 tw:bg-white/5">
+          <div className="tw:mb-4 tw:h-24 tw:w-24 tw:overflow-hidden tw:rounded-2xl tw:border tw:border-border tw:bg-[var(--bg-elevated)]">
             <img
               src={`${api.getServerIconUrl(info.id)}`}
               alt="Server Icon"
@@ -174,19 +174,19 @@ const PublicServer: React.FC = () => {
                 e.currentTarget.style.display = 'none';
                 e.currentTarget.nextElementSibling?.setAttribute(
                   'style',
-                  'display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; font-size: 48px; color: #555;',
+                  'display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; font-size: 48px; color: var(--text-muted);',
                 );
               }}
             />
             <div className="tw:hidden">{info.name.charAt(0).toUpperCase()}</div>
           </div>
 
-          <h2 className="tw:mt-0 tw:mb-1 tw:text-2xl tw:font-bold">
+          <h2 className="tw:mt-0 tw:mb-1 tw:text-2xl tw:font-bold tw:text-text-main">
             {info.name}
           </h2>
 
-          <div className="tw:mb-4 tw:flex tw:items-center tw:gap-2 tw:text-sm tw:text-gray-400">
-            <span className="tw:font-semibold tw:text-white">
+          <div className="tw:mb-4 tw:flex tw:flex-wrap tw:items-center tw:justify-center tw:gap-2 tw:text-sm tw:text-text-muted">
+            <span className="tw:font-semibold tw:text-text-main">
               {info.typeId ?? info.pluginId ?? ''}
             </span>
             <span>•</span>
@@ -205,9 +205,9 @@ const PublicServer: React.FC = () => {
           </div>
 
           {showPlayers && (
-            <div className="tw:mb-6 tw:flex tw:items-center tw:gap-2 tw:rounded-full tw:border tw:border-white/10 tw:bg-white/5 tw:px-3 tw:py-1 tw:text-sm tw:text-gray-400">
+            <div className="tw:mb-6 tw:flex tw:items-center tw:gap-2 tw:rounded-full tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-3 tw:py-1 tw:text-sm tw:text-text-muted">
               <div className="tw:h-2 tw:w-2 tw:rounded-full tw:bg-green-500"></div>
-              <span className="tw:font-medium tw:text-white">
+              <span className="tw:font-medium tw:text-text-main">
                 {info.onlinePlayers ?? 'Unavailable'} /{' '}
                 {info.maxPlayers ?? 'Unavailable'}
               </span>
@@ -216,17 +216,17 @@ const PublicServer: React.FC = () => {
           )}
 
           {info.tunnel_address && (
-            <div className="tw:mb-4 tw:w-full tw:rounded-xl tw:border tw:border-white/10 tw:bg-white/5 tw:p-3 tw:text-left">
-              <div className="tw:mb-1 tw:text-[0.7rem] tw:font-semibold tw:tracking-wider tw:text-gray-400 tw:uppercase">
+            <div className="tw:mb-4 tw:w-full tw:rounded-xl tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:p-3 tw:text-left">
+              <div className="tw:mb-1 tw:text-[0.7rem] tw:font-semibold tw:tracking-wider tw:text-text-muted tw:uppercase">
                 Server Address
               </div>
               <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
-                <code className="tw:truncate tw:font-mono tw:text-sm tw:text-white">
+                <code className="tw:min-w-0 tw:truncate tw:font-mono tw:text-sm tw:text-text-main">
                   {info.tunnel_address}
                 </code>
                 <CopyButton
                   text={info.tunnel_address}
-                  className="tw:shrink-0 tw:px-2.5 tw:py-1 tw:text-xs"
+                  className="tw:h-8! tw:min-h-0! tw:shrink-0 tw:px-2.5 tw:py-1 tw:text-xs"
                 >
                   Copy
                 </CopyButton>
@@ -236,13 +236,13 @@ const PublicServer: React.FC = () => {
         </div>
 
         {message && (
-          <div className="tw:my-4 tw:flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:bg-green-500/20 tw:p-3 tw:text-green-400">
+          <div className="tw:my-4 tw:flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:bg-emerald-500/15 tw:p-3 tw:text-sm tw:text-[var(--badge-emerald-text)]">
             <Check size={18} /> {message}
           </div>
         )}
 
         {error && (
-          <div className="tw:my-4 tw:flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:bg-red-500/20 tw:p-3 tw:text-red-400">
+          <div className="tw:my-4 tw:flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:bg-red-500/15 tw:p-3 tw:text-sm tw:text-[var(--badge-red-text)]">
             <AlertCircle size={18} /> {error}
           </div>
         )}
@@ -256,7 +256,7 @@ const PublicServer: React.FC = () => {
         </div>
       </div>
 
-      <div className="tw:fixed tw:bottom-4 tw:left-0 tw:w-full tw:text-center tw:text-sm tw:text-gray-500">
+      <div className="tw:text-center tw:text-sm tw:text-text-muted">
         Powered by NaviServer
       </div>
     </div>

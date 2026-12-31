@@ -61,7 +61,6 @@ import type { Server, ServerStats } from '../types';
 import type {
   ConfigurationResult,
   ContributionGroup,
-  RecipeRef,
   Schema,
   ServerType,
   UIContribution,
@@ -69,7 +68,10 @@ import type {
 import { getApiErrorMessage } from '../utils/apiError';
 import { hasServerPermission } from '../utils/permissions';
 import { supportsCapabilities } from '../utils/pluginCapabilities';
-import { getPowerControlState, formatServerLoaderLabel } from '../utils/serverDetail';
+import {
+  formatServerLoaderLabel,
+  getPowerControlState,
+} from '../utils/serverDetail';
 
 const FileExplorer = lazy(
   () => import('../components/server-detail/FileExplorer'),
@@ -257,7 +259,7 @@ const ServerHeaderActions = ({
       {canPower &&
         (server.status === 'STOPPED' ? (
           <Button
-            className="tw:max-[1024px]:!h-12 tw:max-[1024px]:!flex-1 tw:max-[1024px]:!rounded-xl tw:max-[1024px]:!text-base tw:max-[1024px]:!font-semibold"
+            className="tw:max-[1025px]:!h-12 tw:max-[1025px]:!flex-1 tw:max-[1025px]:!rounded-xl tw:max-[1025px]:!text-base tw:max-[1025px]:!font-semibold"
             disabled={busy}
             onClick={onStart}
           >
@@ -270,12 +272,12 @@ const ServerHeaderActions = ({
           </Button>
         ) : (
           <div
-            className="tw:relative tw:flex tw:items-center tw:gap-1.5 tw:max-[1024px]:flex-1"
+            className="tw:relative tw:flex tw:items-center tw:gap-1.5 tw:max-[1025px]:flex-1"
             ref={powerMenuRef}
           >
             <Button
               variant="danger"
-              className="tw:max-[1024px]:!h-12 tw:max-[1024px]:!flex-1 tw:max-[1024px]:!rounded-xl tw:max-[1024px]:!text-base tw:max-[1024px]:!font-semibold"
+              className="tw:max-[1025px]:!h-12 tw:max-[1025px]:!flex-1 tw:max-[1025px]:!rounded-xl tw:max-[1025px]:!text-base tw:max-[1025px]:!font-semibold"
               disabled={powerControlState.stopDisabled}
               onClick={onStop}
             >
@@ -290,17 +292,17 @@ const ServerHeaderActions = ({
               type="button"
               aria-label="More server actions"
               title="More server actions"
-              className="tw:flex tw:h-[38px] tw:w-[38px] tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-border tw:bg-white/[0.03] tw:p-0 tw:text-text-muted tw:hover:bg-white/[0.06] tw:hover:text-text-main tw:disabled:cursor-not-allowed tw:disabled:opacity-55"
+              className="tw:flex tw:h-[39px] tw:w-[39px] tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-lg tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:p-0 tw:text-text-muted tw:hover:bg-[var(--bg-elevated-hover)] tw:hover:text-text-main tw:disabled:cursor-not-allowed tw:disabled:opacity-55 tw:max-[1025px]:h-12 tw:max-[1025px]:w-12 tw:max-[1025px]:rounded-xl"
               onClick={onTogglePowerMenu}
               disabled={powerControlState.moreDisabled}
             >
               <MoreVertical size={16} />
             </button>
             {isPowerMenuOpen && (
-              <div className="tw:absolute tw:right-0 tw:top-11 tw:z-10 tw:min-w-[140px] tw:overflow-hidden tw:rounded-[10px] tw:border tw:border-border tw:bg-bg-sidebar tw:shadow-[0_10px_30px_rgba(0,0,0,0.4)]">
+              <div className="tw:absolute tw:right-0 tw:top-11 tw:z-10 tw:min-w-[140px] tw:overflow-hidden tw:rounded-[10px] tw:border tw:border-border tw:bg-bg-sidebar tw:shadow-[0_10px_30px_rgba(0,0,0,0.4)] tw:max-[1025px]:top-14">
                 <button
                   type="button"
-                  className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:border-0 tw:bg-transparent tw:px-3 tw:py-2.5 tw:text-left tw:text-text-main tw:hover:bg-white/[0.06] tw:disabled:cursor-not-allowed tw:disabled:text-text-muted tw:disabled:opacity-55"
+                  className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:border-0 tw:bg-transparent tw:px-3 tw:py-2.5 tw:text-left tw:text-sm tw:text-text-main tw:hover:bg-[var(--bg-elevated)] tw:disabled:cursor-not-allowed tw:disabled:text-text-muted tw:disabled:opacity-55"
                   onClick={onRestart}
                   disabled={powerControlState.restartDisabled}
                 >
@@ -308,7 +310,7 @@ const ServerHeaderActions = ({
                 </button>
                 <button
                   type="button"
-                  className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:border-0 tw:bg-transparent tw:px-3 tw:py-2.5 tw:text-left tw:text-text-main tw:hover:bg-white/[0.06] tw:disabled:cursor-not-allowed tw:disabled:text-text-muted tw:disabled:opacity-55"
+                  className="tw:flex tw:w-full tw:cursor-pointer tw:items-center tw:gap-2 tw:border-0 tw:bg-transparent tw:px-3 tw:py-2.5 tw:text-left tw:text-sm tw:text-text-main tw:hover:bg-[var(--bg-elevated)] tw:disabled:cursor-not-allowed tw:disabled:text-text-muted tw:disabled:opacity-55"
                   onClick={onKill}
                   disabled={powerControlState.killDisabled}
                 >
@@ -324,7 +326,7 @@ const ServerHeaderActions = ({
           onClick={onOpenShare}
           title="Create Public Link"
           aria-label="Share"
-          className="tw:max-[1024px]:!h-12 tw:max-[1024px]:!w-12 tw:max-[1024px]:!min-w-12 tw:max-[1024px]:!shrink-0 tw:max-[1024px]:!rounded-xl tw:max-[1024px]:!p-0"
+          className="tw:max-[1025px]:!h-12 tw:max-[1025px]:!w-12 tw:max-[1025px]:!min-w-12 tw:max-[1025px]:!shrink-0 tw:max-[1025px]:!rounded-xl tw:max-[1025px]:!p-0"
         >
           <Share2 size={16} />
         </Button>
@@ -363,7 +365,6 @@ const ServerTabContent = ({
   showConfirm,
   extensions,
   group,
-  recipe,
 }: {
   tab: string;
   server: Server;
@@ -410,7 +411,6 @@ const ServerTabContent = ({
   showConfirm: (options: ConfirmOptions) => Promise<boolean>;
   extensions: UIContribution[];
   group?: ContributionGroup;
-  recipe?: RecipeRef;
 }) => {
   if (tab === 'overview') {
     return (
@@ -511,7 +511,6 @@ const ServerTabContent = ({
                 version={group.version}
                 contribution={ui}
                 serverId={server.id}
-                recipe={recipe}
               />
             ),
         )}
@@ -610,14 +609,6 @@ export default function PluginServerDetail({
       (!ui.typeId || ui.typeId === server.typeId) &&
       supportsCapabilities(server.capabilities, ui.requiresCapabilities),
   );
-  const recipe =
-    server.recipeId && server.recipeVersion && server.recipeDigest
-      ? {
-          id: server.recipeId,
-          version: server.recipeVersion,
-          digest: server.recipeDigest,
-        }
-      : undefined;
   const caps = server.capabilities;
 
   useEffect(() => {
@@ -899,7 +890,7 @@ export default function PluginServerDetail({
       contentClassName="tw:grid tw:content-start tw:gap-4"
     >
       {server.pluginAvailable === false && (
-        <output className="tw:block tw:m-0 tw:rounded-xl tw:border tw:border-amber-400/35 tw:bg-amber-400/10 tw:px-4 tw:py-3 tw:text-sm tw:text-amber-200">
+        <output className="tw:block tw:m-0 tw:rounded-xl tw:border tw:border-amber-400/35 tw:bg-amber-400/10 tw:px-4 tw:py-3 tw:text-sm tw:text-[var(--badge-amber-text)]">
           Plugin unavailable. The game’s process state is independent; common
           controls remain available.
         </output>
@@ -907,7 +898,7 @@ export default function PluginServerDetail({
       {error && (
         <p
           role="alert"
-          className="tw:m-0 tw:rounded-xl tw:border tw:border-danger/40 tw:bg-danger/10 tw:px-4 tw:py-3 tw:text-sm tw:text-red-200"
+          className="tw:m-0 tw:rounded-xl tw:border tw:border-danger/40 tw:bg-danger/10 tw:px-4 tw:py-3 tw:text-sm tw:text-[var(--badge-red-text)]"
         >
           {error}
         </p>
@@ -967,7 +958,6 @@ export default function PluginServerDetail({
         showConfirm={showConfirm}
         extensions={extensions}
         group={group}
-        recipe={recipe}
       />
       <DeleteServerModal
         isOpen={isDeleteModalOpen}

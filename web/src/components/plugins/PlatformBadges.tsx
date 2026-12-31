@@ -62,7 +62,7 @@ export function PlatformBadges({
             key={label}
             title={label}
             aria-label={label}
-            className="tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-md tw:border tw:border-border tw:bg-bg-dark/60 tw:px-2 tw:py-0.5 tw:font-mono tw:text-xs tw:text-text-muted"
+            className="tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-md tw:border tw:border-border tw:bg-[var(--bg-elevated)] tw:px-2 tw:py-0.5 tw:font-mono tw:text-xs tw:text-text-muted"
           >
             <OSIcon os={platform.os} />
             <span>{platform.arch}</span>

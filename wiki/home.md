@@ -6,7 +6,7 @@ This section centralizes documentation to install, configure, and operate NaviSe
 
 - [Installation](installation.md)
 - [Configuration](configuration.md) — daemon settings, RBAC/2FA/API keys, S3 backups, embedded SFTP, tunnels, UI language & themes, and `/api/docs`
-- [CLI](cli.md) — `naviserver-cli` reference (`server`, `backup`, `audit`, `schedule`, `webhook`, `tunnel`, `recipe`, `settings`, `user`) and SFTP/API scripting
+- [CLI](cli.md) — `naviserver-cli` reference (`server`, `backup`, `audit`, `schedule`, `webhook`, `tunnel`, `settings`, `user`) and SFTP/API scripting
 
 # Recommended starting path
 
