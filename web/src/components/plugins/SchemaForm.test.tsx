@@ -104,4 +104,36 @@ describe('plugin declarative configuration', () => {
       }),
     ).toEqual({ world: 'Earth', nested: { enabled: false } });
   });
+  it('renders labeled integer enums cleanly using enumLabels without NaN/string coercion bugs', () => {
+    const onChange = vi.fn();
+    render(
+      <SchemaForm
+        schema={{
+          type: 'object',
+          properties: {
+            javaVersion: {
+              type: 'integer',
+              title: 'Java Version',
+              default: 0,
+              enum: [0, 8, 21, 25],
+              enumLabels: {
+                '0': 'Automatic (Java 25)',
+                '8': 'Java 8',
+                '21': 'Java 21',
+                '25': 'Java 25',
+              },
+            },
+          },
+        }}
+        value={{ javaVersion: 0 }}
+        onChange={onChange}
+      />,
+    );
+
+    const select = screen.getByLabelText('Java Version') as HTMLSelectElement;
+    expect(screen.getByRole('option', { name: 'Automatic (Java 25)' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'Select…' })).toBeNull();
+    fireEvent.change(select, { target: { value: '21' } });
+    expect(onChange).toHaveBeenCalledWith({ javaVersion: 21 });
+  });
 });

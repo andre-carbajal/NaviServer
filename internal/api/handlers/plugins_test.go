@@ -567,6 +567,29 @@ func TestPluginManagementAsyncReturnsAcceptedJob(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 }
 
+func TestApplySchemaOverridesUpdatesLabelsAndHidesFields(t *testing.T) {
+	props := map[string]sdk.Schema{
+		"javaVersion": {Type: "integer", Enum: []any{0, 21}, EnumLabels: map[string]string{"0": "Automatic"}},
+		"ram":         {Type: "integer"},
+	}
+	applySchemaOverrides(props, map[string]any{
+		"javaVersion": map[string]any{"enumLabels": map[string]any{"0": "Automatic (Java 25)", "21": "Java 21"}},
+	})
+	if props["javaVersion"].EnumLabels["0"] != "Automatic (Java 25)" {
+		t.Fatalf("expected updated enumLabels, got %+v", props["javaVersion"].EnumLabels)
+	}
+
+	applySchemaOverrides(props, map[string]any{
+		"javaVersion": map[string]any{"hidden": true},
+	})
+	if _, exists := props["javaVersion"]; exists {
+		t.Fatal("expected hidden javaVersion removed from schema properties")
+	}
+	if _, exists := props["ram"]; !exists {
+		t.Fatal("expected ram preserved")
+	}
+}
+
 func TestPluginCreationOperationScope(t *testing.T) {
 	h, _ := pluginHandlerFixture(t)
 	for _, tt := range []struct {

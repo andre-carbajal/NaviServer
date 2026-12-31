@@ -522,10 +522,19 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 		if configuration == nil {
 			configuration = map[string]any{}
 		}
+		clonedProps := make(map[string]sdk.Schema, len(schema.Properties))
+		for k, v := range schema.Properties {
+			clonedProps[k] = v
+		}
+		schema.Properties = clonedProps
 		if h.Supervisor != nil {
 			var live map[string]any
 			if err := host.Call(r.Context(), "configuration.read", h.Supervisor.Context(record), &live); err == nil {
 				for key, value := range live {
+					if key == "_schemaOverrides" {
+						applySchemaOverrides(schema.Properties, value)
+						continue
+					}
 					if _, declared := schema.Properties[key]; declared {
 						configuration[key] = value
 					}
@@ -887,6 +896,37 @@ func serverSecretValues(manifest sdk.Manifest, record *domain.Server) []string {
 		return nil
 	}
 	return schemaSecretStrings(*configSchema, values)
+}
+
+func applySchemaOverrides(props map[string]sdk.Schema, raw any) {
+	overrides, ok := raw.(map[string]any)
+	if !ok || len(props) == 0 {
+		return
+	}
+	for fieldName, entry := range overrides {
+		fieldSchema, exists := props[fieldName]
+		if !exists {
+			continue
+		}
+		spec, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		if hidden, _ := spec["hidden"].(bool); hidden {
+			delete(props, fieldName)
+			continue
+		}
+		if labelsRaw, ok := spec["enumLabels"].(map[string]any); ok {
+			nextLabels := make(map[string]string, len(labelsRaw))
+			for k, v := range labelsRaw {
+				if text, ok := v.(string); ok {
+					nextLabels[k] = text
+				}
+			}
+			fieldSchema.EnumLabels = nextLabels
+			props[fieldName] = fieldSchema
+		}
+	}
 }
 
 func contributionHasCapabilities(contribution sdk.UIContribution, capabilities sdk.Capabilities) bool {

@@ -75,3 +75,48 @@ export const isFutureMinecraftVersion = (
   const comparison = compareMinecraftVersions(candidate, current);
   return comparison !== null && comparison > 0;
 };
+
+const splitSubVersionSegments = (raw: string): number[] | null => {
+  const cleaned = raw.trim().replace(/^v/i, '').split('-', 2)[0] ?? '';
+  if (!cleaned) return null;
+  const parts = cleaned.split('.');
+  const out: number[] = [];
+  for (const part of parts) {
+    if (!/^\d+$/.test(part)) return null;
+    out.push(Number(part));
+  }
+  return out;
+};
+
+export const isFutureSubVersion = (
+  candidate: string,
+  current: string,
+  orderedCatalog: string[] = [],
+): boolean => {
+  const leftRaw = candidate.trim().replace(/^v/i, '');
+  const rightRaw = current.trim().replace(/^v/i, '');
+  if (!leftRaw || !rightRaw || leftRaw.toLowerCase() === rightRaw.toLowerCase()) {
+    return false;
+  }
+
+  const [leftMain, leftPre = ''] = leftRaw.split('-', 2);
+  const [rightMain, rightPre = ''] = rightRaw.split('-', 2);
+  const leftSegs = splitSubVersionSegments(leftMain);
+  const rightSegs = splitSubVersionSegments(rightMain);
+  if (leftSegs && rightSegs) {
+    const maxLen = Math.max(leftSegs.length, rightSegs.length);
+    for (let i = 0; i < maxLen; i += 1) {
+      const lv = leftSegs[i] ?? 0;
+      const rv = rightSegs[i] ?? 0;
+      if (lv > rv) return true;
+      if (lv < rv) return false;
+    }
+    if (!leftPre && rightPre) return true;
+    if (leftPre && !rightPre) return false;
+    return leftPre > rightPre;
+  }
+
+  const candidateIndex = orderedCatalog.indexOf(candidate);
+  const currentIndex = orderedCatalog.indexOf(current);
+  return candidateIndex >= 0 && currentIndex >= 0 && candidateIndex < currentIndex;
+};

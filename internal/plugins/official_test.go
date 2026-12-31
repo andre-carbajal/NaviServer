@@ -41,7 +41,7 @@ func TestOfficialPluginsManifestAndHelpers(t *testing.T) {
 	if !ok {
 		t.Fatal("minecraft-java missing from official catalog")
 	}
-	if !javaPlugin.Seed || !javaPlugin.Required || javaPlugin.SeedVersion != "1.1.4" {
+	if !javaPlugin.Seed || !javaPlugin.Required || javaPlugin.SeedVersion != "1.1.5" {
 		t.Fatalf("unexpected minecraft-java metadata: %+v", javaPlugin)
 	}
 	if javaPlugin.Repository != "https://github.com/andre-carbajal/plugin-minecraft-java" {

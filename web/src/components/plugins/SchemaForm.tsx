@@ -141,13 +141,18 @@ export function SchemaForm({
                         )
                       }
                     >
-                      <option value="">Select…</option>
+                      {(current === undefined ||
+                        !field.enum.some(
+                          (option) =>
+                            JSON.stringify(option) === JSON.stringify(current),
+                        )) && <option value="">Select…</option>}
                       {field.enum.map((option) => (
                         <option
                           key={JSON.stringify(option)}
                           value={JSON.stringify(option)}
                         >
-                          {formatEnumOption(option)}
+                          {field.enumLabels?.[String(option)] ??
+                            formatEnumOption(option)}
                         </option>
                       ))}
                     </select>

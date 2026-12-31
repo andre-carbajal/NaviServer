@@ -23,7 +23,10 @@ import type {
 } from '../../types';
 import type { ConfigurationResult, Schema } from '../../types/plugins';
 import { getApiErrorMessage } from '../../utils/apiError';
-import { isFutureMinecraftVersion } from '../../utils/serverDetail';
+import {
+  isFutureMinecraftVersion,
+  isFutureSubVersion,
+} from '../../utils/serverDetail';
 import { generateUuid } from '../../utils/uuid';
 import { SchemaForm } from '../plugins/SchemaForm';
 import { Button } from '../ui/Button';
@@ -50,6 +53,8 @@ const PERFORMANCE_KEYS = new Set([
   'player-idle-timeout',
   'max-threads',
   'simulation-distance',
+  'ram',
+  'javaVersion',
 ]);
 
 function partitionSchema(
@@ -64,7 +69,7 @@ function partitionSchema(
     if (hiddenKeys.includes(key) || INTERNAL_CONFIGURATION_KEYS.has(key)) {
       continue;
     }
-    if (PERFORMANCE_KEYS.has(key)) {
+    if (field.section === 'performance' || PERFORMANCE_KEYS.has(key)) {
       performanceProps[key] = field;
     } else {
       gameplayProps[key] = field;
@@ -172,6 +177,23 @@ export function PluginConfigurationTab({
   const hasSplitSections = Boolean(
     partitioned?.gameplay && partitioned?.performance,
   );
+  const effectiveSelectedMc = selectedVersion || server.version;
+  const selectableLoaderVersions = useMemo(() => {
+    const raw = versionDetails?.loaderVersions ?? [];
+    const cur = versionDetails?.currentLoaderVersion ?? '';
+    if (effectiveSelectedMc === server.version && cur) {
+      return raw.filter((v) => isFutureSubVersion(v, cur, raw));
+    }
+    return raw;
+  }, [effectiveSelectedMc, server.version, versionDetails]);
+  const selectableBuildVersions = useMemo(() => {
+    const raw = versionDetails?.buildVersions ?? [];
+    const cur = versionDetails?.currentBuildVersion ?? '';
+    if (effectiveSelectedMc === server.version && cur) {
+      return raw.filter((v) => isFutureSubVersion(v, cur, raw));
+    }
+    return raw;
+  }, [effectiveSelectedMc, server.version, versionDetails]);
 
   const loadVersionOptions = useCallback(
     async (targetVersion?: string) => {
@@ -187,15 +209,37 @@ export function PluginConfigurationTab({
         const res = await api.getServerVersionOptions(server.id, targetVersion);
         const details = res?.data;
         setVersionDetails(details ?? null);
+        const effectiveMcVersion = targetVersion || server.version;
         const futureVersions = (details?.versions ?? []).filter((version) =>
           isFutureMinecraftVersion(version, server.version),
         );
-        const hasLoaderSubVersions = Boolean(
-          (details?.loaderVersions?.length ?? 0) > 0 ||
-            (details?.buildVersions?.length ?? 0) > 0,
-        );
-        const selectableVersions = hasLoaderSubVersions
-          ? [server.version, ...futureVersions.filter((v) => v !== server.version)]
+        const rawLoaderVersions = details?.loaderVersions ?? [];
+        const currentLoaderVer = details?.currentLoaderVersion ?? '';
+        const availableLoaderVersions =
+          effectiveMcVersion === server.version && currentLoaderVer
+            ? rawLoaderVersions.filter((v) =>
+                isFutureSubVersion(v, currentLoaderVer, rawLoaderVersions),
+              )
+            : rawLoaderVersions;
+
+        const rawBuildVersions = details?.buildVersions ?? [];
+        const currentBuildVer = details?.currentBuildVersion ?? '';
+        const availableBuildVersions =
+          effectiveMcVersion === server.version && currentBuildVer
+            ? rawBuildVersions.filter((v) =>
+                isFutureSubVersion(v, currentBuildVer, rawBuildVersions),
+              )
+            : rawBuildVersions;
+
+        const hasCurrentMcSubUpdate =
+          effectiveMcVersion === server.version &&
+          (availableLoaderVersions.length > 0 ||
+            availableBuildVersions.length > 0);
+        const selectableVersions = hasCurrentMcSubUpdate
+          ? [
+              server.version,
+              ...futureVersions.filter((v) => v !== server.version),
+            ]
           : futureVersions;
         setVersionOptions(selectableVersions);
         setSelectedVersion((prev) =>
@@ -203,29 +247,18 @@ export function PluginConfigurationTab({
             ? targetVersion
             : prev && selectableVersions.includes(prev)
               ? prev
-              : hasLoaderSubVersions
-                ? server.version
-                : futureVersions[0] || '',
+              : selectableVersions[0] || '',
         );
 
-        const nextLoaderVersions = details?.loaderVersions ?? [];
-        const currentLoaderVer = details?.currentLoaderVersion ?? '';
         setSelectedLoaderVersion((prev) =>
-          prev && nextLoaderVersions.includes(prev)
+          prev && availableLoaderVersions.includes(prev)
             ? prev
-            : nextLoaderVersions.includes(currentLoaderVer)
-              ? currentLoaderVer
-              : nextLoaderVersions[0] || '',
+            : availableLoaderVersions[0] || '',
         );
-
-        const nextBuildVersions = details?.buildVersions ?? [];
-        const currentBuildVer = details?.currentBuildVersion ?? '';
         setSelectedBuildVersion((prev) =>
-          prev && nextBuildVersions.includes(prev)
+          prev && availableBuildVersions.includes(prev)
             ? prev
-            : nextBuildVersions.includes(currentBuildVer)
-              ? currentBuildVer
-              : nextBuildVersions[0] || '',
+            : availableBuildVersions[0] || '',
         );
       } catch {
         setVersionOptions([]);
@@ -560,52 +593,52 @@ export function PluginConfigurationTab({
                   )}
                 </Select>
               </label>
-              {(versionDetails?.loaderVersions?.length ?? 0) > 0 && (
-                <label className="tw:flex tw:min-w-[180px] tw:flex-1 tw:flex-col tw:gap-1.5">
-                  <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                    Loader Version
-                  </span>
-                  <Select
-                    value={selectedLoaderVersion}
-                    onChange={(e) => setSelectedLoaderVersion(e.target.value)}
-                    disabled={
-                      !canApplySettings || isUpdatingVersion || loadingVersions
-                    }
-                  >
-                    {versionDetails?.loaderVersions?.map((option) => (
-                      <option key={option} value={option}>
-                        {option === versionDetails.currentLoaderVersion &&
-                        selectedVersion === server.version
-                          ? `${option} (current)`
-                          : option}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-              )}
-              {(versionDetails?.buildVersions?.length ?? 0) > 0 && (
-                <label className="tw:flex tw:min-w-[180px] tw:flex-1 tw:flex-col tw:gap-1.5">
-                  <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
-                    Build Version
-                  </span>
-                  <Select
-                    value={selectedBuildVersion}
-                    onChange={(e) => setSelectedBuildVersion(e.target.value)}
-                    disabled={
-                      !canApplySettings || isUpdatingVersion || loadingVersions
-                    }
-                  >
-                    {versionDetails?.buildVersions?.map((option) => (
-                      <option key={option} value={option}>
-                        {option === versionDetails.currentBuildVersion &&
-                        selectedVersion === server.version
-                          ? `${option} (current)`
-                          : option}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-              )}
+              {(selectedVersion || versionOptions.length > 0) &&
+                selectableLoaderVersions.length > 0 && (
+                  <label className="tw:flex tw:min-w-[180px] tw:flex-1 tw:flex-col tw:gap-1.5">
+                    <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
+                      Loader Version
+                    </span>
+                    <Select
+                      value={selectedLoaderVersion}
+                      onChange={(e) => setSelectedLoaderVersion(e.target.value)}
+                      disabled={
+                        !canApplySettings ||
+                        isUpdatingVersion ||
+                        loadingVersions
+                      }
+                    >
+                      {selectableLoaderVersions.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                )}
+              {(selectedVersion || versionOptions.length > 0) &&
+                selectableBuildVersions.length > 0 && (
+                  <label className="tw:flex tw:min-w-[180px] tw:flex-1 tw:flex-col tw:gap-1.5">
+                    <span className="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-xs tw:font-medium tw:text-text-muted">
+                      Build Version
+                    </span>
+                    <Select
+                      value={selectedBuildVersion}
+                      onChange={(e) => setSelectedBuildVersion(e.target.value)}
+                      disabled={
+                        !canApplySettings ||
+                        isUpdatingVersion ||
+                        loadingVersions
+                      }
+                    >
+                      {selectableBuildVersions.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                )}
               <Button
                 type="button"
                 onClick={() => void handleVersionUpdate()}
@@ -615,12 +648,8 @@ export function PluginConfigurationTab({
                   loadingVersions ||
                   !selectedVersion ||
                   (selectedVersion === server.version &&
-                    (!selectedLoaderVersion ||
-                      selectedLoaderVersion ===
-                        (versionDetails?.currentLoaderVersion ?? '')) &&
-                    (!selectedBuildVersion ||
-                      selectedBuildVersion ===
-                        (versionDetails?.currentBuildVersion ?? '')))
+                    selectableLoaderVersions.length === 0 &&
+                    selectableBuildVersions.length === 0)
                 }
               >
                 {isUpdatingVersion ? 'Updating...' : 'Update Version'}

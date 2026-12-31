@@ -52,3 +52,32 @@ func TestIsFutureVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestIsHigherSubVersion(t *testing.T) {
+	calciteCatalog := []string{"nightly-2026-12-29", "nightly-2026-12-28", "v1.0.2", "v1.0.1", "v1.0.0"}
+	tests := []struct {
+		name      string
+		candidate string
+		current   string
+		want      bool
+	}{
+		{"higher calite build", "v1.0.2", "v1.0.1", true},
+		{"same calcite build", "v1.0.1", "v1.0.1", false},
+		{"lower calcite build", "v1.0.0", "v1.0.1", false},
+		{"higher paper build", "224", "18", true},
+		{"lower paper build", "12", "18", false},
+		{"higher fabric loader", "0.17.0-beta", "0.16.10", true},
+		{"higher forge compound", "1.21.10-60.0.2", "1.21.10-60.0.1", true},
+		{"release beats prerelease", "0.17.0", "0.17.0-beta", true},
+		{"newer nightly by catalog order", "nightly-2026-12-29", "nightly-2026-12-28", true},
+		{"older nightly by catalog order", "nightly-2026-12-28", "nightly-2026-12-29", false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isHigherSubVersion(tc.candidate, tc.current, calciteCatalog); got != tc.want {
+				t.Fatalf("isHigherSubVersion(%q, %q) = %v, want %v", tc.candidate, tc.current, got, tc.want)
+			}
+		})
+	}
+}

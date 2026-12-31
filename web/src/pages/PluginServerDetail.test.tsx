@@ -702,4 +702,62 @@ describe('plugin server common controls', () => {
     expect(header.textContent).toContain('Calcite v1.0.2');
     expect(header.textContent).toContain('26.4.1');
   });
+
+  it('filters build/loader updates strictly upward and shows latest state when none exist', async () => {
+    const calciteServer: Server = {
+      ...server,
+      status: 'STOPPED',
+      pluginId: 'minecraft-java',
+      typeId: 'minecraft-java',
+      version: '26.4.1',
+      metadata: { loader: 'calcite', buildVersion: 'v1.0.1' },
+    };
+    vi.mocked(api.getServer).mockResolvedValue({ data: calciteServer } as never);
+    vi.mocked(api.getServerVersionOptions).mockResolvedValueOnce({
+      data: {
+        versions: ['26.4.1', '26.3'],
+        loader: 'calcite',
+        currentVersion: '26.4.1',
+        currentBuildVersion: 'v1.0.1',
+        buildVersions: ['v1.0.2', 'v1.0.1', 'v1.0.0'],
+      },
+    } as never);
+
+    render(
+      <MemoryRouter>
+        <PluginServerDetail initialServer={calciteServer} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Configuration' }));
+    expect(await screen.findByRole('option', { name: 'v1.0.2' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'v1.0.1' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'v1.0.0' })).toBeNull();
+
+    cleanup();
+    vi.mocked(api.getServerVersionOptions).mockResolvedValueOnce({
+      data: {
+        versions: ['26.4.1', '26.3'],
+        loader: 'calcite',
+        currentVersion: '26.4.1',
+        currentBuildVersion: 'v1.0.2',
+        buildVersions: ['v1.0.2', 'v1.0.1', 'v1.0.0'],
+      },
+    } as never);
+
+    render(
+      <MemoryRouter>
+        <PluginServerDetail initialServer={calciteServer} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Configuration' }));
+    expect(
+      await screen.findByRole('option', { name: 'No future versions available' }),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText('Build Version')).toBeNull();
+    expect(
+      screen.getByText(/Current version \(26\.4\.1\) is already the latest/),
+    ).toBeTruthy();
+  });
 });

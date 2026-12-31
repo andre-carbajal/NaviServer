@@ -324,6 +324,18 @@ func (m *Manager) ValidateServerVersionTarget(id string, target VersionUpdateTar
 		if !loaderChanged {
 			return nil, VersionUpdateTarget{}, fmt.Errorf("target version must be greater than current version")
 		}
+		if target.LoaderVersion != "" && target.LoaderVersion != opts.CurrentLoaderVersion &&
+			opts.CurrentLoaderVersion != "" && !isHigherSubVersion(target.LoaderVersion, opts.CurrentLoaderVersion, opts.LoaderVersions) {
+			return nil, VersionUpdateTarget{}, fmt.Errorf("target loader version must be greater than current version")
+		}
+		if target.BuildVersion != "" && target.BuildVersion != opts.CurrentBuildVersion &&
+			opts.CurrentBuildVersion != "" && !isHigherSubVersion(target.BuildVersion, opts.CurrentBuildVersion, opts.BuildVersions) {
+			return nil, VersionUpdateTarget{}, fmt.Errorf("target build version must be greater than current version")
+		}
+		if target.InstallerVersion != "" && target.InstallerVersion != opts.CurrentInstallerVersion &&
+			opts.CurrentInstallerVersion != "" && !isHigherSubVersion(target.InstallerVersion, opts.CurrentInstallerVersion, opts.InstallerVersions) {
+			return nil, VersionUpdateTarget{}, fmt.Errorf("target installer version must be greater than current version")
+		}
 	} else {
 		isFuture, isComparable := isFutureVersion(target.Version, srv.Version)
 		if !isComparable {
@@ -444,4 +456,47 @@ func isFutureVersion(candidate, current string) (bool, bool) {
 		return false, false
 	}
 	return cmp > 0, true
+}
+
+func isHigherSubVersion(candidate, current string, orderedCatalog []string) bool {
+	cNorm := strings.TrimSpace(strings.TrimPrefix(candidate, "v"))
+	curNorm := strings.TrimSpace(strings.TrimPrefix(current, "v"))
+	if cNorm == "" || curNorm == "" || strings.EqualFold(cNorm, curNorm) {
+		return false
+	}
+
+	cMain, cPre, _ := strings.Cut(cNorm, "-")
+	curMain, curPre, _ := strings.Cut(curNorm, "-")
+	cSegs, cOK := parseSubSegments(cMain)
+	curSegs, curOK := parseSubSegments(curMain)
+	if cOK && curOK {
+		if cmp := version.CompareSegmentSlices(cSegs, curSegs); cmp != 0 {
+			return cmp > 0
+		}
+		if cPre == "" && curPre != "" {
+			return true
+		}
+		if cPre != "" && curPre == "" {
+			return false
+		}
+		if cPre != curPre {
+			return strings.Compare(cPre, curPre) > 0
+		}
+		return false
+	}
+
+	cIdx := slices.Index(orderedCatalog, candidate)
+	curIdx := slices.Index(orderedCatalog, current)
+	if cIdx >= 0 && curIdx >= 0 {
+		return cIdx < curIdx
+	}
+	return false
+}
+
+func parseSubSegments(raw string) ([]string, bool) {
+	normalized := strings.ReplaceAll(strings.TrimSpace(raw), "-", ".")
+	if normalized == "" {
+		return nil, false
+	}
+	return version.ParseNumericParts(normalized)
 }

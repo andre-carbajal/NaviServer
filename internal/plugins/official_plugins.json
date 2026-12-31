@@ -5,7 +5,7 @@
     "description": "Official Minecraft Java Edition server plugin supporting Vanilla, Paper, Fabric, Forge, NeoForge, and Calcite.",
     "repository": "https://github.com/andre-carbajal/plugin-minecraft-java",
     "seed": true,
-    "seedVersion": "1.1.4",
+    "seedVersion": "1.1.5",
     "required": true,
     "platforms": [
       { "os": "linux", "arch": "amd64" },

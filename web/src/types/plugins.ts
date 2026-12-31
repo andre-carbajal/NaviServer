@@ -2,10 +2,12 @@ export interface Schema {
   type: 'object' | 'array' | 'string' | 'number' | 'integer' | 'boolean';
   title?: string;
   description?: string;
+  section?: 'gameplay' | 'performance';
   properties?: Record<string, Schema>;
   required?: string[];
   items?: Schema;
   enum?: unknown[];
+  enumLabels?: Record<string, string>;
   default?: unknown;
   minimum?: number;
   maximum?: number;
