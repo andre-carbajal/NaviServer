@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"naviserver/internal/audit"
 	"naviserver/internal/auth"
@@ -278,6 +280,29 @@ func (h *AuthHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
+func validateSetupPassword(password string) string {
+	if utf8.RuneCountInString(password) < minSetupPasswordLength {
+		return fmt.Sprintf("Password must be at least %d characters", minSetupPasswordLength)
+	}
+	var hasUpper, hasLower, hasDigit, hasSpecial bool
+	for _, r := range password {
+		switch {
+		case unicode.IsUpper(r):
+			hasUpper = true
+		case unicode.IsLower(r):
+			hasLower = true
+		case unicode.IsDigit(r):
+			hasDigit = true
+		case !unicode.IsSpace(r):
+			hasSpecial = true
+		}
+	}
+	if !hasUpper || !hasLower || !hasDigit || !hasSpecial {
+		return "Password must include uppercase and lowercase letters, numbers, and special characters"
+	}
+	return ""
+}
+
 func (h *AuthHandler) HandleSetup(w http.ResponseWriter, r *http.Request) {
 	var req RegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -295,8 +320,8 @@ func (h *AuthHandler) HandleSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if len(req.Password) < minSetupPasswordLength {
-		http.Error(w, fmt.Sprintf("Password must be at least %d characters", minSetupPasswordLength), http.StatusBadRequest)
+	if msg := validateSetupPassword(req.Password); msg != "" {
+		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
 

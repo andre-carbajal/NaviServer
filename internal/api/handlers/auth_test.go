@@ -175,7 +175,7 @@ func TestHandleSetupCreatesAdminUserAndCookie(t *testing.T) {
 
 	body, _ := json.Marshal(RegisterRequest{
 		Username: "owner",
-		Password: "setup-password",
+		Password: "SetupPass1!",
 	})
 
 	req := httptest.NewRequest(http.MethodPost, "/auth/setup", bytes.NewReader(body))
@@ -237,5 +237,31 @@ func TestHandleSetupRejectsInvalidUsername(t *testing.T) {
 
 	if !strings.Contains(rec.Body.String(), "cannot contain spaces") {
 		t.Fatalf("expected validation message, got %q", rec.Body.String())
+	}
+}
+
+func TestHandleSetupRejectsWeakPasswords(t *testing.T) {
+	weakPasswords := []string{
+		"Ab1!",        // too short
+		"lowercase1!", // missing uppercase
+		"UPPERCASE1!", // missing lowercase
+		"NoNumbers!!", // missing digit
+		"NoSpecial1A", // missing special character
+	}
+
+	for _, password := range weakPasswords {
+		handler, _ := newTestAuthHandler(t)
+		body, _ := json.Marshal(RegisterRequest{
+			Username: "owner",
+			Password: password,
+		})
+		req := httptest.NewRequest(http.MethodPost, "/auth/setup", bytes.NewReader(body))
+		rec := httptest.NewRecorder()
+
+		handler.HandleSetup(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected status 400 for password %q, got %d (%s)", password, rec.Code, rec.Body.String())
+		}
 	}
 }

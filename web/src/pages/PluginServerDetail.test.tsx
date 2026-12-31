@@ -888,6 +888,7 @@ describe('plugin server common controls', () => {
     ) as HTMLInputElement;
     const pngFile = new File(['png'], 'server-icon.png', { type: 'image/png' });
     fireEvent.change(fileInput, { target: { files: [pngFile] } });
+    expect(await screen.findByAltText('Selected server icon')).toBeTruthy();
     const uploadBtn = screen.getByRole('button', {
       name: 'Upload Icon',
     }) as HTMLButtonElement;
@@ -907,7 +908,7 @@ describe('plugin server common controls', () => {
     expect(await screen.findByText('Icon Updated')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Icon' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Icon' }));
     await waitFor(() =>
       expect(api.deleteServerIcon).toHaveBeenCalledWith('server-1'),
     );

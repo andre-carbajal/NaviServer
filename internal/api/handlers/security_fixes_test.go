@@ -42,7 +42,7 @@ func TestHandleSetupRejectsShortPasswordAndConcurrentTOCTOU(t *testing.T) {
 			<-start
 			body, _ := json.Marshal(RegisterRequest{
 				Username: "owner",
-				Password: "strong-password-123",
+				Password: "StrongPass1!",
 			})
 			req := httptest.NewRequest(http.MethodPost, "/auth/setup", bytes.NewReader(body))
 			rec := httptest.NewRecorder()

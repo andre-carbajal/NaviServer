@@ -145,6 +145,7 @@ export function PluginConfigurationTab({
   const [settingsModalMessage, setSettingsModalMessage] = useState('');
 
   const iconInputRef = useRef<HTMLInputElement>(null);
+  const iconReaderRef = useRef<FileReader | null>(null);
   const [selectedIconFile, setSelectedIconFile] = useState<File | null>(null);
   const [iconPreview, setIconPreview] = useState<string | null>(null);
   const [iconLoadErrorVersion, setIconLoadErrorVersion] = useState<
@@ -385,9 +386,12 @@ export function PluginConfigurationTab({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    iconReaderRef.current?.abort();
     setSelectedIconFile(file);
     const reader = new FileReader();
+    iconReaderRef.current = reader;
     reader.onloadend = () => {
+      if (iconReaderRef.current !== reader) return;
       setIconPreview(typeof reader.result === 'string' ? reader.result : null);
       setIconLoadErrorVersion(null);
     };
@@ -396,6 +400,8 @@ export function PluginConfigurationTab({
 
   const handleUploadIcon = async () => {
     if (!selectedIconFile || !uploadContext?.enqueueUpload) return;
+    iconReaderRef.current?.abort();
+    iconReaderRef.current = null;
     const file = selectedIconFile;
     try {
       setIsUploadingIcon(true);
@@ -436,6 +442,8 @@ export function PluginConfigurationTab({
   };
 
   const handleDeleteIcon = async () => {
+    iconReaderRef.current?.abort();
+    iconReaderRef.current = null;
     try {
       setIsDeletingIcon(true);
       await api.deleteServerIcon(server.id);
