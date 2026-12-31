@@ -19,6 +19,7 @@ import { PluginIcon } from '../components/plugins/PluginIcon';
 import { SchemaForm } from '../components/plugins/SchemaForm';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
+import { useOptionalUploads } from '../context/UploadContext';
 import { useTranslation } from '../i18n';
 import { pluginsApi } from '../services/plugins';
 import type {
@@ -95,6 +96,9 @@ export default function Plugins() {
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+  const uploadContext = useOptionalUploads();
+  const trackJob = uploadContext?.trackJob;
+  const activeTrayJobs = uploadContext?.jobs ?? [];
 
   const applyUpdateStatuses = useCallback((list: PluginUpdateStatus[]) => {
     const next: Record<string, PluginUpdateStatus> = {};
@@ -141,10 +145,52 @@ export default function Plugins() {
     }
   }
 
+  async function runTrackedPluginOp(
+    kind: 'plugin-install' | 'plugin-update',
+    displayName: string,
+    call: (asyncMode: boolean) => Promise<{ data?: unknown }>,
+  ) {
+    if (!trackJob) {
+      await action(() => call(false));
+      return;
+    }
+    setMessage('');
+    try {
+      const response = await call(true);
+      const payload = response?.data as
+        | { id?: string; status?: string }
+        | undefined;
+      if (payload?.id && payload.status === 'running') {
+        trackJob({
+          id: payload.id,
+          kind,
+          name: displayName,
+          message:
+            kind === 'plugin-update'
+              ? 'Updating plugin...'
+              : 'Installing plugin...',
+          onSuccess: () => {
+            void load().then(() => setMessage(t('plugins.operationCompleted')));
+          },
+          onError: (errMsg) => setMessage(errMsg),
+        });
+        return;
+      }
+      await load();
+      setMessage(t('plugins.operationCompleted'));
+    } catch (error) {
+      setMessage(getApiErrorMessage(error, t('plugins.operationFailed')));
+    }
+  }
+
   async function installOfficial(plugin: OfficialPlugin) {
     setInstallingId(plugin.id);
     try {
-      await action(() => pluginsApi.install(plugin.repository, ''));
+      await runTrackedPluginOp('plugin-install', plugin.name, (asyncMode) =>
+        asyncMode
+          ? pluginsApi.install(plugin.repository, '', true)
+          : pluginsApi.install(plugin.repository, ''),
+      );
     } finally {
       setInstallingId(null);
     }
@@ -278,7 +324,14 @@ export default function Plugins() {
         className="tw:flex tw:flex-col tw:gap-3.5 tw:rounded-xl tw:border tw:border-border tw:bg-bg-card tw:p-5"
         onSubmit={(event) => {
           event.preventDefault();
-          void action(() => pluginsApi.install(repository, version));
+          void runTrackedPluginOp(
+            'plugin-install',
+            repository.trim() || 'Plugin',
+            (asyncMode) =>
+              asyncMode
+                ? pluginsApi.install(repository, version, true)
+                : pluginsApi.install(repository, version),
+          );
         }}
       >
         <div className="tw:flex tw:flex-col tw:gap-1">
@@ -415,7 +468,32 @@ export default function Plugins() {
                 platforms={item.platforms}
                 updateStatus={item.updateStatus}
                 busy={busy}
+                activeJobProgress={
+                  activeTrayJobs.find(
+                    (job) =>
+                      job.kind === 'plugin-update' &&
+                      job.status === 'running' &&
+                      job.name === item.record.manifest.name,
+                  )?.progress
+                }
                 action={action}
+                onUpdate={(targetVersion) =>
+                  void runTrackedPluginOp(
+                    'plugin-update',
+                    item.record.manifest.name,
+                    (asyncMode) =>
+                      asyncMode
+                        ? pluginsApi.update(
+                            item.record.manifest.id,
+                            targetVersion,
+                            true,
+                          )
+                        : pluginsApi.update(
+                            item.record.manifest.id,
+                            targetVersion,
+                          ),
+                  )
+                }
                 onError={setMessage}
               />
             ) : (
@@ -423,7 +501,23 @@ export default function Plugins() {
                 key={item.id}
                 plugin={item.official}
                 busy={busy}
-                installing={installingId === item.id}
+                installing={
+                  installingId === item.id ||
+                  activeTrayJobs.some(
+                    (job) =>
+                      job.kind === 'plugin-install' &&
+                      job.status === 'running' &&
+                      job.name === item.official.name,
+                  )
+                }
+                installingProgress={
+                  activeTrayJobs.find(
+                    (job) =>
+                      job.kind === 'plugin-install' &&
+                      job.status === 'running' &&
+                      job.name === item.official.name,
+                  )?.progress
+                }
                 onInstall={() => void installOfficial(item.official)}
               />
             ),
@@ -448,11 +542,13 @@ function AvailablePluginCard({
   plugin,
   busy,
   installing,
+  installingProgress,
   onInstall,
 }: {
   plugin: OfficialPlugin;
   busy: boolean;
   installing: boolean;
+  installingProgress?: number;
   onInstall: () => void;
 }) {
   const { t } = useTranslation();
@@ -498,13 +594,15 @@ function AvailablePluginCard({
 
         <div className="tw:flex tw:shrink-0 tw:items-center">
           <Button
-            disabled={busy || !plugin.compatible}
+            disabled={busy || installing || !plugin.compatible}
             onClick={onInstall}
             aria-label={`${t('plugins.officialInstall')} ${plugin.name}`}
           >
             <Download size={15} />
             {installing
-              ? t('plugins.installing')
+              ? installingProgress !== undefined
+                ? `${t('plugins.installing')} (${installingProgress}%)`
+                : t('plugins.installing')
               : t('plugins.officialInstall')}
           </Button>
         </div>
@@ -519,7 +617,9 @@ function InstalledPluginCard({
   platforms,
   updateStatus,
   busy,
+  activeJobProgress,
   action,
+  onUpdate,
   onError,
 }: {
   record: PluginRecord;
@@ -527,7 +627,9 @@ function InstalledPluginCard({
   platforms: OfficialPluginPlatform[];
   updateStatus?: PluginUpdateStatus;
   busy: boolean;
+  activeJobProgress?: number;
   action: (fn: () => Promise<unknown>) => Promise<void>;
+  onUpdate: (version: string) => void;
   onError: (msg: string) => void;
 }) {
   const { t } = useTranslation();
@@ -723,21 +825,25 @@ function InstalledPluginCard({
             onChange={(event) => setVersion(event.target.value)}
           />
           <Button
-            disabled={busy || !record.source}
+            disabled={busy || activeJobProgress !== undefined || !record.source}
             onClick={() =>
-              void action(() =>
-                pluginsApi.update(
-                  record.manifest.id,
-                  version ||
-                    (updateStatus?.updateAvailable
-                      ? (updateStatus.latestVersion ?? '')
-                      : ''),
-                ),
+              onUpdate(
+                version ||
+                  (updateStatus?.updateAvailable
+                    ? (updateStatus.latestVersion ?? '')
+                    : ''),
               )
             }
           >
-            <RefreshCw size={15} />
-            {t('plugins.update')}
+            <RefreshCw
+              size={15}
+              className={
+                activeJobProgress !== undefined ? 'tw:animate-spin' : ''
+              }
+            />
+            {activeJobProgress !== undefined
+              ? `${t('plugins.update')} (${activeJobProgress}%)`
+              : t('plugins.update')}
           </Button>
         </div>
         <p className="tw:m-0 tw:mt-2 tw:w-full tw:text-xs tw:text-text-muted">

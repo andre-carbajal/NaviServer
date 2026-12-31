@@ -10,7 +10,11 @@ import {
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { UIEvent } from 'react';
 
-import { type UploadTask, useUploads } from '../../context/UploadContext';
+import {
+  type BackgroundJobTask,
+  type UploadTask,
+  useUploads,
+} from '../../context/UploadContext';
 
 const ROW_HEIGHT_PX = 61;
 const OVERSCAN_ROWS = 6;
@@ -187,16 +191,133 @@ const VirtualUploadList = ({ uploads, onDismiss }: VirtualUploadListProps) => {
   );
 };
 
+const jobStatusLabel = (task: BackgroundJobTask) => {
+  switch (task.status) {
+    case 'completed':
+      return task.message || 'Completed';
+    case 'error':
+      return task.error || 'Operation failed';
+    case 'cancelled':
+      return 'Cancelled';
+    default:
+      return (
+        task.message ||
+        (task.kind === 'server-create'
+          ? 'Preparing server...'
+          : task.kind === 'plugin-update'
+            ? 'Updating plugin...'
+            : 'Installing plugin...')
+      );
+  }
+};
+
+const JobRow = memo(
+  ({
+    task,
+    onCancel,
+    onDismiss,
+  }: {
+    task: BackgroundJobTask;
+    onCancel?: (id: string) => void;
+    onDismiss?: (id: string) => void;
+  }) => {
+    const isRunning = task.status === 'running';
+    const isTerminal = !isRunning;
+
+    return (
+      <li className="tw:box-border tw:min-h-[61px] tw:border-t tw:border-white/10 tw:px-3 tw:py-2">
+        <div className="tw:flex tw:items-start tw:gap-2">
+          {task.status === 'completed' ? (
+            <CheckCircle2
+              className="tw:mt-0.5 tw:shrink-0 tw:text-emerald-400"
+              size={16}
+            />
+          ) : task.status === 'error' || task.status === 'cancelled' ? (
+            <AlertCircle
+              className="tw:mt-0.5 tw:shrink-0 tw:text-red-400"
+              size={16}
+            />
+          ) : (
+            <Loader2
+              className="tw:mt-0.5 tw:shrink-0 tw:animate-spin tw:text-primary"
+              size={16}
+            />
+          )}
+          <div className="tw:min-w-0 tw:flex-1">
+            <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
+              <div className="tw:truncate tw:text-sm tw:font-medium tw:text-text-main">
+                {task.name}
+              </div>
+              {task.status === 'completed' && task.serverId ? (
+                <a
+                  href={`/servers/${encodeURIComponent(task.serverId)}`}
+                  className="tw:shrink-0 tw:text-xs tw:font-semibold tw:text-primary tw:no-underline tw:hover:underline"
+                >
+                  Open
+                </a>
+              ) : null}
+            </div>
+            <div className="tw:truncate tw:text-xs tw:text-text-muted">
+              {jobStatusLabel(task)}
+            </div>
+            {isRunning ? (
+              <div className="tw:mt-1.5 tw:flex tw:items-center tw:gap-2">
+                <progress
+                  className="tw:h-1 tw:min-w-0 tw:flex-1 tw:appearance-none tw:overflow-hidden tw:rounded tw:bg-white/10 tw:[&::-webkit-progress-bar]:bg-white/10 tw:[&::-webkit-progress-value]:bg-primary tw:[&::-moz-progress-bar]:bg-primary"
+                  aria-label={`${task.name} progress`}
+                  max={100}
+                  value={task.progress}
+                />
+                <span className="tw:shrink-0 tw:text-xs tw:text-text-muted">
+                  {task.progress}%
+                </span>
+              </div>
+            ) : null}
+          </div>
+          {isRunning && task.cancellable && onCancel ? (
+            <button
+              type="button"
+              className="tw:flex tw:h-7 tw:w-7 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:text-text-muted tw:hover:bg-white/10 tw:hover:text-white"
+              aria-label={`Cancel ${task.name}`}
+              title={`Cancel ${task.name}`}
+              disabled={task.cancelRequested}
+              onClick={() => onCancel(task.id)}
+            >
+              <X size={15} />
+            </button>
+          ) : null}
+          {isTerminal && onDismiss ? (
+            <button
+              type="button"
+              className="tw:flex tw:h-7 tw:w-7 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded tw:border-0 tw:bg-transparent tw:text-text-muted tw:hover:bg-white/10 tw:hover:text-white"
+              aria-label={`Dismiss ${task.name}`}
+              onClick={() => onDismiss(task.id)}
+            >
+              <X size={15} />
+            </button>
+          ) : null}
+        </div>
+      </li>
+    );
+  },
+);
+
+JobRow.displayName = 'JobRow';
+
 const UploadTray = () => {
   const {
     uploads,
+    jobs = [],
     aggregateProgress,
     activeCount,
     cancelAllUploads,
     dismissUpload,
+    cancelJob,
+    dismissJob,
   } = useUploads();
   const [expanded, setExpanded] = useState(false);
-  const previousUploadCount = useRef(uploads.length);
+  const totalCount = uploads.length + jobs.length;
+  const previousCount = useRef(totalCount);
   const completedDismissTimers = useRef<Map<string, number>>(new Map());
   const handleDismiss = useCallback(
     (id: string) => {
@@ -204,33 +325,66 @@ const UploadTray = () => {
     },
     [dismissUpload],
   );
+  const handleDismissJob = useCallback(
+    (id: string) => {
+      void dismissJob?.(id);
+    },
+    [dismissJob],
+  );
+  const handleCancelJob = useCallback(
+    (id: string) => {
+      void cancelJob?.(id);
+    },
+    [cancelJob],
+  );
 
   useEffect(() => {
-    if (uploads.length > previousUploadCount.current) {
+    if (totalCount > previousCount.current) {
       setExpanded(true);
     }
-    previousUploadCount.current = uploads.length;
-  }, [uploads.length]);
+    previousCount.current = totalCount;
+  }, [totalCount]);
 
   useEffect(() => {
-    const completedIds = new Set(
-      uploads
+    const completedIds = new Set([
+      ...uploads
         .filter((task) => task.status === 'completed')
-        .map((task) => task.id),
-    );
+        .map((task) => `upload:${task.id}`),
+      ...jobs
+        .filter((task) => task.status === 'completed')
+        .map((task) => `job:${task.id}`),
+    ]);
 
     uploads.forEach((task) => {
+      const key = `upload:${task.id}`;
       if (
         task.status !== 'completed' ||
-        completedDismissTimers.current.has(task.id)
+        completedDismissTimers.current.has(key)
       ) {
         return;
       }
       completedDismissTimers.current.set(
-        task.id,
+        key,
         window.setTimeout(() => {
-          completedDismissTimers.current.delete(task.id);
+          completedDismissTimers.current.delete(key);
           void dismissUpload(task.id);
+        }, COMPLETED_DISMISS_DELAY_MS),
+      );
+    });
+
+    jobs.forEach((task) => {
+      const key = `job:${task.id}`;
+      if (
+        task.status !== 'completed' ||
+        completedDismissTimers.current.has(key)
+      ) {
+        return;
+      }
+      completedDismissTimers.current.set(
+        key,
+        window.setTimeout(() => {
+          completedDismissTimers.current.delete(key);
+          void dismissJob?.(task.id);
         }, COMPLETED_DISMISS_DELAY_MS),
       );
     });
@@ -241,7 +395,7 @@ const UploadTray = () => {
         completedDismissTimers.current.delete(id);
       }
     });
-  }, [dismissUpload, uploads]);
+  }, [dismissJob, dismissUpload, jobs, uploads]);
 
   useEffect(() => {
     const timers = completedDismissTimers.current;
@@ -251,7 +405,30 @@ const UploadTray = () => {
     };
   }, []);
 
-  if (uploads.length === 0) return null;
+  if (totalCount === 0) return null;
+
+  const activeJobs = jobs.filter((task) => task.status === 'running').length;
+  const combinedActiveCount = activeCount + activeJobs;
+  const combinedProgress =
+    jobs.length === 0
+      ? aggregateProgress
+      : Math.round(
+          (uploads.reduce((sum, task) => sum + task.progress, 0) +
+            jobs.reduce(
+              (sum, task) =>
+                sum + (task.status === 'completed' ? 100 : task.progress),
+              0,
+            )) /
+            totalCount,
+        );
+  const headerLabel =
+    jobs.length === 0
+      ? activeCount > 0
+        ? `${activeCount} upload${activeCount === 1 ? '' : 's'} in progress`
+        : 'Uploads finished'
+      : combinedActiveCount > 0
+        ? `${combinedActiveCount} task${combinedActiveCount === 1 ? '' : 's'} in progress`
+        : 'Tasks finished';
 
   return (
     <section
@@ -265,7 +442,7 @@ const UploadTray = () => {
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
         >
-          {activeCount > 0 ? (
+          {combinedActiveCount > 0 ? (
             <Loader2
               className="tw:shrink-0 tw:animate-spin tw:text-primary"
               size={18}
@@ -274,11 +451,9 @@ const UploadTray = () => {
             <UploadCloud className="tw:shrink-0 tw:text-primary" size={18} />
           )}
           <span className="tw:min-w-0 tw:flex-1 tw:text-sm">
-            {activeCount > 0
-              ? `${activeCount} upload${activeCount === 1 ? '' : 's'} in progress`
-              : 'Uploads finished'}
+            {headerLabel}
             <span className="tw:ml-1 tw:text-text-muted">
-              ({aggregateProgress}%)
+              ({combinedProgress}%)
             </span>
           </span>
           <ChevronDown
@@ -303,12 +478,28 @@ const UploadTray = () => {
         <div className="tw:h-1 tw:bg-white/10">
           <div
             className="tw:h-full tw:bg-primary tw:transition-[width] tw:duration-200"
-            style={{ width: `${aggregateProgress}%` }}
+            style={{ width: `${combinedProgress}%` }}
           />
         </div>
       )}
       {expanded && (
-        <VirtualUploadList uploads={uploads} onDismiss={handleDismiss} />
+        <>
+          {jobs.length > 0 && (
+            <ul className="tw:m-0 tw:max-h-[min(220px,35vh)] tw:list-none tw:overflow-y-auto tw:p-0">
+              {jobs.map((task) => (
+                <JobRow
+                  key={task.id}
+                  task={task}
+                  onCancel={handleCancelJob}
+                  onDismiss={handleDismissJob}
+                />
+              ))}
+            </ul>
+          )}
+          {uploads.length > 0 && (
+            <VirtualUploadList uploads={uploads} onDismiss={handleDismiss} />
+          )}
+        </>
       )}
     </section>
   );

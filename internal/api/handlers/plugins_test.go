@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"naviserver/internal/backup"
 	"naviserver/internal/domain"
+	"naviserver/internal/operations"
 	"naviserver/internal/plugins"
 	gamerecipes "naviserver/internal/recipes"
 	"naviserver/internal/runner"
@@ -544,6 +545,25 @@ func TestPluginBackupActiveAcceptedOnlineJob(t *testing.T) {
 		t.Fatalf("expected 202 for online backup, got %d %s", rec.Code, rec.Body.String())
 	}
 	// Allow async job goroutine to finish before test store closes.
+	time.Sleep(100 * time.Millisecond)
+}
+
+func TestPluginManagementAsyncReturnsAcceptedJob(t *testing.T) {
+	h, _ := pluginHandlerFixture(t)
+	h.Manager.Jobs = operations.New(context.Background())
+	t.Cleanup(h.Manager.Jobs.Close)
+
+	r := pluginRequest(http.MethodPost, "/plugins?async=true", `{"repository":"https://github.com/example/plugin","version":"1.0.0"}`, "admin")
+	rec := httptest.NewRecorder()
+	h.Management(rec, r)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("expected 202 Accepted for async install, got %d %s", rec.Code, rec.Body.String())
+	}
+	var accepted map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &accepted); err != nil || accepted["id"] == "" {
+		t.Fatalf("expected job id in response, got %s %v", rec.Body.String(), err)
+	}
+	// Let the background goroutine exit before t.TempDir / store cleanup.
 	time.Sleep(100 * time.Millisecond)
 }
 

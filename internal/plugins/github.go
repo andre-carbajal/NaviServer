@@ -46,6 +46,10 @@ type release struct {
 }
 
 func (m *Manager) fetch(ctx context.Context, address string, limit int64, accept string) ([]byte, error) {
+	return m.fetchWithProgress(ctx, address, limit, accept, nil)
+}
+
+func (m *Manager) fetchWithProgress(ctx context.Context, address string, limit int64, accept string, onProgress func(readBytes, totalBytes int64)) ([]byte, error) {
 	u, e := url.Parse(address)
 	if e != nil {
 		return nil, errors.New("invalid download URL")
@@ -74,7 +78,12 @@ func (m *Manager) fetch(ctx context.Context, address string, limit int64, accept
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("plugin download HTTP %d", resp.StatusCode)
 	}
-	b, e := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	var reader io.Reader = io.LimitReader(resp.Body, limit+1)
+	if onProgress != nil {
+		total := resp.ContentLength
+		reader = &progressReader{reader: reader, total: total, onProgress: onProgress}
+	}
+	b, e := io.ReadAll(reader)
 	if e != nil {
 		return nil, errors.New("plugin download read failed")
 	}
@@ -82,6 +91,22 @@ func (m *Manager) fetch(ctx context.Context, address string, limit int64, accept
 		return nil, errors.New("plugin download exceeds limit")
 	}
 	return b, nil
+}
+
+type progressReader struct {
+	reader     io.Reader
+	total      int64
+	read       int64
+	onProgress func(readBytes, totalBytes int64)
+}
+
+func (p *progressReader) Read(buf []byte) (int, error) {
+	n, err := p.reader.Read(buf)
+	if n > 0 {
+		p.read += int64(n)
+		p.onProgress(p.read, p.total)
+	}
+	return n, err
 }
 
 func (m *Manager) resolve(ctx context.Context, repo, version string) (release, error) {

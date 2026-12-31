@@ -509,10 +509,18 @@ func (m *Manager) RegisterSeeded(manifest sdk.Manifest, dir, source string) erro
 }
 
 func (m *Manager) Install(ctx context.Context, repo, version string) (*Record, error) {
-	return m.install(ctx, "", repo, version)
+	return m.install(ctx, "", repo, version, nil)
+}
+
+func (m *Manager) InstallWithProgress(ctx context.Context, repo, version string, onProgress func(percent float64, message string)) (*Record, error) {
+	return m.install(ctx, "", repo, version, onProgress)
 }
 
 func (m *Manager) Update(ctx context.Context, id, version string) (*Record, error) {
+	return m.UpdateWithProgress(ctx, id, version, nil)
+}
+
+func (m *Manager) UpdateWithProgress(ctx context.Context, id, version string, onProgress func(percent float64, message string)) (*Record, error) {
 	m.mu.Lock()
 	r, ok := m.state.Records[id]
 	m.mu.Unlock()
@@ -522,10 +530,16 @@ func (m *Manager) Update(ctx context.Context, id, version string) (*Record, erro
 	if r.Source == "" {
 		return nil, errors.New("builtin plugin needs a published source to update")
 	}
-	return m.install(ctx, id, r.Source, version)
+	return m.install(ctx, id, r.Source, version, onProgress)
 }
 
-func (m *Manager) install(ctx context.Context, expected, repo, version string) (*Record, error) {
+func (m *Manager) install(ctx context.Context, expected, repo, version string, onProgress func(percent float64, message string)) (*Record, error) {
+	report := func(pct float64, msg string) {
+		if onProgress != nil {
+			onProgress(pct, msg)
+		}
+	}
+	report(5, "Downloading plugin")
 	rel, e := m.resolve(ctx, repo, version)
 	if e != nil {
 		return nil, e
@@ -534,10 +548,23 @@ func (m *Manager) install(ctx context.Context, expected, repo, version string) (
 	if e != nil {
 		return nil, e
 	}
-	b, e := m.fetch(ctx, assetURL(zipAsset), 256<<20, "application/octet-stream")
+	lastReported := -1
+	b, e := m.fetchWithProgress(ctx, assetURL(zipAsset), 256<<20, "application/octet-stream", func(readBytes, totalBytes int64) {
+		if totalBytes > 0 {
+			pct := 10 + int(float64(readBytes)/float64(totalBytes)*70)
+			if pct > 80 {
+				pct = 80
+			}
+			if pct-lastReported >= 5 {
+				lastReported = pct
+				report(float64(pct), "Downloading plugin")
+			}
+		}
+	})
 	if e != nil {
 		return nil, e
 	}
+	report(85, "Verifying plugin package")
 	sum, e := m.fetch(ctx, assetURL(checksum), 4096, "application/octet-stream")
 	if e != nil {
 		return nil, e
@@ -547,6 +574,7 @@ func (m *Manager) install(ctx context.Context, expected, repo, version string) (
 	if len(fields) == 0 || !strings.EqualFold(fields[0], hex.EncodeToString(digest[:])) {
 		return nil, errors.New("package checksum mismatch")
 	}
+	report(90, "Extracting plugin")
 	stage, e := os.MkdirTemp(m.root, ".stage-")
 	if e != nil {
 		return nil, e
@@ -569,6 +597,7 @@ func (m *Manager) install(ctx context.Context, expected, repo, version string) (
 	defer done()
 	m.typeMu.Lock()
 	defer m.typeMu.Unlock()
+	report(95, "Starting plugin")
 	if e = m.recoverPluginTransactions(context.Background(), manifest.ID); e != nil {
 		return nil, e
 	}

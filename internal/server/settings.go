@@ -162,40 +162,91 @@ func (m *Manager) UpdateServerSettings(id string, next map[string]any) error {
 	return nil
 }
 
+type VersionOptionsDetails struct {
+	Versions                []string `json:"versions"`
+	Loader                  string   `json:"loader,omitempty"`
+	CurrentVersion          string   `json:"currentVersion,omitempty"`
+	CurrentLoaderVersion    string   `json:"currentLoaderVersion,omitempty"`
+	CurrentBuildVersion     string   `json:"currentBuildVersion,omitempty"`
+	CurrentInstallerVersion string   `json:"currentInstallerVersion,omitempty"`
+	LoaderVersions          []string `json:"loaderVersions,omitempty"`
+	BuildVersions           []string `json:"buildVersions,omitempty"`
+	InstallerVersions       []string `json:"installerVersions,omitempty"`
+}
+
+type VersionUpdateTarget struct {
+	Version          string `json:"version"`
+	LoaderVersion    string `json:"loaderVersion,omitempty"`
+	BuildVersion     string `json:"buildVersion,omitempty"`
+	InstallerVersion string `json:"installerVersion,omitempty"`
+}
+
 func (m *Manager) GetVersionOptions(id string) ([]string, error) {
-	srv, err := m.GetServer(id)
+	details, err := m.GetVersionOptionsFor(id, "")
 	if err != nil {
 		return nil, err
 	}
+	return details.Versions, nil
+}
+
+func (m *Manager) GetVersionOptionsFor(id, selectedVersion string) (VersionOptionsDetails, error) {
+	srv, err := m.GetServer(id)
+	if err != nil {
+		return VersionOptionsDetails{}, err
+	}
 	if srv == nil {
-		return nil, fmt.Errorf("server not found")
+		return VersionOptionsDetails{}, fmt.Errorf("server not found")
 	}
 	if srv.PluginID == gamerecipes.ProviderID {
-		return nil, fmt.Errorf("recipe version options are not supported")
+		return VersionOptionsDetails{}, fmt.Errorf("recipe version options are not supported")
 	}
 	if m.Plugins == nil || srv.PluginID == "" {
-		return nil, fmt.Errorf("server plugin is not configured")
+		return VersionOptionsDetails{}, fmt.Errorf("server plugin is not configured")
 	}
 
 	host, err := m.Plugins.Get(srv.PluginID)
 	if err != nil {
-		return nil, err
+		return VersionOptionsDetails{}, err
 	}
 
 	params := map[string]any{}
+	conf := map[string]any{}
 	if len(srv.Configuration) > 0 {
-		var conf map[string]any
 		if json.Unmarshal(srv.Configuration, &conf) == nil {
 			for k, v := range conf {
 				params[k] = v
 			}
 		}
 	}
+	if target := strings.TrimSpace(selectedVersion); target != "" {
+		params["version"] = target
+	} else if srv.Version != "" {
+		params["version"] = srv.Version
+	}
+
+	details := VersionOptionsDetails{
+		CurrentVersion: srv.Version,
+	}
+	if v, ok := conf["loader"].(string); ok {
+		details.Loader = v
+	}
+	if v, ok := conf["loaderVersion"].(string); ok {
+		details.CurrentLoaderVersion = v
+	}
+	if v, ok := conf["buildVersion"].(string); ok {
+		details.CurrentBuildVersion = v
+	}
+	if v, ok := conf["installerVersion"].(string); ok {
+		details.CurrentInstallerVersion = v
+	}
 
 	var out struct {
 		Versions []string `json:"versions"`
 		Metadata *struct {
 			MinecraftVersions []string `json:"minecraftVersions"`
+			LoaderVersions    []string `json:"loaderVersions"`
+			BuildVersions     []string `json:"buildVersions"`
+			InstallerVersions []string `json:"installerVersions"`
 		} `json:"metadata"`
 	}
 	if err := host.Call(context.Background(), "create.options", map[string]any{
@@ -203,60 +254,100 @@ func (m *Manager) GetVersionOptions(id string) ([]string, error) {
 		"params": params,
 	}, &out); err == nil {
 		if len(out.Versions) > 0 {
-			return out.Versions, nil
+			details.Versions = out.Versions
+			return details, nil
 		}
-		if out.Metadata != nil && len(out.Metadata.MinecraftVersions) > 0 {
-			return out.Metadata.MinecraftVersions, nil
+		if out.Metadata != nil {
+			details.Versions = out.Metadata.MinecraftVersions
+			details.LoaderVersions = out.Metadata.LoaderVersions
+			details.BuildVersions = out.Metadata.BuildVersions
+			details.InstallerVersions = out.Metadata.InstallerVersions
+			if len(details.Versions) > 0 || len(details.LoaderVersions) > 0 || len(details.BuildVersions) > 0 {
+				return details, nil
+			}
 		}
 	}
 
 	if m.PluginContext != nil {
 		var versions []string
 		if err := host.Call(context.Background(), "provider.versions", m.PluginContext(srv), &versions); err == nil {
-			return versions, nil
+			details.Versions = versions
+			return details, nil
 		}
 	}
 
-	return nil, fmt.Errorf("plugin %s did not return available version options", srv.PluginID)
+	return VersionOptionsDetails{}, fmt.Errorf("plugin %s did not return available version options", srv.PluginID)
 }
 
 func (m *Manager) ValidateServerVersionUpdate(id, targetVersion string) (*domain.Server, string, error) {
+	srv, validated, err := m.ValidateServerVersionTarget(id, VersionUpdateTarget{Version: targetVersion})
+	if err != nil {
+		return nil, "", err
+	}
+	return srv, validated.Version, nil
+}
+
+func (m *Manager) ValidateServerVersionTarget(id string, target VersionUpdateTarget) (*domain.Server, VersionUpdateTarget, error) {
 	srv, err := m.GetServer(id)
 	if err != nil {
-		return nil, "", err
+		return nil, VersionUpdateTarget{}, err
 	}
 	if srv == nil {
-		return nil, "", fmt.Errorf("server not found")
+		return nil, VersionUpdateTarget{}, fmt.Errorf("server not found")
 	}
 	if srv.PluginID == gamerecipes.ProviderID {
-		return nil, "", fmt.Errorf("recipe version update is not supported; the instance pin is immutable")
+		return nil, VersionUpdateTarget{}, fmt.Errorf("recipe version update is not supported; the instance pin is immutable")
 	}
 	if srv.Status != "STOPPED" {
-		return nil, "", fmt.Errorf("server must be stopped to update version")
+		return nil, VersionUpdateTarget{}, fmt.Errorf("server must be stopped to update version")
 	}
 
-	trimmedVersion := strings.TrimSpace(targetVersion)
-	if trimmedVersion == "" {
-		return nil, "", fmt.Errorf("version is required")
-	}
-	isFuture, isComparable := isFutureVersion(trimmedVersion, srv.Version)
-	if !isComparable {
-		return nil, "", fmt.Errorf("unable to compare versions: current=%s target=%s", srv.Version, trimmedVersion)
-	}
-	if !isFuture {
-		return nil, "", fmt.Errorf("target version must be greater than current version")
+	target.Version = strings.TrimSpace(target.Version)
+	target.LoaderVersion = strings.TrimSpace(target.LoaderVersion)
+	target.BuildVersion = strings.TrimSpace(target.BuildVersion)
+	target.InstallerVersion = strings.TrimSpace(target.InstallerVersion)
+	if target.Version == "" {
+		return nil, VersionUpdateTarget{}, fmt.Errorf("version is required")
 	}
 
-	versions, err := m.GetVersionOptions(id)
+	opts, err := m.GetVersionOptionsFor(id, target.Version)
 	if err != nil {
-		return nil, "", err
+		return nil, VersionUpdateTarget{}, err
 	}
 
-	if !slices.Contains(versions, trimmedVersion) {
-		return nil, "", fmt.Errorf("version %s is not available for server type %s", trimmedVersion, srv.TypeID)
+	sameMC := target.Version == srv.Version
+	loaderChanged := (target.LoaderVersion != "" && target.LoaderVersion != opts.CurrentLoaderVersion) ||
+		(target.BuildVersion != "" && target.BuildVersion != opts.CurrentBuildVersion) ||
+		(target.InstallerVersion != "" && target.InstallerVersion != opts.CurrentInstallerVersion)
+
+	if sameMC {
+		if !loaderChanged {
+			return nil, VersionUpdateTarget{}, fmt.Errorf("target version must be greater than current version")
+		}
+	} else {
+		isFuture, isComparable := isFutureVersion(target.Version, srv.Version)
+		if !isComparable {
+			return nil, VersionUpdateTarget{}, fmt.Errorf("unable to compare versions: current=%s target=%s", srv.Version, target.Version)
+		}
+		if !isFuture {
+			return nil, VersionUpdateTarget{}, fmt.Errorf("target version must be greater than current version")
+		}
 	}
 
-	return srv, trimmedVersion, nil
+	if !slices.Contains(opts.Versions, target.Version) {
+		return nil, VersionUpdateTarget{}, fmt.Errorf("version %s is not available for server type %s", target.Version, srv.TypeID)
+	}
+	if target.LoaderVersion != "" && len(opts.LoaderVersions) > 0 && !slices.Contains(opts.LoaderVersions, target.LoaderVersion) {
+		return nil, VersionUpdateTarget{}, fmt.Errorf("loader version %s is not available for %s", target.LoaderVersion, target.Version)
+	}
+	if target.BuildVersion != "" && len(opts.BuildVersions) > 0 && !slices.Contains(opts.BuildVersions, target.BuildVersion) {
+		return nil, VersionUpdateTarget{}, fmt.Errorf("build version %s is not available for %s", target.BuildVersion, target.Version)
+	}
+	if target.InstallerVersion != "" && len(opts.InstallerVersions) > 0 && !slices.Contains(opts.InstallerVersions, target.InstallerVersion) {
+		return nil, VersionUpdateTarget{}, fmt.Errorf("installer version %s is not available for %s", target.InstallerVersion, target.Version)
+	}
+
+	return srv, target, nil
 }
 
 func (m *Manager) ApplyServerVersionUpdate(id, version string) (string, error) {
@@ -264,6 +355,10 @@ func (m *Manager) ApplyServerVersionUpdate(id, version string) (string, error) {
 }
 
 func (m *Manager) ApplyServerVersionUpdateContext(ctx context.Context, id, version, operationID string) (string, error) {
+	return m.ApplyServerVersionUpdateTarget(ctx, id, VersionUpdateTarget{Version: version}, operationID)
+}
+
+func (m *Manager) ApplyServerVersionUpdateTarget(ctx context.Context, id string, target VersionUpdateTarget, operationID string) (string, error) {
 	srv, err := m.GetServer(id)
 	if err != nil {
 		return "", err
@@ -293,7 +388,7 @@ func (m *Manager) ApplyServerVersionUpdateContext(ctx context.Context, id, versi
 		return "", err
 	}
 	input := m.PluginContext(srv)
-	input.Version = version
+	input.Version = target.Version
 	input.OperationID = operationID
 	if input.Configuration == nil {
 		input.Configuration = map[string]any{}
@@ -307,7 +402,16 @@ func (m *Manager) ApplyServerVersionUpdateContext(ctx context.Context, id, versi
 		}
 	}
 	if hasConfigVersion || hasSchemaVersion {
-		input.Configuration["version"] = version
+		input.Configuration["version"] = target.Version
+	}
+	if target.LoaderVersion != "" {
+		input.Configuration["loaderVersion"] = target.LoaderVersion
+	}
+	if target.BuildVersion != "" {
+		input.Configuration["buildVersion"] = target.BuildVersion
+	}
+	if target.InstallerVersion != "" {
+		input.Configuration["installerVersion"] = target.InstallerVersion
 	}
 	var result sdk.ProvisionResult
 	if err = host.CallOperation(ctx, "provision.update", input, &result); err != nil {
@@ -320,12 +424,12 @@ func (m *Manager) ApplyServerVersionUpdateContext(ctx context.Context, id, versi
 		return "", err
 	}
 	if result.Version == "" {
-		result.Version = version
+		result.Version = target.Version
 	}
 	if err = m.Store.UpdateServerVersion(id, result.Version); err != nil {
 		return "", err
 	}
-	if hasConfigVersion || hasSchemaVersion {
+	if hasConfigVersion || hasSchemaVersion || target.LoaderVersion != "" || target.BuildVersion != "" || target.InstallerVersion != "" {
 		raw, _ := json.Marshal(input.Configuration)
 		if err = m.Store.UpdatePluginConfiguration(id, raw); err != nil {
 			return "", err

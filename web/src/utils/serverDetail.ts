@@ -1,6 +1,27 @@
-import type { Server } from '../types';
+import type { Server, ServerMetadata } from '../types';
 
 type ServerPowerAction = null | 'start' | 'stop' | 'restart' | 'kill';
+
+const LOADER_NAMES: Record<string, string> = {
+  vanilla: 'Vanilla',
+  paper: 'Paper',
+  fabric: 'Fabric',
+  forge: 'Forge',
+  neoforge: 'NeoForge',
+  calcite: 'Calcite',
+};
+
+export const formatServerLoaderLabel = (
+  metadata?: ServerMetadata,
+): string | null => {
+  const loader = metadata?.loader?.trim();
+  if (!loader) return null;
+  const base =
+    LOADER_NAMES[loader.toLowerCase()] ??
+    loader.charAt(0).toUpperCase() + loader.slice(1);
+  const detail = metadata?.loaderVersion || metadata?.buildVersion;
+  return detail ? `${base} ${detail}` : base;
+};
 
 export const getPowerControlState = (
   status: Server['status'],

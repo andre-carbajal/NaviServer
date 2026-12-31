@@ -196,4 +196,56 @@ describe('UploadTray item controls', () => {
     expect(screen.queryByText('file-0.txt')).toBeNull();
     expect(screen.getAllByRole('progressbar')).toHaveLength(19);
   });
+
+  it('displays background server creation and plugin install jobs in the same tray', () => {
+    const cancelJob = vi.fn();
+    const dismissJob = vi.fn();
+    mockUseUploads.mockReturnValue({
+      uploads: [],
+      jobs: [
+        {
+          id: 'job-1',
+          kind: 'server-create',
+          name: 'Calcite',
+          status: 'running',
+          progress: 35,
+          message: 'Preparing server',
+          cancellable: true,
+          createdAt: 1,
+        },
+        {
+          id: 'job-2',
+          kind: 'plugin-install',
+          name: 'Minecraft Bedrock',
+          status: 'completed',
+          progress: 100,
+          message: 'Completed',
+          serverId: 'srv-123',
+          createdAt: 2,
+        },
+      ],
+      aggregateProgress: 0,
+      activeCount: 0,
+      cancelAllUploads: vi.fn(),
+      dismissUpload: vi.fn(),
+      cancelJob,
+      dismissJob,
+    });
+
+    render(<UploadTray />);
+    const toggle = screen.getByRole('button', { name: /1 task in progress/i });
+    fireEvent.click(toggle);
+    expect(screen.getByText('Calcite')).toBeTruthy();
+    expect(screen.getByText('Preparing server')).toBeTruthy();
+    expect(screen.getByText('35%')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel Calcite' }));
+    expect(cancelJob).toHaveBeenCalledWith('job-1');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Dismiss Minecraft Bedrock' }),
+    );
+    expect(dismissJob).toHaveBeenCalledWith('job-2');
+  });
 });

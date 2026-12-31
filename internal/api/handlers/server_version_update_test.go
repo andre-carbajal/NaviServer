@@ -412,3 +412,44 @@ while True:
 		t.Fatalf("unexpected version key persisted in Bedrock configuration: %+v", savedConf)
 	}
 }
+
+func TestPopulateServerMetadataAndSameMCBuildUpdate(t *testing.T) {
+	tempDir := t.TempDir()
+	store, err := storage.NewGormStore(filepath.Join(tempDir, "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	manager := server.NewManager(filepath.Join(tempDir, "servers"), store)
+	pm, err := plugins.NewManager(filepath.Join(tempDir, "plugins"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.Plugins = pm
+	handler := &ServerHandler{BaseHandler: &BaseHandler{Manager: manager, Store: store}}
+
+	conf, _ := json.Marshal(map[string]any{"loader": "calcite", "buildVersion": "v1.0.2", "ram": 2048})
+	srv := &domain.Server{ID: "calcite-srv", Name: "Calcite", FolderName: "calcite-srv", PluginID: "minecraft-java", TypeID: "minecraft-java", Version: "26.4.1", Configuration: conf, Status: "STOPPED", CreatedAt: time.Now()}
+	if err := store.SaveServer(srv); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/servers/calcite-srv", nil)
+	req.SetPathValue("id", "calcite-srv")
+	rec := httptest.NewRecorder()
+	handler.HandleGetServer(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /servers/calcite-srv failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var decoded domain.Server
+	if err := json.Unmarshal(rec.Body.Bytes(), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Metadata == nil || decoded.Metadata.Loader != "calcite" || decoded.Metadata.BuildVersion != "v1.0.2" {
+		t.Fatalf("expected server metadata loader/buildVersion, got %+v", decoded.Metadata)
+	}
+
+	if _, _, err := manager.ValidateServerVersionTarget("calcite-srv", server.VersionUpdateTarget{Version: "26.4.1"}); err == nil {
+		t.Fatal("expected same-version update without loader/build change to fail")
+	}
+}

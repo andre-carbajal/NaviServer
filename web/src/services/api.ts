@@ -29,6 +29,7 @@ import type {
   ServerSFTPInfo,
   ServerStats,
   ServerStatsHistoryResponse,
+  ServerVersionOptionsResponse,
   ServerVersionUpdateResult,
   Tunnel,
   TwoFactorEnableResponse,
@@ -466,12 +467,18 @@ export const api = {
       maxBackups: number;
     },
   ) => apiInstance.put<Server>(`/servers/${id}/auto-backup`, data),
-  getServerVersionOptions: (id: string) =>
-    apiInstance.get<{ versions: string[] }>(`/servers/${id}/version-options`),
+  getServerVersionOptions: (id: string, version?: string) =>
+    apiInstance.get<ServerVersionOptionsResponse>(
+      `/servers/${id}/version-options`,
+      { params: version ? { version } : undefined },
+    ),
   updateServerVersion: (
     id: string,
     data: {
       version: string;
+      loaderVersion?: string;
+      buildVersion?: string;
+      installerVersion?: string;
       includeDependencies?: boolean;
       requestId?: string;
     },

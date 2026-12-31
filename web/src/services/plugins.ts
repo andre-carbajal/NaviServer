@@ -22,12 +22,16 @@ export const pluginsApi = {
       params: id ? { id } : undefined,
       timeout: 60000,
     }),
-  install: (repository: string, version: string) =>
-    apiInstance.post('/plugins', { repository, version }, { timeout: 300000 }),
-  update: (id: string, version = '') =>
-    apiInstance.post(
+  install: (repository: string, version: string, async = false) =>
+    apiInstance.post<PluginRecord | { id: string; status: string }>(
+      '/plugins',
+      { repository, version, async },
+      { timeout: 300000 },
+    ),
+  update: (id: string, version = '', async = false) =>
+    apiInstance.post<PluginRecord | { id: string; status: string }>(
       `/plugins/${encodeURIComponent(id)}/update`,
-      { version },
+      { version, async },
       { timeout: 300000 },
     ),
   remove: (id: string) =>

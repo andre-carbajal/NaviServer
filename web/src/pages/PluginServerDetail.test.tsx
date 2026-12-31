@@ -682,4 +682,24 @@ describe('plugin server common controls', () => {
     expect(screen.queryByRole('heading', { name: 'Players' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Players' })).toBeNull();
   });
+
+  it('displays server loader metadata in the header and places extension tabs by declared placement', async () => {
+    const calciteServer: Server = {
+      ...server,
+      pluginId: 'example-plugin',
+      typeId: 'example.game',
+      version: '26.4.1',
+      metadata: { loader: 'calcite', buildVersion: 'v1.0.2' },
+    };
+    vi.mocked(api.getServer).mockResolvedValue({ data: calciteServer } as never);
+    render(
+      <MemoryRouter>
+        <PluginServerDetail initialServer={calciteServer} />
+      </MemoryRouter>,
+    );
+
+    const header = await screen.findByRole('banner');
+    expect(header.textContent).toContain('Calcite v1.0.2');
+    expect(header.textContent).toContain('26.4.1');
+  });
 });

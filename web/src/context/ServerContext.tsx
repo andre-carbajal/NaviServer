@@ -225,6 +225,15 @@ export const ServerProvider: React.FC<{ children: ReactNode }> = ({
     return () => window.clearTimeout(restoreTimer);
   }, [trackProgress]);
 
+  useEffect(() => {
+    const handleRefresh = () => {
+      void fetchServers();
+    };
+    window.addEventListener('naviserver:servers-refresh', handleRefresh);
+    return () =>
+      window.removeEventListener('naviserver:servers-refresh', handleRefresh);
+  }, [fetchServers]);
+
   const startServer = useCallback(
     async (id: string) => {
       try {

@@ -270,6 +270,22 @@ func (r *Registry) Progress(progress sdk.Progress) {
 		return
 	}
 	job.Progress = progress.Percent
-	job.Message = "Preparing server" /* Never forward arbitrary plugin text that may include secrets. */
+	switch job.Kind {
+	case "plugin-install", "plugin-update":
+		switch progress.Message {
+		case "Downloading plugin", "Verifying plugin package", "Extracting plugin", "Starting plugin", "Updating plugin":
+			job.Message = progress.Message
+		default:
+			if job.Kind == "plugin-update" {
+				job.Message = "Updating plugin"
+			} else {
+				job.Message = "Installing plugin"
+			}
+		}
+	case "server-version-update":
+		job.Message = "Updating game server"
+	default:
+		job.Message = "Preparing server" /* Never forward arbitrary plugin text that may include secrets. */
+	}
 	_ = r.persistLocked(job, nil)
 }

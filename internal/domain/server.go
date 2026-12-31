@@ -6,11 +6,19 @@ import (
 	"time"
 )
 
+type ServerMetadata struct {
+	Loader           string `json:"loader,omitempty"`
+	LoaderVersion    string `json:"loaderVersion,omitempty"`
+	BuildVersion     string `json:"buildVersion,omitempty"`
+	InstallerVersion string `json:"installerVersion,omitempty"`
+}
+
 type Server struct {
 	Endpoints               []sdk.Endpoint    `json:"endpoints,omitempty"`
 	Consent                 json.RawMessage   `json:"-"`
 	ConfigurationRevision   uint64            `json:"configurationRevision"`
 	Capabilities            *sdk.Capabilities `json:"capabilities,omitempty"`
+	Metadata                *ServerMetadata   `json:"metadata,omitempty" gorm:"-"`
 	PluginID                string            `json:"pluginId,omitempty"`
 	ProviderID              string            `json:"providerId,omitempty" gorm:"-"`
 	TypeID                  string            `json:"typeId,omitempty"`

@@ -8,6 +8,7 @@ import { PluginScreen } from '../components/plugins/PluginScreen';
 import { SchemaForm } from '../components/plugins/SchemaForm';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
+import { useOptionalUploads } from '../context/UploadContext';
 import { usePluginJob } from '../hooks/usePluginJob';
 import { apiInstance } from '../services/api';
 import { pluginsApi } from '../services/plugins';
@@ -19,11 +20,15 @@ import { generateUuid } from '../utils/uuid';
 
 export default function CreatePluginServer({
   embedded = false,
+  onQueued,
 }: {
   embedded?: boolean;
+  onQueued?: () => void;
 }) {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const uploadContext = useOptionalUploads();
+  const trackJob = uploadContext?.trackJob;
   const [contributions, setContributions] = useState<ContributionGroup[]>([]);
   const [contributionsLoading, setContributionsLoading] = useState(true);
   const [contributionsError, setContributionsError] = useState(false);
@@ -417,6 +422,29 @@ export default function CreatePluginServer({
             if (response.data.status !== 'running' || !response.data.id)
               throw new Error('Invalid operation response.');
             setCancelRequested(false);
+            if (trackJob) {
+              trackJob({
+                id: response.data.id,
+                kind: 'server-create',
+                name: name.trim() || selected.name,
+                message: 'Preparing server...',
+                cancellable: true,
+                onSuccess: (completedJob) => {
+                  window.dispatchEvent(
+                    new CustomEvent('naviserver:servers-refresh'),
+                  );
+                  if (!embedded && completedJob.result?.id) {
+                    void navigate(`/servers/${completedJob.result.id}`);
+                  }
+                },
+              });
+              if (onQueued) {
+                onQueued();
+              } else {
+                void navigate('/');
+              }
+              return;
+            }
             setSearchParams({ job: response.data.id }, { replace: true });
           } catch (error) {
             setError(getApiErrorMessage(error, 'Server preparation failed.'));

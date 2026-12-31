@@ -1,3 +1,10 @@
+export interface ServerMetadata {
+  loader?: string;
+  loaderVersion?: string;
+  buildVersion?: string;
+  installerVersion?: string;
+}
+
 export interface Server {
   pluginId?: string;
   providerId?: string;
@@ -9,6 +16,7 @@ export interface Server {
   endpoints?: ServerEndpoint[];
   pluginAvailable?: boolean;
   capabilities?: import('./plugins').Capabilities;
+  metadata?: ServerMetadata;
   pluginUI?: import('./plugins').UIContribution[];
   pluginVersion?: string;
   id: string;
@@ -578,6 +586,18 @@ export interface AddonInstallDependency {
 
 export interface AddonInstallPreviewResponse {
   dependencies: AddonInstallDependency[];
+}
+
+export interface ServerVersionOptionsResponse {
+  versions: string[];
+  loader?: string;
+  currentVersion?: string;
+  currentLoaderVersion?: string;
+  currentBuildVersion?: string;
+  currentInstallerVersion?: string;
+  loaderVersions?: string[];
+  buildVersions?: string[];
+  installerVersions?: string[];
 }
 
 export interface ServerVersionUpdateResult {

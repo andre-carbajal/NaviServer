@@ -22,6 +22,7 @@ import {
   hasAnyServerPermission,
   hasServerPermission,
 } from '../../utils/permissions';
+import { formatServerLoaderLabel } from '../../utils/serverDetail';
 import {
   type DisplayServerEndpoint,
   getDisplayServerEndpoints,
@@ -376,6 +377,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
   const { address: activeTunnelAddress, showBedrockPlayitPort } =
     resolveActiveTunnel(serverTunnels);
   const endpoints = getDisplayServerEndpoints(server, publicIP);
+  const loaderLabel = formatServerLoaderLabel(server.metadata);
   const isRunning = server.status === 'RUNNING';
   const canPower = hasServerPermission(server.permissions, 'power.control');
   const canViewDetails = hasAnyServerPermission(server.permissions, [
@@ -417,6 +419,13 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
               <span className="tw:font-semibold tw:text-text-main">
                 {server.typeId ?? server.pluginId ?? ''}
               </span>
+              {loaderLabel && (
+                <>
+                  <span>•</span>
+                  <span>{loaderLabel}</span>
+                </>
+              )}
+              <span>•</span>
               <span>{server.version}</span>
             </div>
             <div className="tw:h-1 tw:w-1 tw:rounded-full tw:bg-text-muted tw:max-[481px]:hidden"></div>

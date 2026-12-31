@@ -122,9 +122,58 @@ func (h *PluginHandler) Management(w http.ResponseWriter, r *http.Request) {
 		}
 		h.writeJSON(w, http.StatusOK, map[string]bool{"updated": true})
 	case r.Method == "POST":
-		var body struct{ Repository, Version string }
+		var body struct {
+			Repository, Version string
+			Async               bool `json:"async"`
+		}
 		if json.NewDecoder(r.Body).Decode(&body) != nil {
 			h.writeError(w, http.StatusBadRequest, "invalid request")
+			return
+		}
+		async := body.Async || strings.EqualFold(r.URL.Query().Get("async"), "true") || r.URL.Query().Get("async") == "1"
+		if async && h.Manager.Jobs != nil {
+			claims, _ := h.userClaims(r)
+			ownerID := claims["id"]
+			kind := "plugin-install"
+			targetID := strings.TrimSpace(body.Repository)
+			if id != "" {
+				kind = "plugin-update"
+				targetID = id
+			}
+			auditReq := r.Clone(context.Background())
+			job, err := h.Manager.Jobs.Start(kind, targetID, ownerID, func(ctx context.Context, opID string) (any, error) {
+				progress := func(percent float64, message string) {
+					h.Manager.Jobs.Progress(sdk.Progress{OperationID: opID, Percent: percent, Message: message})
+				}
+				if id == "" {
+					record, installErr := manager.InstallWithProgress(ctx, body.Repository, body.Version, progress)
+					if installErr != nil {
+						return nil, installErr
+					}
+					h.recordAudit(auditReq, "plugin.install", "plugin", record.Manifest.ID, "", map[string]any{
+						"repository": body.Repository,
+						"version":    record.Version,
+					})
+					return record, nil
+				}
+				record, updateErr := manager.UpdateWithProgress(ctx, id, body.Version, progress)
+				if updateErr != nil {
+					return nil, updateErr
+				}
+				h.recordAudit(auditReq, "plugin.update", "plugin", record.Manifest.ID, "", map[string]any{
+					"version": record.Version,
+				})
+				h.emitWebhook(domain.WebhookEventPluginUpdated, "", map[string]any{
+					"plugin_id": record.Manifest.ID,
+					"version":   record.Version,
+				})
+				return record, nil
+			})
+			if err != nil {
+				h.writeError(w, http.StatusConflict, err.Error())
+				return
+			}
+			h.writeJSON(w, http.StatusAccepted, map[string]string{"id": job.ID, "status": job.State})
 			return
 		}
 		if id == "" {
@@ -470,6 +519,19 @@ func (h *PluginHandler) Configuration(w http.ResponseWriter, r *http.Request) {
 	var configuration map[string]any
 	_ = json.Unmarshal(record.Configuration, &configuration)
 	if r.Method == "GET" {
+		if configuration == nil {
+			configuration = map[string]any{}
+		}
+		if h.Supervisor != nil {
+			var live map[string]any
+			if err := host.Call(r.Context(), "configuration.read", h.Supervisor.Context(record), &live); err == nil {
+				for key, value := range live {
+					if _, declared := schema.Properties[key]; declared {
+						configuration[key] = value
+					}
+				}
+			}
+		}
 		withDefaults := sdk.ApplyDefaults(schema, configuration)
 		h.writeJSON(w, http.StatusOK, map[string]any{"schema": schema, "revision": record.ConfigurationRevision, "configuration": sdk.RedactConfiguration(schema, withDefaults), "portAllocations": serverType.PortAllocations})
 		return

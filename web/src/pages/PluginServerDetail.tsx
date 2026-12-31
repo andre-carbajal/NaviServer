@@ -68,7 +68,7 @@ import type {
 import { getApiErrorMessage } from '../utils/apiError';
 import { hasServerPermission } from '../utils/permissions';
 import { supportsCapabilities } from '../utils/pluginCapabilities';
-import { getPowerControlState } from '../utils/serverDetail';
+import { getPowerControlState, formatServerLoaderLabel } from '../utils/serverDetail';
 
 const FileExplorer = lazy(
   () => import('../components/server-detail/FileExplorer'),
@@ -89,6 +89,24 @@ const humanizeType = (typeId?: string) =>
   typeId?.replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) ||
   'Server';
 
+const extensionIcon = (iconName?: string) => {
+  if (iconName === 'users') return <Users size={16} />;
+  return <Puzzle size={16} />;
+};
+
+const toNavigationItems = (
+  extensions: UIContribution[],
+  locale: string,
+  slot: NonNullable<UIContribution['placement']>,
+) =>
+  extensions
+    .filter((ui) => (ui.placement ?? 'end') === slot)
+    .map((ui) => ({
+      value: `extension:${ui.id}`,
+      label: ui.titles?.[locale] || ui.title,
+      icon: extensionIcon(ui.icon),
+    }));
+
 const buildServerNavigation = (
   t: TranslateFn,
   locale: string,
@@ -107,6 +125,7 @@ const buildServerNavigation = (
     label: t('serverTabs.overview'),
     icon: <BarChart3 size={16} />,
   },
+  ...toNavigationItems(extensions, locale, 'after:overview'),
   ...(flags.showConsole
     ? [
         {
@@ -116,6 +135,7 @@ const buildServerNavigation = (
         },
       ]
     : []),
+  ...toNavigationItems(extensions, locale, 'after:console'),
   ...(flags.showFiles
     ? [
         {
@@ -125,6 +145,7 @@ const buildServerNavigation = (
         },
       ]
     : []),
+  ...toNavigationItems(extensions, locale, 'after:files'),
   ...(flags.showAddons
     ? [
         {
@@ -134,6 +155,7 @@ const buildServerNavigation = (
         },
       ]
     : []),
+  ...toNavigationItems(extensions, locale, 'after:addons'),
   ...(flags.canManageSchedules
     ? [
         {
@@ -166,11 +188,7 @@ const buildServerNavigation = (
         },
       ]
     : []),
-  ...extensions.map((ui) => ({
-    value: `extension:${ui.id}`,
-    label: ui.titles?.[locale] || ui.title,
-    icon: <Puzzle size={16} />,
-  })),
+  ...toNavigationItems(extensions, locale, 'end'),
 ];
 
 const ServerExtraMetrics = ({
@@ -753,6 +771,7 @@ export default function PluginServerDetail({
     stats,
     t('dashboard.unavailable'),
   );
+  const loaderLabel = formatServerLoaderLabel(server.metadata);
 
   return (
     <ServerDetailShell
@@ -780,6 +799,12 @@ export default function PluginServerDetail({
               <span className="tw:font-semibold tw:text-text-main">
                 {typeName}
               </span>
+              {loaderLabel && (
+                <>
+                  <span>•</span>
+                  <span>{loaderLabel}</span>
+                </>
+              )}
               <span>•</span>
               <span>{server.version}</span>
             </>

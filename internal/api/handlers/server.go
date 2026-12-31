@@ -15,6 +15,7 @@ import (
 	_ "image/png"
 	"naviserver/internal/domain"
 	"naviserver/internal/operations"
+	"naviserver/internal/server"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -35,6 +36,7 @@ func (h *ServerHandler) HandleListServers(w http.ResponseWriter, r *http.Request
 	}
 	for i := range servers {
 		h.applyRuntimeStatus(&servers[i])
+		populateServerMetadata(&servers[i])
 	}
 
 	if claims, ok := h.userClaims(r); ok {
@@ -97,6 +99,7 @@ func (h *ServerHandler) HandleGetServer(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	h.applyRuntimeStatus(srv)
+	populateServerMetadata(srv)
 
 	if claims, ok := h.userClaims(r); ok {
 		role := claims["role"]
@@ -289,7 +292,7 @@ func (h *ServerHandler) HandleGetVersionOptions(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	versions, err := h.Manager.GetVersionOptions(id)
+	details, err := h.Manager.GetVersionOptionsFor(id, r.URL.Query().Get("version"))
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "not found") {
 			http.Error(w, err.Error(), http.StatusNotFound)
@@ -300,9 +303,7 @@ func (h *ServerHandler) HandleGetVersionOptions(w http.ResponseWriter, r *http.R
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string][]string{
-		"versions": versions,
-	})
+	json.NewEncoder(w).Encode(details)
 }
 
 func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http.Request) {
@@ -313,6 +314,9 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 	}
 	var req struct {
 		Version             string `json:"version"`
+		LoaderVersion       string `json:"loaderVersion,omitempty"`
+		BuildVersion        string `json:"buildVersion,omitempty"`
+		InstallerVersion    string `json:"installerVersion,omitempty"`
 		IncludeDependencies *bool  `json:"includeDependencies,omitempty"`
 		RequestID           string `json:"requestId,omitempty"`
 	}
@@ -325,7 +329,12 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 		includeDependencies = *req.IncludeDependencies
 	}
 
-	srv, version, err := h.Manager.ValidateServerVersionUpdate(id, req.Version)
+	srv, target, err := h.Manager.ValidateServerVersionTarget(id, server.VersionUpdateTarget{
+		Version:          req.Version,
+		LoaderVersion:    req.LoaderVersion,
+		BuildVersion:     req.BuildVersion,
+		InstallerVersion: req.InstallerVersion,
+	})
 	if err != nil {
 		h.writeVersionUpdateError(w, err)
 		return
@@ -352,8 +361,11 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 			ServerID            string `json:"serverId"`
 			PluginID            string `json:"pluginId"`
 			Version             string `json:"version"`
+			LoaderVersion       string `json:"loaderVersion,omitempty"`
+			BuildVersion        string `json:"buildVersion,omitempty"`
+			InstallerVersion    string `json:"installerVersion,omitempty"`
 			IncludeDependencies bool   `json:"includeDependencies"`
-		}{id, srv.PluginID, version, includeDependencies})
+		}{id, srv.PluginID, target.Version, target.LoaderVersion, target.BuildVersion, target.InstallerVersion, includeDependencies})
 		if err != nil {
 			http.Error(w, "invalid update request", http.StatusBadRequest)
 			return
@@ -364,7 +376,7 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 			if claims != nil {
 				ctx = context.WithValue(ctx, domain.UserContextKey, claims)
 			}
-			return h.runPluginServerVersionUpdate(ctx, r, srv, version, includeDependencies, userID, operationID)
+			return h.runPluginServerVersionUpdate(ctx, r, srv, target, includeDependencies, userID, operationID)
 		})
 		if err != nil {
 			status := http.StatusBadRequest
@@ -380,7 +392,7 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 		return
 	}
 
-	backupLabel := fmt.Sprintf("pre-update-%s-%s-to-%s", srv.Name, srv.Version, version)
+	backupLabel := fmt.Sprintf("pre-update-%s-%s-to-%s", srv.Name, srv.Version, target.Version)
 	backupPath, err := h.BackupManager.CreateBackup(r.Context(), id, backupLabel, userID, nil)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("failed to create pre-update backup: %v", err), http.StatusInternalServerError)
@@ -388,7 +400,7 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 	}
 	backupName := filepath.Base(backupPath)
 
-	resolvedVersion, err := h.Manager.ApplyServerVersionUpdate(id, version)
+	resolvedVersion, err := h.Manager.ApplyServerVersionUpdateTarget(r.Context(), id, target, "")
 	if err != nil {
 		restoreErr := h.BackupManager.RestoreBackup(backupName, id, "", 0, "", "")
 		if restoreErr != nil {
@@ -432,14 +444,40 @@ func (h *ServerHandler) HandleUpdateServerVersion(w http.ResponseWriter, r *http
 	json.NewEncoder(w).Encode(response)
 }
 
-func (h *ServerHandler) runPluginServerVersionUpdate(ctx context.Context, request *http.Request, record *domain.Server, version string, includeDependencies bool, userID, operationID string) (any, error) {
+func populateServerMetadata(srv *domain.Server) {
+	if srv == nil || len(srv.Configuration) == 0 {
+		return
+	}
+	var conf map[string]any
+	if json.Unmarshal(srv.Configuration, &conf) != nil || conf == nil {
+		return
+	}
+	meta := domain.ServerMetadata{}
+	if v, ok := conf["loader"].(string); ok {
+		meta.Loader = strings.TrimSpace(v)
+	}
+	if v, ok := conf["loaderVersion"].(string); ok {
+		meta.LoaderVersion = strings.TrimSpace(v)
+	}
+	if v, ok := conf["buildVersion"].(string); ok {
+		meta.BuildVersion = strings.TrimSpace(v)
+	}
+	if v, ok := conf["installerVersion"].(string); ok {
+		meta.InstallerVersion = strings.TrimSpace(v)
+	}
+	if meta.Loader != "" || meta.LoaderVersion != "" || meta.BuildVersion != "" || meta.InstallerVersion != "" {
+		srv.Metadata = &meta
+	}
+}
+
+func (h *ServerHandler) runPluginServerVersionUpdate(ctx context.Context, request *http.Request, record *domain.Server, target server.VersionUpdateTarget, includeDependencies bool, userID, operationID string) (any, error) {
 	progress := func(percent float64) {
 		if h.Manager.Jobs != nil {
 			h.Manager.Jobs.Progress(sdk.Progress{OperationID: operationID, Percent: percent, Message: "Updating game server"})
 		}
 	}
 	progress(1)
-	backupLabel := fmt.Sprintf("pre-update-%s-%s-to-%s", record.Name, record.Version, version)
+	backupLabel := fmt.Sprintf("pre-update-%s-%s-to-%s", record.Name, record.Version, target.Version)
 	backupEvents := make(chan domain.ProgressEvent, 16)
 	progressDone := make(chan struct{})
 	go func() {
@@ -459,7 +497,7 @@ func (h *ServerHandler) runPluginServerVersionUpdate(ctx context.Context, reques
 	backupName := filepath.Base(backupPath)
 	result := map[string]any{"backupName": backupName, "restored": false, "serverUpdated": false, "version": record.Version}
 	progress(25)
-	resolvedVersion, err := h.Manager.ApplyServerVersionUpdateContext(ctx, record.ID, version, operationID)
+	resolvedVersion, err := h.Manager.ApplyServerVersionUpdateTarget(ctx, record.ID, target, operationID)
 	if err != nil {
 		if errors.Is(err, sdk.ErrCancelUnacknowledged) {
 			result["reconciliationRequired"] = true

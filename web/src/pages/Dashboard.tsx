@@ -79,7 +79,10 @@ const Dashboard: React.FC = () => {
               </p>
             }
           >
-            <CreatePluginServer embedded />
+            <CreatePluginServer
+              embedded
+              onQueued={() => setCreateOpen(false)}
+            />
           </Suspense>
         )}
       </Modal>

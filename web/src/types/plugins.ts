@@ -55,6 +55,13 @@ export interface UIContribution {
   operations?: string[];
   resources?: string[];
   typeId?: string;
+  placement?:
+    | 'after:overview'
+    | 'after:console'
+    | 'after:files'
+    | 'after:addons'
+    | 'end';
+  icon?: string;
   requiresCapabilities?: string[];
 }
 export interface ServerType {

@@ -10,6 +10,8 @@ import {
 import type { ReactNode } from 'react';
 
 import { type UploadProgressEvent, WS_BASE_URL, api } from '../services/api';
+import { pluginsApi } from '../services/plugins';
+import type { PluginJob } from '../types/plugins';
 import type { UploadStatusResponse, UploadTarget } from '../types';
 import { getApiErrorMessage, isApiError } from '../utils/apiError';
 import { generateUuid } from '../utils/uuid';
@@ -52,8 +54,33 @@ interface EnqueueUploadItem {
   callbacks?: UploadCallbacks;
 }
 
+export interface BackgroundJobTask {
+  id: string;
+  kind: 'server-create' | 'plugin-install' | 'plugin-update';
+  name: string;
+  status: 'running' | 'completed' | 'error' | 'cancelled';
+  progress: number;
+  message?: string;
+  error?: string;
+  serverId?: string;
+  cancellable?: boolean;
+  cancelRequested?: boolean;
+  createdAt: number;
+}
+
+export interface TrackJobInput {
+  id: string;
+  kind: BackgroundJobTask['kind'];
+  name: string;
+  message?: string;
+  cancellable?: boolean;
+  onSuccess?: (job: PluginJob) => void;
+  onError?: (message: string) => void;
+}
+
 interface UploadContextValue {
   uploads: UploadTask[];
+  jobs?: BackgroundJobTask[];
   aggregateProgress: number;
   activeCount: number;
   enqueueUpload: (
@@ -63,6 +90,9 @@ interface UploadContextValue {
   enqueueUploads: (items: EnqueueUploadItem[]) => Promise<string[]>;
   cancelAllUploads: () => Promise<void>;
   dismissUpload: (id: string) => Promise<void>;
+  trackJob?: (input: TrackJobInput) => void;
+  cancelJob?: (id: string) => Promise<void>;
+  dismissJob?: (id: string) => Promise<void>;
 }
 
 const UploadContext = createContext<UploadContextValue | undefined>(undefined);
@@ -155,10 +185,15 @@ const syncOrCreateUploadSession = async (
 export const UploadProvider = ({ children }: { children: ReactNode }) => {
   const { isAuthenticated } = useAuth();
   const [uploads, setUploads] = useState<UploadTask[]>([]);
+  const [jobs, setJobs] = useState<BackgroundJobTask[]>([]);
   const [aggregateProgress, setAggregateProgress] = useState(0);
   const [activeCount, setActiveCount] = useState(0);
   const recordsRef = useRef<Map<string, UploadRecord>>(new Map());
   const callbacksRef = useRef<Map<string, UploadCallbacks>>(new Map());
+  const jobPollTimersRef = useRef<Map<string, number>>(new Map());
+  const jobCallbacksRef = useRef<
+    Map<string, Pick<TrackJobInput, 'onSuccess' | 'onError'>>
+  >(new Map());
   const socketsRef = useRef<Map<string, WebSocket>>(new Map());
   const controllersRef = useRef<Map<string, AbortController>>(new Map());
   const retryTimerRef = useRef<number | null>(null);
@@ -631,12 +666,188 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
     };
     window.addEventListener('pagehide', cancelOnPageHide);
     window.addEventListener('beforeunload', cancelOnPageHide);
+    const timers = jobPollTimersRef.current;
+    const jobCallbacks = jobCallbacksRef.current;
     return () => {
       window.removeEventListener('pagehide', cancelOnPageHide);
       window.removeEventListener('beforeunload', cancelOnPageHide);
       clearProgressTimers();
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+      jobCallbacks.clear();
     };
   }, [cancelAll, clearProgressTimers]);
+
+  const stopJobPolling = useCallback((id: string) => {
+    const timer = jobPollTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      jobPollTimersRef.current.delete(id);
+    }
+  }, []);
+
+  const trackJob = useCallback(
+    (input: TrackJobInput) => {
+      if (!authenticatedRef.current || unloadingRef.current || !input.id) {
+        return;
+      }
+      stopJobPolling(input.id);
+      jobCallbacksRef.current.set(input.id, {
+        onSuccess: input.onSuccess,
+        onError: input.onError,
+      });
+      setJobs((previous) => {
+        const entry: BackgroundJobTask = {
+          id: input.id,
+          kind: input.kind,
+          name: input.name,
+          status: 'running',
+          progress: 0,
+          message: input.message,
+          cancellable: input.cancellable,
+          createdAt: Date.now(),
+        };
+        const existingIndex = previous.findIndex(
+          (item) => item.id === input.id,
+        );
+        if (existingIndex === -1) return [...previous, entry];
+        const next = [...previous];
+        next[existingIndex] = { ...next[existingIndex], ...entry };
+        return next;
+      });
+
+      const poll = async () => {
+        if (!authenticatedRef.current || unloadingRef.current) return;
+        try {
+          const response = await pluginsApi.job(input.id);
+          const remote = response.data;
+          const pct = Math.min(
+            100,
+            Math.max(0, Math.round(remote.progress ?? 0)),
+          );
+          if (remote.state === 'running') {
+            setJobs((previous) =>
+              previous.map((item) =>
+                item.id === input.id
+                  ? {
+                      ...item,
+                      status: 'running',
+                      progress: pct,
+                      message: remote.message || item.message,
+                    }
+                  : item,
+              ),
+            );
+            jobPollTimersRef.current.set(
+              input.id,
+              window.setTimeout(() => void poll(), 900),
+            );
+            return;
+          }
+
+          stopJobPolling(input.id);
+          const cb = jobCallbacksRef.current.get(input.id);
+          jobCallbacksRef.current.delete(input.id);
+          if (remote.state === 'succeeded') {
+            setJobs((previous) =>
+              previous.map((item) =>
+                item.id === input.id
+                  ? {
+                      ...item,
+                      status: 'completed',
+                      progress: 100,
+                      message: remote.message || 'Completed',
+                      serverId: remote.serverId ?? remote.result?.id,
+                      cancellable: false,
+                    }
+                  : item,
+              ),
+            );
+            cb?.onSuccess?.(remote);
+            return;
+          }
+
+          const mappedStatus =
+            remote.state === 'cancelled' ? 'cancelled' : 'error';
+          const errMessage =
+            remote.error ||
+            remote.message ||
+            'Operation did not complete successfully.';
+          setJobs((previous) =>
+            previous.map((item) =>
+              item.id === input.id
+                ? {
+                    ...item,
+                    status: mappedStatus,
+                    message: remote.message,
+                    error: errMessage,
+                    cancellable: false,
+                  }
+                : item,
+            ),
+          );
+          cb?.onError?.(errMessage);
+        } catch (err) {
+          jobPollTimersRef.current.set(
+            input.id,
+            window.setTimeout(() => void poll(), 1500),
+          );
+          setJobs((previous) =>
+            previous.map((item) =>
+              item.id === input.id
+                ? {
+                    ...item,
+                    message: getApiErrorMessage(err, item.message || ''),
+                  }
+                : item,
+            ),
+          );
+        }
+      };
+
+      void poll();
+    },
+    [stopJobPolling],
+  );
+
+  const cancelJob = useCallback(async (id: string): Promise<void> => {
+    setJobs((previous) =>
+      previous.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              cancelRequested: true,
+              message: 'Cancellation requested...',
+            }
+          : item,
+      ),
+    );
+    try {
+      await pluginsApi.cancelJob(id);
+    } catch (err) {
+      setJobs((previous) =>
+        previous.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                cancelRequested: false,
+                error: getApiErrorMessage(err, 'Cancellation failed'),
+              }
+            : item,
+        ),
+      );
+    }
+  }, []);
+
+  const dismissJob = useCallback(
+    (id: string): Promise<void> => {
+      stopJobPolling(id);
+      jobCallbacksRef.current.delete(id);
+      setJobs((previous) => previous.filter((item) => item.id !== id));
+      return Promise.resolve();
+    },
+    [stopJobPolling],
+  );
 
   const enqueueUploads = useCallback(
     (items: EnqueueUploadItem[]): Promise<string[]> => {
@@ -716,21 +927,29 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
   const contextValue = useMemo(
     () => ({
       uploads,
+      jobs,
       aggregateProgress,
       activeCount,
       enqueueUpload,
       enqueueUploads,
       cancelAllUploads,
       dismissUpload,
+      trackJob,
+      cancelJob,
+      dismissJob,
     }),
     [
       activeCount,
       aggregateProgress,
-      uploads,
+      cancelAllUploads,
+      cancelJob,
+      dismissJob,
+      dismissUpload,
       enqueueUpload,
       enqueueUploads,
-      cancelAllUploads,
-      dismissUpload,
+      jobs,
+      trackJob,
+      uploads,
     ],
   );
 
@@ -740,6 +959,8 @@ export const UploadProvider = ({ children }: { children: ReactNode }) => {
     </UploadContext.Provider>
   );
 };
+
+export const useOptionalUploads = () => useContext(UploadContext);
 
 export const useUploads = () => {
   const context = useContext(UploadContext);
