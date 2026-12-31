@@ -73,6 +73,28 @@ const formatRunningMetric = (
   return status === 'STOPPED' ? stoppedValue : unavailableLabel;
 };
 
+const ServerAvatar: React.FC<{ server: Server }> = ({ server }) => {
+  const [failedServerId, setFailedServerId] = useState<string | null>(null);
+  const iconError = failedServerId === server.id;
+
+  if (!iconError) {
+    return (
+      <img
+        src={api.getServerIconUrl(server.id)}
+        alt="Server Icon"
+        onError={() => setFailedServerId(server.id)}
+        className="tw:aspect-square tw:h-8 tw:w-8 tw:shrink-0 tw:rounded-sm tw:bg-black/20 tw:object-contain [image-rendering:pixelated]"
+      />
+    );
+  }
+
+  return (
+    <div className="tw:box-border tw:flex tw:aspect-square tw:h-8 tw:w-8 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-sm tw:bg-[var(--bg-elevated)] tw:text-sm tw:font-semibold tw:text-text-muted">
+      {server.name.charAt(0).toUpperCase()}
+    </div>
+  );
+};
+
 const CreatingServerItem: React.FC<{
   server: Server;
   creatingLabel: string;
@@ -81,9 +103,7 @@ const CreatingServerItem: React.FC<{
   <div className="tw:flex tw:flex-col tw:items-start tw:justify-between tw:gap-2.5 tw:rounded-lg tw:border tw:border-border tw:bg-bg-card tw:px-3.5 tw:py-2.5 tw:transition-colors tw:duration-200 tw:hover:bg-[var(--bg-elevated)] tw:sm:flex-row tw:sm:items-center tw:sm:px-4">
     <div className="tw:flex tw:min-w-0 tw:flex-1 tw:items-center tw:gap-3">
       <div className="tw:h-2.5 tw:w-2.5 tw:shrink-0 tw:animate-pulse tw:rounded-full tw:bg-blue-500"></div>
-      <div className="tw:box-border tw:flex tw:aspect-square tw:h-8 tw:w-8 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-sm tw:bg-[var(--bg-elevated)] tw:text-sm tw:font-semibold tw:text-text-muted">
-        {server.name.charAt(0).toUpperCase()}
-      </div>
+      <ServerAvatar server={server} />
       <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-0.5 tw:overflow-hidden">
         <div className="tw:flex tw:items-center tw:gap-2">
           <span className="tw:overflow-hidden tw:text-[0.98rem] tw:font-semibold tw:text-ellipsis tw:whitespace-nowrap tw:text-text-main">
@@ -312,7 +332,6 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
   onStart,
   onStop,
 }) => {
-  const [iconError, setIconError] = useState(false);
   const [publicIP, setPublicIP] = useState<string>(
     typeof window !== 'undefined' ? window.location.hostname : 'localhost',
   );
@@ -395,18 +414,7 @@ const ServerListItem: React.FC<ServerListItemProps> = ({
           className={`tw:h-2.5 tw:w-2.5 tw:shrink-0 tw:rounded-full ${isRunning ? 'tw:bg-emerald-500 tw:shadow-[0_0_8px_rgba(16,185,129,0.45)]' : 'tw:bg-red-500'}`}
         ></div>
 
-        {!iconError ? (
-          <img
-            src={api.getServerIconUrl(server.id)}
-            alt="Server Icon"
-            onError={() => setIconError(true)}
-            className="tw:aspect-square tw:h-8 tw:w-8 tw:shrink-0 tw:rounded-sm tw:bg-black/20 tw:object-contain [image-rendering:pixelated]"
-          />
-        ) : (
-          <div className="tw:box-border tw:flex tw:aspect-square tw:h-8 tw:w-8 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-sm tw:bg-[var(--bg-elevated)] tw:text-sm tw:font-semibold tw:text-text-muted">
-            {server.name.charAt(0).toUpperCase()}
-          </div>
-        )}
+        <ServerAvatar server={server} />
 
         <div className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-0.5 tw:overflow-hidden">
           <div className="tw:flex tw:items-center tw:gap-2">

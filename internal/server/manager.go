@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -419,6 +420,56 @@ func (m *Manager) SaveServerIcon(id string, img image.Image) error {
 	return nil
 }
 
+func (m *Manager) pluginDefaultIconPath(srv *domain.Server) string {
+	if m == nil || m.Plugins == nil || srv == nil {
+		return ""
+	}
+	candidates := make([]string, 0, 2)
+	if id := strings.TrimSpace(srv.PluginID); id != "" {
+		candidates = append(candidates, id)
+	}
+	if pid := strings.TrimSpace(srv.ProviderID); pid != "" && pid != strings.TrimSpace(srv.PluginID) {
+		candidates = append(candidates, pid)
+	}
+	for _, pluginID := range candidates {
+		host, err := m.Plugins.Get(pluginID)
+		if err != nil || host == nil || strings.TrimSpace(host.Directory) == "" {
+			continue
+		}
+		relIcon := ""
+		for _, st := range host.Manifest.Types {
+			if st.ID == srv.TypeID && strings.TrimSpace(st.Icon) != "" {
+				relIcon = strings.TrimSpace(st.Icon)
+				break
+			}
+		}
+		if relIcon == "" {
+			relIcon = strings.TrimSpace(host.Manifest.Icon)
+		}
+		if relIcon == "" || path.IsAbs(relIcon) || strings.ContainsAny(relIcon, "\\:") {
+			continue
+		}
+		clean := path.Clean(relIcon)
+		if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+			continue
+		}
+		root, err := filepath.EvalSymlinks(host.Directory)
+		if err != nil {
+			continue
+		}
+		target, err := filepath.EvalSymlinks(filepath.Join(root, filepath.FromSlash(clean)))
+		if err != nil || !strings.HasPrefix(target, root+string(os.PathSeparator)) {
+			continue
+		}
+		info, err := os.Stat(target)
+		if err != nil || info.IsDir() {
+			continue
+		}
+		return target
+	}
+	return ""
+}
+
 func (m *Manager) GetServerIconPath(id string) (string, error) {
 	srv, err := m.GetServer(id)
 	if err != nil {
@@ -434,10 +485,15 @@ func (m *Manager) GetServerIconPath(id string) (string, error) {
 	}
 
 	iconPath := filepath.Join(m.ServersPath, folderName, m.serverIconRelPath(srv))
-	if _, err := os.Stat(iconPath); os.IsNotExist(err) {
-		return "", fmt.Errorf("icon not found")
+	if info, err := os.Stat(iconPath); err == nil && !info.IsDir() {
+		return iconPath, nil
+	} else if err != nil && !os.IsNotExist(err) {
+		return "", err
 	}
-	return iconPath, nil
+	if fallback := m.pluginDefaultIconPath(srv); fallback != "" {
+		return fallback, nil
+	}
+	return "", fmt.Errorf("icon not found")
 }
 
 func (m *Manager) DeleteServerIcon(id string) error {
