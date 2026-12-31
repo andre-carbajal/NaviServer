@@ -77,6 +77,7 @@ vi.mock('../services/plugins', () => ({
     types: vi.fn(),
     assetResource: vi.fn(),
     saveConfiguration: vi.fn(),
+    job: vi.fn(),
   },
 }));
 
@@ -759,5 +760,68 @@ describe('plugin server common controls', () => {
     expect(
       screen.getByText(/Current version \(26\.4\.1\) is already the latest/),
     ).toBeTruthy();
+  });
+
+  it('completes async version updates once without runaway job or version polling', async () => {
+    const bedrockServer: Server = {
+      ...server,
+      pluginId: 'minecraft-bedrock',
+      providerId: 'minecraft-bedrock',
+      typeId: 'minecraft-bedrock',
+      version: '1.26.70',
+      status: 'STOPPED',
+      pluginAvailable: true,
+    };
+    const updatedServer: Server = {
+      ...bedrockServer,
+      version: '1.26.71',
+    };
+    let currentServer = bedrockServer;
+    vi.mocked(api.getServer).mockImplementation(async () => ({
+      data: currentServer,
+    }) as never);
+    vi.mocked(api.getServerVersionOptions).mockResolvedValue({
+      data: { versions: ['1.26.71', '1.26.70'] },
+    } as never);
+    vi.mocked(api.updateServerVersion).mockImplementation(async () => {
+      currentServer = updatedServer;
+      return {
+        data: { id: 'job-version-1', status: 'running' },
+      } as never;
+    });
+    vi.mocked(pluginsApi.job).mockResolvedValue({
+      data: {
+        id: 'job-version-1',
+        kind: 'server.version.update',
+        state: 'succeeded',
+        progress: 100,
+        result: {
+          id: 'server-1',
+          version: '1.26.71',
+          backupName: 'pre-update.zip',
+        },
+      },
+    } as never);
+
+    render(
+      <MemoryRouter>
+        <PluginServerDetail initialServer={bedrockServer} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Configuration' }));
+    expect(await screen.findByRole('option', { name: '1.26.71' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Update Version/i }));
+    expect(
+      await screen.findByText(/Server updated to 1\.26\.71/),
+    ).toBeTruthy();
+    expect(
+      await screen.findByRole('option', { name: 'No future versions available' }),
+    ).toBeTruthy();
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(pluginsApi.job).toHaveBeenCalledTimes(1);
+    expect(api.getServerVersionOptions).toHaveBeenCalledTimes(3);
   });
 });

@@ -134,6 +134,7 @@ export function PluginConfigurationTab({
   const [selectedLoaderVersion, setSelectedLoaderVersion] = useState('');
   const [selectedBuildVersion, setSelectedBuildVersion] = useState('');
   const [loadingVersions, setLoadingVersions] = useState(false);
+  const [hasLoadedVersions, setHasLoadedVersions] = useState(false);
   const [isUpdatingVersion, setIsUpdatingVersion] = useState(false);
   const [versionUpdateJobId, setVersionUpdateJobId] = useState<string | null>(
     null,
@@ -151,6 +152,7 @@ export function PluginConfigurationTab({
     version: string;
     requestId: string;
   } | null>(null);
+  const handledTerminalJobIdRef = useRef<string | null>(null);
 
   const currentConfigJSON = config ? JSON.stringify(config.configuration) : '';
 
@@ -268,6 +270,7 @@ export function PluginConfigurationTab({
         setSelectedBuildVersion('');
       } finally {
         setLoadingVersions(false);
+        setHasLoadedVersions(true);
       }
     },
     [canEditSettings, isRecipe, server.id, server.version],
@@ -277,17 +280,19 @@ export function PluginConfigurationTab({
     void loadVersionOptions();
   }, [loadVersionOptions]);
 
-  const onVersionJobSucceeded = useCallback(
-    () => void onRefreshServer(),
-    [onRefreshServer],
-  );
+  const onRefreshServerRef = useRef(onRefreshServer);
+  onRefreshServerRef.current = onRefreshServer;
+  const loadVersionOptionsRef = useRef(loadVersionOptions);
+  loadVersionOptionsRef.current = loadVersionOptions;
+
   const { job: versionJob, pollError: versionPollError } = usePluginJob(
     versionUpdateJobId,
-    onVersionJobSucceeded,
   );
 
   useEffect(() => {
     if (!versionJob || versionJob.state === 'running') return;
+    if (handledTerminalJobIdRef.current === versionJob.id) return;
+    handledTerminalJobIdRef.current = versionJob.id;
 
     versionUpdateRequestRef.current = null;
     setIsUpdatingVersion(false);
@@ -298,7 +303,10 @@ export function PluginConfigurationTab({
       setVersionModalTitle('Version Updated');
       setVersionUpdateError('');
       setVersionUpdateResult(result);
-      void Promise.all([onRefreshServer(), loadVersionOptions()]);
+      void (async () => {
+        await onRefreshServerRef.current();
+        await loadVersionOptionsRef.current();
+      })();
       return;
     }
 
@@ -312,9 +320,12 @@ export function PluginConfigurationTab({
       `${versionJob.error || 'The operation did not complete.'}${recovery}`,
     );
     if (result?.restored || result?.reconciliationRequired) {
-      void Promise.all([onRefreshServer(), loadVersionOptions()]);
+      void Promise.all([
+        onRefreshServerRef.current(),
+        loadVersionOptionsRef.current(),
+      ]);
     }
-  }, [loadVersionOptions, onRefreshServer, versionJob]);
+  }, [versionJob]);
 
   const handleSave = async () => {
     if (!config) return;
@@ -349,6 +360,7 @@ export function PluginConfigurationTab({
     try {
       setVersionUpdateResult(null);
       setVersionUpdateError('');
+      handledTerminalJobIdRef.current = null;
       setVersionUpdateJobId(null);
       setCancelRequested(false);
       setVersionModalTitle('Updating Server Version');
@@ -578,7 +590,7 @@ export function PluginConfigurationTab({
                     !canApplySettings || isUpdatingVersion || loadingVersions
                   }
                 >
-                  {loadingVersions ? (
+                  {loadingVersions && !hasLoadedVersions ? (
                     <option value="">Loading versions...</option>
                   ) : versionOptions.length > 0 ? (
                     versionOptions.map((option) => (
@@ -655,12 +667,13 @@ export function PluginConfigurationTab({
                 {isUpdatingVersion ? 'Updating...' : 'Update Version'}
               </Button>
             </div>
-            {!loadingVersions && versionOptions.length === 0 && (
-              <p className="tw:m-0 tw:text-xs tw:text-text-muted">
-                Current version ({server.version}) is already the latest
-                available.
-              </p>
-            )}
+            {(hasLoadedVersions || !loadingVersions) &&
+              versionOptions.length === 0 && (
+                <p className="tw:m-0 tw:text-xs tw:text-text-muted">
+                  Current version ({server.version}) is already the latest
+                  available.
+                </p>
+              )}
           </div>
         </div>
       )}

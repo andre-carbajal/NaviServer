@@ -25,6 +25,7 @@ import {
   type RefObject,
   Suspense,
   lazy,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -533,7 +534,7 @@ export default function PluginServerDetail({
   const { locale, t } = useTranslation();
   const { showAlert, showConfirm, modalDialog } = useModalDialog();
 
-  const refreshServer = async (): Promise<boolean> => {
+  const refreshServer = useCallback(async (): Promise<boolean> => {
     try {
       const response = await api.getServer(initialServer.id);
       setServer(response.data);
@@ -541,7 +542,12 @@ export default function PluginServerDetail({
     } catch {
       return false;
     }
-  };
+  }, [initialServer.id]);
+
+  const handleRefreshServer = useCallback(async (): Promise<void> => {
+    const response = await api.getServer(initialServer.id);
+    setServer(response.data);
+  }, [initialServer.id]);
 
   const { powerAction, start, stop, restart, kill } = useServerLifecycle({
     server,
@@ -916,10 +922,7 @@ export default function PluginServerDetail({
         onConfigChange={setConfig}
         allocatedPortKeys={allocatedPortKeys}
         busy={busy || isDeletingServer}
-        onRefreshServer={async () => {
-          const response = await api.getServer(server.id);
-          setServer(response.data);
-        }}
+        onRefreshServer={handleRefreshServer}
         onOpenDeleteModal={() => {
           setDeleteConfirmName('');
           setIsDeleteModalOpen(true);

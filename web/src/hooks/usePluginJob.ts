@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { pluginsApi } from '../services/plugins';
 import type { PluginJob } from '../types/plugins';
@@ -7,13 +7,17 @@ import { getApiErrorMessage } from '../utils/apiError';
 /** Poll a correlated job, never replay a provisioning request after failure or interruption. */
 export function usePluginJob(
   id: string | null,
-  onSucceeded: (serverId: string) => void,
+  onSucceeded?: (serverId: string) => void,
 ) {
   const [observed, setObserved] = useState<PluginJob | null>(null);
   const [failure, setFailure] = useState<{
     id: string;
     message: string;
   } | null>(null);
+  const onSucceededRef = useRef(onSucceeded);
+  onSucceededRef.current = onSucceeded;
+  const handledSucceededJobIdRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!id) return;
     let active = true;
@@ -25,7 +29,10 @@ export function usePluginJob(
         setObserved(response.data);
         setFailure(null);
         if (response.data.state === 'succeeded' && response.data.result?.id) {
-          onSucceeded(response.data.result.id);
+          if (handledSucceededJobIdRef.current !== response.data.id) {
+            handledSucceededJobIdRef.current = response.data.id;
+            onSucceededRef.current?.(response.data.result.id);
+          }
           return;
         }
         if (response.data.state !== 'running') return;
@@ -46,7 +53,7 @@ export function usePluginJob(
       active = false;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [id, onSucceeded]);
+  }, [id]);
   return {
     job: observed?.id === id ? observed : null,
     pollError: failure?.id === id ? failure.message : '',
